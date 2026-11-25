@@ -245,6 +245,14 @@ describe("FallbackProvider honors the matrix (#556)", () => {
     expect(response.provider).toBe("backup");
   });
 
+  test("invalid_request is never retried on the same provider; it skips to the next (C6 semantics)", async () => {
+    const { provider, primary, backup } = chain("invalid_request");
+    const response = await provider.complete(req);
+    expect(primary.calls).toBe(1);
+    expect(backup.calls).toBe(1);
+    expect(response.provider).toBe("backup");
+  });
+
   test("transient_rate_limit retries maxRetries times before falling back", async () => {
     const { provider, primary, backup } = chain("transient_rate_limit");
     const response = await provider.complete(req);
