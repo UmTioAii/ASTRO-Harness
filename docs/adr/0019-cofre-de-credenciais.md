@@ -25,6 +25,8 @@ OpenCode guarda credenciais em SQLite 0600 sem cifra; OpenClaude cifra no SO (DP
 
 **D-03 (texto novo).** Credencial vem do cofre local quando há uma ativa; senão de variável de ambiente nomeada. Codex OAuth continua em `~/.codex/auth.json`. Config nunca guarda valor de segredo.
 
+**Export (#668, PL-8).** Credentials are never exported through a common API, diagnostics or `config push`: only the `credentialRef` / `credentialId` may leave the vault. Any export of a value is an explicit, separate, consented and audited operation; without one, the value stays in the vault.
+
 ## Consequências
 
 - Ganho: a TUI aceita chave digitada; N contas do mesmo provider destravam `maxActive`; rotação sem editar config.
