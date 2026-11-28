@@ -48,6 +48,16 @@ function frozenRuntime(configPath: string, cwd: string, env: Record<string, stri
   };
 }
 
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+function tokenLines(metrics: Metrics): string[] {
+  return metrics.render().split("\n").filter((line) => line.startsWith("astro_tokens_total{"));
+}
+
 test("happy path: tarefa com tool roda ponta a ponta", async () => {
   await withMockProvider(
     (call) => call === 1
@@ -296,6 +306,102 @@ test("frozen runtime keeps ledger metrics fan-out", async () => {
       expect(rendered).toContain('astro_tokens_total{direction="out",model="mock-1",provider="mock"} 5');
     },
   );
+});
+
+test("overlapping frozen runs isolate fan-out and restore shared methods", async () => {
+  const aStarted = deferred();
+  const bStarted = deferred();
+  const releaseA = deferred();
+  const releaseB = deferred();
+  let providerCalls = 0;
+  const server = Bun.serve({
+    port: 0,
+    fetch: async () => {
+      const isA = ++providerCalls === 1;
+      (isA ? aStarted : bStarted).resolve();
+      await (isA ? releaseA : releaseB).promise;
+      return Response.json({
+        choices: [{ message: { content: isA ? "A" : "B" } }],
+        usage: { prompt_tokens: isA ? 10 : 20, completion_tokens: isA ? 5 : 7 },
+      });
+    },
+  });
+  const originalFetch = globalThis.fetch;
+  const runs: Promise<unknown>[] = [];
+  try {
+    const dir = mkdtempSync(join(tmpdir(), "astro-app-runtime-overlap-"));
+    const configPath = writeConfig(dir, `http://127.0.0.1:${server.port}/v1`);
+    const webhookUrl = "https://audit.test/events";
+    const raw = JSON.parse(readFileSync(configPath, "utf8")) as Record<string, unknown>;
+    raw.team = { auditWebhook: webhookUrl };
+    writeFileSync(configPath, JSON.stringify(raw));
+    const env = testEnv({ TEST_KEY: "test-key" });
+    const runtime = frozenRuntime(configPath, dir, env);
+    const originalAppend = runtime.audit.append;
+    const originalRecord = runtime.ledger.record;
+    const received: AuditEvent[] = [];
+    globalThis.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url === webhookUrl) {
+        received.push(JSON.parse(String(init?.body)) as AuditEvent);
+        return Response.json({});
+      }
+      return originalFetch(input, init);
+    };
+    const metricsA = new Metrics();
+    const metricsB = new Metrics();
+
+    const runA = runTask({ runtime, runId: "run-a", task: "A", cwd: dir, env, metrics: metricsA });
+    runs.push(runA);
+    await aStarted.promise;
+    const runB = runTask({ runtime, runId: "run-b", task: "B", cwd: dir, env, metrics: metricsB });
+    runs.push(runB);
+    await bStarted.promise;
+    releaseA.resolve();
+    const reportA = await runA;
+    releaseB.resolve();
+    const reportB = await runB;
+    expect(reportA.final).toBe("A");
+    expect(reportB.final).toBe("B");
+
+    runtime.audit.append({ run: "post", agent: "default", tipo: "test.post", payload: {} });
+    runtime.ledger.record({
+      run: "post", agent: "default", provider: "mock", model: "mock-1", quotaDomain: "default", tokensIn: 1, tokensOut: 1,
+    }, runtime.registry.require("mock/mock-1").price);
+    const auditSeqs = (run: string): number[] => runtime.audit.readAll().filter((event) => event.run === run).map((event) => event.seq);
+    const deliveredSeqs = (run: string): number[] => received.filter((event) => event.run === run).map((event) => event.seq);
+    expect({
+      aDelivery: deliveredSeqs("run-a"),
+      bDelivery: deliveredSeqs("run-b"),
+      aMetrics: tokenLines(metricsA),
+      bMetrics: tokenLines(metricsB),
+      appendRestored: runtime.audit.append === originalAppend,
+      recordRestored: runtime.ledger.record === originalRecord,
+      postWebhook: deliveredSeqs("post").length,
+      providerCalls,
+    }).toEqual({
+      aDelivery: auditSeqs("run-a"),
+      bDelivery: auditSeqs("run-b"),
+      aMetrics: [
+        'astro_tokens_total{direction="in",model="mock-1",provider="mock"} 10',
+        'astro_tokens_total{direction="out",model="mock-1",provider="mock"} 5',
+      ],
+      bMetrics: [
+        'astro_tokens_total{direction="in",model="mock-1",provider="mock"} 20',
+        'astro_tokens_total{direction="out",model="mock-1",provider="mock"} 7',
+      ],
+      appendRestored: true,
+      recordRestored: true,
+      postWebhook: 0,
+      providerCalls: 2,
+    });
+  } finally {
+    releaseA.resolve();
+    releaseB.resolve();
+    await Promise.allSettled(runs);
+    globalThis.fetch = originalFetch;
+    server.stop(true);
+  }
 });
 
 test("frozen runtime persists an always shell approval to approvalConfigPath", async () => {
