@@ -33,13 +33,15 @@ Hoje "a LLM nunca cria agente em runtime" (`src/agent-manager.ts:15`): só exist
 - Custo: S-11 (#128) implementa as tools; `loadConfig` valida contas; `AgentManager` estende o ciclo com o kind `agent`.
 - Invariantes afetadas: I-01 e I-06 emendadas (acima); I-02 mantida via teto herdado; I-18 intocada.
 
-## Amendment (#696): background subagent runtime
+## Amendment (#696/#703): background subagent runtime
 
-Task 2 of #680 adds `src/subagents/runtime.ts`, a process-local runtime for the new `subagent` tool (spec `docs/superpowers/specs/2026-11-25-subagents-design.md` §4/§5). It extends this ADR's runtime clause for background delegation only:
+Tasks 2–3 of #680 add `src/subagents/runtime.ts` and `coordinator.ts`, a process-local runtime for the new `subagent` tool (spec `docs/superpowers/specs/2026-11-25-subagents-design.md` §4/§5). They extend this ADR's runtime clause for background delegation only:
 
 - Each open parent epoch holds one root slot, even idle; each non-settled generation holds another. The atomic process-local check-and-reserve covers both the root cap (`agents.maxActive`, parent included) and the per-run spawn cap (`spawn.maxActive` clamped); the precheck refusal is `spawn_limit_exceeded`.
 - Admission returns `running` only after the reservation, the child/observer registration and the recheck of closing; any failure or closing before start rolls back every reservation and never starts the worker.
-- The tool stays unregistered; legacy `task`/fan-out, `spawn.parallel` and lock behavior are unchanged. The generation factory, the cross-process account lease, the coordinator and the inbox land in Tasks 3–7 of the plan.
+- A child runs serial turns in one generation with at most one queued follow-up. Pause, cancel or close drops that prompt and marks the sole outcome `queuedFollowUpDropped`; a settled generation retains an immutable resume snapshot, consumed only by a successful next start.
+- Foreground deadlines include admission and start. Timeout is classified and never auto-wakes, ordinary cancellation is non-error, explicit waits are independently cancellable, and settlement releases the active generation slot exactly once.
+- The tool stays unregistered; legacy `task`/fan-out, `spawn.parallel` and lock behavior are unchanged. The generation factory, cross-process account lease and inbox land in Tasks 4–7 of the plan.
 
 ## Alternativas descartadas
 

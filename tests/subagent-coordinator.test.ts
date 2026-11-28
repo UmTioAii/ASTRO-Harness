@@ -77,7 +77,9 @@ class FakeHost implements CoordinatorHost {
   readonly audits: { tipo: string; payload: Record<string, unknown> }[] = [];
   readonly workers: FakeWorker[];
   active = 0;
+  successfulStarts = 0;
   failNext?: "child_failed" | "spawn_limit_exceeded";
+  onSettle?: () => void;
 
   constructor(workers: FakeWorker[]) { this.workers = workers; }
 
@@ -88,13 +90,15 @@ class FakeHost implements CoordinatorHost {
       this.failNext = undefined;
       return Promise.reject(new CoordinatorAdmissionError(code));
     }
-    const worker = this.workers[this.starts.length - 1];
+    const worker = this.workers[this.successfulStarts];
     if (worker === undefined) return Promise.reject(new CoordinatorAdmissionError("child_failed"));
+    this.successfulStarts += 1;
     this.active += 1;
     return Promise.resolve({ start, worker });
   }
 
   settle(handle: GenerationHandle | undefined, outcome: SubagentResult, deliver: boolean): void {
+    this.onSettle?.();
     if (handle !== undefined) this.active -= 1;
     this.settlements.push({ handle, outcome, deliver });
     if (deliver) this.delivered.push(outcome);
@@ -162,6 +166,8 @@ describe("ChildCoordinator serial workers and races (#703)", () => {
     await coordinator.enqueueOrStart({ ...CREATE, context: CONTEXT });
     await coordinator.enqueueOrStart({ sessionID: "sub-test", prompt: "queued", background: true, context: CONTEXT });
     expect(await coordinator.cancel()).toMatchObject({ isError: false, status: "cancelling", generation: 1 });
+    expect(await coordinator.cancel()).toMatchObject({ isError: false, status: "cancelling", generation: 1 });
+    expect(host.settlements).toHaveLength(0);
     worker.gates[0]!.resolve(completed([{ role: "assistant", content: "late" }]));
     await flush();
     const outcome = host.settlements[0]!.outcome;
@@ -177,7 +183,8 @@ describe("ChildCoordinator serial workers and races (#703)", () => {
 
   test("pause drops a queued prompt and close never starts it or emits a second outcome", async () => {
     const pausedWorker = new FakeWorker();
-    const paused = coordinated([pausedWorker]);
+    const resumedWorker = new FakeWorker({ turns: [completed([])] });
+    const paused = coordinated([pausedWorker, resumedWorker]);
     await paused.coordinator.enqueueOrStart({ ...CREATE, context: CONTEXT });
     await paused.coordinator.enqueueOrStart({ sessionID: "sub-test", prompt: "queued", background: true, context: CONTEXT });
     pausedWorker.gates[0]!.resolve({ final: false, messages: [{ role: "assistant", content: "partial" }], checkpoint: { step: 2 }, pauseReason: "approval needed" });
@@ -185,6 +192,8 @@ describe("ChildCoordinator serial workers and races (#703)", () => {
     expect(paused.host.settlements).toHaveLength(1);
     expect(paused.host.settlements[0]!.outcome).toMatchObject({ status: "paused", output: "approval needed", queuedFollowUpDropped: true });
     expect(pausedWorker.calls).toEqual(["first prompt"]);
+    expect(await paused.coordinator.enqueueOrStart({ sessionID: "sub-test", prompt: "resume", background: true, context: CONTEXT })).toMatchObject({ status: "running", generation: 2 });
+    expect(paused.host.starts[1]!.resume).toEqual({ messages: [{ role: "assistant", content: "partial" }], checkpoint: { step: 2 } });
 
     const closingWorker = new FakeWorker({ abortRejects: true });
     const closing = coordinated([closingWorker]);
@@ -232,6 +241,53 @@ describe("ChildCoordinator serial workers and races (#703)", () => {
     await coordinator.close();
   });
 
+  test("a reentrant follow-up cannot admit a generation while settlement is still publishing", async () => {
+    const worker = new FakeWorker();
+    const { coordinator, host } = coordinated([worker, new FakeWorker({ turns: [completed([])] })]);
+    let reentrant: Promise<SubagentResult> | undefined;
+    host.onSettle = () => {
+      reentrant = coordinator.enqueueOrStart({ sessionID: "sub-test", prompt: "too early", background: true, context: CONTEXT });
+    };
+    await coordinator.enqueueOrStart({ ...CREATE, context: CONTEXT });
+    worker.gates[0]!.resolve(completed([]));
+    await flush();
+    expect(await reentrant).toMatchObject({ isError: true, code: "child_settling", generation: 1 });
+    expect(host.starts).toHaveLength(1);
+    expect(host.active).toBe(0);
+    host.onSettle = undefined;
+    expect(await coordinator.enqueueOrStart({ sessionID: "sub-test", prompt: "after settlement", background: true, context: CONTEXT })).toMatchObject({ status: "running", generation: 2 });
+    await coordinator.close();
+  });
+
+  test("close inside a synchronous worker start releases the foreground caller with the sole cancelled outcome", async () => {
+    let coordinator!: ChildCoordinator;
+    const turn = deferred<ChildTurn>();
+    const worker: ChildGeneration = {
+      run() {
+        void coordinator.close();
+        return turn.promise;
+      },
+      async close() {},
+    };
+    const host = new FakeHost([]);
+    host.admit = (start) => {
+      host.starts.push(start);
+      host.active += 1;
+      return Promise.resolve({ start, worker });
+    };
+    coordinator = new ChildCoordinator({ childSessionID: "sub-test", agent: "explore", description: "map src", context: CONTEXT, host });
+    const pending = coordinator.enqueueOrStart({ ...CREATE, background: false, timeoutMs: 20, context: CONTEXT });
+    const foreground = await pending;
+    expect(foreground).toMatchObject({ isError: false, status: "cancelled", generation: 1 });
+    expect(foreground).not.toHaveProperty("code");
+    turn.resolve(completed([]));
+    await flush();
+    expect(host.settlements).toHaveLength(1);
+    expect(host.settlements[0]!.outcome).toBe(foreground);
+    expect(await coordinator.wait(1, { timeoutMs: 1 })).toBe(foreground);
+    await coordinator.close();
+  });
+
   test("registered waiters share one immutable outcome and suppress its automatic wake", async () => {
     const worker = new FakeWorker();
     const { coordinator, host } = coordinated([worker]);
@@ -264,7 +320,7 @@ describe("ChildCoordinator serial workers and races (#703)", () => {
   });
 
   test("stale generations never cancel, enqueue or admit work", async () => {
-    const worker = new FakeWorker();
+    const worker = new FakeWorker({ abortRejects: true });
     const { coordinator, host } = coordinated([worker]);
     await coordinator.enqueueOrStart({ ...CREATE, context: CONTEXT });
     expect(await coordinator.enqueueOrStart({ sessionID: "sub-test", generation: 2, prompt: "stale", background: true, context: CONTEXT })).toMatchObject({ isError: true, code: "generation_stale", generation: 2 });
@@ -277,7 +333,7 @@ describe("ChildCoordinator serial workers and races (#703)", () => {
 
   test("provider failure is child_failed and closes only its own generation", async () => {
     const failure = new FakeWorker();
-    const sibling = new FakeWorker();
+    const sibling = new FakeWorker({ abortRejects: true });
     const failed = coordinated([failure]);
     const alive = coordinated([sibling]);
     await failed.coordinator.enqueueOrStart({ ...CREATE, context: CONTEXT });

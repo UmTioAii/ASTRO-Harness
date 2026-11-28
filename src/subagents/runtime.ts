@@ -1,15 +1,13 @@
 /**
- * Process-local `subagent` runtime (#696, Task 2 of #680; spec §4/§5): parent
- * epochs, tracked admissions, the atomic root/spawn check-and-reserve and the
- * immediate `running` return after reservation/registration/observer install.
- * The generation factory (Task 7) plugs into `SubagentRuntimeDeps.openGeneration`;
- * control operations (Task 3) and the outcome inbox (Task 4) build on the
- * observer registered here. The tool stays unregistered; nothing is persisted
- * beyond the sanitized, hash-only audit trail.
+ * Process-local `subagent` runtime (#696/#703, Tasks 2-3 of #680; spec §4/§5).
+ * Parent epochs own stable child records and atomic reservations; each child
+ * coordinator owns serial runs, resume state, generation results and waiters.
+ * The tool stays unregistered and only sanitized hash-only metadata is audited.
  */
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { Auditor } from "../audit";
 import { redactSecrets } from "../sanitize-external";
+import { ChildCoordinator, CoordinatorAdmissionError, type CoordinatorHost, type GenerationHandle, type GenerationStart } from "./coordinator";
 import type { ParentExecutionSnapshot, SubagentCallContext, SubagentErrorCode, SubagentOperation, SubagentResult } from "./types";
 
 /** One child generation turn (spec §4/§5). */
@@ -67,7 +65,6 @@ export interface SubagentRuntime {
 }
 
 const DEFAULT_CLOSE_TIMEOUT_MS = 10_000;
-const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
 /** Refusal before any child identity exists (spec §2): never carries IDs. */
 function refusal(code: SubagentErrorCode, error: string): SubagentResult {
@@ -84,7 +81,6 @@ export class SubagentRuntimeRefusedError extends Error {
   }
 }
 
-/** Aborted admission: the code records which signal won the race. */
 class AdmissionAborted extends Error {
   readonly code: SubagentErrorCode;
   constructor(code: SubagentErrorCode) {
@@ -96,14 +92,8 @@ class AdmissionAborted extends Error {
 
 interface ChildRecord {
   readonly childSessionID: string;
-  readonly generation: number;
-  readonly controller: AbortController;
-  readonly request: OpenGenerationRequest;
   readonly context: SubagentCallContext;
-  readonly worker: ChildGeneration;
-  settled: boolean;
-  /** Tracked runner/observer so a bounded close awaits it (spec §5). */
-  drive?: Promise<void>;
+  readonly coordinator: ChildCoordinator;
 }
 
 interface ParentEpoch {
@@ -116,15 +106,12 @@ interface ParentEpoch {
   closePromise?: Promise<void>;
 }
 
-/**
- * Process-local runtime. All check-and-reserve steps are synchronous blocks:
- * no interleaving admission can observe a half-made reservation.
- */
+/** Process-local check-and-reserve and generation resource ownership. */
 class Runtime implements SubagentRuntime {
   readonly #deps: SubagentRuntimeDeps;
   readonly #parents = new Map<string, ParentEpoch>();
-  readonly #pending = new Set<Promise<unknown>>();
   readonly #closeController = new AbortController();
+  readonly #settledHandles = new WeakSet<GenerationHandle>();
   #rootReserved = 0;
   #spawnReserved = 0;
   #closing = false;
@@ -137,7 +124,6 @@ class Runtime implements SubagentRuntime {
   openParent(input: { parentSessionID: string; deliver: (outcome: SubagentResult) => void }): ParentSubagentHandle {
     if (this.#closing) throw new SubagentRuntimeRefusedError("session_missing", "runtime is closing");
     if (this.#rootReserved >= this.#deps.maxActive) {
-      // An open epoch holds one root slot even while idle (spec §4).
       throw new SubagentRuntimeRefusedError("spawn_limit_exceeded", "root cap reached by open epochs");
     }
     this.#rootReserved += 1;
@@ -154,66 +140,112 @@ class Runtime implements SubagentRuntime {
     return {
       parentSessionID: epoch.parentSessionID,
       execute(operation, context) {
-        const run = self.#admit(epoch, operation, context);
+        const run = self.#execute(epoch, operation, context);
         epoch.pending.add(run);
-        self.#pending.add(run);
-        const tracked = run.finally(() => {
-          epoch.pending.delete(run);
-          self.#pending.delete(run);
-        });
-        return tracked;
+        return run.finally(() => { epoch.pending.delete(run); });
       },
       close: () => self.#closeParent(epoch),
     };
   }
 
-  async #admit(parent: ParentEpoch, operation: SubagentOperation, context: SubagentCallContext): Promise<SubagentResult> {
+  async #execute(parent: ParentEpoch, operation: SubagentOperation, context: SubagentCallContext): Promise<SubagentResult> {
     if (this.#closing || parent.closed) return refusal("session_missing", "parent epoch is closed");
-    // Control and continue belong to the coordinator (Task 3); only create admits here.
-    if (!("agent" in operation)) return refusal("invalid_request", "only create is admitted by this runtime");
-    const promptHash = sha256(operation.prompt);
+    if (!("agent" in operation)) {
+      const child = parent.children.get(operation.sessionID);
+      if (child === undefined) return this.#missingChild(operation.sessionID);
+      if (operation.action === "wait") {
+        return child.coordinator.wait(operation.generation, { signal: context.signal, timeoutMs: operation.timeoutMs });
+      }
+      if (operation.action === "cancel") return child.coordinator.cancel(operation.generation);
+      return child.coordinator.enqueueOrStart({ ...operation, context });
+    }
+
+    const childSessionID = `sub-${randomUUID()}`;
+    const createContext: SubagentCallContext = {
+      ...context,
+      snapshot: context.snapshot ?? { run: context.run, agent: context.agent, cwd: context.cwd },
+    };
+    const host: CoordinatorHost = {
+      admit: (start) => this.#openGeneration(parent, start),
+      settle: (handle, outcome, deliver) => { this.#settleGeneration(parent, handle, outcome, deliver); },
+      audit: (auditContext, tipo, payload) => { this.#audit(auditContext, tipo, { parentSessionID: parent.parentSessionID, ...payload }); },
+    };
+    const coordinator = new ChildCoordinator({
+      childSessionID,
+      agent: operation.agent,
+      description: operation.description,
+      context: createContext,
+      host,
+    });
+    // Register the stable child before admission so timeout/close can address
+    // the provisional generation without exposing a provider call after abort.
+    parent.children.set(childSessionID, { childSessionID, context: createContext, coordinator });
+    const outcome = await coordinator.enqueueOrStart({ ...operation, context: createContext });
+    if (outcome.isError && outcome.sessionID === undefined) parent.children.delete(childSessionID);
+    return outcome;
+  }
+
+  #missingChild(sessionID: string): SubagentResult {
+    for (const parent of this.#parents.values()) {
+      if (parent.children.has(sessionID)) return refusal("ownership_denied", "child belongs to another parent");
+    }
+    return refusal("session_missing", "child session does not exist");
+  }
+
+  async #openGeneration(parent: ParentEpoch, start: GenerationStart): Promise<GenerationHandle> {
     const started = Date.now();
+    if (this.#closing || parent.closed) throw new CoordinatorAdmissionError("close_timeout");
     if (this.#rootReserved >= this.#deps.maxActive || this.#spawnReserved >= this.#deps.spawnLimit) {
-      this.#audit(context, "subagent.refused", { parentSessionID: parent.parentSessionID, code: "spawn_limit_exceeded", hash: promptHash, durationMs: Date.now() - started });
-      return refusal("spawn_limit_exceeded", "root or spawn cap reached");
+      this.#audit(start.context, "subagent.refused", {
+        parentSessionID: parent.parentSessionID,
+        childSessionID: start.childSessionID,
+        generation: start.generation,
+        code: "spawn_limit_exceeded",
+        hash: start.promptHash,
+        durationMs: Date.now() - started,
+      });
+      throw new CoordinatorAdmissionError("spawn_limit_exceeded");
     }
     // Atomic process-local root/spawn check-and-reserve (spec §4).
     this.#rootReserved += 1;
     this.#spawnReserved += 1;
 
-    const controller = new AbortController();
-    let abortCode: SubagentErrorCode = "close_timeout";
-    const link = (source: AbortSignal | undefined, code: SubagentErrorCode): void => {
-      if (source === undefined) return;
-      const fire = (): void => { abortCode = code; controller.abort(); };
-      if (source.aborted) fire(); else source.addEventListener("abort", fire, { once: true });
+    const cleanups = new Set<() => void>();
+    let abortCode: SubagentErrorCode = "foreground_timeout";
+    const link = (source: AbortSignal): void => {
+      const fire = (): void => { abortCode = "close_timeout"; start.controller.abort(); };
+      if (source.aborted) fire();
+      else {
+        source.addEventListener("abort", fire, { once: true });
+        cleanups.add(() => source.removeEventListener("abort", fire));
+      }
     };
-    // The admission-lifetime signal honors the call, the epoch and the runtime close.
-    link(context.signal, "foreground_timeout");
-    link(parent.controller.signal, "close_timeout");
-    link(this.#closeController.signal, "close_timeout");
-
-    const childSessionID = `sub-${randomUUID()}`;
+    link(parent.controller.signal);
+    link(this.#closeController.signal);
+    const detach = (): void => {
+      for (const cleanup of cleanups) cleanup();
+      cleanups.clear();
+    };
     const request: OpenGenerationRequest = {
-      snapshot: context.snapshot ?? { run: context.run, agent: context.agent, cwd: context.cwd },
-      childSessionID,
-      generation: 1,
+      snapshot: start.context.snapshot ?? { run: start.context.run, agent: start.context.agent, cwd: start.context.cwd },
+      childSessionID: start.childSessionID,
+      generation: start.generation,
       executionRunID: `run-${randomUUID()}`,
       agentExecutionID: randomUUID(),
-      agent: operation.agent,
-      description: operation.description,
-      promptHash,
-      signal: controller.signal,
+      agent: start.agent,
+      description: start.description,
+      promptHash: start.promptHash,
+      signal: start.controller.signal,
+      ...(start.resume === undefined ? {} : { resume: start.resume }),
     };
     const aborted = new Promise<never>((_, reject) => {
-      if (controller.signal.aborted) reject(new AdmissionAborted(abortCode));
-      else controller.signal.addEventListener("abort", () => reject(new AdmissionAborted(abortCode)), { once: true });
+      const rejectAbort = (): void => { reject(new AdmissionAborted(abortCode)); };
+      if (start.controller.signal.aborted) rejectAbort();
+      else start.controller.signal.addEventListener("abort", rejectAbort, { once: true });
     });
     let worker: ChildGeneration | undefined;
     let factoryError: unknown;
     let admitted = false;
-    // The promise boundary also catches synchronous factory throws (I-03: the
-    // raw factory message must never escape execute()); the refusal stays classified.
     const opening = (async (): Promise<ChildGeneration | undefined> => {
       try {
         const generation = await this.#deps.openGeneration(request);
@@ -227,41 +259,41 @@ class Runtime implements SubagentRuntime {
     try {
       await Promise.race([opening, aborted]);
       if (worker === undefined) {
-        if (controller.signal.aborted) throw new AdmissionAborted(abortCode);
+        if (start.controller.signal.aborted) throw new AdmissionAborted(abortCode);
         throw factoryError ?? new Error("generation factory failed");
       }
-      // Recheck closing after the factory resolves: no start past this boundary.
-      if (this.#closing || parent.closed || controller.signal.aborted) throw new AdmissionAborted(abortCode);
-      const record: ChildRecord = { childSessionID, generation: 1, controller, request, context, worker, settled: false };
-      // Register job/controller/observer BEFORE start (spec §4).
-      parent.children.set(childSessionID, record);
-      this.#audit(context, "subagent.admitted", {
+      if (this.#closing || parent.closed) abortCode = "close_timeout";
+      if (this.#closing || parent.closed || start.controller.signal.aborted) throw new AdmissionAborted(abortCode);
+      this.#audit(start.context, "subagent.admitted", {
         parentSessionID: parent.parentSessionID,
-        childSessionID,
-        generation: record.generation,
+        childSessionID: start.childSessionID,
+        generation: start.generation,
         executionRunID: request.executionRunID,
         agentExecutionID: request.agentExecutionID,
-        agent: operation.agent,
-        background: operation.background,
-        hash: promptHash,
+        agent: start.agent,
+        hash: start.promptHash,
         durationMs: Date.now() - started,
       });
-      // Recheck immediately before start: an audit callback may have closed us.
-      if (this.#closing || parent.closed || controller.signal.aborted) throw new AdmissionAborted(abortCode);
+      if (this.#closing || parent.closed) abortCode = "close_timeout";
+      if (this.#closing || parent.closed || start.controller.signal.aborted) throw new AdmissionAborted(abortCode);
       admitted = true;
-      record.drive = this.#drive(record, operation.prompt, parent);
-      return { isError: false, sessionID: childSessionID, generation: record.generation, status: "running" };
+      return { start, worker, detach };
     } catch (error) {
       this.#rootReserved -= 1;
       this.#spawnReserved -= 1;
-      parent.children.delete(childSessionID);
-      controller.abort();
+      detach();
+      start.controller.abort();
       const code = error instanceof AdmissionAborted ? error.code : "child_failed";
-      this.#audit(context, "subagent.refused", { parentSessionID: parent.parentSessionID, code, hash: promptHash, durationMs: Date.now() - started });
-      return refusal(code, "admission failed before start");
+      this.#audit(start.context, "subagent.refused", {
+        parentSessionID: parent.parentSessionID,
+        childSessionID: start.childSessionID,
+        generation: start.generation,
+        code,
+        hash: start.promptHash,
+        durationMs: Date.now() - started,
+      });
+      throw new CoordinatorAdmissionError(code);
     } finally {
-      // A factory that resolves after the rollback is closed, never started; a
-      // throwing close is contained so cleanup can never crash the host (I-03).
       void opening.then(async (generation) => {
         if (generation !== undefined && !admitted) {
           try { await generation.close(); } catch { /* best-effort late cleanup */ }
@@ -270,29 +302,24 @@ class Runtime implements SubagentRuntime {
     }
   }
 
-  /** Worker observer: a settled outcome releases the root slot exactly once. */
-  async #drive(record: ChildRecord, prompt: string, parent: ParentEpoch): Promise<void> {
-    const ids = { sessionID: record.childSessionID, generation: record.generation };
-    try {
-      const turn = await record.worker.run(prompt, record.controller.signal);
-      this.#settle(record, parent, turn.final
-        ? { isError: false, ...ids, status: "completed", truncated: false, output: "" }
-        : { isError: false, ...ids, status: "paused", truncated: false, output: redactSecrets(turn.pauseReason ?? "") });
-    } catch (error) {
-      this.#settle(record, parent, record.controller.signal.aborted
-        ? { isError: false, ...ids, status: "cancelled", truncated: false, output: "" }
-        : { isError: true, code: "child_failed", ...ids, status: "failed", truncated: false, error: redactSecrets(error instanceof Error ? error.message : "child generation failed") });
+  #settleGeneration(parent: ParentEpoch, handle: GenerationHandle | undefined, outcome: SubagentResult, deliver: boolean): void {
+    if (handle !== undefined) {
+      if (this.#settledHandles.has(handle)) return;
+      this.#settledHandles.add(handle);
+      this.#rootReserved -= 1;
+      handle.detach?.();
     }
-  }
-
-  #settle(record: ChildRecord, parent: ParentEpoch, outcome: SubagentResult): void {
-    if (record.settled) return;
-    record.settled = true;
-    this.#rootReserved -= 1;
-    this.#audit(record.context, "subagent.settled", { parentSessionID: parent.parentSessionID, childSessionID: record.childSessionID, generation: record.generation, status: outcome.status, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
-    // The observer was installed at admission, so even a fast completion lands
-    // here; runtime/epoch closing invalidates pending deliveries (spec §5).
-    if (!this.#closing && !parent.closed) parent.deliver(outcome);
+    const context = handle?.start.context ?? parent.children.get(outcome.sessionID ?? "")?.context;
+    this.#audit(context ?? { run: "subagent-runtime", agent: "runtime", cwd: "" }, "subagent.settled", {
+      parentSessionID: parent.parentSessionID,
+      childSessionID: outcome.sessionID,
+      generation: outcome.generation,
+      status: outcome.status,
+      ...(outcome.isError && outcome.code !== undefined ? { code: outcome.code } : {}),
+    });
+    if (deliver && !this.#closing && !parent.closed) {
+      try { parent.deliver(outcome); } catch { /* observers never control workers */ }
+    }
   }
 
   #audit(context: { run: string; agent: string }, tipo: string, payload: Record<string, unknown>): void {
@@ -307,31 +334,21 @@ class Runtime implements SubagentRuntime {
     if (epoch.closePromise !== undefined) return epoch.closePromise;
     epoch.closed = true;
     epoch.closePromise = (async () => {
-      // Publish the shared promise before any abort listener can reenter close.
       await Promise.resolve();
       epoch.controller.abort();
-      await Promise.allSettled([...epoch.pending]);
+      const closing = [...epoch.children.values()].map((record) => record.coordinator.close());
       const budget = this.#deps.closeTimeoutMs ?? DEFAULT_CLOSE_TIMEOUT_MS;
-      const closeChildren = async (): Promise<void> => {
-        // Await runners/observers and close resources inside the same bound: a
-        // runner that ignores cancellation must not block `worker.close()`.
-        const runners = Promise.allSettled([...epoch.children.values()].map((record) => record.drive).filter((drive): drive is Promise<void> => drive !== undefined));
-        const resources = (async (): Promise<void> => {
-          for (const record of epoch.children.values()) {
-            try { await record.worker.close(); } catch { /* bounded best effort */ }
-          }
-        })();
-        await Promise.all([runners, resources]);
-      };
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const finished = await Promise.race([
-        closeChildren().then(() => true),
-        new Promise<boolean>((resolve) => { setTimeout(() => { resolve(false); }, budget); }),
+        Promise.allSettled([...epoch.pending, ...closing]).then(() => true),
+        new Promise<boolean>((resolve) => { timer = setTimeout(() => { resolve(false); }, budget); }),
       ]);
+      if (timer !== undefined) clearTimeout(timer);
       if (!finished) {
         this.#audit({ run: "subagent-runtime", agent: "runtime" }, "subagent.close", { parentSessionID: epoch.parentSessionID, code: "close_timeout" });
       }
       epoch.children.clear();
-      this.#rootReserved -= 1; // release the epoch's root slot exactly once
+      this.#rootReserved -= 1;
       this.#parents.delete(epoch.parentSessionID);
     })();
     return epoch.closePromise;
@@ -341,12 +358,9 @@ class Runtime implements SubagentRuntime {
     if (this.#closePromise !== undefined) return this.#closePromise;
     this.#closing = true;
     this.#closePromise = (async () => {
-      // Publish before aborting: a close listener may reenter `close()`.
       await Promise.resolve();
-      // Abort every suspended admission before awaiting it (spec §5).
       this.#closeController.abort();
-      await Promise.allSettled([...this.#pending]);
-      for (const epoch of [...this.#parents.values()]) await this.#closeParent(epoch);
+      await Promise.all([...this.#parents.values()].map((epoch) => this.#closeParent(epoch)));
     })();
     return this.#closePromise;
   }
