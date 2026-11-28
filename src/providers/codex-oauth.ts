@@ -187,15 +187,48 @@ function registerFunctionCall(
   if (typeof event.output_index === "number") callIdByIndex.set(event.output_index, callId);
 }
 
-function eventErrorMessage(event: Record<string, unknown>): string {
+function eventError(event: Record<string, unknown>): Record<string, unknown> | undefined {
   const response = isRecord(event.response) ? event.response : undefined;
-  const error = isRecord(event.error)
-    ? event.error
-    : response !== undefined && isRecord(response.error)
-      ? response.error
-      : undefined;
+  if (isRecord(event.error)) return event.error;
+  if (response !== undefined && isRecord(response.error)) return response.error;
+  return undefined;
+}
+
+function eventErrorMessage(event: Record<string, unknown>): string {
+  const error = eventError(event);
   const message = error?.message ?? event.message;
-  return typeof message === "string" && message.length > 0 ? message : "erro desconhecido";
+  return typeof message === "string" && message.length > 0 ? message : "unknown error";
+}
+
+/**
+ * Classifies an SSE `response.failed`/`error` frame (D-18): a known error
+ * `code` decides first (compared with `Object.hasOwn`, never `in`); without
+ * one, the message text decides. Anything unknown stays `outage`.
+ */
+function classifyStreamError(event: Record<string, unknown>): ErrorClass {
+  const error = eventError(event);
+  const code = error !== undefined && typeof error.code === "string" ? error.code.toLowerCase() : "";
+  const byCode: Record<string, ErrorClass> = {
+    insufficient_quota: "hard_quota",
+    quota_exceeded: "hard_quota",
+    rate_limit_exceeded: "transient_rate_limit",
+    unauthorized: "auth",
+    invalid_api_key: "auth",
+    forbidden: "auth",
+    invalid_request: "invalid_request",
+    model_not_found: "invalid_request",
+    context_length_exceeded: "invalid_request",
+  };
+  if (Object.hasOwn(byCode, code)) return byCode[code]!;
+  const hay = `${code} ${eventErrorMessage(event)}`.toLowerCase();
+  if (hay.includes("insufficient_quota") || hay.includes("quota exceeded")) return "hard_quota";
+  if (hay.includes("rate limit")) return "transient_rate_limit";
+  if (hay.includes("unauthorized") || hay.includes("invalid api key") || hay.includes("authentication")) return "auth";
+  if (
+    hay.includes("unknown model") || hay.includes("model not found") || hay.includes("does not exist")
+    || hay.includes("context length") || hay.includes("too large") || hay.includes("maximum context")
+  ) return "invalid_request";
+  return "outage";
 }
 
 function classifyStatus(status: number, text: string): ErrorClass {
@@ -203,6 +236,10 @@ function classifyStatus(status: number, text: string): ErrorClass {
     return text.toLowerCase().includes("insufficient_quota") ? "hard_quota" : "transient_rate_limit";
   }
   if (status === 401 || status === 403) return "auth";
+  if (status === 408 || status === 425) {
+    // Server timeout / too early: transient unavailability, never quota (I-09).
+    return "network_timeout";
+  }
   if (status === 400 || status === 404 || status === 422) return "invalid_request";
   if (status >= 500) return "outage";
   if (status >= 400) return "invalid_request";
@@ -333,8 +370,8 @@ function parseSse(
 
     if (event.type === "response.failed" || event.type === "error") {
       throw new ProviderError(
-        "outage",
-        `provider Codex falhou: ${truncate(redact(eventErrorMessage(event)), MAX_ERROR_DETAIL_LENGTH)}`,
+        classifyStreamError(event),
+        `provider Codex failed: ${truncate(redact(eventErrorMessage(event)), MAX_ERROR_DETAIL_LENGTH)}`,
       );
     }
   }
