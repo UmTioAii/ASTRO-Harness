@@ -449,6 +449,34 @@ describe("subagent runtime admission (#696, spec §4)", () => {
     await h.runtime.close();
   });
 
+  test("runtime close suppresses a wake completed by the closing abort", async () => {
+    let h!: Harness;
+    h = setup({
+      factory: (request) => {
+        h.requests.push(request);
+        const generation = fakeGeneration();
+        // Return the gate directly: an async wrapper adds enough microtasks to
+        // hide the close/observer race this test must expose.
+        generation.run = () => {
+          generation.runCalls += 1;
+          return generation.runGate!.promise;
+        };
+        // The provider settles from its cancellation hook while runtime.close()
+        // is still before parent-epoch closure.
+        request.signal.addEventListener("abort", () => {
+          generation.runGate!.resolve({ final: true, messages: [] });
+        }, { once: true });
+        h.generations.push(generation);
+        return Promise.resolve(generation);
+      },
+    });
+    const delivered: SubagentResult[] = [];
+    const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: (o) => delivered.push(o) });
+    await parent.execute({ ...CREATE }, ctx(h.cwd, { snapshot: SNAPSHOT }));
+    await h.runtime.close();
+    expect(delivered).toHaveLength(0);
+  });
+
   test("a synchronously throwing late close is contained", async () => {
     let h!: Harness;
     const factoryGate = gate<ChildGeneration>();
