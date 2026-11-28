@@ -1,8 +1,12 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { maxRoundsMessage, runTask } from "../src/core/app";
+import { Auditor } from "../src/audit";
+import { maxRoundsMessage, runTask, type RunOptions } from "../src/core/app";
+import { Registry } from "../src/core/registry";
+import { Ledger } from "../src/ledger";
+import * as profiles from "../src/providers/profiles";
 import { testEnv } from "./setup";
 
 async function withMockProvider(handler: (call: number) => unknown, fn: (baseUrl: string) => Promise<void>) {
@@ -192,4 +196,84 @@ test("P0: mensagem separa o limite declarado do teto efetivo cortado pelo budget
   expect(message).toContain('limit "run.maxRoundsPerTurn" = 4');
   expect(message).toContain("lowered to 3");
   expect(message).toContain("raise the budget");
+});
+
+test("runTask uses an injected runtime", async () => {
+  await withMockProvider(
+    () => ({ choices: [{ message: { content: "injected" } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }),
+    async (baseUrl) => {
+      const dir = mkdtempSync(join(tmpdir(), "astro-app-runtime-"));
+      const configPath = writeConfig(dir, baseUrl);
+      const env = testEnv({ TEST_KEY: "test-key" });
+      const effective = profiles.loadEffectiveConfig(configPath, { env });
+      const runtime = {
+        effective,
+        registry: new Registry(effective.config),
+        audit: new Auditor(join(dir, ".astro", "audit.jsonl")),
+        ledger: new Ledger(join(dir, ".astro", "ledger.jsonl")),
+      };
+      const loader = spyOn(profiles, "loadEffectiveConfig");
+      try {
+        const report = await runTask({
+          runtime,
+          approveTool: () => true,
+          task: "x",
+          cwd: dir,
+          env,
+        } as unknown as RunOptions);
+        expect(loader).not.toHaveBeenCalled();
+        expect(report.final).toBe("injected");
+        expect(runtime.ledger.readAll()).toHaveLength(1);
+        expect(runtime.audit.readAll().some((event) => event.tipo === "run.completed")).toBe(true);
+      } finally {
+        loader.mockRestore();
+      }
+    },
+  );
+});
+
+test("runTask loads effective config once for direct run and resume", async () => {
+  await withMockProvider(
+    () => ({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }),
+    async (baseUrl) => {
+      const dir = mkdtempSync(join(tmpdir(), "astro-app-loads-"));
+      const configPath = writeConfig(dir, baseUrl);
+      const env = testEnv({ TEST_KEY: "test-key" });
+      const loader = spyOn(profiles, "loadEffectiveConfig");
+      try {
+        await runTask({
+          configPath,
+          task: "x",
+          cwd: dir,
+          env,
+          provider: "mock",
+          ignoreStoredSelection: true,
+        });
+        expect(loader).toHaveBeenCalledTimes(1);
+        expect(loader).toHaveBeenCalledWith(configPath, {
+          env,
+          provider: "mock",
+          ignoreStoredSelection: true,
+        });
+
+        loader.mockClear();
+        await expect(runTask({
+          configPath,
+          task: "continue",
+          cwd: dir,
+          env,
+          provider: "mock",
+          resume: "missing-run",
+        })).rejects.toBeDefined();
+        expect(loader).toHaveBeenCalledTimes(1);
+        expect(loader).toHaveBeenCalledWith(configPath, {
+          env,
+          provider: "mock",
+          ignoreStoredSelection: true,
+        });
+      } finally {
+        loader.mockRestore();
+      }
+    },
+  );
 });
