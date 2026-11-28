@@ -265,7 +265,7 @@ describe("compactSession (S-17, CMP-3/CMP-4)", () => {
     });
     expect(result.reduction).toBe(5);
     expect(calls).toBe(0);
-    expect(result.artifact.importantContext).toContain("omitid");
+    expect(result.artifact.importantContext).toContain("omitted");
   });
 
   // Segredo sintético construído em runtime (gate G6: sem literal de segredo no diff).
