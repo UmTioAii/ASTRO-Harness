@@ -291,8 +291,8 @@ class Runtime implements SubagentRuntime {
     this.#rootReserved -= 1;
     this.#audit(record.context, "subagent.settled", { parentSessionID: parent.parentSessionID, childSessionID: record.childSessionID, generation: record.generation, status: outcome.status, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
     // The observer was installed at admission, so even a fast completion lands
-    // here; a closed epoch invalidates pending deliveries (spec §5).
-    if (!parent.closed) parent.deliver(outcome);
+    // here; runtime/epoch closing invalidates pending deliveries (spec §5).
+    if (!this.#closing && !parent.closed) parent.deliver(outcome);
   }
 
   #audit(context: { run: string; agent: string }, tipo: string, payload: Record<string, unknown>): void {
