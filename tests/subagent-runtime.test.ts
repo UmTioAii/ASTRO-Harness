@@ -134,7 +134,7 @@ describe("subagent runtime admission (#696, spec §4)", () => {
     const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: (o) => delivered.push(o) });
     const result = await parent.execute({ ...CREATE }, ctx(h.cwd, { snapshot: SNAPSHOT }));
     expect(result).toMatchObject({ isError: false, status: "running" });
-    expect(h.generations[0]!.runCalls).toBe(1); // started before the parent got `running`? no: after, but never awaited
+    expect(h.generations[0]!.runCalls).toBe(1); // the worker started in background
     await flush();
     expect(delivered).toHaveLength(1);
     expect(delivered[0]).toMatchObject({ isError: false, status: "completed", generation: 1, sessionID: (result as AnyRecord).sessionID });
@@ -149,7 +149,7 @@ describe("subagent runtime admission (#696, spec §4)", () => {
     expect(h.requests).toHaveLength(2);
     const [ra, rb] = h.requests;
     expect(ra!.snapshot).toEqual(SNAPSHOT);
-    expect(ra!.childSessionID).toBe((a as AnyRecord).sessionID);
+    expect(ra!.childSessionID).toBe((a as AnyRecord).sessionID as string);
     expect(ra!.generation).toBe(1);
     expect(ra!.agent).toBe("explore");
     expect(ra!.description).toBe("map src");
@@ -159,9 +159,8 @@ describe("subagent runtime admission (#696, spec §4)", () => {
     expect(ra!.resume).toBeUndefined();
     expect(ra!.executionRunID).not.toBe(rb!.executionRunID);
     expect(ra!.agentExecutionID).not.toBe(rb!.agentExecutionID);
-    for (const id of [ra!.executionRunID, ra!.agentExecutionID, (a as AnyRecord).sessionID, (b as AnyRecord).sessionID]) {
-      expect(id.length).toBeLessThanOrEqual(SUBAGENT_LIMITS.idMaxChars);
-    }
+    const ids: string[] = [ra!.executionRunID, ra!.agentExecutionID, (a as AnyRecord).sessionID as string, (b as AnyRecord).sessionID as string];
+    for (const id of ids) expect(id.length).toBeLessThanOrEqual(SUBAGENT_LIMITS.idMaxChars);
     await h.runtime.close();
   });
 
@@ -190,17 +189,19 @@ describe("subagent runtime admission (#696, spec §4)", () => {
   });
 
   test("audit is hash-only: the prompt is never persisted, promptHash is recorded", async () => {
-    const h = setup({ maxActive: 1, spawnLimit: 1 });
+    // maxActive 2 = parent + one child and spawnLimit 1: the first create is
+    // admitted, the second is refused — both events must be audited hash-only.
+    const h = setup({ maxActive: 2, spawnLimit: 1 });
     const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: () => {} });
     const secretPrompt = `PROMPT_CANARY_${randomUUID()} list files`;
     await parent.execute({ ...CREATE, prompt: secretPrompt }, ctx(h.cwd, { snapshot: SNAPSHOT }));
-    // maxActive 1 is fully occupied by the open parent → refused admission is audited too.
     await parent.execute({ ...CREATE, description: "refused", prompt: secretPrompt }, ctx(h.cwd, { snapshot: SNAPSHOT }));
     const raw = JSON.stringify(h.auditLines());
     expect(raw).not.toContain(secretPrompt);
     expect(raw).not.toContain(PROMPT);
     const admitted = h.auditLines().find((l) => l.tipo === "subagent.admitted");
-    expect((admitted?.payload as AnyRecord)?.promptHash).toBe(sha256(secretPrompt));
+    // The audit sanitizer preserves a SHA-256 digest only under the `hash` key.
+    expect((admitted?.payload as AnyRecord)?.hash).toBe(sha256(secretPrompt));
     const refused = h.auditLines().find((l) => l.tipo === "subagent.refused");
     expect((refused?.payload as AnyRecord)?.code).toBe("spawn_limit_exceeded");
     await h.runtime.close();
@@ -266,6 +267,7 @@ describe("subagent runtime admission (#696, spec §4)", () => {
     factoryGate.resolve(generation);
     const result = await pending;
     await closing;
+    await flush(); // the late factory resolution is closed on a microtask
     expect(result).toMatchObject({ isError: true, code: "close_timeout" });
     expect(h2.requests[0]!.signal.aborted).toBe(true);
     expect(generation.runCalls).toBe(0);
@@ -325,7 +327,8 @@ describe("subagent runtime admission (#696, spec §4)", () => {
   });
 
   test("parent close cancels only its own children", async () => {
-    const h = setup({ closeTimeoutMs: 1_000 });
+    // Cap 5: two parent epochs + two children + one later admission all fit.
+    const h = setup({ maxActive: 5, spawnLimit: 8, closeTimeoutMs: 1_000 });
     const p1 = h.runtime.openParent({ parentSessionID: "p1", deliver: () => {} });
     const p2 = h.runtime.openParent({ parentSessionID: "p2", deliver: () => {} });
     await p1.execute({ ...CREATE }, ctx(h.cwd, { snapshot: SNAPSHOT }));
