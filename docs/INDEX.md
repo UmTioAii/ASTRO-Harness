@@ -27,6 +27,7 @@ Objetivo: apontar o documento certo para cada tarefa.
 | `docs/adr/0035-tui-timeline.md` | Timeline contract shared by the pure renderer and turn events: entries, ordering, labels, redaction, width bands (#595) | ~45 |
 | `docs/adr/0036-agents-handoff-and-resume-levels.md` | Agents, child handoff and the L1/L2/L3 resume levels (#602) | ~45 |
 | `docs/adr/0037-per-account-concurrency-and-bounded-agents.md` | Per-account concurrency, bounded spawn and shared-account budget (#602) | ~45 |
+| `docs/adr/0038-provider-model-credential-lifecycle.md` | Atomic turn/attempt boundaries and safe provider, model and credential lifecycle policies (#668) | ~50 |
 | `docs/superpowers/plans/` | Ao executar uma frente do planejamento; roadmap de issues abertas em `2026-11-01-roadmap-execucao-issues-abertas.md` | 1 por frente |
 | `docs/superpowers/plans/2026-11-26-subagents.md` | Background subagents implementation: two phases, twelve TDD tasks and real dev-path acceptance (#680) | ~150 |
 | `docs/superpowers/specs/` | Antes de implementar uma frente aprovada; anexos em `2026-11-08-anexos-attachments-design.md` (#392) | 1 por frente |

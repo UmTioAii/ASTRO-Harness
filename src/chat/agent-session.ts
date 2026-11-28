@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { runTask, createProvider, shortTaskHash, type RunReport } from "../core/app";
+import { runTask, createProvider, shortTaskHash, type RunReport, type RunRuntime } from "../core/app";
 import { throwIfAborted } from "../abort";
 import type { SwapApprover } from "../approval";
 import { Auditor } from "../audit";
@@ -122,6 +122,13 @@ export interface TurnResult {
   trimmed: boolean;
 }
 
+interface TurnSnapshot extends RunRuntime {
+  modelRef: string;
+  config: AstroConfig;
+  auditPath: string;
+  ledgerPath: string;
+}
+
 export interface SessionSnapshot {
   id: string;
   startedAt: string;
@@ -184,8 +191,8 @@ export class AgentSession {
   readonly #providerFlag: string | undefined;
   readonly #warnings: string[];
   #registry: Registry;
-  readonly #auditPath: string;
-  readonly #ledger: Ledger;
+  #auditPath: string;
+  #ledger: Ledger;
   readonly #systemPrompt: string;
   readonly #approveSwap: SwapApprover | undefined;
   readonly #budgetDecider: BudgetDecider | undefined;
@@ -286,9 +293,40 @@ export class AgentSession {
     });
   }
 
+  #captureTurn(): TurnSnapshot {
+    const effective = loadEffectiveConfig(this.#configPath, {
+      ...(this.#env === undefined ? {} : { env: this.#env }),
+      ...(this.#providerFlag === undefined ? {} : { provider: this.#providerFlag }),
+      allowMissing: this.#allowMissing,
+    });
+    const config = effective.config;
+    const registry = new Registry(config);
+    const modelRef = this.#modelRef;
+    const identity = providerIdentityFor(effective, registry.require(modelRef).provider);
+    const auditPath = resolvePath(this.#cwd, config.paths.audit);
+    const ledgerPath = resolvePath(this.#cwd, config.paths.ledger);
+    const snapshot: TurnSnapshot = {
+      effective,
+      registry,
+      audit: new Auditor(auditPath),
+      ledger: new Ledger(ledgerPath, { warnedNoPrice: this.#warnedNoPrice }),
+      modelRef,
+      config,
+      auditPath,
+      ledgerPath,
+    };
+    this.#config = config;
+    this.#registry = registry;
+    this.#auditPath = auditPath;
+    this.#ledger = snapshot.ledger;
+    this.#providerSource = identity.providerSource;
+    this.#providerSelection = identity.providerSelection;
+    return snapshot;
+  }
+
   /** Auditor novo por evento: outro Auditor (runTask) avança o seq no mesmo arquivo. */
-  #append(tipo: string, payload: Record<string, unknown>): void {
-    new Auditor(this.#auditPath).append({ run: this.id, agent: "default", tipo, payload });
+  #append(tipo: string, payload: Record<string, unknown>, auditPath: string = this.#auditPath): void {
+    new Auditor(auditPath).append({ run: this.id, agent: "default", tipo, payload });
   }
 
   /** Dispara os hooks do turno na ordem do store; observador nunca aborta o turno. */
@@ -325,10 +363,10 @@ export class AgentSession {
   }
 
   /** Store de imagem criado só na primeira imagem; raiz resolvida uma vez no construtor. */
-  #imageStore(keepRefs?: readonly string[]): ArtifactStore {
+  #imageStore(keepRefs?: readonly string[], config: AstroConfig = this.#config): ArtifactStore {
     if (this.#imageStoreInstance !== undefined) return this.#imageStoreInstance;
     const store = new ArtifactStore(this.#artifactRoot, { cwd: this.#cwd, astroHome: resolveAstroHome(this.#env),
-      ttlDays: this.#config.attachments.artifactTtlDays, maxBytes: this.#config.attachments.artifactMaxBytes,
+      ttlDays: config.attachments.artifactTtlDays, maxBytes: config.attachments.artifactMaxBytes,
       ...(this.#artifactCheckPrivate === undefined ? {} : { checkPrivate: this.#artifactCheckPrivate }),
       ...(this.#artifactHardenPrivate === undefined ? {} : { hardenPrivate: this.#artifactHardenPrivate }) });
     this.#imageStoreInstance = store;
@@ -789,58 +827,61 @@ export class AgentSession {
   ): Promise<TurnResult> {
     if (this.#closed || this.#fatal) throw new Error("sessão de chat encerrada");
     if (this.#busy) throw new Error("turno já em andamento");
+    const snapshot = this.#captureTurn();
+    const contextLimit = snapshot.registry.require(snapshot.modelRef).context;
+    const permissionMode = this.#permissionMode;
     // #594: the turn is the session limit; the first turn beyond `run.maxTurns` is refused
     // before any provider call, with the setting named so the user can raise it.
-    const maxTurns = this.#config.run?.maxTurns ?? 500;
+    const maxTurns = snapshot.config.run?.maxTurns ?? 500;
     if (maxTurns !== "unlimited" && this.#turns >= maxTurns) throw new MaxTurnsError(maxTurns, this.#turns);
     this.#busy = true;
     try {
       const turnId = randomUUID();
       const before = this.#messages;
-      const baseline = this.#ledger.readAll().length;
+      const baseline = snapshot.ledger.readAll().length;
       let metas = attachments;
       let images: ImagePart[] | undefined;
       if (turn?.attachments !== undefined) {
         const prepared = await prepareTurnAttachments({ attachments: turn.attachments, owner: { sessionId: this.id, runId: this.id,
           ...(this.#lineage.length === 0 ? {} : { lineage: this.#lineage }) },
           ...(turn.approveAttachment === undefined ? {} : { approver: turn.approveAttachment }),
-          ...(turn.attachments.some((a) => a.kind === "image") ? { store: () => this.#imageStore() } : {}),
-          audit: (tipo, payload) => this.#append(tipo, payload) });
+          ...(turn.attachments.some((a) => a.kind === "image") ? { store: () => this.#imageStore(undefined, snapshot.config) } : {}),
+          audit: (tipo, payload) => this.#append(tipo, payload, snapshot.auditPath) });
         metas = prepared.metas.length === 0 ? undefined : prepared.metas;
         images = prepared.images.length === 0 ? undefined : prepared.images;
       }
       // A imagem entra na estimativa e no pré-check antes de qualquer request (ADR-0026).
       const guard = guardContext([...before, { role: "user", content: prompt,
         ...(metas === undefined ? {} : { attachments: metas }),
-        ...(images === undefined ? {} : { images }) }], this.contextLimit());
+        ...(images === undefined ? {} : { images }) }], contextLimit);
       const history = guard.messages.slice(0, -1); // o último é o prompt deste turno
       // Pré-check de anexo antes de qualquer request (ADR-0026/D-22): tokens do turno
       // inteiro + reserva de saída. `originalTokens` (antes do descarte) impede que o
       // anexo caiba só porque o guard descartou histórico em silêncio; o guardContext
       // não é backstop.
       if (metas !== undefined && metas.length > 0) {
-        const window = this.contextLimit();
-        const reserve = effectiveOutputCap(this.#config.outputLimit, window);
+        const window = contextLimit;
+        const reserve = effectiveOutputCap(snapshot.config.outputLimit, window);
         if (guard.originalTokens + reserve > window) {
           throw new AttachmentError("attachment_turn_too_large",
             `anexos excedem a janela de contexto do modelo: ~${guard.originalTokens} tokens + ${reserve} de saída > ${window}`);
         }
       }
-      this.#append("chat.prompt", { taskHash: shortTaskHash(prompt) });
+      this.#append("chat.prompt", { taskHash: shortTaskHash(prompt) }, snapshot.auditPath);
 
       let report: RunReport;
       try {
         report = await runTask({
-          configPath: this.#configPath,
+          runtime: snapshot,
           task: prompt,
           cwd: this.#cwd,
           ...(this.#env === undefined ? {} : { env: this.#env }),
           ...(signal === undefined ? {} : { signal }),
           runId: this.id,
-          model: this.#modelRef,
+          model: snapshot.modelRef,
           warnedNoPrice: this.#warnedNoPrice,
           todoPlans: this.#todoPlans,
-          permissionMode: this.#permissionMode, // /mode em runtime (#271) vale no próximo turno
+          permissionMode, // Runtime /mode changes apply to the next turn (#271).
           suppressRunEvents: true,
           ...(this.#allowMissing ? { allowMissingConfig: true } : {}),
           history,
@@ -858,7 +899,7 @@ export class AgentSession {
         });
       } catch (error) {
         // Uso gasto antes da falha fica no ledger: contabiliza no acumulado da sessão
-        for (const entry of this.#ledger.readAll().slice(baseline)) {
+        for (const entry of snapshot.ledger.readAll().slice(baseline)) {
           this.#tokensIn += entry.tokensIn;
           this.#tokensOut += entry.tokensOut;
           if (entry.costUsd === null) this.#costKnown = false;
@@ -890,7 +931,7 @@ export class AgentSession {
         totalTokensOut: this.#tokensOut,
         totalCostUsd: this.#costKnown ? this.#costUsd : null,
         contextTokens: guard.tokens,
-        contextLimit: this.contextLimit(),
+        contextLimit,
         contextRatio: guard.ratio,
         warning: guard.warning,
         trimmed: guard.trimmed,

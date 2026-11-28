@@ -6,7 +6,7 @@ import { isAbortError } from "../abort";
 import { SwapDeniedError, swapDelta, type SwapApprover, type SwapRequest } from "../approval";
 import type { AstroConfig, CodexOAuthProviderConfig, OpenAICompatProviderConfig, PriceConfig, ProviderConfig } from "./config";
 import { ConfigError, MAX_RUN_LIMIT, providerAccountRefFor, providerCredentialRefFor, quotasForPreset, teamQuotasForPreset } from "./config";
-import { loadEffectiveConfig, providerIdentityFor } from "../providers/profiles";
+import { loadEffectiveConfig, providerIdentityFor, type EffectiveConfig } from "../providers/profiles";
 import { estimateCost, Ledger } from "../ledger";
 import { CodexOAuthProvider } from "../providers/codex-oauth";
 import { OpenAICompatProvider } from "../providers/openai-compat";
@@ -109,8 +109,14 @@ export function maxRoundsMessage(
   return `stopped here: this task did not converge — the turn reached ${error.rounds} rounds, limit "run.maxRoundsPerTurn" = ${declared}; raise it in /config to continue`;
 }
 
-export interface RunOptions {
-  configPath: string;
+export interface RunRuntime {
+  effective: EffectiveConfig;
+  registry: Registry;
+  audit: Auditor;
+  ledger: Ledger;
+}
+
+export interface RunOptionsCommon {
   task: string;
   cwd?: string;
   env?: Record<string, string | undefined>;
@@ -173,6 +179,11 @@ export interface RunOptions {
   /** `allow-sensitive` da CLI (ADR-0027): promove normal para sensitive no gate/read_file. */
   allowSensitive?: readonly string[];
 }
+
+export type RunOptions = RunOptionsCommon & (
+  | { runtime: RunRuntime; configPath?: never }
+  | { runtime?: never; configPath: string }
+);
 
 export interface RunReport {
   /** UUID do run (para replay/correlação com a auditoria). */
@@ -632,12 +643,14 @@ export function hostShellNotice(tools: readonly string[], mode: RunCommandMode, 
 export async function runTask(opts: RunOptions): Promise<RunReport> {
   const cwd = opts.cwd ?? process.cwd();
   const env = opts.env ?? process.env;
-  const effective = loadEffectiveConfig(opts.configPath, {
-    env,
-    ...(opts.provider === undefined ? {} : { provider: opts.provider }),
-    ...(opts.allowMissingConfig === true ? { allowMissing: true } : {}),
-    ...(opts.ignoreStoredSelection === true || opts.resume !== undefined ? { ignoreStoredSelection: true } : {}),
-  });
+  const effective = opts.runtime === undefined
+    ? loadEffectiveConfig(opts.configPath, {
+        env,
+        ...(opts.provider === undefined ? {} : { provider: opts.provider }),
+        ...(opts.allowMissingConfig === true ? { allowMissing: true } : {}),
+        ...(opts.ignoreStoredSelection === true || opts.resume !== undefined ? { ignoreStoredSelection: true } : {}),
+      })
+    : opts.runtime.effective;
   const config = effective.config;
   const identityFor = (m: ModelEntry): AgentIdentity => {
     const identity = providerIdentity(config, m.provider);
@@ -668,7 +681,7 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
   // Métricas Prometheus (F6-1) + webhook de auditoria (F7-5): callbacks compostos
   const collector = opts.metrics !== undefined ? new MetricsCollector(opts.metrics) : undefined;
   const webhookUrl = config.team?.auditWebhook;
-  const ledger = new Ledger(ledgerPath, {
+  const ledger = opts.runtime?.ledger ?? new Ledger(ledgerPath, {
     ...(collector === undefined ? {} : { onRecord: collector.onLedgerRecord }),
     ...(opts.warnedNoPrice === undefined ? {} : { warnedNoPrice: opts.warnedNoPrice }),
   });
@@ -679,7 +692,7 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
           collector?.onAuditEvent(event);
           if (webhookUrl !== undefined) void sendAuditWebhook(webhookUrl, event);
         };
-  const audit = new Auditor(auditPath, ...(onEvent === undefined ? [] : [{ onEvent }]));
+  const audit = opts.runtime?.audit ?? new Auditor(auditPath, ...(onEvent === undefined ? [] : [{ onEvent }]));
   // A4: crash duro de um processo anterior não pode deixar a conta cativa para
   // sempre. Só locks de PID comprovadamente morto são liberados. O run que está
   // sendo retomado fica de fora: sua recuperação só ocorre depois da validação
@@ -734,7 +747,7 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
     audit.append({ run, agent, tipo: approved ? "swap.approved" : "swap.denied", payload });
     return approved;
   };
-  const registry = new Registry(config);
+  const registry = opts.runtime?.registry ?? new Registry(config);
   const model = registry.require(opts.model ?? config.agent.model);
   const hasAgents = config.agents !== undefined && Object.keys(config.agents).length > 0;
   /** Só o caminho multi-agent tem handoff/limpeza de spawns; chat/single não usa spawn. */
