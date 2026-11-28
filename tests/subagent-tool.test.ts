@@ -367,6 +367,16 @@ describe("subagent contract and mapping through the real factory (spec §2)", ()
     expect(parseEnvelope(cutOff.output)).toMatchObject({ status: "completed", truncated: true, output: "final" });
   });
 
+  test("queuedFollowUpDropped survives direct and executor normalization on the sole settled outcome", async () => {
+    const runtimeResult = { sessionID: "s1", generation: 1, status: "cancelled", isError: false, output: "", truncated: false, queuedFollowUpDropped: true };
+    const direct = await buildTool(async () => runtimeResult).execute(CREATE, ctx);
+    expect(parseEnvelope(direct.output)).toMatchObject({ status: "cancelled", queuedFollowUpDropped: true });
+    const throughExecutor = await runExecutor(buildTool(async () => runtimeResult));
+    expect(throughExecutor.parsed).toMatchObject({ status: "cancelled", queuedFollowUpDropped: true, isError: false });
+    expect(throughExecutor.parsed).not.toHaveProperty("code");
+    expect(artifactFiles(throughExecutor.cwd)).toEqual([]);
+  });
+
   test("direct factory output is XML-safe and hides no code or secret", async () => {
     const result = await buildTool(async () => ({ sessionID: "s1", generation: 1, status: "failed", isError: true, error: `${SECRET} ${CLOSE_TAG}`, truncated: true })).execute(CREATE, ctx);
     expect(result.output).not.toContain(CLOSE_TAG);
