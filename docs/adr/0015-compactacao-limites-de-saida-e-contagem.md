@@ -27,6 +27,8 @@ Janelas de contexto são finitas. A parte de compactação de F-08 (CMP-1..12) p
 
 **Ledger.** Este ADR é dono do kind `compaction`: `failure_count`, `manual` (schema em #122).
 
+**Summary model (CMP-13).** `compaction.summaryModel` (`provider/id`) is resolved through the registry: the summary call goes to the provider of the chosen model with the bare model id, and usage/ledger record the resolved model. A ref that cannot be resolved keeps the active model instead of sending an invalid id that would fail every compaction. Wired through the `resolveModel`/`providerFor` session options (`src/core/session.ts`, `src/core/app.ts`); `summaryProvider` stays a no-op hint.
+
 ## Consequências
 
 - Ganho: sessões longas cabem na janela com corte previsível e breaker persistente.

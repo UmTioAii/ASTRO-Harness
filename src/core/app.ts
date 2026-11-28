@@ -1586,6 +1586,10 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
           ...(opts.call === undefined ? {} : { call: opts.call }),
           ...(config.outputLimit === undefined ? {} : { outputLimit: config.outputLimit }),
         ...(config.compaction === undefined ? {} : { compaction: config.compaction }),
+        // Dedicated summary model (CMP-13): resolve it through the registry and
+        // build the provider of the chosen model, not the active model's.
+        resolveModel: (ref) => registry.get(ref),
+        providerFor: (m) => providerForModel(m),
         },
         task,
       );
