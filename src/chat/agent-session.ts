@@ -127,6 +127,7 @@ interface TurnSnapshot extends RunRuntime {
   config: AstroConfig;
   auditPath: string;
   ledgerPath: string;
+  imageStore: ArtifactStore | undefined;
 }
 
 export interface SessionSnapshot {
@@ -208,7 +209,7 @@ export class AgentSession {
   #modelRef: string;
   #permissionMode: PermissionMode;
   #messages: ChatMessage[];
-  #imageStoreInstance: ArtifactStore | undefined;
+  #imageStoreInstance: { store: ArtifactStore; ttlDays: number; maxBytes: number } | undefined;
   #turns = 0;
   #steps = 0;
   #tokensIn = 0;
@@ -305,6 +306,11 @@ export class AgentSession {
     const identity = providerIdentityFor(effective, registry.require(modelRef).provider);
     const auditPath = resolvePath(this.#cwd, config.paths.audit);
     const ledgerPath = resolvePath(this.#cwd, config.paths.ledger);
+    const cachedImageStore = this.#imageStoreInstance;
+    const imageStore = cachedImageStore?.ttlDays === config.attachments.artifactTtlDays
+      && cachedImageStore.maxBytes === config.attachments.artifactMaxBytes
+      ? cachedImageStore.store
+      : undefined;
     const snapshot: TurnSnapshot = {
       effective,
       registry,
@@ -314,6 +320,7 @@ export class AgentSession {
       config,
       auditPath,
       ledgerPath,
+      imageStore,
     };
     this.#config = config;
     this.#registry = registry;
@@ -362,15 +369,18 @@ export class AgentSession {
     }
   }
 
-  /** Store de imagem criado só na primeira imagem; raiz resolvida uma vez no construtor. */
+  /** Lazily opens the image store and refreshes it only when its captured settings change. */
   #imageStore(keepRefs?: readonly string[], config: AstroConfig = this.#config): ArtifactStore {
-    if (this.#imageStoreInstance !== undefined) return this.#imageStoreInstance;
+    const ttlDays = config.attachments.artifactTtlDays;
+    const maxBytes = config.attachments.artifactMaxBytes;
+    const cached = this.#imageStoreInstance;
+    if (cached?.ttlDays === ttlDays && cached.maxBytes === maxBytes) return cached.store;
     const store = new ArtifactStore(this.#artifactRoot, { cwd: this.#cwd, astroHome: resolveAstroHome(this.#env),
-      ttlDays: config.attachments.artifactTtlDays, maxBytes: config.attachments.artifactMaxBytes,
+      ttlDays, maxBytes,
       ...(this.#artifactCheckPrivate === undefined ? {} : { checkPrivate: this.#artifactCheckPrivate }),
       ...(this.#artifactHardenPrivate === undefined ? {} : { hardenPrivate: this.#artifactHardenPrivate }) });
-    this.#imageStoreInstance = store;
-    // GC uma vez ao abrir o store; nunca remove os refs do turno/sessão atual (ADR-0026).
+    this.#imageStoreInstance = { store, ttlDays, maxBytes };
+    // Run GC once when opening a store; never remove refs from the current turn/session (ADR-0026).
     store.gc(keepRefs ?? imageRefs(this.#messages));
     return store;
   }
@@ -841,11 +851,15 @@ export class AgentSession {
       const baseline = snapshot.ledger.readAll().length;
       let metas = attachments;
       let images: ImagePart[] | undefined;
+      let turnImageStore = snapshot.imageStore;
       if (turn?.attachments !== undefined) {
         const prepared = await prepareTurnAttachments({ attachments: turn.attachments, owner: { sessionId: this.id, runId: this.id,
           ...(this.#lineage.length === 0 ? {} : { lineage: this.#lineage }) },
           ...(turn.approveAttachment === undefined ? {} : { approver: turn.approveAttachment }),
-          ...(turn.attachments.some((a) => a.kind === "image") ? { store: () => this.#imageStore(undefined, snapshot.config) } : {}),
+          ...(turn.attachments.some((a) => a.kind === "image") ? { store: () => {
+            turnImageStore ??= this.#imageStore(undefined, snapshot.config);
+            return turnImageStore;
+          } } : {}),
           audit: (tipo, payload) => this.#append(tipo, payload, snapshot.auditPath) });
         metas = prepared.metas.length === 0 ? undefined : prepared.metas;
         images = prepared.images.length === 0 ? undefined : prepared.images;
@@ -873,6 +887,7 @@ export class AgentSession {
       try {
         report = await runTask({
           runtime: snapshot,
+          approvalConfigPath: this.#configPath,
           task: prompt,
           cwd: this.#cwd,
           ...(this.#env === undefined ? {} : { env: this.#env }),

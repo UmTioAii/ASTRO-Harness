@@ -124,6 +124,8 @@ export interface RunOptionsCommon {
   provider?: string;
   /** Tolerar config ausente (tools padrão sob `ask`) - chat/TUI. */
   allowMissingConfig?: boolean;
+  /** Persistence destination for `always` shell approvals; never triggers configuration loading. */
+  approvalConfigPath?: string;
   /** Resume/replay: não trocar provider por store/env sem pedido explícito. */
   ignoreStoredSelection?: boolean;
   /** Registro de métricas Prometheus (F6-1); quando presente, alimentado pelo run. */
@@ -640,7 +642,52 @@ export function hostShellNotice(tools: readonly string[], mode: RunCommandMode, 
   return "warning: the shell runs on the host with per-command approval; the Docker sandbox is inactive (ADR-0034)";
 }
 
+/** Adds run-scoped fan-out to frozen objects and restores their public methods afterward. */
+async function withFrozenRuntimeForwarding(
+  runtime: RunRuntime,
+  collector: MetricsCollector | undefined,
+  webhookUrl: string | undefined,
+  run: () => Promise<RunReport>,
+): Promise<RunReport> {
+  if (collector === undefined && webhookUrl === undefined) return run();
+  const onEvent = (event: AuditEvent): void => {
+    collector?.onAuditEvent(event);
+    if (webhookUrl !== undefined) void sendAuditWebhook(webhookUrl, event);
+  };
+  const append = runtime.audit.append;
+  const record = runtime.ledger.record;
+  const forwardedAppend: Auditor["append"] = (...args) => {
+    const event = append.apply(runtime.audit, args);
+    onEvent(event);
+    return event;
+  };
+  const forwardedRecord: Ledger["record"] = (...args) => {
+    const entry = record.apply(runtime.ledger, args);
+    collector?.onLedgerRecord(entry);
+    return entry;
+  };
+  runtime.audit.append = forwardedAppend;
+  if (collector !== undefined) runtime.ledger.record = forwardedRecord;
+  try {
+    return await run();
+  } finally {
+    runtime.audit.append = append;
+    if (collector !== undefined) runtime.ledger.record = record;
+  }
+}
+
 export async function runTask(opts: RunOptions): Promise<RunReport> {
+  if (opts.runtime === undefined) return runTaskWithRuntime(opts);
+  const collector = opts.metrics === undefined ? undefined : new MetricsCollector(opts.metrics);
+  return withFrozenRuntimeForwarding(
+    opts.runtime,
+    collector,
+    opts.runtime.effective.config.team?.auditWebhook,
+    () => runTaskWithRuntime(opts),
+  );
+}
+
+async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
   const cwd = opts.cwd ?? process.cwd();
   const env = opts.env ?? process.env;
   const effective = opts.runtime === undefined
@@ -679,8 +726,8 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
   const ledgerPath = resolveFrom(cwd, config.paths.ledger);
   const auditPath = resolveFrom(cwd, config.paths.audit);
   // Métricas Prometheus (F6-1) + webhook de auditoria (F7-5): callbacks compostos
-  const collector = opts.metrics !== undefined ? new MetricsCollector(opts.metrics) : undefined;
-  const webhookUrl = config.team?.auditWebhook;
+  const collector = opts.runtime === undefined && opts.metrics !== undefined ? new MetricsCollector(opts.metrics) : undefined;
+  const webhookUrl = opts.runtime === undefined ? config.team?.auditWebhook : undefined;
   const ledger = opts.runtime?.ledger ?? new Ledger(ledgerPath, {
     ...(collector === undefined ? {} : { onRecord: collector.onLedgerRecord }),
     ...(opts.warnedNoPrice === undefined ? {} : { warnedNoPrice: opts.warnedNoPrice }),
@@ -1367,7 +1414,7 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
     ...(config.shell?.default === undefined ? {} : { shellDefault: config.shell.default }),
     ...(config.shell?.rules === undefined ? {} : { rules: config.shell.rules }),
     ...(config.shell?.approvals === undefined ? {} : { approvals: config.shell.approvals }),
-    configPath: opts.configPath,
+    configPath: opts.runtime === undefined ? opts.configPath : opts.approvalConfigPath,
     ...(config.shell?.externalDirectory === undefined ? {} : { externalDirectory: config.shell.externalDirectory }),
   });
   // `bypass` é perigoso: avisa uma vez e deixa a ativação no audit sanitizado (I-04, #268).
