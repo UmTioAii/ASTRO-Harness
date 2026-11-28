@@ -102,6 +102,8 @@ interface ChildRecord {
   readonly context: SubagentCallContext;
   readonly worker: ChildGeneration;
   settled: boolean;
+  /** Tracked runner/observer so a bounded close awaits it (spec §5). */
+  drive?: Promise<void>;
 }
 
 interface ParentEpoch {
@@ -208,15 +210,28 @@ class Runtime implements SubagentRuntime {
       else controller.signal.addEventListener("abort", () => reject(new AdmissionAborted(abortCode)), { once: true });
     });
     let worker: ChildGeneration | undefined;
+    let factoryError: unknown;
     let admitted = false;
-    const opening = this.#deps.openGeneration(request).then(
-      (generation) => { worker = generation; return generation; },
-      () => undefined,
-    );
+    // The promise boundary also catches synchronous factory throws (I-03: the
+    // raw factory message must never escape execute()); the refusal stays classified.
+    const opening = (async (): Promise<ChildGeneration | undefined> => {
+      try {
+        const generation = await this.#deps.openGeneration(request);
+        worker = generation;
+        return generation;
+      } catch (error) {
+        factoryError = error;
+        return undefined;
+      }
+    })();
     try {
       await Promise.race([opening, aborted]);
+      if (worker === undefined) {
+        if (controller.signal.aborted) throw new AdmissionAborted(abortCode);
+        throw factoryError ?? new Error("generation factory failed");
+      }
       // Recheck closing after the factory resolves: no start past this boundary.
-      if (this.#closing || parent.closed || controller.signal.aborted || worker === undefined) throw new AdmissionAborted(abortCode);
+      if (this.#closing || parent.closed || controller.signal.aborted) throw new AdmissionAborted(abortCode);
       const record: ChildRecord = { childSessionID, generation: 1, controller, request, context, worker, settled: false };
       // Register job/controller/observer BEFORE start (spec §4).
       parent.children.set(childSessionID, record);
@@ -231,8 +246,10 @@ class Runtime implements SubagentRuntime {
         hash: promptHash,
         durationMs: Date.now() - started,
       });
+      // Recheck immediately before start: an audit callback may have closed us.
+      if (this.#closing || parent.closed || controller.signal.aborted) throw new AdmissionAborted(abortCode);
       admitted = true;
-      void this.#drive(record, operation.prompt, parent);
+      record.drive = this.#drive(record, operation.prompt, parent);
       return { isError: false, sessionID: childSessionID, generation: record.generation, status: "running" };
     } catch (error) {
       this.#rootReserved -= 1;
@@ -243,8 +260,13 @@ class Runtime implements SubagentRuntime {
       this.#audit(context, "subagent.refused", { parentSessionID: parent.parentSessionID, code, hash: promptHash, durationMs: Date.now() - started });
       return refusal(code, "admission failed before start");
     } finally {
-      // A factory that resolves after the rollback is closed, never started.
-      void opening.then((generation) => { if (generation !== undefined && !admitted) void generation.close().catch(() => {}); });
+      // A factory that resolves after the rollback is closed, never started; a
+      // throwing close is contained so cleanup can never crash the host (I-03).
+      void opening.then(async (generation) => {
+        if (generation !== undefined && !admitted) {
+          try { await generation.close(); } catch { /* best-effort late cleanup */ }
+        }
+      }).catch(() => {});
     }
   }
 
@@ -268,8 +290,9 @@ class Runtime implements SubagentRuntime {
     record.settled = true;
     this.#rootReserved -= 1;
     this.#audit(record.context, "subagent.settled", { parentSessionID: parent.parentSessionID, childSessionID: record.childSessionID, generation: record.generation, status: outcome.status, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
-    // The observer was installed at admission, so even a fast completion lands here.
-    parent.deliver(outcome);
+    // The observer was installed at admission, so even a fast completion lands
+    // here; a closed epoch invalidates pending deliveries (spec §5).
+    if (!parent.closed) parent.deliver(outcome);
   }
 
   #audit(context: { run: string; agent: string }, tipo: string, payload: Record<string, unknown>): void {
@@ -283,14 +306,22 @@ class Runtime implements SubagentRuntime {
   async #closeParent(epoch: ParentEpoch): Promise<void> {
     if (epoch.closePromise !== undefined) return epoch.closePromise;
     epoch.closed = true;
-    epoch.controller.abort();
     epoch.closePromise = (async () => {
+      // Publish the shared promise before any abort listener can reenter close.
+      await Promise.resolve();
+      epoch.controller.abort();
       await Promise.allSettled([...epoch.pending]);
       const budget = this.#deps.closeTimeoutMs ?? DEFAULT_CLOSE_TIMEOUT_MS;
       const closeChildren = async (): Promise<void> => {
-        for (const record of epoch.children.values()) {
-          try { await record.worker.close(); } catch { /* bounded best effort */ }
-        }
+        // Await runners/observers and close resources inside the same bound: a
+        // runner that ignores cancellation must not block `worker.close()`.
+        const runners = Promise.allSettled([...epoch.children.values()].map((record) => record.drive).filter((drive): drive is Promise<void> => drive !== undefined));
+        const resources = (async (): Promise<void> => {
+          for (const record of epoch.children.values()) {
+            try { await record.worker.close(); } catch { /* bounded best effort */ }
+          }
+        })();
+        await Promise.all([runners, resources]);
       };
       const finished = await Promise.race([
         closeChildren().then(() => true),
@@ -300,7 +331,7 @@ class Runtime implements SubagentRuntime {
         this.#audit({ run: "subagent-runtime", agent: "runtime" }, "subagent.close", { parentSessionID: epoch.parentSessionID, code: "close_timeout" });
       }
       epoch.children.clear();
-      this.#rootReserved -= 1; // release the epoch's root slot
+      this.#rootReserved -= 1; // release the epoch's root slot exactly once
       this.#parents.delete(epoch.parentSessionID);
     })();
     return epoch.closePromise;
@@ -309,9 +340,11 @@ class Runtime implements SubagentRuntime {
   async close(): Promise<void> {
     if (this.#closePromise !== undefined) return this.#closePromise;
     this.#closing = true;
-    // Abort every suspended admission before awaiting it (spec §5).
-    this.#closeController.abort();
     this.#closePromise = (async () => {
+      // Publish before aborting: a close listener may reenter `close()`.
+      await Promise.resolve();
+      // Abort every suspended admission before awaiting it (spec §5).
+      this.#closeController.abort();
       await Promise.allSettled([...this.#pending]);
       for (const epoch of [...this.#parents.values()]) await this.#closeParent(epoch);
     })();
