@@ -32,6 +32,8 @@ Objetivo: apontar o documento certo para cada tarefa.
 | `docs/superpowers/specs/` | Antes de implementar uma frente aprovada; anexos em `2026-11-08-anexos-attachments-design.md` (#392) | 1 por frente |
 | `docs/alpha.5-roadmap.md` | **Roadmap atual**: ordem, dependências e decisões do pacote alpha.5 | ~290, exceção temporária registrada no próprio roadmap |
 | `docs/alpha.6-provider-lifecycle.md` | Provider, model and credential lifecycle: what alpha.6 adopts, rejects and still has to decide (#668) | ~58 |
+| `docs/superpowers/specs/2026-11-27-provider-lifecycle-design.md` | #668: turn/config snapshots, broken references, attempts, removal, doctor and served models | ~110 |
+| `docs/superpowers/plans/2026-11-28-provider-lifecycle.md` | #668: task-by-task RED/GREEN implementation and review plan | ~140 |
 | `docs/superpowers/specs/2026-11-21-limits-and-profiles.md` | S1/P0: limites, schema 2.0.0 e perfis Default/Control | ~127 |
 | `docs/superpowers/specs/2026-11-21-setup-wizard.md` | S1b/P0: setup da primeira execução por camada (#611) | ~78 |
 | `docs/superpowers/specs/2026-11-21-host-shell.md` | S2/P0.5: shell no host, scanner e aprovações | ~124 |
