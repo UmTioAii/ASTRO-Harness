@@ -78,7 +78,8 @@ function setup(opts: { maxActive?: number; spawnLimit?: number; closeTimeoutMs?:
     auditor,
     maxActive: opts.maxActive ?? 3,
     spawnLimit: opts.spawnLimit ?? 8,
-    ...(opts.closeTimeoutMs === undefined ? {} : { closeTimeoutMs: opts.closeTimeoutMs }),
+    // A small default budget keeps held runners fast; production defaults to 10s.
+    closeTimeoutMs: opts.closeTimeoutMs ?? 25,
     openGeneration: factory,
   };
   return {
@@ -326,9 +327,151 @@ describe("subagent runtime admission (#696, spec §4)", () => {
     expect(h.requests).toHaveLength(1);
   });
 
+  test("synchronous factory throw returns a classified refusal and rolls back (retry admitted)", async () => {
+    let calls = 0;
+    let h!: Harness;
+    h = setup({
+      maxActive: 2,
+      spawnLimit: 1,
+      factory: (request) => {
+        calls += 1;
+        if (calls === 1) throw new Error("sync factory failure");
+        h.requests.push(request);
+        const generation = fakeGeneration();
+        h.generations.push(generation);
+        return Promise.resolve(generation);
+      },
+    });
+    const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: () => {} });
+    // Must resolve with a classified refusal, never reject out of execute().
+    const first = await parent.execute({ ...CREATE }, ctx(h.cwd, { snapshot: SNAPSHOT }));
+    expect(first).toMatchObject({ isError: true, code: "child_failed" });
+    expect(first).not.toHaveProperty("sessionID");
+    // The raw factory message must never escape into the refusal (I-03).
+    expect(JSON.stringify(first)).not.toContain("sync factory failure");
+    const retry = await parent.execute({ ...CREATE }, ctx(h.cwd, { snapshot: SNAPSHOT }));
+    expect(retry).toMatchObject({ isError: false, status: "running" });
+    expect(calls).toBe(2);
+    h.generations[0]!.runGate!.resolve({ final: true, messages: [] });
+    await flush();
+    await h.runtime.close();
+  });
+
+  test("asynchronous factory rejection maps to child_failed, not close_timeout", async () => {
+    let calls = 0;
+    let h!: Harness;
+    h = setup({
+      maxActive: 2,
+      spawnLimit: 1,
+      factory: (request) => {
+        calls += 1;
+        if (calls === 1) return Promise.reject(new Error("async factory failure"));
+        h.requests.push(request);
+        const generation = fakeGeneration();
+        h.generations.push(generation);
+        return Promise.resolve(generation);
+      },
+    });
+    const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: () => {} });
+    const first = await parent.execute({ ...CREATE }, ctx(h.cwd, { snapshot: SNAPSHOT }));
+    expect(first).toMatchObject({ isError: true, code: "child_failed" });
+    expect(JSON.stringify(first)).not.toContain("async factory failure");
+    const retry = await parent.execute({ ...CREATE }, ctx(h.cwd, { snapshot: SNAPSHOT }));
+    expect(retry).toMatchObject({ isError: false, status: "running" });
+    expect(calls).toBe(2);
+    h.generations[0]!.runGate!.resolve({ final: true, messages: [] });
+    await flush();
+    await h.runtime.close();
+  });
+
+  test("closing during the admission audit never starts the worker", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "astro-subagent-runtime-"));
+    let runtimeRef: ReturnType<typeof createSubagentRuntime> | undefined;
+    const auditor = new Auditor(join(cwd, "audit.jsonl"), {
+      onEvent: (event) => { if (event.tipo === "subagent.admitted") void runtimeRef?.close(); },
+    });
+    const generations: FakeGeneration[] = [];
+    const deps: SubagentRuntimeDeps = {
+      auditor,
+      maxActive: 3,
+      spawnLimit: 8,
+      closeTimeoutMs: 20,
+      openGeneration: () => { const generation = fakeGeneration(); generations.push(generation); return Promise.resolve(generation); },
+    };
+    const runtime = createSubagentRuntime(deps);
+    runtimeRef = runtime;
+    const parent = runtime.openParent({ parentSessionID: "p1", deliver: () => {} });
+    const result = await parent.execute({ ...CREATE }, ctx(cwd, { snapshot: SNAPSHOT }));
+    // The close lands between registration/audit and start: rollback, no start.
+    expect(result).toMatchObject({ isError: true, code: "close_timeout" });
+    expect(generations[0]!.runCalls).toBe(0);
+    expect(generations[0]!.closeCalls).toBe(1);
+  });
+
+  test("reentrant parent close closes once and releases the epoch slot once", async () => {
+    let h!: Harness;
+    let parentRef!: ReturnType<Harness["runtime"]["openParent"]>;
+    h = setup({
+      maxActive: 2,
+      spawnLimit: 8,
+      closeTimeoutMs: 20,
+      factory: (request) => {
+        h.requests.push(request);
+        const generation = fakeGeneration();
+        h.generations.push(generation);
+        // Reentrant close triggered by the admission signal itself.
+        request.signal.addEventListener("abort", () => { void parentRef.close(); }, { once: true });
+        return Promise.resolve(generation);
+      },
+    });
+    parentRef = h.runtime.openParent({ parentSessionID: "p1", deliver: () => {} });
+    await parentRef.execute({ ...CREATE }, ctx(h.cwd, { snapshot: SNAPSHOT }));
+    await parentRef.close();
+    expect(h.generations[0]!.closeCalls).toBe(1);
+    // Cap 2 with the child still non-settled: exactly one slot is free, so one
+    // replacement epoch fits and the next one is refused.
+    const replacement = h.runtime.openParent({ parentSessionID: "p2", deliver: () => {} });
+    expect(() => h.runtime.openParent({ parentSessionID: "p3", deliver: () => {} })).toThrow();
+    await replacement.close();
+    await h.runtime.close();
+  });
+
+  test("late settlement after parent close releases the slot but never delivers", async () => {
+    const h = setup({ maxActive: 3, spawnLimit: 8, closeTimeoutMs: 20 });
+    const delivered: SubagentResult[] = [];
+    const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: (o) => delivered.push(o) });
+    await parent.execute({ ...CREATE }, ctx(h.cwd, { snapshot: SNAPSHOT }));
+    // Bounded close resolves while the runner is still held; the epoch is closed.
+    await parent.close();
+    h.generations[0]!.runGate!.resolve({ final: true, messages: [] });
+    await flush();
+    expect(delivered).toHaveLength(0);
+    await h.runtime.close();
+  });
+
+  test("a synchronously throwing late close is contained", async () => {
+    let h!: Harness;
+    const factoryGate = gate<ChildGeneration>();
+    h = setup({ factory: (request) => { h.requests.push(request); return factoryGate.promise; } });
+    const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: () => {} });
+    const ac = new AbortController();
+    const pending = parent.execute({ ...CREATE }, ctx(h.cwd, { snapshot: SNAPSHOT, signal: ac.signal }));
+    await flush();
+    ac.abort();
+    const aborted = await pending;
+    expect(aborted).toMatchObject({ isError: true, code: "foreground_timeout" });
+    const late = fakeGeneration();
+    late.close = () => { throw new Error("LATE_CLOSE_SECRET_CANARY"); };
+    factoryGate.resolve(late);
+    // The buggy runtime printed the canary in an unhandled rejection and exited 1.
+    await flush();
+    expect(late.runCalls).toBe(0);
+    await h.runtime.close();
+  });
+
   test("parent close cancels only its own children", async () => {
     // Cap 5: two parent epochs + two children + one later admission all fit.
-    const h = setup({ maxActive: 5, spawnLimit: 8, closeTimeoutMs: 1_000 });
+    const h = setup({ maxActive: 5, spawnLimit: 8, closeTimeoutMs: 25 });
     const p1 = h.runtime.openParent({ parentSessionID: "p1", deliver: () => {} });
     const p2 = h.runtime.openParent({ parentSessionID: "p2", deliver: () => {} });
     await p1.execute({ ...CREATE }, ctx(h.cwd, { snapshot: SNAPSHOT }));
