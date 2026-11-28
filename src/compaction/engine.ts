@@ -276,7 +276,7 @@ export async function compactSession(input: CompactInput): Promise<CompactResult
   }
 
   const summary = reduction.level === 5
-    ? "histórico antigo omitido (redução 5)"
+    ? "older history omitted (reduction 5)"
     : await input.summarize([
       { role: "system", content: SUMMARY_PROMPT },
       // ADR-0027: o resumidor recebe o histórico já redigido (I-03).
