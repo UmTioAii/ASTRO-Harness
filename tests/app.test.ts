@@ -2,10 +2,11 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Auditor } from "../src/audit";
+import { Auditor, type AuditEvent } from "../src/audit";
 import { maxRoundsMessage, runTask, type RunOptions } from "../src/core/app";
 import { Registry } from "../src/core/registry";
 import { Ledger } from "../src/ledger";
+import { Metrics } from "../src/metrics";
 import * as profiles from "../src/providers/profiles";
 import { testEnv } from "./setup";
 
@@ -35,6 +36,16 @@ function writeConfig(dir: string, baseUrl: string): string {
     paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
   }, null, 2));
   return path;
+}
+
+function frozenRuntime(configPath: string, cwd: string, env: Record<string, string | undefined>) {
+  const effective = profiles.loadEffectiveConfig(configPath, { env });
+  return {
+    effective,
+    registry: new Registry(effective.config),
+    audit: new Auditor(join(cwd, ".astro", "audit.jsonl")),
+    ledger: new Ledger(join(cwd, ".astro", "ledger.jsonl")),
+  };
 }
 
 test("happy path: tarefa com tool roda ponta a ponta", async () => {
@@ -228,6 +239,94 @@ test("runTask uses an injected runtime", async () => {
       } finally {
         loader.mockRestore();
       }
+    },
+  );
+});
+
+test("frozen runtime keeps audit webhook fan-out", async () => {
+  await withMockProvider(
+    () => ({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }),
+    async (baseUrl) => {
+      const received: AuditEvent[] = [];
+      let complete!: () => void;
+      const completed = new Promise<void>((resolve) => { complete = resolve; });
+      const webhook = Bun.serve({
+        port: 0,
+        async fetch(req): Promise<Response> {
+          const event = JSON.parse(await req.text()) as AuditEvent;
+          received.push(event);
+          if (event.tipo === "run.completed") complete();
+          return Response.json({});
+        },
+      });
+      try {
+        const dir = mkdtempSync(join(tmpdir(), "astro-app-runtime-webhook-"));
+        const configPath = writeConfig(dir, baseUrl);
+        const raw = JSON.parse(readFileSync(configPath, "utf8")) as Record<string, unknown>;
+        raw.team = { auditWebhook: `http://127.0.0.1:${webhook.port}/audit` };
+        writeFileSync(configPath, JSON.stringify(raw));
+        const env = testEnv({ TEST_KEY: "test-key" });
+        const runtime = frozenRuntime(configPath, dir, env);
+
+        const report = await runTask({ runtime, task: "x", cwd: dir, env });
+        expect(report.final).toBe("ok");
+        await Promise.race([completed, new Promise<void>((resolve) => setTimeout(resolve, 250))]);
+        expect(received.map((event) => event.tipo)).toContain("run.completed");
+      } finally {
+        webhook.stop(true);
+      }
+    },
+  );
+});
+
+test("frozen runtime keeps ledger metrics fan-out", async () => {
+  await withMockProvider(
+    () => ({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }),
+    async (baseUrl) => {
+      const dir = mkdtempSync(join(tmpdir(), "astro-app-runtime-metrics-"));
+      const configPath = writeConfig(dir, baseUrl);
+      const env = testEnv({ TEST_KEY: "test-key" });
+      const runtime = frozenRuntime(configPath, dir, env);
+      const metrics = new Metrics();
+
+      const report = await runTask({ runtime, task: "x", cwd: dir, env, metrics });
+      expect(report.final).toBe("ok");
+      const rendered = metrics.render();
+      expect(rendered).toContain('astro_tokens_total{direction="in",model="mock-1",provider="mock"} 10');
+      expect(rendered).toContain('astro_tokens_total{direction="out",model="mock-1",provider="mock"} 5');
+    },
+  );
+});
+
+test("frozen runtime persists an always shell approval to approvalConfigPath", async () => {
+  await withMockProvider(
+    (call) => call === 1
+      ? { choices: [{ message: { content: "", tool_calls: [{ id: "c1", type: "function", function: { name: "run_command", arguments: JSON.stringify({ command: "echo ok" }) } }] } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }
+      : { choices: [{ message: { content: "approved" } }], usage: { prompt_tokens: 5, completion_tokens: 2 } },
+    async (baseUrl) => {
+      const dir = mkdtempSync(join(tmpdir(), "astro-app-runtime-approval-"));
+      const configPath = writeConfig(dir, baseUrl);
+      const raw = JSON.parse(readFileSync(configPath, "utf8")) as {
+        agent: { tools: string[] };
+        shell?: unknown;
+      };
+      raw.agent.tools = ["run_command"];
+      raw.shell = { rules: [{ match: "*", effect: "ask" }] };
+      writeFileSync(configPath, JSON.stringify(raw));
+      const env = testEnv({ TEST_KEY: "test-key" });
+      const runtime = frozenRuntime(configPath, dir, env);
+
+      const report = await runTask({
+        runtime,
+        approvalConfigPath: configPath,
+        approveTool: () => "always",
+        task: "x",
+        cwd: dir,
+        env,
+      });
+      expect(report.final).toBe("approved");
+      const saved = JSON.parse(readFileSync(configPath, "utf8")) as { shell?: { approvals?: unknown } };
+      expect(saved.shell?.approvals).toEqual([{ match: "echo *", effect: "allow" }]);
     },
   );
 });

@@ -80,7 +80,10 @@ function completion(model: string | undefined): Response {
   });
 }
 
-function snapshotFixture(handler?: (call: number, body: RequestBody) => Response) {
+function snapshotFixture(
+  handler?: (call: number, body: RequestBody) => Response,
+  attachmentMaxBytes?: { old: number; new: number },
+) {
   const cwd = mkdtempSync(join(tmpdir(), "astro-turn-snapshot-"));
   const home = mkdtempSync(join(tmpdir(), "astro-turn-snapshot-home-"));
   const configPath = join(cwd, "astro.config.json");
@@ -125,6 +128,9 @@ function snapshotFixture(handler?: (call: number, body: RequestBody) => Response
         },
       }],
       agent: { model: `${provider}/${id}`, maxSteps: 2, tools: [] },
+      ...(attachmentMaxBytes === undefined ? {} : {
+        attachments: { artifactMaxBytes: next ? attachmentMaxBytes.new : attachmentMaxBytes.old },
+      }),
       paths: {
         audit: `.astro/${version}-audit.jsonl`,
         ledger: `.astro/${version}-ledger.jsonl`,
@@ -160,6 +166,18 @@ function imageAttachment(cwd: string): LoadedAttachment {
     mediaType: "image/png",
     data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
     hash: "0".repeat(64),
+  };
+}
+
+function anotherImageAttachment(cwd: string): LoadedAttachment {
+  const image = imageAttachment(cwd);
+  return {
+    ...image,
+    path: join(cwd, "b.png"),
+    name: "b.png",
+    sizeBytes: image.sizeBytes + 1,
+    hash: "1".repeat(64),
+    data: Buffer.from([...Buffer.from(image.data, "base64"), 0]).toString("base64"),
   };
 }
 
@@ -222,6 +240,37 @@ test("freezes the snapshot during attachment approval", async () => {
     expectOldTurn(first, requests, paths);
     const second = await session.send("second");
     expectNewTurn(second, requests, paths);
+  } finally {
+    approval.resolve();
+    session.close();
+    stop();
+  }
+});
+
+test("adopts reloaded attachment limits without rewriting the active turn", async () => {
+  const approval = deferred();
+  const approvalStarted = deferred();
+  const { cwd, requests, paths, session, writeNew, stop } = snapshotFixture(undefined, { old: 200, new: 10 });
+  try {
+    const pending = session.send("first", undefined, undefined, undefined, {
+      attachments: [imageAttachment(cwd)],
+      approveAttachment: () => {
+        approvalStarted.resolve();
+        return approval.promise.then(() => true);
+      },
+    });
+    await approvalStarted.promise;
+    writeNew();
+    session.reload();
+    approval.resolve();
+
+    const first = await pending;
+    expectOldTurn(first, requests, paths);
+    await expect(session.send("second", undefined, undefined, undefined, {
+      attachments: [anotherImageAttachment(cwd)],
+      approveAttachment: () => true,
+    })).rejects.toMatchObject({ code: "attachment_too_large" });
+    expect(requests.map((request) => request.model)).toEqual(["m1"]);
   } finally {
     approval.resolve();
     session.close();
