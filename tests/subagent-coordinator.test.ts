@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Auditor } from "../src/audit";
+import { Auditor, type AuditEvent } from "../src/audit";
 import {
   ChildCoordinator,
   CoordinatorAdmissionError,
@@ -391,9 +391,9 @@ interface RuntimeHarness {
   auditText: () => string;
 }
 
-function runtimeHarness(factory: (request: OpenGenerationRequest) => Promise<ChildGeneration>): RuntimeHarness {
+function runtimeHarness(factory: (request: OpenGenerationRequest) => Promise<ChildGeneration>, onEvent?: (event: AuditEvent) => void): RuntimeHarness {
   const cwd = mkdtempSync(join(tmpdir(), "astro-subagent-coordinator-"));
-  const auditor = new Auditor(join(cwd, "audit.jsonl"));
+  const auditor = new Auditor(join(cwd, "audit.jsonl"), { onEvent });
   const requests: OpenGenerationRequest[] = [];
   const delivered: SubagentResult[] = [];
   const runtime = createSubagentRuntime({
@@ -514,6 +514,52 @@ describe("runtime control and real ToolExecutor foreground behavior (#703)", () 
     expect(JSON.stringify(h.delivered)).not.toContain(canary);
     expect(h.auditText()).not.toContain(canary);
     await h.runtime.close();
+  });
+
+  test("wait aborted reentrantly by the settled audit receives the shared completed outcome", async () => {
+    const worker = new FakeWorker();
+    const ac = new AbortController();
+    const h = runtimeHarness(() => Promise.resolve(worker), (event) => {
+      if (event.tipo === "subagent.settled") ac.abort();
+    });
+    const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: (outcome) => h.delivered.push(outcome) });
+    const created = await parent.execute(CREATE, CONTEXT);
+    const sessionID = (created as AnyRecord).sessionID as string;
+    const waiting = parent.execute({ action: "wait", sessionID, timeoutMs: 1_000 }, { ...CONTEXT, signal: ac.signal });
+    worker.gates[0]!.resolve(completed([{ role: "assistant", content: "settled" }]));
+    await flush();
+    const interrupted = await waiting;
+    const later = await parent.execute({ action: "wait", sessionID, timeoutMs: 1 }, CONTEXT);
+    await h.runtime.close();
+    expect(interrupted).toMatchObject({ isError: false, status: "completed", output: "settled" });
+    expect(interrupted).toBe(later);
+    expect(h.delivered).toHaveLength(0);
+    expect(worker.closeCalls).toBe(1);
+    expect(h.requests[0]!.signal.aborted).toBe(false);
+  });
+
+  test("wait aborted reentrantly by resource close keeps the outcome and pre-close delivery decision", async () => {
+    const worker = new FakeWorker();
+    const ac = new AbortController();
+    worker.close = async () => {
+      worker.closeCalls += 1;
+      ac.abort();
+    };
+    const h = runtimeHarness(() => Promise.resolve(worker));
+    const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: (outcome) => h.delivered.push(outcome) });
+    const created = await parent.execute(CREATE, CONTEXT);
+    const sessionID = (created as AnyRecord).sessionID as string;
+    const waiting = parent.execute({ action: "wait", sessionID, timeoutMs: 1_000 }, { ...CONTEXT, signal: ac.signal });
+    worker.gates[0]!.resolve(completed([{ role: "assistant", content: "settled" }]));
+    await flush();
+    const interrupted = await waiting;
+    const later = await parent.execute({ action: "wait", sessionID, timeoutMs: 1 }, CONTEXT);
+    await h.runtime.close();
+    expect(interrupted).toMatchObject({ isError: false, status: "completed", output: "settled" });
+    expect(interrupted).toBe(later);
+    expect(h.delivered).toHaveLength(0);
+    expect(worker.closeCalls).toBe(1);
+    expect(h.requests[0]!.signal.aborted).toBe(false);
   });
 
   test("a concurrent continuation is refused during provisional admission and the admitted prompt runs after success", async () => {
