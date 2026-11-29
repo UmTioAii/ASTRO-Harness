@@ -58,12 +58,13 @@ describe("atomic parent outcome inbox (#708)", () => {
     const publication = settle(inbox, record, outcome);
     expect(publication.deliver).toBe(false);
     expect(record.state).toBe("wait-claimed");
-    expect(await first).toBe(outcome);
-    expect(await second).toBe(outcome);
-    expect(Object.isFrozen(outcome)).toBe(true);
+    const published = publication.record.outcome;
+    expect(await first).toBe(published);
+    expect(await second).toBe(published);
+    expect(Object.isFrozen(published)).toBe(true);
     expect(record.state).toBe("delivered");
     expect(settle(inbox, record, outcome).deliver).toBe(false);
-    expect(await inbox.wait("child", 1, undefined, 1)).toBe(outcome);
+    expect(await inbox.wait("child", 1, undefined, 1)).toBe(published);
     expect(inbox.ready()).toHaveLength(0);
   });
 
@@ -74,7 +75,7 @@ describe("atomic parent outcome inbox (#708)", () => {
     expect(settle(inbox, record, outcome).deliver).toBe(true);
     expect(record.state).toBe("inbox-claimed");
     expect(settle(inbox, record, outcome).deliver).toBe(false);
-    expect(await inbox.wait("child", 1, undefined, 1)).toBe(outcome);
+    expect(await inbox.wait("child", 1, undefined, 1)).toBe(record.outcome);
     expect(record.state).toBe("inbox-claimed");
     expect(inbox.ready()).toEqual([record]);
     inbox.delivered(record);
@@ -97,7 +98,7 @@ describe("atomic parent outcome inbox (#708)", () => {
     const outcome = completed("second", 1, "published");
     expect(settle(inbox, second, outcome).deliver).toBe(false);
     secondAbort.abort();
-    expect(await live).toBe(outcome);
+    expect(await live).toBe(second.outcome);
     expect(second.state).toBe("delivered");
   });
 
@@ -109,7 +110,7 @@ describe("atomic parent outcome inbox (#708)", () => {
     expect(await timedOut).toMatchObject({ status: "running" });
     const outcome = completed("child", 1);
     expect(settle(inbox, record, outcome).deliver).toBe(false);
-    expect(await live).toBe(outcome);
+    expect(await live).toBe(record.outcome);
   });
 
   test("foreground preclaim survives cancellation and expiry without an automatic wake", async () => {
@@ -183,6 +184,85 @@ describe("atomic parent outcome inbox (#708)", () => {
   });
 });
 
+describe("public outcome sanitization (#708 review)", () => {
+  const secret = ["s", "k", "-"].join("") + "live-review-0123456789abcdef";
+
+  test("a live waiter receives the same normalized frozen publication as later readers", async () => {
+    const inbox = await makeInbox();
+    const record = inbox.register("child", 1);
+    const waiting = inbox.wait("child", 1, undefined, 1_000);
+    const raw = completed("child", 1, `provider/prompt canary ${secret}`);
+    const publication = settle(inbox, record, raw);
+    const published = publication.record.outcome;
+    expect(published).not.toBe(raw);
+    expect(published).toMatchObject({
+      isError: false, sessionID: "child", generation: 1, status: "completed",
+      output: "provider/prompt canary [REDACTED]", truncated: false,
+    });
+    expect(Object.isFrozen(published)).toBe(true);
+    expect(await waiting).toBe(published);
+    expect(await inbox.wait("child", 1, undefined, 1)).toBe(published);
+  });
+
+  test("post-settlement wait preserves keyed failure metadata without retracting observer delivery", async () => {
+    const inbox = await makeInbox();
+    const record = inbox.register("child", 4);
+    const raw: SubagentResult = {
+      isError: true, code: "child_failed", sessionID: "child", generation: 4,
+      status: "failed", truncated: false, error: `provider failed ${secret}`, queuedFollowUpDropped: true,
+    };
+    expect(settle(inbox, record, raw).deliver).toBe(true);
+    const published = record.outcome;
+    expect(published).toMatchObject({
+      isError: true, code: "child_failed", sessionID: "child", generation: 4,
+      status: "failed", error: "provider failed [REDACTED]", queuedFollowUpDropped: true,
+    });
+    expect(await inbox.wait("child", 4, undefined, 1)).toBe(published);
+    expect(record.state).toBe("inbox-claimed");
+  });
+
+  test("update and discard publish normalized immutable outcomes to their live waiters", async () => {
+    const inbox = await makeInbox();
+    const updated = inbox.register("updated", 1);
+    const updatedWait = inbox.wait("updated", 1, undefined, 1_000);
+    const rawUpdate: SubagentResult = {
+      isError: false, sessionID: "updated", generation: 1, status: "cancelled",
+      truncated: false, output: `local provider ${secret}`, queuedFollowUpDropped: true,
+    };
+    expect(inbox.update("updated", 1, rawUpdate)).toBe(true);
+    expect(updated.outcome).not.toBe(rawUpdate);
+    expect(updated.outcome).toMatchObject({ output: "local provider [REDACTED]", queuedFollowUpDropped: true });
+    expect(Object.isFrozen(updated.outcome)).toBe(true);
+    expect(await updatedWait).toBe(updated.outcome);
+
+    const discarded = inbox.register("discarded", 1);
+    const discardedWait = inbox.wait("discarded", 1, undefined, 1_000);
+    const rawDiscard = failed("discarded", 1, `admission provider ${secret}`);
+    inbox.discard("discarded", 1, rawDiscard);
+    expect(discarded.outcome).not.toBe(rawDiscard);
+    expect(discarded.outcome).toMatchObject({
+      isError: true, code: "child_failed", sessionID: "discarded", generation: 1,
+      status: "failed", error: "admission provider [REDACTED]",
+    });
+    expect(Object.isFrozen(discarded.outcome)).toBe(true);
+    expect(await discardedWait).toBe(discarded.outcome);
+  });
+
+  test("malformed or mismatched identity fails closed without leaking or fabricating IDs", async () => {
+    const malformed = { ...completed("keyed", 3, secret), status: "not-public" } as unknown as SubagentResult;
+    for (const raw of [completed("other", 99, secret), malformed]) {
+      const inbox = await makeInbox();
+      const record = inbox.register("keyed", 3);
+      settle(inbox, record, raw);
+      expect(record.outcome).toEqual({ isError: true, code: "child_failed", status: "failed", truncated: false, error: "" });
+      expect(record.outcome).not.toHaveProperty("sessionID");
+      expect(record.outcome).not.toHaveProperty("generation");
+      expect(JSON.stringify(record.outcome)).not.toContain(secret);
+      expect(Object.isFrozen(record.outcome)).toBe(true);
+    }
+  });
+});
+
 describe("bounded sanitized background notifications (#708)", () => {
   test("UTF-8 nested payloads honor 8191/8192/8193-byte boundaries", async () => {
     const { serializeSubagentNotificationBatch } = await loadDelivery();
@@ -235,14 +315,17 @@ describe("bounded sanitized background notifications (#708)", () => {
     const inbox = await makeInbox();
     const record = inbox.register("child", 7);
     settle(inbox, record, original);
+    const stored = record.outcome;
     const serialized = serializeSubagentNotificationBatch([record]);
     expect(serialized).not.toContain(secret);
     expect(serialized.split("</background-result>")).toHaveLength(2);
     const [payload] = payloads(serialized);
     expect(payload).toMatchObject({ isError: true, code: "child_failed", sessionID: "child", generation: 7, status: "failed" });
     expect(String(payload?.error)).toContain("[REDACTED]");
-    expect(record.outcome).toBe(original);
+    expect(record.outcome).not.toBe(original);
+    expect(record.outcome).toBe(stored);
     expect(record.outcome).toMatchObject({ truncated: false });
+    expect(JSON.stringify(record.outcome)).not.toContain(secret);
 
     const crossing = inbox.register("crossing", 1);
     settle(inbox, crossing, completed("crossing", 1, `${"x".repeat(8_180)}${secret}`));
@@ -362,6 +445,48 @@ describe("runtime/coordinator inbox integration (#708)", () => {
     await h.runtime.close();
   });
 
+  test("foreground audit-close abort after settlement preserves the immutable delivered outcome", async () => {
+    const ac = new AbortController();
+    const worker = new Worker();
+    const h = runtimeHarness([worker], (event) => { if (event.tipo === "subagent.settled") ac.abort(); });
+    const wakes: SubagentResult[] = [];
+    const parent = h.runtime.openParent({ parentSessionID: "foreground-audit", deliver: (outcome) => wakes.push(outcome) });
+    const pending = parent.execute({ ...CREATE, background: false, timeoutMs: 1_000 }, { ...CONTEXT, signal: ac.signal });
+    await flush();
+    worker.turn.resolve({ final: true, messages: [{ role: "assistant", content: "audit-close" }] });
+    const outcome = await pending;
+    const record = parent.inbox.get(h.requests[0]!.childSessionID, 1);
+    expect(outcome).toMatchObject({ status: "completed", output: "audit-close" });
+    expect(outcome).toBe(record?.outcome);
+    expect(Object.isFrozen(outcome)).toBe(true);
+    expect(record?.state).toBe("delivered");
+    expect(wakes).toHaveLength(0);
+    expect(worker.closeCalls).toBe(1);
+    await h.runtime.close();
+  });
+
+  test("foreground resource-close abort after settlement preserves the immutable delivered outcome", async () => {
+    const ac = new AbortController();
+    const worker = new Worker();
+    const originalClose = worker.close.bind(worker);
+    worker.close = async () => { await originalClose(); ac.abort(); };
+    const h = runtimeHarness([worker]);
+    const wakes: SubagentResult[] = [];
+    const parent = h.runtime.openParent({ parentSessionID: "foreground-close", deliver: (outcome) => wakes.push(outcome) });
+    const pending = parent.execute({ ...CREATE, background: false, timeoutMs: 1_000 }, { ...CONTEXT, signal: ac.signal });
+    await flush();
+    worker.turn.resolve({ final: true, messages: [{ role: "assistant", content: "resource-close" }] });
+    const outcome = await pending;
+    const record = parent.inbox.get(h.requests[0]!.childSessionID, 1);
+    expect(outcome).toMatchObject({ status: "completed", output: "resource-close" });
+    expect(outcome).toBe(record?.outcome);
+    expect(Object.isFrozen(outcome)).toBe(true);
+    expect(record?.state).toBe("delivered");
+    expect(wakes).toHaveLength(0);
+    expect(worker.closeCalls).toBe(1);
+    await h.runtime.close();
+  });
+
   test("late observers from a closed parent epoch cannot touch a reused parent ID", async () => {
     const worker = new Worker();
     const h = runtimeHarness([worker]);
@@ -394,6 +519,25 @@ describe("runtime/coordinator inbox integration (#708)", () => {
     expect(record?.state).toBe("inbox-claimed");
     parent.inbox.delivered(record!);
     expect(record?.state).toBe("delivered");
+    await h.runtime.close();
+  });
+
+  test("observer delivery and a later wait share the sanitized immutable publication", async () => {
+    const worker = new Worker();
+    const h = runtimeHarness([worker]);
+    const observed: SubagentResult[] = [];
+    const parent = h.runtime.openParent({ parentSessionID: "sanitized-observer", deliver: (outcome) => observed.push(outcome) });
+    const created = await parent.execute(CREATE, CONTEXT);
+    const secret = ["s", "k", "-"].join("") + "live-observer-0123456789abcdef";
+    worker.turn.resolve({ final: true, messages: [{ role: "assistant", content: `provider/prompt observer ${secret}` }] });
+    await flush();
+    const record = parent.inbox.get(created.sessionID!, 1);
+    expect(observed).toHaveLength(1);
+    expect(observed[0]).toBe(record?.outcome);
+    expect(observed[0]).toMatchObject({ output: "provider/prompt observer [REDACTED]" });
+    expect(JSON.stringify(observed[0])).not.toContain(secret);
+    expect(Object.isFrozen(observed[0])).toBe(true);
+    expect(await parent.execute({ action: "wait", sessionID: created.sessionID!, generation: 1, timeoutMs: 1 }, CONTEXT)).toBe(observed[0]);
     await h.runtime.close();
   });
 
