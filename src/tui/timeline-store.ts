@@ -11,6 +11,8 @@ export class TimelineTurnStore {
   #entries: TimelineEntry[] = [];
   #results: Record<string, string> = {};
   #status: TimelineTurnStatus = "running";
+  /** True while the current round's reasoning is being streamed as deltas (#679). */
+  #liveReasoning = false;
 
   constructor(id: string, prompt: string) {
     this.id = id;
@@ -25,27 +27,31 @@ export class TimelineTurnStore {
   apply(event: TurnEvent): boolean {
     switch (event.kind) {
       case "round.start":
+        // A new completion starts a new reasoning block (#679).
+        this.#liveReasoning = false;
         return false;
       case "reasoning": {
         // One block per completion; empty text never becomes a placeholder line.
         if (event.text.trim() === "") return false;
-        // A streamed delta may already hold this block: the final block replaces it.
+        // A streamed delta of this same completion may already hold the block: replace it.
         const last = this.#entries[this.#entries.length - 1];
-        if (last !== undefined && last.kind === "reasoning") {
+        if (this.#liveReasoning && last !== undefined && last.kind === "reasoning") {
           this.#entries = [...this.#entries.slice(0, -1), { kind: "reasoning", text: event.text }];
         } else {
           this.#entries = [...this.#entries, { kind: "reasoning", text: event.text }];
         }
+        this.#liveReasoning = false;
         return true;
       }
       case "reasoning.delta": {
-        // Live tail (#679): grow the current reasoning block, or open a new one.
+        // Live tail (#679): grow the current round's reasoning block, or open a new one.
         const last = this.#entries[this.#entries.length - 1];
-        if (last !== undefined && last.kind === "reasoning") {
+        if (this.#liveReasoning && last !== undefined && last.kind === "reasoning") {
           this.#entries = [...this.#entries.slice(0, -1), { ...last, text: last.text + event.text }];
         } else {
           this.#entries = [...this.#entries, { kind: "reasoning", text: event.text }];
         }
+        this.#liveReasoning = true;
         return true;
       }
       case "tool.start": {

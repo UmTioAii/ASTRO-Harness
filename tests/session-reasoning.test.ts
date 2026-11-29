@@ -103,12 +103,12 @@ describe("reasoning on the turn stream (#600)", () => {
   });
 
   test("streams reasoning deltas as reasoning.delta events before the final block and turn.end (#679)", async () => {
-    const s = setup([resp({ reasoning: "p1 p2", content: "ok" })]);
+    const s = setup([resp({ reasoning: "um dois", content: "ok" })]);
     const base = s.opts.provider;
     s.opts.provider = {
       complete: async (req) => {
-        req.onReasoningDelta?.("p1");
-        req.onReasoningDelta?.(" p2");
+        req.onReasoningDelta?.("um ");
+        req.onReasoningDelta?.("dois");
         return base.complete(req);
       },
     };
@@ -120,13 +120,13 @@ describe("reasoning on the turn stream (#600)", () => {
     expect(kinds(events)).toEqual(["round.start", "reasoning.delta", "reasoning.delta", "reasoning", "turn.end"]);
     const first = events[1]!;
     if (first.kind !== "reasoning.delta") throw new Error("expected reasoning.delta");
-    expect(first.text).toBe("p1");
+    expect(first.text).toBe("um");
     const second = events[2]!;
     if (second.kind !== "reasoning.delta") throw new Error("expected reasoning.delta");
-    expect(second.text).toBe(" p2");
+    expect(second.text).toBe(" dois");
     // The final whole block is still emitted (the timeline store replaces the entry with it).
     const block = events[3]!;
     if (block.kind !== "reasoning") throw new Error("expected reasoning");
-    expect(block.text).toBe("p1 p2");
+    expect(block.text).toBe("um dois");
   });
 });

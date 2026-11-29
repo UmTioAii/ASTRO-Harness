@@ -73,6 +73,7 @@ export class TurnEventStream {
   #closed = false;
   #reasoningRaw = "";
   #reasoningEmitted = "";
+  #reasoningCapped = false;
 
   constructor(opts: TurnEventStreamOptions) {
     this.#turnId = opts.turnId;
@@ -84,6 +85,7 @@ export class TurnEventStream {
     // A new completion starts a fresh reasoning buffer (#679).
     this.#reasoningRaw = "";
     this.#reasoningEmitted = "";
+    this.#reasoningCapped = false;
     if (this.#closed || this.#observer === undefined) return;
     this.#deliver({ kind: "round.start", turnId: this.#turnId, roundIndex, at: this.#at() });
   }
@@ -102,23 +104,37 @@ export class TurnEventStream {
    * tail that could still grow into a secret (`secretHoldbackIndex`, I-03).
    */
   reasoningDelta(raw: string): void {
-    if (this.#closed || this.#observer === undefined) return;
-    // Single cap point: the raw buffer stops at MAX_REASONING_CHARS with a marker,
-    // so the sanitized text never crosses the cap mid-stream (keeps the emitted
-    // prefix a prefix of the sanitized buffer, I-03).
-    const chars = Array.from(this.#reasoningRaw + raw);
-    this.#reasoningRaw = chars.length >= MAX_REASONING_CHARS
-      ? `${chars.slice(0, MAX_REASONING_CHARS - 1).join("")}…`
-      : chars.join("");
-    const clean = sanitizeReasoningText(this.#reasoningRaw);
+    if (this.#closed || this.#observer === undefined || this.#reasoningCapped) return;
+    // Bound memory without inventing a cap boundary inside a possible secret:
+    // the raw buffer freezes at 2x the cap and the sanitized/emitted side is
+    // capped below, after whole-buffer redaction (I-03).
+    const rawChars = Array.from(this.#reasoningRaw);
+    const rawRoom = MAX_REASONING_CHARS * 2 - rawChars.length;
+    if (rawRoom > 0) this.#reasoningRaw += Array.from(raw).slice(0, rawRoom).join("");
+    const clean = sanitizeBlockText(this.#reasoningRaw);
     if (clean.trim() === "") return;
     const emittable = clean.slice(0, secretHoldbackIndex(clean));
     // The emitted prefix is always a prefix of the sanitized buffer; if the
-    // invariant ever broke, skip this round instead of re-emitting text.
+    // invariant ever broke (redaction rewrote earlier text), skip instead of
+    // re-emitting or leaking.
     if (!emittable.startsWith(this.#reasoningEmitted)) return;
-    const tail = emittable.slice(this.#reasoningEmitted.length);
-    if (tail === "") return;
-    this.#reasoningEmitted = emittable;
+    const remaining = emittable.slice(this.#reasoningEmitted.length);
+    if (remaining === "") return;
+    const emittedChars = Array.from(this.#reasoningEmitted);
+    const emitRoom = MAX_REASONING_CHARS - emittedChars.length;
+    if (emitRoom <= 0) {
+      this.#reasoningCapped = true;
+      return;
+    }
+    const remainingChars = Array.from(remaining);
+    let tail: string;
+    if (remainingChars.length >= emitRoom) {
+      tail = `${remainingChars.slice(0, emitRoom - 1).join("")}…`;
+      this.#reasoningCapped = true;
+    } else {
+      tail = remaining;
+    }
+    this.#reasoningEmitted += tail;
     this.#deliver({ kind: "reasoning.delta", turnId: this.#turnId, text: tail, at: this.#at() });
   }
 

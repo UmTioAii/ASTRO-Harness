@@ -138,14 +138,14 @@ describe("TurnEventStream reasoning deltas (#679)", () => {
     const { events, stream } = collect();
     stream.roundStart(1);
     stream.reasoningDelta("passo ");
-    stream.reasoningDelta("um\nsegunda");
+    stream.reasoningDelta("um\nsegundo");
     stream.turnEnd("done", { inputTokens: 0, outputTokens: 0 });
 
     expect(kinds(events)).toEqual(["round.start", "reasoning.delta", "reasoning.delta", "turn.end"]);
     // The per-line trimEnd of the block sanitizer eats the first delta's trailing
     // space; the joined stream still reconstructs the full text.
-    expect(deltaTexts(events)).toEqual(["passo", " um\nsegunda"]);
-    expect(deltaTexts(events).join("")).toBe("passo um\nsegunda");
+    expect(deltaTexts(events)).toEqual(["passo", " um\nsegundo"]);
+    expect(deltaTexts(events).join("")).toBe("passo um\nsegundo");
   });
 
   test("redacts a PEM split across deltas: the partial body never reaches the observer (I-03)", () => {

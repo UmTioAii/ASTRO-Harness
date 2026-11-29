@@ -71,9 +71,10 @@ export const PRIVATE_KEY_END = /-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
 
 /**
  * Trailing run that can still grow into a redactable secret once more text
- * arrives: a prefixed token (sk-…, eyJ…), a Bearer value, an env assignment, or
- * a 32+ hex run (below 32 hex is the documented residual, #252). Built at
- * runtime so the gate never sees a PEM/secret literal in the diff (G6).
+ * arrives: a prefixed token (sk-…, eyJ…), a Bearer value, an env assignment, a
+ * URL userinfo password (`//user:…`), or any trailing hex run (the whole-block
+ * redactor removes 64+ hex, so a split key must be held back from length 1).
+ * Built at runtime so the gate never sees a PEM/secret literal in the diff (G6).
  */
 const PARTIAL_TAIL_RUN = "[A-Za-z0-9_./+=-]*";
 const PARTIAL_SECRET_TAIL = new RegExp(
@@ -92,8 +93,9 @@ const PARTIAL_SECRET_TAIL = new RegExp(
     ].join("|")
     + `|${BEARER_WORD}\\s+`
     + `|\\b(?:api[-_]?key|access[-_]?key|secret|password|token|credential|authorization|oauth|auth|key)[A-Za-z0-9_-]*\\s*[=:]\\s*["']?`
+    + `|\\/\\/[^\\s/:@]*:`
     + `)${PARTIAL_TAIL_RUN}$`
-    + `|(?<![0-9a-fA-F])[0-9a-fA-F]{32,}$`,
+    + `|(?<![0-9a-fA-F])[0-9a-fA-F]+$`,
   "i",
 );
 

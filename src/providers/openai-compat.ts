@@ -359,7 +359,9 @@ export class OpenAICompatProvider implements Provider {
       }
 
       const sse = (response.headers.get("content-type") ?? "").toLowerCase().includes("text/event-stream");
-      if (req.onToken !== undefined && sse) {
+      // Reasoning-only observers still need the SSE stream (#679): no onToken, no live answer.
+      const wantsStream = req.onToken !== undefined || req.onReasoningDelta !== undefined;
+      if (wantsStream && sse) {
         const activity = { chunks: 0 };
         try {
           const streamed = await this.streamResponse(req, response, req.onToken, net, activity);
@@ -447,7 +449,7 @@ export class OpenAICompatProvider implements Provider {
   private async streamResponse(
     req: CompletionRequest,
     response: Response,
-    onToken: (text: string) => void,
+    onToken: ((text: string) => void) | undefined,
     net: NetworkCall,
     activity: { chunks: number },
   ): Promise<CompletionResponse> {
@@ -507,7 +509,7 @@ export class OpenAICompatProvider implements Provider {
         if (typeof delta?.content === "string" && delta.content !== "") {
           content += delta.content;
           streamStarted.add(req);
-          onToken(delta.content);
+          onToken?.(delta.content);
         }
         for (const call of delta?.tool_calls ?? []) {
           // Prioriza o id; sem id, index; sem ambos, ordem de chegada (ou a única call aberta).
@@ -584,7 +586,7 @@ export class OpenAICompatProvider implements Provider {
         },
       }));
     }
-    if (req.onToken !== undefined) {
+    if (req.onToken !== undefined || req.onReasoningDelta !== undefined) {
       body.stream = true;
       body.stream_options = { include_usage: true };
     }
