@@ -71,6 +71,105 @@ describe("reasoning channel in the openai-compat adapter (#600)", () => {
     expect(response.usage.outputTokens).toBe(9);
   });
 
+  test("streaming delivers reasoning_content deltas live via onReasoningDelta, before the answer (#679)", async () => {
+    const chunks = [
+      `data: {"choices":[{"delta":{"reasoning_content":"passo "}}]}\n\n`,
+      `data: {"choices":[{"delta":{"reasoning_content":"um"}}]}\n\n`,
+      `data: {"choices":[{"delta":{"content":"ok"}}]}\n\n`,
+      "data: [DONE]\n\n",
+    ];
+    const body = new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk));
+        controller.close();
+      },
+    });
+    const provider = new OpenAICompatProvider({
+      baseUrl: "http://mock/v1",
+      reasoning: true,
+      fetchFn: async () => new Response(body, { headers: { "content-type": "text/event-stream" } }),
+    });
+
+    const order: string[] = [];
+    const reasoningDeltas: string[] = [];
+    const response = await provider.complete({
+      model: "m1",
+      messages: [message],
+      onToken: () => { order.push("token"); },
+      onReasoningDelta: (text) => { reasoningDeltas.push(text); order.push("reasoning"); },
+    });
+
+    expect(reasoningDeltas).toEqual(["passo ", "um"]);
+    // Deltas arrive as they stream, before the answer token.
+    expect(order).toEqual(["reasoning", "reasoning", "token"]);
+    // The final block is still delivered whole on the response.
+    expect(response.reasoning).toBe("passo um");
+  });
+
+  test("a model card without reasoning never calls onReasoningDelta while streaming (#679)", async () => {
+    const chunks = [
+      `data: {"choices":[{"delta":{"reasoning_content":"ignorado"}}]}\n\n`,
+      `data: {"choices":[{"delta":{"content":"ok"}}]}\n\n`,
+      "data: [DONE]\n\n",
+    ];
+    const body = new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk));
+        controller.close();
+      },
+    });
+    const provider = new OpenAICompatProvider({
+      baseUrl: "http://mock/v1",
+      fetchFn: async () => new Response(body, { headers: { "content-type": "text/event-stream" } }),
+    });
+
+    const reasoningDeltas: string[] = [];
+    const response = await provider.complete({
+      model: "m1",
+      messages: [message],
+      onToken: () => {},
+      onReasoningDelta: (text) => { reasoningDeltas.push(text); },
+    });
+
+    expect(reasoningDeltas).toEqual([]);
+    expect(response.reasoning).toBeUndefined();
+  });
+
+  test("onReasoningDelta alone requests and consumes a stream (#679)", async () => {
+    const chunks = [
+      `data: {"choices":[{"delta":{"reasoning_content":"passo "}}]}\n\n`,
+      `data: {"choices":[{"delta":{"reasoning_content":"um"}}]}\n\n`,
+      "data: [DONE]\n\n",
+    ];
+    const body = new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk));
+        controller.close();
+      },
+    });
+    let sentBody: { stream?: unknown } | undefined;
+    const provider = new OpenAICompatProvider({
+      baseUrl: "http://mock/v1",
+      reasoning: true,
+      fetchFn: async (_url: string, init?: RequestInit) => {
+        sentBody = JSON.parse(String(init?.body)) as { stream?: unknown };
+        return new Response(body, { headers: { "content-type": "text/event-stream" } });
+      },
+    });
+
+    const reasoningDeltas: string[] = [];
+    const response = await provider.complete({
+      model: "m1",
+      messages: [message],
+      onReasoningDelta: (text) => { reasoningDeltas.push(text); },
+    });
+
+    // Without onToken the adapter must still ask for and parse the SSE stream.
+    expect(sentBody?.stream).toBe(true);
+    expect(reasoningDeltas).toEqual(["passo ", "um"]);
+    expect(response.reasoning).toBe("passo um");
+  });
+
   test("createProvider follows the model card and a card without reasoning exposes none", async () => {
     const server = Bun.serve({
       port: 0,

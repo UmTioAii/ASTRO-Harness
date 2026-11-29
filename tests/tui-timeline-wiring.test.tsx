@@ -115,6 +115,51 @@ test("a reasoning event stays collapsed by default and renders a sanitized block
   expect(expanded).not.toContain(secret);
 });
 
+test("reasoning.delta grows the last reasoning entry and the final reasoning block replaces it (#679)", () => {
+  const store = new TimelineTurnStore("t", "inspect");
+  expect(store.apply({ kind: "reasoning.delta", turnId: "t", text: "passo ", at })).toBe(true);
+  expect(store.apply({ kind: "reasoning.delta", turnId: "t", text: "um", at })).toBe(true);
+  expect(store.turn.entries).toEqual([{ kind: "reasoning", text: "passo um" }]);
+  // The final whole block replaces the accumulated entry instead of duplicating it.
+  expect(store.apply({ kind: "reasoning", turnId: "t", text: "passo um completo", at })).toBe(true);
+  expect(store.turn.entries).toEqual([{ kind: "reasoning", text: "passo um completo" }]);
+  const rendered = renderTimeline(store.view({ kind: "done" }, status, { reasoning: true }), 120).join("\n");
+  expect(rendered).toContain("passo um completo");
+  expect(rendered).not.toContain("passo um\n"); // no duplicated partial block
+});
+
+test("round.start resets the live reasoning block: multi-round turns keep one entry per completion (#679)", () => {
+  const store = new TimelineTurnStore("t", "inspect");
+  const round = (roundIndex: number): TurnEvent => ({ kind: "round.start", turnId: "t", roundIndex, at });
+  store.apply(round(1));
+  store.apply({ kind: "reasoning.delta", turnId: "t", text: "r1-d1", at });
+  store.apply({ kind: "reasoning", turnId: "t", text: "r1 final", at });
+  store.apply(round(2));
+  store.apply({ kind: "reasoning.delta", turnId: "t", text: "r2-d2", at });
+  // Round 2's delta must open a new block, not grow round 1's final block.
+  expect(store.turn.entries).toEqual([
+    { kind: "reasoning", text: "r1 final" },
+    { kind: "reasoning", text: "r2-d2" },
+  ]);
+  store.apply({ kind: "reasoning", turnId: "t", text: "r2 final", at });
+  expect(store.turn.entries).toEqual([
+    { kind: "reasoning", text: "r1 final" },
+    { kind: "reasoning", text: "r2 final" },
+  ]);
+});
+
+test("the final reasoning block replaces the live entry even when a tool line interleaved (#679, ADR-0035)", () => {
+  const store = new TimelineTurnStore("t", "inspect");
+  store.apply({ kind: "round.start", turnId: "t", roundIndex: 1, at });
+  store.apply({ kind: "reasoning.delta", turnId: "t", text: "r live", at });
+  store.apply(start("c1", "read_file", { path: "src/a.ts" }));
+  store.apply({ kind: "reasoning", turnId: "t", text: "r final", at });
+  expect(store.turn.entries).toEqual([
+    { kind: "reasoning", text: "r final" },
+    { kind: "tool", callId: "c1", name: "read_file", arguments: JSON.stringify({ path: "src/a.ts" }), status: "running" },
+  ]);
+});
+
 test("an expanded reasoning block redacts a whole multi-line PEM at render time (#660, I-03)", () => {
   const store = new TimelineTurnStore("t", "inspect");
   store.apply({ kind: "reasoning", turnId: "t", text: `plano\n${PEM_BEGIN}\n${PEM_BODY}\n${PEM_END}`, at });
