@@ -23,6 +23,14 @@ export class TimelineTurnStore {
   get status(): TimelineTurnStatus { return this.#status; }
   get results(): Readonly<Record<string, string>> { return this.#results; }
 
+  /** Last reasoning slot of the live completion; -1 when none is open (#679). */
+  #lastReasoningIndex(): number {
+    for (let index = this.#entries.length - 1; index >= 0; index--) {
+      if (this.#entries[index]!.kind === "reasoning") return index;
+    }
+    return -1;
+  }
+
   /** Returns true when a rendered line changed; `round.start` only orders. */
   apply(event: TurnEvent): boolean {
     switch (event.kind) {
@@ -33,10 +41,13 @@ export class TimelineTurnStore {
       case "reasoning": {
         // One block per completion; empty text never becomes a placeholder line.
         if (event.text.trim() === "") return false;
-        // A streamed delta of this same completion may already hold the block: replace it.
-        const last = this.#entries[this.#entries.length - 1];
-        if (this.#liveReasoning && last !== undefined && last.kind === "reasoning") {
-          this.#entries = [...this.#entries.slice(0, -1), { kind: "reasoning", text: event.text }];
+        // A streamed delta of this same completion may already hold the block (even
+        // if a tool line interleaved): replace that slot instead of appending.
+        const index = this.#liveReasoning ? this.#lastReasoningIndex() : -1;
+        if (index >= 0) {
+          const next = [...this.#entries];
+          next[index] = { kind: "reasoning", text: event.text };
+          this.#entries = next;
         } else {
           this.#entries = [...this.#entries, { kind: "reasoning", text: event.text }];
         }
@@ -45,9 +56,12 @@ export class TimelineTurnStore {
       }
       case "reasoning.delta": {
         // Live tail (#679): grow the current round's reasoning block, or open a new one.
-        const last = this.#entries[this.#entries.length - 1];
-        if (this.#liveReasoning && last !== undefined && last.kind === "reasoning") {
-          this.#entries = [...this.#entries.slice(0, -1), { ...last, text: last.text + event.text }];
+        const index = this.#liveReasoning ? this.#lastReasoningIndex() : -1;
+        if (index >= 0) {
+          const current = this.#entries[index] as Extract<TimelineEntry, { kind: "reasoning" }>;
+          const next = [...this.#entries];
+          next[index] = { ...current, text: current.text + event.text };
+          this.#entries = next;
         } else {
           this.#entries = [...this.#entries, { kind: "reasoning", text: event.text }];
         }

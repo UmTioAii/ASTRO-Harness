@@ -72,7 +72,7 @@ export const PRIVATE_KEY_END = /-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
 /**
  * Trailing run that can still grow into a redactable secret once more text
  * arrives: a prefixed token (sk-…, eyJ…), a Bearer value, an env assignment, a
- * URL userinfo password (`//user:…`), or any trailing hex run (the whole-block
+ * URL userinfo password (`//user:…`, any `[^\s/@]` value), or any trailing hex run (the whole-block
  * redactor removes 64+ hex, so a split key must be held back from length 1).
  * Built at runtime so the gate never sees a PEM/secret literal in the diff (G6).
  */
@@ -95,6 +95,9 @@ const PARTIAL_SECRET_TAIL = new RegExp(
     + `|\\b(?:api[-_]?key|access[-_]?key|secret|password|token|credential|authorization|oauth|auth|key)[A-Za-z0-9_-]*\\s*[=:]\\s*["']?`
     + `|\\/\\/[^\\s/:@]*:`
     + `)${PARTIAL_TAIL_RUN}$`
+    // URL userinfo can carry any non-space/non-`@` password char (#536); hold the
+    // whole not-yet-terminated `//user:password` tail, not just PARTIAL_TAIL_RUN.
+    + `|\\/\\/[^\\s/:@]*:[^\\s/@]*$`
     + `|(?<![0-9a-fA-F])[0-9a-fA-F]+$`,
   "i",
 );
