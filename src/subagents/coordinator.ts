@@ -351,7 +351,7 @@ export class ChildCoordinator {
     const interrupted = new Promise<SubagentResult>((resolve) => {
       const finish = (): void => {
         state.waiters.delete(waiter);
-        resolve(this.#active(state));
+        resolve(state.result ?? this.#active(state));
       };
       onAbort = finish;
       if (options.signal?.aborted === true) finish();
@@ -421,8 +421,8 @@ export class ChildCoordinator {
     state.result = outcome;
     this.#states.set(state.generation, state);
     const handle = state.handle;
-    this.#closeResources(state);
     const deliver = handle !== undefined && !this.#closed && !state.foreground && state.waiters.size === 0;
+    this.#closeResources(state);
     try {
       this.#host.settle(handle, outcome, deliver);
     } catch {
