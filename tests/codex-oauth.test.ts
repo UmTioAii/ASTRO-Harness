@@ -287,6 +287,28 @@ test("classifies HTTP 408/425 as network_timeout (#686)", async () => {
   }
 });
 
+test("classifies unmapped HTTP statuses by body text, matching openai-compat (#702)", async () => {
+  const cases = [
+    { status: 402, body: '{"error":{"message":"quota exceeded for this key"}}', errClass: "hard_quota" },
+    { status: 418, body: "unauthorized session token", errClass: "auth" },
+    { status: 451, body: "invalid api key provided", errClass: "auth" },
+    { status: 409, body: "bad request: malformed field", errClass: "invalid_request" },
+    // Mapped statuses keep winning over the body text (same as the openai-compat HTTP path).
+    { status: 400, body: "unauthorized", errClass: "invalid_request" },
+    { status: 500, body: "insufficient_quota", errClass: "outage" },
+  ] as const;
+
+  for (const entry of cases) {
+    const fetchFn = async () => new Response(entry.body, { status: entry.status });
+    const p = new CodexOAuthProvider({ credentialsPath: authPath(4102444800), fetchFn });
+    const err = (await p
+      .complete({ model: "m", messages: [{ role: "user", content: "oi" }] })
+      .catch((e) => e)) as ProviderError;
+    expect(err).toBeInstanceOf(ProviderError);
+    expect(err.errClass).toBe(entry.errClass);
+  }
+});
+
 test("classifies SSE response.failed/error frames by code and message (#686)", async () => {
   const cases = [
     { event: { type: "response.failed", response: { error: { code: "model_not_found", message: "model nope does not exist" } } }, errClass: "invalid_request" },
