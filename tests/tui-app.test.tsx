@@ -18,6 +18,8 @@ import type { PermissionMode } from "../src/permissions";
 import { canonicalFolder, TrustedFolders } from "../src/trust";
 import { createApprovalBridge } from "../src/tui/approvals";
 import { ProviderError } from "../src/providers/types";
+import type { TurnEvent } from "../src/chat/turn-events";
+import { saveTuiConfig } from "../src/tui/theme";
 import { TurnGate, waitFor } from "./helpers/wait";
 
 class FakeSession implements ChatSession {
@@ -1847,6 +1849,107 @@ test("erro fatal com item na fila encerra a sessão sem enviar o enfileirado (#5
     await waitFor(() => exits === 1 && frameHas(instance, "erro: budget"), "fatal turn closed the session");
     expect(session.sent).toEqual(["vai falhar"]); // fila descartada junto com a sessão
     expect(instance.lastFrame()).toContain("erro: budget");
+  } finally {
+    instance.unmount();
+  }
+});
+
+const at = (): string => new Date().toISOString();
+const reasoningDeltaEvent = (text: string): TurnEvent => ({ kind: "reasoning.delta", turnId: "t", text, at: at() });
+const reasoningEvent = (text: string): TurnEvent => ({ kind: "reasoning", turnId: "t", text, at: at() });
+const toolStartEvent = (): TurnEvent => ({
+  kind: "tool.start", turnId: "t", callId: "c1", name: "read_file", arguments: JSON.stringify({ path: "src/a.ts" }), at: at(),
+});
+
+class ReasoningSession extends FakeSession {
+  park: TurnGate | undefined;
+  override async send(
+    prompt: string,
+    signal?: AbortSignal,
+    onToken?: (text: string) => void,
+    _attachments?: Parameters<ChatSession["send"]>[3],
+    turn?: SendTurnOptions,
+  ): Promise<TurnResult> {
+    void signal;
+    this.sent.push(prompt);
+    onToken?.("parcial");
+    turn?.observer?.(reasoningDeltaEvent("pensando um"));
+    turn?.observer?.(reasoningDeltaEvent(" dois"));
+    turn?.observer?.(toolStartEvent());
+    turn?.observer?.(reasoningEvent("pensando um dois completo"));
+    if (this.park !== undefined) await this.park.enter();
+    return {
+      final: `eco:${prompt}`, model: this.model, steps: 1, tokensIn: 10, tokensOut: 5, costUsd: 0.001,
+      totalTokensIn: 10, totalTokensOut: 5, totalCostUsd: 0.001, contextTokens: 10, contextLimit: 100,
+      contextRatio: 0.1, warning: false, trimmed: false,
+    };
+  }
+}
+
+test("live reasoning deltas grow the thinking block while busy and the final block commits once (#679)", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-reasoning-live-"));
+  const session = new ReasoningSession();
+  const park = new TurnGate();
+  session.park = park;
+  const instance = render(<TuiApp session={session} cwd={cwd} />);
+  try {
+    instance.stdin.write("olá");
+    instance.stdin.write("\r");
+    await waitFor(() => park.parked === 1 && frameHas(instance, "pensando um dois"), "live reasoning in the thinking block");
+    expect(instance.lastFrame()).toContain("parcial");
+    park.release();
+    await waitFor(() => frameHas(instance, "eco:olá"), "turn answered");
+    const frame = instance.lastFrame() ?? "";
+    expect(frame).not.toContain("pensando…"); // busy block is gone after the turn
+    expect(frame).toContain("▸ reasoning"); // one collapsed entry in the committed timeline
+  } finally {
+    instance.unmount();
+  }
+});
+
+test("verbosity minimal renders only the thinking word while busy and no reasoning/tool lines (#679)", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-verbosity-minimal-"));
+  saveTuiConfig(cwd, { verbosity: "minimal" });
+  const session = new ReasoningSession();
+  const park = new TurnGate();
+  session.park = park;
+  const instance = render(<TuiApp session={session} cwd={cwd} />);
+  try {
+    instance.stdin.write("olá");
+    instance.stdin.write("\r");
+    await waitFor(() => park.parked === 1 && frameHas(instance, "pensando…"), "thinking word");
+    const busy = instance.lastFrame() ?? "";
+    expect(busy).not.toContain("pensando um dois");
+    expect(busy).not.toContain("parcial");
+    expect(busy).not.toContain("▸ reasoning");
+    expect(busy).not.toContain("read_file");
+    park.release();
+    await waitFor(() => frameHas(instance, "eco:olá"), "turn answered");
+    const done = instance.lastFrame() ?? "";
+    expect(done).not.toContain("▸ reasoning");
+    expect(done).not.toContain("read_file");
+  } finally {
+    instance.unmount();
+  }
+});
+
+test("verbosity full expands reasoning and tool lines live and in the committed turn (#679)", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-verbosity-full-"));
+  saveTuiConfig(cwd, { verbosity: "full" });
+  const session = new ReasoningSession();
+  const park = new TurnGate();
+  session.park = park;
+  const instance = render(<TuiApp session={session} cwd={cwd} />);
+  try {
+    instance.stdin.write("olá");
+    instance.stdin.write("\r");
+    await waitFor(() => park.parked === 1 && frameHas(instance, "pensando um dois completo"), "expanded live reasoning");
+    expect(instance.lastFrame()).toContain("read_file");
+    park.release();
+    await waitFor(() => frameHas(instance, "eco:olá"), "turn answered");
+    const done = instance.lastFrame() ?? "";
+    expect(done).toContain("pensando um dois completo");
+    expect(done).toContain("read_file");
   } finally {
     instance.unmount();
   }
