@@ -113,7 +113,7 @@ test("fails executable broken references before fetch", async () => {
     const server = completionServer(requests);
     try {
       const { cwd, home, configPath, globalPath } = layout("astro-reference-case-");
-      const config = baseConfig(server.port);
+      const config = baseConfig(server.port!);
       current.edit?.(config, home);
       writeFileSync(configPath, JSON.stringify(config));
       if (current.orphanStore === true) writeFileSync(globalPath, JSON.stringify({ activeProfileId: "ghost" }));
@@ -166,8 +166,8 @@ test("ignores inert stored selection", async () => {
     const server = completionServer(requests);
     try {
       const { cwd, home, configPath, globalPath } = layout("astro-inert-selection-");
-      const config = baseConfig(server.port);
-      config.providers = Object.fromEntries(["p", "q", "r"].map((id) => [id, provider(server.port)]));
+      const config = baseConfig(server.port!);
+      config.providers = Object.fromEntries(["p", "q", "r"].map((id) => [id, provider(server.port!)]));
       config.models = ["p", "q", "r"].map((id) => model(id, `${id}-model`));
       config.agent.model = "p/p-model";
       if ("pooled" in current) {
@@ -241,7 +241,7 @@ test("reload never substitutes a vanished selected model", async () => {
   const requests: string[] = [];
   const server = completionServer(requests);
   const { cwd, home, configPath } = layout("astro-vanished-selection-");
-  const initial = baseConfig(server.port);
+  const initial = baseConfig(server.port!);
   initial.models = [model("p", "m1"), model("p", "m2")];
   writeFileSync(configPath, JSON.stringify(initial));
   const session = new AgentSession({ configPath, cwd, env: testEnv({ ASTRO_HOME: home, TEST_KEY: "test-key" }) });
@@ -251,7 +251,7 @@ test("reload never substitutes a vanished selected model", async () => {
     await session.send("first");
     expect(requests).toEqual(["m1"]);
 
-    const reloaded = baseConfig(server.port);
+    const reloaded = baseConfig(server.port!);
     reloaded.models = [model("p", "m2")];
     reloaded.agent.model = "p/m2";
     writeFileSync(configPath, JSON.stringify(reloaded));

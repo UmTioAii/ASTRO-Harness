@@ -40,6 +40,7 @@ import { isFatalSessionError } from "./session-errors";
 import { runHealthCheck, testProvider as probeProvider, type HealthCheck, type HealthReport } from "../health";
 import { boundHookToolResult, emitHook, sanitizeHookMessage, sanitizeHookText, type SessionMessageHook, type SessionToolResultHook } from "./hooks";
 import type { TurnObserver } from "./turn-events";
+import { assertExecutableReferences } from "../providers/references";
 
 export interface AgentSessionOptions {
   configPath: string;
@@ -207,6 +208,7 @@ export class AgentSession {
   readonly #onMessage: SessionMessageHook | undefined;
   readonly #onToolResult: SessionToolResultHook | undefined;
   #modelRef: string;
+  #modelExplicit: boolean;
   #permissionMode: PermissionMode;
   #messages: ChatMessage[];
   #imageStoreInstance: { store: ArtifactStore; ttlDays: number; maxBytes: number } | undefined;
@@ -238,7 +240,9 @@ export class AgentSession {
     const effective = loadEffectiveConfig(opts.configPath, {
       ...(opts.env === undefined ? {} : { env: opts.env }),
       ...(opts.provider === undefined ? {} : { provider: opts.provider }),
+      ...(opts.model === undefined ? {} : { selectedModel: opts.model }),
       allowMissing: opts.allowMissingConfig === true,
+      deferReferenceErrors: true,
     });
     this.#config = effective.config;
     this.#warnings = effective.warnings;
@@ -278,6 +282,8 @@ export class AgentSession {
     this.#onToolResult = opts.onToolResult;
     if (this.#config.tools?.run_command?.sandbox === false) this.#warnings.push(SANDBOX_DISABLED_WARNING);
     this.#modelRef = opts.model ?? this.#config.agent.model;
+    this.#modelExplicit = opts.model !== undefined;
+    assertExecutableReferences(effective.references);
     // Modo inicial idêntico ao do run (app.ts lê só process.env, nunca o env injetado):
     // process.env.ASTRO_PERMISSION_MODE > config > ask (D-24, #270); /mode troca depois (#271).
     this.#permissionMode = resolvePermissionMode(process.env.ASTRO_PERMISSION_MODE, this.#config.permissions.mode);
@@ -298,11 +304,14 @@ export class AgentSession {
     const effective = loadEffectiveConfig(this.#configPath, {
       ...(this.#env === undefined ? {} : { env: this.#env }),
       ...(this.#providerFlag === undefined ? {} : { provider: this.#providerFlag }),
+      selectedModel: this.#modelRef,
       allowMissing: this.#allowMissing,
+      deferReferenceErrors: true,
     });
     const config = effective.config;
     const registry = new Registry(config);
     const modelRef = this.#modelRef;
+    assertExecutableReferences(effective.references);
     const identity = providerIdentityFor(effective, registry.require(modelRef).provider);
     const auditPath = resolvePath(this.#cwd, config.paths.audit);
     const ledgerPath = resolvePath(this.#cwd, config.paths.ledger);
@@ -532,15 +541,20 @@ export class AgentSession {
 
   /** Recarrega config/perfis do disco; com followActive adota o provider ativo. */
   reload(followActive = false): void {
+    const followDefault = !this.#modelExplicit && this.#modelRef === this.#config.agent.model;
     const effective = loadEffectiveConfig(this.#configPath, {
       ...(this.#env === undefined ? {} : { env: this.#env }),
       ...(this.#providerFlag === undefined ? {} : { provider: this.#providerFlag }),
+      selectedModel: this.#modelRef,
       allowMissing: this.#allowMissing,
+      deferReferenceErrors: true,
     });
     this.#config = effective.config;
     this.#registry = new Registry(this.#config);
-    if (!this.#registry.get(this.#modelRef)) this.#modelRef = this.#config.agent.model;
-    const identity = providerIdentityFor(effective, this.#registry.require(this.#modelRef).provider);
+    if (followDefault) this.#modelRef = effective.config.agent.model;
+    // Preserve an explicit selection; the next turn's frozen preflight rejects it if it vanished.
+    const selected = this.#registry.get(this.#modelRef);
+    const identity = providerIdentityFor(effective, selected?.provider ?? effective.activeProvider);
     this.#providerSource = identity.providerSource;
     this.#providerSelection = identity.providerSelection;
   }
@@ -642,6 +656,7 @@ export class AgentSession {
     const currentId = this.#registry.require(this.#modelRef).id;
     const chosen = candidates.find((model) => model.id === currentId) ?? candidates[0]!;
     this.#modelRef = `${name}/${chosen.id}`;
+    this.#modelExplicit = true;
     return this.#modelRef;
   }
 
@@ -649,6 +664,7 @@ export class AgentSession {
   setModel(ref: string): string {
     const model = this.#registry.require(ref);
     this.#modelRef = `${model.provider}/${model.id}`;
+    this.#modelExplicit = true;
     return this.#modelRef;
   }
 
@@ -816,7 +832,10 @@ export class AgentSession {
       { role: "system", content: this.#systemPrompt },
       ...messages,
     ];
-    if (this.#registry.get(snapshot.model)?.status === "active") this.#modelRef = snapshot.model;
+    if (this.#registry.get(snapshot.model)?.status === "active") {
+      this.#modelRef = snapshot.model;
+      this.#modelExplicit = true;
+    }
     this.#turns = snapshot.turns;
     this.#steps = snapshot.rounds ?? 0;
     this.#tokensIn = snapshot.tokensIn;

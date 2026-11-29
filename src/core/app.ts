@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { Auditor } from "../audit";
@@ -6,7 +7,7 @@ import { isAbortError } from "../abort";
 import { SwapDeniedError, swapDelta, type SwapApprover, type SwapRequest } from "../approval";
 import type { AstroConfig, CodexOAuthProviderConfig, OpenAICompatProviderConfig, PriceConfig, ProviderConfig } from "./config";
 import { ConfigError, MAX_RUN_LIMIT, providerAccountRefFor, providerCredentialRefFor, quotasForPreset, teamQuotasForPreset } from "./config";
-import { loadEffectiveConfig, providerIdentityFor, type EffectiveConfig } from "../providers/profiles";
+import { loadEffectiveConfig, providerIdentityFor, withDeferredReferenceErrors, type EffectiveConfig } from "../providers/profiles";
 import { estimateCost, Ledger } from "../ledger";
 import { CodexOAuthProvider } from "../providers/codex-oauth";
 import { OpenAICompatProvider } from "../providers/openai-compat";
@@ -80,6 +81,14 @@ import type { Tool } from "../tools/types";
 import { resolvePermissionMode, mostRestrictive, type ActionClass, type PermissionMode } from "../permissions";
 import { ensureTrustedCwd, type TrustAsk } from "../trust";
 import type { NoProgressDecider } from "../loop-guard";
+import {
+  assertExecutableReferences,
+  BrokenReferenceError,
+  inventoryReferences,
+  type ReferenceDescriptor,
+  type ReferenceKind,
+  type ReferenceReason,
+} from "../providers/references";
 
 /**
  * Message for the round limit (#473, #515): names the limit that fired and the
@@ -682,6 +691,80 @@ function frozenRuntimeWithForwarding(
   return { ...runtime, audit, ledger };
 }
 
+function referenceFailure(
+  effective: EffectiveConfig,
+  input: { kind: ReferenceKind; pointer: string; displayRef: string | undefined; reason: ReferenceReason },
+): BrokenReferenceError {
+  const existing = effective.references.descriptors.find((descriptor) =>
+    descriptor.executable && descriptor.kind === input.kind && descriptor.pointer === input.pointer
+    && (input.displayRef === undefined || descriptor.displayRef === input.displayRef));
+  const source = existing?.source
+    ?? effective.references.sources.project?.source
+    ?? effective.references.sources.global?.source
+    ?? effective.references.sources.store?.source
+    ?? "astro.config.json";
+  const descriptor: ReferenceDescriptor & { reason: ReferenceReason } = {
+    kind: input.kind,
+    layer: existing?.layer ?? "project",
+    source,
+    pointer: input.pointer,
+    displayRef: existing?.displayRef ?? input.displayRef,
+    executable: true,
+    reason: input.reason,
+  };
+  return new BrokenReferenceError(descriptor);
+}
+
+function assertModelReference(
+  effective: EffectiveConfig,
+  registry: Registry,
+  ref: string,
+  pointer = "/agent/model",
+): ModelEntry {
+  const model = registry.get(ref);
+  if (model === undefined) throw referenceFailure(effective, { kind: "model", pointer, displayRef: ref, reason: "missing" });
+  if (model.status !== "active") throw referenceFailure(effective, { kind: "model", pointer, displayRef: ref, reason: "inactive" });
+  return model;
+}
+
+function assertCredentialAvailable(
+  effective: EffectiveConfig,
+  config: AstroConfig,
+  model: ModelEntry,
+  env: Record<string, string | undefined>,
+  profileName: string | undefined,
+): void {
+  const provider = config.providers[model.provider];
+  if (provider === undefined) return;
+  const profile = profileName === undefined ? undefined : config.modelPool?.[profileName];
+  // PL-4 factory failures still advance through an explicitly configured fallback chain.
+  if ((provider.fallback?.length ?? 0) > 0 || (profile?.fallback?.length ?? 0) > 0) return;
+  const pointerName = model.provider.replaceAll("~", "~0").replaceAll("/", "~1");
+  if (isOpenAICompat(provider) && provider.credentialRef !== undefined) {
+    const pointer = `/providers/${pointerName}/credentialRef`;
+    let value: string | undefined;
+    try {
+      value = resolveCredentialValue(provider.credentialRef, env, new Vault(vaultPath(env)));
+    } catch {
+      throw referenceFailure(effective, { kind: "credential", pointer, displayRef: provider.credentialRef, reason: "missing" });
+    }
+    if (value === undefined || value.length === 0) {
+      throw referenceFailure(effective, { kind: "credential", pointer, displayRef: provider.credentialRef, reason: "missing" });
+    }
+  }
+  if (isCodexOAuth(provider)) {
+    const credentialsPath = providerCredentialRefFor(provider);
+    if (credentialsPath === undefined || !existsSync(credentialsPath)) {
+      throw referenceFailure(effective, {
+        kind: "credential",
+        pointer: `/providers/${pointerName}/credentialsPath`,
+        displayRef: credentialsPath,
+        reason: "missing",
+      });
+    }
+  }
+}
+
 export async function runTask(opts: RunOptions): Promise<RunReport> {
   if (opts.runtime === undefined) return runTaskWithRuntime(opts);
   const collector = opts.metrics === undefined ? undefined : new MetricsCollector(opts.metrics);
@@ -697,14 +780,17 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
   const cwd = opts.cwd ?? process.cwd();
   const env = opts.env ?? process.env;
   const effective = opts.runtime === undefined
-    ? loadEffectiveConfig(opts.configPath, {
+    ? loadEffectiveConfig(opts.configPath, withDeferredReferenceErrors({
         env,
         ...(opts.provider === undefined ? {} : { provider: opts.provider }),
         ...(opts.allowMissingConfig === true ? { allowMissing: true } : {}),
         ...(opts.ignoreStoredSelection === true || opts.resume !== undefined ? { ignoreStoredSelection: true } : {}),
-      })
+        ...(opts.model === undefined ? {} : { selectedModel: opts.model }),
+      }))
     : opts.runtime.effective;
   const config = effective.config;
+  const registry = opts.runtime?.registry ?? new Registry(config);
+  if (opts.resume === undefined) assertExecutableReferences(effective.references);
   const identityFor = (m: ModelEntry): AgentIdentity => {
     const identity = providerIdentity(config, m.provider);
     return {
@@ -800,8 +886,10 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     audit.append({ run, agent, tipo: approved ? "swap.approved" : "swap.denied", payload });
     return approved;
   };
-  const registry = opts.runtime?.registry ?? new Registry(config);
-  const model = registry.require(opts.model ?? config.agent.model);
+  const configuredModelRef = opts.model ?? config.agent.model;
+  let model = opts.resume === undefined
+    ? assertModelReference(effective, registry, configuredModelRef)
+    : registry.get(configuredModelRef);
   const hasAgents = config.agents !== undefined && Object.keys(config.agents).length > 0;
   /** Só o caminho multi-agent tem handoff/limpeza de spawns; chat/single não usa spawn. */
   const multiAgentRun = opts.history === undefined && opts.model === undefined && hasAgents;
@@ -814,6 +902,19 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     if (resumed.agent.model === undefined) {
       throw new ReplayIncompleteError(`agente "${agentId}" sem modelo gravado; replay incompleto`);
     }
+    if (resumed.agent.provider !== undefined) {
+      const ledgerRef = `${resumed.agent.provider}/${resumed.agent.model}`;
+      const resumeInventory = inventoryReferences({
+        ...effective.references.sources,
+        selection: { ...effective.references.sources.selection, ignoreStoredSelection: true, selectedModel: ledgerRef },
+      });
+      assertExecutableReferences(resumeInventory);
+      const ledgerModel = assertModelReference(effective, registry, ledgerRef);
+      model ??= ledgerModel;
+    } else {
+      assertExecutableReferences(effective.references);
+    }
+    if (model === undefined) model = assertModelReference(effective, registry, configuredModelRef);
     if (!hasAgents) {
       if (agentId !== AGENT_NAME) {
         throw new ReplayIncompleteError(`run "${run}" pertence ao agente "${agentId}", mas a config não tem agents; replay incompleto`);
@@ -839,8 +940,10 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     // A4/§11.5: órfãos do crash perdem o lock antes de o agente ser recriado.
     recoverCrashedAgents(ledger, audit, run);
   }
+  if (model === undefined) model = assertModelReference(effective, registry, configuredModelRef);
   const baseModel = resumedModel ?? model;
   const baseProfile = resumedProfile ?? (opts.model === undefined ? config.agent.profile : undefined);
+  assertCredentialAvailable(effective, config, baseModel, env, baseProfile);
   const usedProvider = baseModel.provider;
   const usedIdentity = providerIdentity(config, usedProvider);
   const { providerSource: usedSource, providerSelection: usedSelection } = providerIdentityFor(effective, usedProvider);

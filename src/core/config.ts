@@ -562,6 +562,7 @@ export function teamQuotasForPreset(
 
 /** Códigos estáveis das falhas de save da config (#470); sem código = erro legado. */
 export type ConfigErrorCode =
+  | "broken_reference"
   | "config_not_found"
   | "config_read_denied"
   | "config_read_failed"
@@ -962,7 +963,7 @@ function validateModel(value: unknown, index: number): ModelConfig {
  * um modelo `active` de `models[]`; capabilities exigidas são checadas no
  * startup (F-07); `fallback` aponta para profiles existentes (ciclos: F-31).
  */
-function validateModelPool(value: unknown, models: ModelConfig[]): Record<string, ProfileConfig> {
+function validateModelPool(value: unknown, models: ModelConfig[], checkReferences: boolean): Record<string, ProfileConfig> {
   const raw = expectObject(value, "modelPool");
   const result: Record<string, ProfileConfig> = Object.create(null);
   const byKey = new Map(models.map((m) => [`${m.provider}/${m.id}`, m]));
@@ -973,10 +974,10 @@ function validateModelPool(value: unknown, models: ModelConfig[]): Record<string
     const p = expectObject(profileRaw, field);
     const model = expectString(p.model, `${field}.model`);
     const entry = byKey.get(model);
-    if (entry === undefined) {
+    if (checkReferences && entry === undefined) {
       fail(`config inválida: profile "${name}" referencia o modelo "${model}", que não está declarado em "models"`);
     }
-    if (entry.status !== "active") {
+    if (checkReferences && entry !== undefined && entry.status !== "active") {
       fail(`config inválida: profile "${name}" referencia o modelo "${model}" que não está active (status: "${entry.status}")`);
     }
 
@@ -989,7 +990,7 @@ function validateModelPool(value: unknown, models: ModelConfig[]): Record<string
         }
       }
       capabilities = capsRaw as Capability[];
-      const missing = missingCapabilities(entry, capabilities);
+      const missing = checkReferences && entry !== undefined ? missingCapabilities(entry, capabilities) : [];
       if (missing.length > 0) {
         fail(`config inválida: profile "${name}" exige capabilities ausentes no modelo "${model}": ${missing.join(", ")}`);
       }
@@ -1005,7 +1006,7 @@ function validateModelPool(value: unknown, models: ModelConfig[]): Record<string
 
   for (const [name, profile] of Object.entries(result)) {
     for (const target of profile.fallback ?? []) {
-      if (!Object.hasOwn(result, target)) {
+      if (checkReferences && !Object.hasOwn(result, target)) {
         fail(`config inválida: "modelPool.${name}.fallback" aponta para o profile "${target}", que não está declarado em "modelPool"`);
       }
       if (target === name) {
@@ -1019,7 +1020,7 @@ function validateModelPool(value: unknown, models: ModelConfig[]): Record<string
   const visited = new Set<string>();
   const stack: string[] = [];
   const visit = (name: string): void => {
-    if (visited.has(name)) return;
+    if (result[name] === undefined || visited.has(name)) return;
     if (visiting.has(name)) {
       const cycle = [...stack.slice(stack.indexOf(name)), name].join(" -> ");
       fail(`config inválida: ciclo em "modelPool.*.fallback": ${cycle}`);
@@ -1040,7 +1041,8 @@ function validateModelPool(value: unknown, models: ModelConfig[]): Record<string
 function resolveProfileField(
   field: string,
   raw: Record<string, unknown>,
-  modelPool?: Record<string, ProfileConfig>,
+  modelPool: Record<string, ProfileConfig> | undefined,
+  checkReferences: boolean,
 ): { profile: string; model: string } {
   const profile = expectString(raw.profile, `${field}.profile`);
   if (raw.model !== undefined) {
@@ -1048,7 +1050,8 @@ function resolveProfileField(
   }
   const entry = modelPool?.[profile];
   if (entry === undefined) {
-    fail(`config inválida: "${field}.profile" referencia o profile "${profile}", que não está declarado em "modelPool"`);
+    if (checkReferences) fail(`config inválida: "${field}.profile" referencia o profile "${profile}", que não está declarado em "modelPool"`);
+    return { profile, model: "" };
   }
   return { profile, model: entry.model };
 }
@@ -1067,7 +1070,7 @@ function validateStepsCeiling(value: number, field: string): number {
   return value;
 }
 
-function validateAgent(value: unknown, modelPool?: Record<string, ProfileConfig>): AgentConfig {
+function validateAgent(value: unknown, modelPool: Record<string, ProfileConfig> | undefined, checkReferences: boolean): AgentConfig {
   const raw = expectObject(value, "agent");
   const systemPrompt =
     raw.systemPrompt === undefined ? undefined : expectString(raw.systemPrompt, "agent.systemPrompt");
@@ -1079,7 +1082,7 @@ function validateAgent(value: unknown, modelPool?: Record<string, ProfileConfig>
 
   // F-27 (ADR-0007): profile substitui model; os dois juntos são ambíguos.
   if (raw.profile !== undefined) {
-    const { profile, model } = resolveProfileField("agent", raw, modelPool);
+    const { profile, model } = resolveProfileField("agent", raw, modelPool, checkReferences);
     return {
       model,
       profile,
@@ -1123,6 +1126,7 @@ function validateModelRouting(
   knownModels: Set<string>,
   allModels: ModelConfig[],
   baseModelKey: string,
+  checkReferences: boolean,
 ): ModelRouting {
   const raw = expectObject(value, field);
   const baseProvider = allModels.find((entry) => `${entry.provider}/${entry.id}` === baseModelKey)?.provider;
@@ -1134,11 +1138,11 @@ function validateModelRouting(
   const pick = (key: "cheapModel" | "strongModel"): string | undefined => {
     if (raw[key] === undefined) return undefined;
     const id = expectString(raw[key], `${field}.${key}`);
-    if (!knownModels.has(id)) {
+    if (checkReferences && !knownModels.has(id)) {
       fail(`config inválida: "${field}.${key}" referencia modelo "${id}" não declarado em "models"`);
     }
     const model = allModels.find((entry) => `${entry.provider}/${entry.id}` === id);
-    if (model !== undefined && model.status !== "active") {
+    if (checkReferences && model !== undefined && model.status !== "active") {
       fail(`config inválida: "${field}.${key}" referencia modelo "${id}" que não está active (status: "${model.status}")`);
     }
     // I-08/A4: trocar de provider na rota mudaria a conta sem aprovação.
@@ -1221,7 +1225,8 @@ function validateNamedAgent(
   knownModels: Set<string>,
   allModels: ModelConfig[],
   providers: ReadonlySet<string>,
-  modelPool?: Record<string, ProfileConfig>,
+  modelPool: Record<string, ProfileConfig> | undefined,
+  checkReferences: boolean,
 ): NamedAgentConfig {
   const field = `agents.${name}`;
   const raw = expectObject(value, field);
@@ -1245,7 +1250,7 @@ function validateNamedAgent(
     if (raw.modelRouting !== undefined) {
       fail(`config inválida: "${field}" não pode combinar profile com modelRouting`);
     }
-    const { profile, model } = resolveProfileField(field, raw, modelPool);
+    const { profile, model } = resolveProfileField(field, raw, modelPool, checkReferences);
     return {
       model, maxSteps, tools, profile,
       ...(permission === undefined ? {} : { permission }),
@@ -1255,17 +1260,17 @@ function validateNamedAgent(
   }
 
   const model = raw.model === undefined ? baseAgent.model : expectString(raw.model, `${field}.model`);
-  if (!knownModels.has(model)) {
+  if (checkReferences && !knownModels.has(model)) {
     fail(`config inválida: agent "${name}" referencia modelo "${model}" não declarado em "models"`);
   }
   // Verificar se o modelo está active
   const modelEntry = allModels.find((m) => `${m.provider}/${m.id}` === model);
-  if (modelEntry && modelEntry.status !== "active") {
+  if (checkReferences && modelEntry && modelEntry.status !== "active") {
     fail(`config inválida: agent "${name}" referencia modelo "${model}" que não está active (status: "${modelEntry.status}")`);
   }
   const modelRouting = raw.modelRouting === undefined
     ? undefined
-    : validateModelRouting(raw.modelRouting, `${field}.modelRouting`, knownModels, allModels, model);
+    : validateModelRouting(raw.modelRouting, `${field}.modelRouting`, knownModels, allModels, model, checkReferences);
 
   return {
     model, maxSteps, tools,
@@ -2607,8 +2612,9 @@ export function migrateConfigInMemory(
  * `status: "active"` por modelo e `quotaDomain: "default"` por provider.
  * `source` é o arquivo de origem, citado nas recusas de schema (ADR-0028).
  */
-export function validateConfig(raw: unknown, options: { source?: string; aliasesResolved?: boolean } = {}): AstroConfig {
+export function validateConfig(raw: unknown, options: { source?: string; aliasesResolved?: boolean; references?: boolean } = {}): AstroConfig {
   const input = expectObject(raw, "config");
+  const checkReferences = options.references !== false;
   const meta = inspectConfigDocument(input, options);
   const checked = options.aliasesResolved === true ? meta.document : canonicalizeConfigAliases(meta.document);
   const preset = validatePreset(checked.preset);
@@ -2629,7 +2635,7 @@ export function validateConfig(raw: unknown, options: { source?: string; aliases
 
   const seenModels = new Set<string>();
   for (const model of models) {
-    if (!Object.hasOwn(providers, model.provider)) {
+    if (checkReferences && !Object.hasOwn(providers, model.provider)) {
       fail(
         `config inválida: modelo "${model.provider}/${model.id}" aponta para o provider ` +
           `"${model.provider}", que não está declarado em "providers"`,
@@ -2645,7 +2651,7 @@ export function validateConfig(raw: unknown, options: { source?: string; aliases
   // C6: cadeia de fallback referencia providers declarados
   for (const [name, provider] of Object.entries(providers)) {
     for (const target of provider.fallback ?? []) {
-      if (!Object.hasOwn(providers, target)) {
+      if (checkReferences && !Object.hasOwn(providers, target)) {
         fail(`config inválida: "providers.${name}.fallback" aponta para o provider "${target}", que não está declarado`);
       }
     }
@@ -2657,7 +2663,7 @@ export function validateConfig(raw: unknown, options: { source?: string; aliases
     const pricingRaw = expectObject(root.pricing, "pricing");
     const table: Record<string, PriceConfig> = Object.create(null);
     for (const [key, priceRaw] of Object.entries(pricingRaw)) {
-      if (!seenModels.has(key)) {
+      if (checkReferences && !seenModels.has(key)) {
         fail(`config inválida: "pricing.${key}" não corresponde a um modelo declarado em "models"`);
       }
       table[key] = validatePrice(priceRaw, `pricing.${key}`);
@@ -2667,10 +2673,10 @@ export function validateConfig(raw: unknown, options: { source?: string; aliases
 
   // Model pool (F-27, ADR-0007): profiles resolvem para modelos de models[]
   const modelPool =
-    root.modelPool === undefined ? undefined : validateModelPool(root.modelPool, models);
+    root.modelPool === undefined ? undefined : validateModelPool(root.modelPool, models, checkReferences);
 
-  const agent = validateAgent(root.agent, modelPool);
-  if (!seenModels.has(agent.model)) {
+  const agent = validateAgent(root.agent, modelPool, checkReferences);
+  if (checkReferences && !seenModels.has(agent.model)) {
     fail(
       `config inválida: "agent.model" referencia o modelo "${agent.model}", ` +
         `que não está declarado em "models"`,
@@ -2690,7 +2696,7 @@ export function validateConfig(raw: unknown, options: { source?: string; aliases
         continue;
       }
       expectCheckpointName(name, `agents.${name}`);
-      agents[name] = validateNamedAgent(name, agentRaw, agent, knownTools, seenModels, models, providerNames, modelPool);
+      agents[name] = validateNamedAgent(name, agentRaw, agent, knownTools, seenModels, models, providerNames, modelPool, checkReferences);
     }
   }
 

@@ -10,6 +10,7 @@ import { isKnownTag } from "../tags";
 import { isAuthHeader, isEnvName, isVaultCredentialRef, looksLikeSecret } from "../secrets";
 import { outboundUrlProblem } from "../url-safety";
 import { vaultMeta, vaultPath, vaultPlainWarning } from "../vault";
+import { inventoryReferences, type ReferenceInventory, type ReferenceSourceSet } from "./references";
 
 export interface ProfileModel {
   id: string;
@@ -585,6 +586,7 @@ export type ProviderSelection = "flag" | "env" | "store" | "project";
 
 export interface EffectiveConfig {
   config: AstroConfig;
+  readonly references: ReferenceInventory;
   activeProvider: string;
   /** Origem da definição do provider ativo. */
   providerSource: ProviderSource;
@@ -857,6 +859,12 @@ export function resolveEffectiveConfig(input: {
   diagnosticFallback?: ProviderProfile;
   /** Arquivo da camada de projeto, só para nomear a recusa de schema (ADR-0028). */
   projectPath?: string;
+  /** Explicit model selected by the caller; the inventory still uses the already loaded layers. */
+  selectedModel?: string;
+  /** Known source of the loaded store, used only for safe descriptors. */
+  storeSource?: string;
+  /** Run/session boundaries defer referential failures to typed executable preflight. */
+  deferReferenceErrors?: boolean;
 }): EffectiveConfig {
   const env = input.env ?? process.env;
   const warnings: string[] = [];
@@ -930,7 +938,9 @@ export function resolveEffectiveConfig(input: {
   // Na pool (F-27), o profile substitui `agent.model`.
   const poolModel = isPlainObject(poolEntry) && typeof poolEntry.model === "string" ? poolEntry.model : undefined;
   const declaredModel = typeof agent.model === "string" ? agent.model : poolModel;
-  const projectProvider = declaredModel === undefined ? undefined : providerOfModel(declaredModel, providers);
+  const projectProvider = declaredModel === undefined
+    ? undefined
+    : providerOfModel(declaredModel, providers) ?? declaredModel.split("/")[0];
 
   let requested: string | undefined;
   let requestKind: ProviderSelection | undefined;
@@ -984,7 +994,9 @@ export function resolveEffectiveConfig(input: {
       activeProvider = requested;
       selection = requestKind ?? "project";
     } else if (requestKind === "store") {
-      warnings.push(`activeProfileId "${requested}" não corresponde a nenhum perfil; seleção ignorada`);
+      // Keep an orphan stored selection explicit; executable preflight classifies it after precedence.
+      activeProvider = requested;
+      selection = "store";
     } else if (requestKind === "env") {
       // #472: seletor desconhecido é erro tipado, nunca fallback silencioso.
       throw unknownEnvProvider(requested, Object.keys(providers));
@@ -1000,7 +1012,7 @@ export function resolveEffectiveConfig(input: {
       // Sem provider em lugar nenhum: o erro de schema vem primeiro (como em
       // `origin/main`), senão a mensagem aponta para a correção errada
       // ("/provider add") em vez de apontar o campo inválido.
-      if (project !== undefined) validateConfig(declared, { aliasesResolved: true });
+      if (project !== undefined) validateConfig(declared, { aliasesResolved: true, references: input.deferReferenceErrors !== true });
       const fallback = input.diagnosticFallback;
       if (fallback === undefined) throw new NoProviderError(NO_PROVIDER_MESSAGE);
       // Diagnóstico: o provider sintético entra só na validação da config
@@ -1026,8 +1038,10 @@ export function resolveEffectiveConfig(input: {
     );
     const kept = currentId === undefined ? undefined : candidates.find((model) => model.id === currentId);
     const chosen = kept ?? candidates[0];
-    if (chosen === undefined) throw new Error(`provider "${activeProvider}" não tem modelo ativo`);
-    modelRef = `${String(chosen.provider)}/${String(chosen.id)}`;
+    // A missing/inactive selection is classified by preflight instead of being replaced here.
+    modelRef = chosen === undefined
+      ? `${activeProvider}/${currentId ?? ""}`
+      : `${String(chosen.provider)}/${String(chosen.id)}`;
   }
 
   // O aviso de baseline só vale quando as tools padrão e o modo `ask` estão em uso.
@@ -1053,7 +1067,12 @@ export function resolveEffectiveConfig(input: {
     models,
     agent: pooled ? agentSansModel : { ...agent, model: modelRef },
     ...(agentsSansModel === undefined ? {} : { agents: agentsSansModel }),
-  }; mergeDerivedPresetMetadata({}, base, normalized); const config = validateConfig(normalized, { aliasesResolved: true });
+  }; mergeDerivedPresetMetadata({}, base, normalized);
+  const orphanStoredSelection = selection === "store" && !Object.hasOwn(providers, activeProvider);
+  const config = validateConfig(normalized, {
+    aliasesResolved: true,
+    references: input.deferReferenceErrors === true || orphanStoredSelection ? false : true,
+  });
   if (isPlainObject(declared.agent) && declared.agent.maxSteps !== undefined && !hasDerivedAgentMaxSteps(declared)) warnings.push('agent.maxSteps is a legacy alias of run.maxRoundsPerTurn; use the new key in schema 2.0.0 (the file was not rewritten)');
   const declaredSandbox = isPlainObject(declared.tools) && isPlainObject(declared.tools.run_command) ? declared.tools.run_command.sandbox : undefined;
   if (declaredSandbox !== undefined && !hasDerivedShellSandbox(declared)) warnings.push('tools.run_command.sandbox is a legacy alias of shell.mode; use shell.mode in schema 2.0.0 (the file was not rewritten)');
@@ -1069,8 +1088,34 @@ export function resolveEffectiveConfig(input: {
       ? "env"
       : "global";
 
+  const storeSource = input.storeSource ?? (input.global === undefined ? profilesPath(env) : globalConfigPath(env));
+  const referenceSources: ReferenceSourceSet = {
+    ...(project === undefined ? {} : { project: { layer: "project", source: input.projectPath ?? "astro.config.json", value: project } }),
+    ...(global === undefined ? {} : { global: { layer: "global", source: globalConfigPath(env), value: global } }),
+    store: {
+      layer: "store",
+      source: storeSource,
+      value: { ...input.store },
+      includeProviders: input.global === undefined,
+    },
+    ...(!envInjected || envProfile === undefined ? {} : {
+      runtime: {
+        providers: { [envProfile.id]: profileToProvider(envProfile) },
+        models: envProfile.models.map((entry) => ({
+          provider: envProfile.id, id: entry.id, tags: entry.tags, context: entry.context,
+        })),
+      },
+    }),
+    selection: {
+      ...(input.providerFlag === undefined ? {} : { providerFlag: input.providerFlag }),
+      ...(input.ignoreStoredSelection === true || selector === undefined ? {} : { envProvider: selector }),
+      ignoreStoredSelection: input.ignoreStoredSelection === true,
+      ...(input.selectedModel === undefined ? {} : { selectedModel: input.selectedModel }),
+    },
+  };
   return {
     config,
+    references: inventoryReferences(referenceSources),
     activeProvider,
     providerSource,
     providerSelection: selection,
@@ -1078,6 +1123,12 @@ export function resolveEffectiveConfig(input: {
     ...(envInjected && envProfile !== undefined ? { envProviderId: envProfile.id } : {}),
     warnings,
   };
+}
+
+/** Marks a fresh options object without changing its enumerable CLI/test contract. */
+export function withDeferredReferenceErrors<T extends object>(options: T): T {
+  Object.defineProperty(options, "deferReferenceErrors", { value: true, enumerable: false });
+  return options;
 }
 
 /** Carrega o projeto, o store global e o perfil de env, e resolve. */
@@ -1089,6 +1140,10 @@ export function loadEffectiveConfig(
     storePath?: string;
     allowMissing?: boolean;
     ignoreStoredSelection?: boolean;
+    /** Explicit model selected by the caller, classified without another disk load. */
+    selectedModel?: string;
+    /** Defer missing/inactive references to the caller's typed executable preflight. */
+    deferReferenceErrors?: boolean;
     /** Ignora a camada global (`--no-global-config`). */
     noGlobalConfig?: boolean;
     /**
@@ -1119,17 +1174,15 @@ export function loadEffectiveConfig(
   // camada é erro).
   assertLayerSchema(project);
   assertLayerSchema(global);
-  const merged = mergeConfigLayers(global ?? {}, project ?? {});
-  // Todo model declarado aponta para um provider declarado nas camadas.
-  assertDeclaredProviders(merged);
-  // O `agent.model` declarado precisa existir nas camadas (global + projeto):
-  // sem esta checagem, um modelo inexistente seria trocado em silêncio pelo
-  // modelo resolvido (store/env).
-  const declaredAgent = isPlainObject(merged.agent) ? merged.agent : {};
-  const declaredModels = Array.isArray(merged.models) ? merged.models : [];
-  if (typeof declaredAgent.model === "string"
-    && !declaredModels.some((model) => isPlainObject(model) && `${String(model.provider)}/${String(model.id)}` === declaredAgent.model)) {
-    throw new ConfigError(`config inválida: "agent.model" referencia o modelo "${declaredAgent.model}", que não está declarado em "models"`);
+  if (opts.deferReferenceErrors !== true) {
+    const merged = mergeConfigLayers(global ?? {}, project ?? {});
+    assertDeclaredProviders(merged);
+    const declaredAgent = isPlainObject(merged.agent) ? merged.agent : {};
+    const declaredModels = Array.isArray(merged.models) ? merged.models : [];
+    if (typeof declaredAgent.model === "string"
+      && !declaredModels.some((model) => isPlainObject(model) && `${String(model.provider)}/${String(model.id)}` === declaredAgent.model)) {
+      throw new ConfigError(`config inválida: "agent.model" referencia o modelo "${declaredAgent.model}", que não está declarado em "models"`);
+    }
   }
   // Store legado só é lido com store injetado ou antes da migração; depois dela a
   // fonte é `config.json` e o legado aposentado nunca mais é lido (#459). Sem a
@@ -1148,6 +1201,9 @@ export function loadEffectiveConfig(
     store,
     ...(opts.provider === undefined ? {} : { providerFlag: opts.provider }),
     ...(opts.ignoreStoredSelection === true ? { ignoreStoredSelection: true } : {}),
+    ...(opts.selectedModel === undefined ? {} : { selectedModel: opts.selectedModel }),
+    ...(opts.deferReferenceErrors === true ? { deferReferenceErrors: true } : {}),
+    storeSource: opts.storePath ?? (existsSync(globalConfigPath(homeEnv)) ? globalConfigPath(homeEnv) : profilesPath(homeEnv)),
     ...(opts.diagnosticFallbackProvider === true ? { diagnosticFallback: DIAGNOSTIC_FALLBACK_PROFILE } : {}),
     env,
   });
