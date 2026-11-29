@@ -340,14 +340,17 @@ test("overlapping frozen runs isolate fan-out and restore shared methods", async
     const originalAppend = runtime.audit.append;
     const originalRecord = runtime.ledger.record;
     const received: AuditEvent[] = [];
-    globalThis.fetch = async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
-      if (url === webhookUrl) {
-        received.push(JSON.parse(String(init?.body)) as AuditEvent);
-        return Response.json({});
-      }
-      return originalFetch(input, init);
-    };
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof fetch>[0], init: Parameters<typeof fetch>[1]) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url === webhookUrl) {
+          received.push(JSON.parse(String(init?.body)) as AuditEvent);
+          return Response.json({});
+        }
+        return originalFetch(input, init);
+      },
+      { preconnect: originalFetch.preconnect },
+    );
     const metricsA = new Metrics();
     const metricsB = new Metrics();
 

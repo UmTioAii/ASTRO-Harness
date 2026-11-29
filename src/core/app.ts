@@ -642,49 +642,55 @@ export function hostShellNotice(tools: readonly string[], mode: RunCommandMode, 
   return "warning: the shell runs on the host with per-command approval; the Docker sandbox is inactive (ADR-0034)";
 }
 
-/** Adds run-scoped fan-out to frozen objects and restores their public methods afterward. */
-async function withFrozenRuntimeForwarding(
+/** Creates per-run forwarding facades without mutating the shared frozen objects. */
+function frozenRuntimeWithForwarding(
   runtime: RunRuntime,
   collector: MetricsCollector | undefined,
   webhookUrl: string | undefined,
-  run: () => Promise<RunReport>,
-): Promise<RunReport> {
-  if (collector === undefined && webhookUrl === undefined) return run();
+): RunRuntime {
+  if (collector === undefined && webhookUrl === undefined) return runtime;
   const onEvent = (event: AuditEvent): void => {
     collector?.onAuditEvent(event);
     if (webhookUrl !== undefined) void sendAuditWebhook(webhookUrl, event);
   };
-  const append = runtime.audit.append;
-  const record = runtime.ledger.record;
+  const append = runtime.audit.append.bind(runtime.audit);
+  const record = runtime.ledger.record.bind(runtime.ledger);
   const forwardedAppend: Auditor["append"] = (...args) => {
-    const event = append.apply(runtime.audit, args);
+    const event = append(...args);
     onEvent(event);
     return event;
   };
   const forwardedRecord: Ledger["record"] = (...args) => {
-    const entry = record.apply(runtime.ledger, args);
+    const entry = record(...args);
     collector?.onLedgerRecord(entry);
     return entry;
   };
-  runtime.audit.append = forwardedAppend;
-  if (collector !== undefined) runtime.ledger.record = forwardedRecord;
-  try {
-    return await run();
-  } finally {
-    runtime.audit.append = append;
-    if (collector !== undefined) runtime.ledger.record = record;
-  }
+  const audit = new Proxy(runtime.audit, {
+    get(target, property, receiver) {
+      if (property === "append") return forwardedAppend;
+      const value: unknown = Reflect.get(target, property, receiver);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const ledger = collector === undefined ? runtime.ledger : new Proxy(runtime.ledger, {
+    get(target, property, receiver) {
+      if (property === "record") return forwardedRecord;
+      const value: unknown = Reflect.get(target, property, receiver);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  return { ...runtime, audit, ledger };
 }
 
 export async function runTask(opts: RunOptions): Promise<RunReport> {
   if (opts.runtime === undefined) return runTaskWithRuntime(opts);
   const collector = opts.metrics === undefined ? undefined : new MetricsCollector(opts.metrics);
-  return withFrozenRuntimeForwarding(
+  const runtime = frozenRuntimeWithForwarding(
     opts.runtime,
     collector,
     opts.runtime.effective.config.team?.auditWebhook,
-    () => runTaskWithRuntime(opts),
   );
+  return runTaskWithRuntime({ ...opts, runtime });
 }
 
 async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
