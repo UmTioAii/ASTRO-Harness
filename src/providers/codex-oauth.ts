@@ -242,6 +242,11 @@ function classifyStatus(status: number, text: string): ErrorClass {
   }
   if (status === 400 || status === 404 || status === 422) return "invalid_request";
   if (status >= 500) return "outage";
+  // Unmapped status: the body text decides, matching the openai-compat haystack (D-18).
+  const hay = text.toLowerCase();
+  if (hay.includes("insufficient_quota") || hay.includes("quota exceeded")) return "hard_quota";
+  if (hay.includes("unauthorized") || hay.includes("invalid api key")) return "auth";
+  if (hay.includes("invalid request") || hay.includes("bad request")) return "invalid_request";
   if (status >= 400) return "invalid_request";
   return "outage";
 }
