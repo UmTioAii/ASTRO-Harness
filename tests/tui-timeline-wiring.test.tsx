@@ -148,6 +148,18 @@ test("round.start resets the live reasoning block: multi-round turns keep one en
   ]);
 });
 
+test("the final reasoning block replaces the live entry even when a tool line interleaved (#679, ADR-0035)", () => {
+  const store = new TimelineTurnStore("t", "inspect");
+  store.apply({ kind: "round.start", turnId: "t", roundIndex: 1, at });
+  store.apply({ kind: "reasoning.delta", turnId: "t", text: "r live", at });
+  store.apply(start("c1", "read_file", { path: "src/a.ts" }));
+  store.apply({ kind: "reasoning", turnId: "t", text: "r final", at });
+  expect(store.turn.entries).toEqual([
+    { kind: "reasoning", text: "r final" },
+    { kind: "tool", callId: "c1", name: "read_file", arguments: JSON.stringify({ path: "src/a.ts" }), status: "running" },
+  ]);
+});
+
 test("an expanded reasoning block redacts a whole multi-line PEM at render time (#660, I-03)", () => {
   const store = new TimelineTurnStore("t", "inspect");
   store.apply({ kind: "reasoning", turnId: "t", text: `plano\n${PEM_BEGIN}\n${PEM_BODY}\n${PEM_END}`, at });

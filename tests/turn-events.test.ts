@@ -258,4 +258,17 @@ describe("TurnEventStream reasoning deltas (#679)", () => {
     expect(joined).not.toContain(key);
     expect(Array.from(joined).length).toBeLessThanOrEqual(MAX_REASONING_CHARS);
   });
+
+  test("holds back a URL userinfo password with special chars split across deltas (I-03)", () => {
+    const { events, stream } = collect();
+    stream.roundStart(1);
+    stream.reasoningDelta("clone https://ci:ab!");
+    stream.reasoningDelta("cd1234@h ok");
+
+    const joined = deltaTexts(events).join("");
+    expect(joined).not.toContain("ab!");
+    expect(joined).not.toContain("ab!cd1234");
+    expect(joined).toContain("[REDACTED]");
+    expect(joined).toContain("ok");
+  });
 });
