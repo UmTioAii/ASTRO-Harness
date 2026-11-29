@@ -18,6 +18,7 @@ import { ToolExecutor } from "../src/tools/executor";
 import { testEnv } from "./setup";
 
 interface Body {
+  model?: string;
   tools?: unknown[];
   messages?: Array<{ role?: string; content?: string }>;
 }
@@ -477,4 +478,134 @@ describe("compactação na sessão (S-17, CMP-8)", () => {
       }
     });
   }
+});
+
+describe("modelo dedicado de resumo (CMP-13)", () => {
+  test("summaryModel de outro provider recebe o resumo com o id nu do modelo", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "astro-summary-model-cross-"));
+    const main = server(() => ok("concluído"));
+    const cheap = server(() => ok("resumo"));
+    try {
+      const configPath = writeConfig(cwd, main.instance.port!, {
+        providers: {
+          mock: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${main.instance.port!}/v1`, credentialRef: "KEY" },
+          mock2: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${cheap.instance.port!}/v1`, credentialRef: "KEY2" },
+        },
+        models: [
+          { provider: "mock", id: "m1", tags: ["writing-code"], context: 24_000 },
+          { provider: "mock2", id: "c1", tags: ["fast"], context: 8_000 },
+        ],
+        agent: { model: "mock/m1", maxSteps: 3, tools: [], systemPrompt: "SYS-PROMPT" },
+        compaction: { buffer: null, summaryModel: "mock2/c1" },
+      });
+      const report = await runTask({
+        configPath, task: "tarefa", cwd, env: testEnv({ KEY: "k", KEY2: "k2" }),
+        history: [
+          { role: "user", content: "a".repeat(40_000) },
+          { role: "assistant", content: "b".repeat(40_000) },
+        ],
+      });
+
+      expect(report.final).toBe("concluído");
+      expect(cheap.calls()).toBe(1); // o resumo vai ao provider do summaryModel
+      expect(cheap.bodies[0]!.model).toBe("c1"); // id nu, não "mock2/c1"
+      expect(main.calls()).toBe(1); // o provider ativo só vê a completion
+      expect(main.bodies[0]!.model).toBe("m1");
+    } finally {
+      main.instance.stop(true);
+      cheap.instance.stop(true);
+    }
+  });
+
+  test("summaryModel irrecuperável mantém o modelo ativo sem quebrar o run", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "astro-summary-model-ghost-"));
+    const mock = server((calls) => ok(calls === 1 ? "resumo" : "concluído"));
+    try {
+      const configPath = writeConfig(cwd, mock.instance.port!, {
+        models: [{ provider: "mock", id: "m1", tags: ["writing-code"], context: 24_000 }],
+        agent: { model: "mock/m1", maxSteps: 3, tools: [], systemPrompt: "SYS-PROMPT" },
+        compaction: { buffer: null, summaryModel: "ghost/none" },
+      });
+      const report = await runTask({
+        configPath, task: "tarefa", cwd, env: testEnv({ KEY: "k" }),
+        history: [
+          { role: "user", content: "a".repeat(40_000) },
+          { role: "assistant", content: "b".repeat(40_000) },
+        ],
+      });
+
+      expect(report.final).toBe("concluído");
+      expect(mock.calls()).toBe(2);
+      expect(mock.bodies[0]!.tools).toBeUndefined(); // chamada de resumo
+      expect(mock.bodies[0]!.model).toBe("m1");
+      expect(mock.bodies[1]!.model).toBe("m1");
+    } finally {
+      mock.instance.stop(true);
+    }
+  });
+
+  test("multi-agent: summaryModel de outro provider vai ao provider certo com id nu", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "astro-summary-model-multi-"));
+    const audit = new Auditor(join(cwd, "audit.jsonl"));
+    const ledger = new Ledger(join(cwd, "ledger.jsonl"));
+    const model: ModelEntry = {
+      provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 24_000, status: "active",
+    };
+    const cheapModel: ModelEntry = {
+      provider: "cheap", id: "c1", tags: ["cheap"], context: 8_000, status: "active",
+    };
+    const agents: Record<string, AgentEntry> = {
+      planner: { model: "openai/gpt-4o-mini", maxSteps: 3, tools: ["handoff"] },
+      coder: { model: "openai/gpt-4o-mini", maxSteps: 3, tools: [] },
+    };
+    const registry = {
+      requireAgent: (name: string) => agents[name] as AgentEntry,
+      getAgent: (name: string) => agents[name],
+      listAgentNames: () => Object.keys(agents),
+      get: (key: string) => (key === "cheap/c1" ? cheapModel : undefined),
+    };
+    const mainSummaryModels: string[] = [];
+    const cheapModels: string[] = [];
+    let completions = 0;
+    const mainProvider: Provider = {
+      complete: async (request) => {
+        if (request.tools === undefined) {
+          mainSummaryModels.push(request.model);
+          return resp({ content: "resumo-main" });
+        }
+        completions++;
+        if (completions === 1) {
+          return resp({ toolCalls: [{ id: "h1", name: "handoff", arguments: JSON.stringify({
+            to: "coder",
+            task: "x".repeat(40_000),
+            objective: "o",
+            decisions: [],
+            constraints: [],
+            next_steps: [],
+          }) }] });
+        }
+        return resp({ content: "feito pelo receptor" });
+      },
+    };
+    const cheapProvider: Provider = {
+      complete: async (request) => {
+        cheapModels.push(request.model);
+        return resp({ content: "resumo-cheap" });
+      },
+    };
+
+    const result = await runMultiAgentSession({
+      run: "r1", credentialRef: "K", quotaDomain: "d", cwd, provider: mainProvider, registry,
+      providerFor: (m: ModelEntry) => (m.provider === "cheap" ? cheapProvider : mainProvider),
+      baseModel: model, baseExecutor: new ToolExecutor({
+        tools: [handoffTool], allow: ["handoff"], audit,
+      }),
+      ledger, audit, baseMaxSteps: 3, entryAgent: "planner",
+      compaction: { buffer: null, summaryModel: "cheap/c1" },
+    }, "plan");
+
+    expect(result.final).toBe("feito pelo receptor");
+    expect(cheapModels).toEqual(["c1"]); // resumo no provider dedicado, id nu
+    expect(mainSummaryModels).toEqual([]); // o provider ativo não vê o resumo
+  });
 });
