@@ -115,6 +115,19 @@ test("a reasoning event stays collapsed by default and renders a sanitized block
   expect(expanded).not.toContain(secret);
 });
 
+test("reasoning.delta grows the last reasoning entry and the final reasoning block replaces it (#679)", () => {
+  const store = new TimelineTurnStore("t", "inspect");
+  expect(store.apply({ kind: "reasoning.delta", turnId: "t", text: "passo ", at })).toBe(true);
+  expect(store.apply({ kind: "reasoning.delta", turnId: "t", text: "um", at })).toBe(true);
+  expect(store.turn.entries).toEqual([{ kind: "reasoning", text: "passo um" }]);
+  // The final whole block replaces the accumulated entry instead of duplicating it.
+  expect(store.apply({ kind: "reasoning", turnId: "t", text: "passo um completo", at })).toBe(true);
+  expect(store.turn.entries).toEqual([{ kind: "reasoning", text: "passo um completo" }]);
+  const rendered = renderTimeline(store.view({ kind: "done" }, status, { reasoning: true }), 120).join("\n");
+  expect(rendered).toContain("passo um completo");
+  expect(rendered).not.toContain("passo um\n"); // no duplicated partial block
+});
+
 test("an expanded reasoning block redacts a whole multi-line PEM at render time (#660, I-03)", () => {
   const store = new TimelineTurnStore("t", "inspect");
   store.apply({ kind: "reasoning", turnId: "t", text: `plano\n${PEM_BEGIN}\n${PEM_BODY}\n${PEM_END}`, at });

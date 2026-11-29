@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { MAX_TURN_ARGUMENT_CHARS, TurnEventStream, type TurnEvent } from "../src/chat/turn-events";
+import { MAX_REASONING_CHARS, MAX_TURN_ARGUMENT_CHARS, TurnEventStream, type TurnEvent } from "../src/chat/turn-events";
 
 // Built at runtime so the gate never sees a PEM literal in the diff (same rule as sanitize-external).
 const PEM_BEGIN = ["-----BEGIN ", "RSA PRIVATE KEY", "-----"].join("");
@@ -127,5 +127,93 @@ describe("TurnEventStream (#600)", () => {
     expect(kinds(events)).toEqual(["round.start", "tool.start", "tool.end", "turn.end"]);
     expect(events[2]).toMatchObject({ callId: "c1", isError: true, durationMs: 20, resultKey: "" });
     expect(events[3]).toMatchObject({ status: "cancelled" });
+  });
+});
+
+describe("TurnEventStream reasoning deltas (#679)", () => {
+  const deltaTexts = (events: readonly TurnEvent[]): string[] =>
+    events.filter((event) => event.kind === "reasoning.delta").map((event) => (event as { text: string }).text);
+
+  test("emits a sanitized reasoning.delta tail per delta, before turn.end", () => {
+    const { events, stream } = collect();
+    stream.roundStart(1);
+    stream.reasoningDelta("passo ");
+    stream.reasoningDelta("um\nsegunda");
+    stream.turnEnd("done", { inputTokens: 0, outputTokens: 0 });
+
+    expect(kinds(events)).toEqual(["round.start", "reasoning.delta", "reasoning.delta", "turn.end"]);
+    expect(deltaTexts(events)).toEqual(["passo ", "um\nsegunda"]);
+  });
+
+  test("redacts a PEM split across deltas: the partial body never reaches the observer (I-03)", () => {
+    const { events, stream } = collect();
+    stream.roundStart(1);
+    stream.reasoningDelta(`plano\n${PEM_BEGIN}\n${PEM_BODY.slice(0, 8)}`);
+    stream.reasoningDelta(`${PEM_BODY.slice(8)}\n${PEM_END}\nfim`);
+
+    const joined = deltaTexts(events).join("");
+    expect(joined).not.toContain(PEM_BODY);
+    expect(joined).not.toContain(PEM_BODY.slice(0, 8));
+    expect(joined).toContain("[REDACTED]");
+    expect(joined).toContain("fim");
+  });
+
+  test("redacts a prefixed key split across deltas (I-03)", () => {
+    const { events, stream } = collect();
+    stream.roundStart(1);
+    stream.reasoningDelta("a chave ");
+    stream.reasoningDelta("sk-abcdefgh");
+    stream.reasoningDelta("12345678 depois");
+
+    const joined = deltaTexts(events).join("");
+    expect(joined).not.toContain("sk-abcdefgh12345678");
+    expect(joined).toContain("[REDACTED]");
+    expect(joined).toContain("depois");
+  });
+
+  test("caps the emitted reasoning stream at MAX_REASONING_CHARS with a marker (I-03)", () => {
+    const { events, stream } = collect();
+    stream.roundStart(1);
+    for (let i = 0; i < 200; i++) stream.reasoningDelta("x".repeat(1_000));
+
+    const joined = deltaTexts(events).join("");
+    expect(Array.from(joined).length).toBeLessThanOrEqual(MAX_REASONING_CHARS);
+    expect(joined.endsWith("…")).toBe(true);
+  });
+
+  test("an observer error never breaks the delta stream or the turn outcome", () => {
+    let now = 1_000;
+    const events: TurnEvent[] = [];
+    const stream = new TurnEventStream({
+      turnId: "turn-1",
+      now: () => now,
+      observer: (event) => {
+        if (event.kind === "reasoning.delta") throw new Error("consumer bug");
+        events.push(event);
+      },
+    });
+    stream.roundStart(1);
+    expect(() => stream.reasoningDelta("ok")).not.toThrow();
+    stream.turnEnd("done", { inputTokens: 0, outputTokens: 0 });
+    expect(kinds(events)).toEqual(["round.start", "turn.end"]);
+  });
+
+  test("emits nothing without an observer or after turn.end, and roundStart resets the buffer", () => {
+    const silent = new TurnEventStream({ turnId: "t" });
+    expect(() => silent.reasoningDelta("x")).not.toThrow();
+
+    const { events, stream } = collect();
+    stream.roundStart(1);
+    stream.reasoningDelta("primeiro");
+    stream.turnEnd("done", { inputTokens: 0, outputTokens: 0 });
+    stream.reasoningDelta("tarde demais");
+    expect(deltaTexts(events)).toEqual(["primeiro"]);
+
+    const second = collect();
+    second.stream.roundStart(1);
+    second.stream.reasoningDelta("um");
+    second.stream.roundStart(2);
+    second.stream.reasoningDelta("dois");
+    expect(deltaTexts(second.events)).toEqual(["um", "dois"]);
   });
 });
