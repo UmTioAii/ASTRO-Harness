@@ -132,14 +132,14 @@ test("ASTRO_PROVIDER desconhecido é erro", () => {
   })).toThrow(/ASTRO_PROVIDER="nao-existe".*conhecidos: .*\bp\b/);
 });
 
-test("activeProfileId inexistente avisa e cai no projeto", () => {
+test("effective orphan stored selection remains explicit during composition", () => {
   const result = resolveEffectiveConfig({
     project: project(),
     store: { version: 1, activeProfileId: "fantasma", profiles: [profile()] },
     env: {},
   });
-  expect(result.activeProvider).toBe("p");
-  expect(result.warnings.join(" ")).toMatch(/activeProfileId/);
+  expect(result.activeProvider).toBe("fantasma");
+  expect(result.providerSelection).toBe("store");
 });
 
 test("profileFromEnv exige chave e modelo", () => {
@@ -404,7 +404,7 @@ test("modelo disabled não é escolhido", () => {
   expect(result.config.agent.model).toBe("q/new");
 });
 
-test("activeProfileId órfão no disco avisa e cai no projeto", () => {
+test("on-disk orphan activeProfileId remains explicit during composition", () => {
   const dir = mkdtempSync(join(tmpdir(), "astro-orphan-"));
   const home = join(dir, "home");
   const configPath = join(dir, "astro.config.json");
@@ -421,9 +421,73 @@ test("activeProfileId órfão no disco avisa e cai no projeto", () => {
     profiles: [profile()],
   }, storePath);
   const result = loadEffectiveConfig(configPath, { env: { ASTRO_HOME: home } });
-  expect(result.activeProvider).toBe("p");
-  expect(result.providerSelection).toBe("project");
-  expect(result.warnings.join(" ")).toMatch(/activeProfileId/);
+  expect(result.activeProvider).toBe("fantasma");
+  expect(result.providerSelection).toBe("store");
+});
+
+test("redacts unsafe broken reference DTOs", async () => {
+  const { BrokenReferenceError, safeReferenceDisplay } = await import("../src/providers/references");
+  const opaque = "0123456789abcdef".repeat(2);
+  const control = "unsafe\u0000\u001b[31m-reference";
+  const source = join(tmpdir(), "astro-safe-reference", "astro.config.json");
+  expect(opaque).toHaveLength(32);
+  expect(safeReferenceDisplay("openai/gpt-4o")).toBe("openai/gpt-4o");
+  expect(safeReferenceDisplay("OPENAI_API_KEY")).toBe("OPENAI_API_KEY");
+  expect(safeReferenceDisplay(opaque)).toBeUndefined();
+  expect(safeReferenceDisplay(control)).toBeUndefined();
+
+  const error = new BrokenReferenceError({
+    kind: "model",
+    layer: "project",
+    source,
+    pointer: "/agent/model",
+    displayRef: opaque,
+    executable: true,
+    reason: "missing",
+  }, { cause: new Error(control) });
+  const fields = {
+    code: error.code,
+    kind: error.kind,
+    source: error.source,
+    displayRef: error.displayRef,
+    reason: error.reason,
+    actions: error.actions,
+  };
+  const serializedFields = JSON.stringify(fields);
+  const serializedError = JSON.stringify(error);
+  const serializedCause = JSON.stringify(error.cause) ?? "";
+  expect(error).toMatchObject({
+    name: "BrokenReferenceError",
+    code: "broken_reference",
+    kind: "model",
+    source,
+    displayRef: undefined,
+    reason: "missing",
+    actions: ["restore", "switch", "migrate"],
+  });
+  for (const canary of [opaque, control]) {
+    const escaped = JSON.stringify(canary).slice(1, -1);
+    expect(error.message).not.toContain(canary);
+    expect(serializedFields).not.toContain(canary);
+    expect(serializedFields).not.toContain(escaped);
+    expect(serializedError).not.toContain(canary);
+    expect(serializedError).not.toContain(escaped);
+    expect(serializedCause).not.toContain(canary);
+    expect(serializedCause).not.toContain(escaped);
+  }
+
+  const safe = new BrokenReferenceError({
+    kind: "model",
+    layer: "project",
+    source,
+    pointer: "/agent/model",
+    displayRef: "openai/gpt-4o",
+    executable: true,
+    reason: "missing",
+  });
+  expect(safe.displayRef).toBe("openai/gpt-4o");
+  expect(safe.message).toContain("openai/gpt-4o");
+  expect(safe.message).toContain(source);
 });
 
 test("legacy aliases warn on load without rewriting user configuration (#594)", () => {
