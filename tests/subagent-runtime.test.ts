@@ -95,6 +95,9 @@ const PROMPT = "list every file under src with its size";
 const CREATE = { agent: "explore", description: "map src", prompt: PROMPT, background: true };
 const SNAPSHOT = { run: "r1", agent: "plan", cwd: "/tmp", allow: ["read_file"], maxSteps: 7 };
 const ctx = (cwd: string, extra: AnyRecord = {}) => ({ run: "r1", agent: "plan", cwd, ...extra });
+const thrownBy = (operation: () => unknown): unknown => {
+  try { operation(); return undefined; } catch (error) { return error; }
+};
 
 describe("subagent runtime admission (#696, spec §4)", () => {
   test("cap three without spawn.parallel: two held workers in flight, both running, third refused", async () => {
@@ -406,6 +409,34 @@ describe("subagent runtime admission (#696, spec §4)", () => {
     expect(result).toMatchObject({ isError: true, code: "close_timeout" });
     expect(generations[0]!.runCalls).toBe(0);
     expect(generations[0]!.closeCalls).toBe(1);
+  });
+
+  test("duplicate open parent IDs are invalid before reservation and preserve root accounting", async () => {
+    const h = setup({ maxActive: 2 });
+    const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: () => {} });
+    const duplicate = thrownBy(() => h.runtime.openParent({ parentSessionID: "p1", deliver: () => {} }));
+    const created = await parent.execute({ ...CREATE }, ctx(h.cwd, { snapshot: SNAPSHOT }));
+    await h.runtime.close();
+    expect(duplicate).toMatchObject({ name: "SubagentRuntimeRefusedError", code: "invalid_request" });
+    expect(created).toMatchObject({ isError: false, status: "running" });
+    expect(h.requests).toHaveLength(1);
+  });
+
+  test("an epoch ID stays closed during bounded cleanup and reopens only after map removal", async () => {
+    const h = setup({ maxActive: 3, closeTimeoutMs: 20 });
+    const first = h.runtime.openParent({ parentSessionID: "p1", deliver: () => {} });
+    await first.execute({ ...CREATE }, ctx(h.cwd, { snapshot: SNAPSHOT }));
+    // fakeGeneration ignores abort: cleanup reaches its bounded close path.
+    const closing = first.close();
+    const duringClose = thrownBy(() => h.runtime.openParent({ parentSessionID: "p1", deliver: () => {} }));
+    await closing;
+    const reopened = h.runtime.openParent({ parentSessionID: "p1", deliver: () => {} });
+    const created = await reopened.execute({ ...CREATE, description: "after cleanup" }, ctx(h.cwd, { snapshot: SNAPSHOT }));
+    await h.runtime.close();
+    expect(duringClose).toMatchObject({ name: "SubagentRuntimeRefusedError", code: "invalid_request" });
+    expect(created).toMatchObject({ isError: false, status: "running" });
+    expect(h.generations).toHaveLength(2);
+    expect(h.generations.map((generation) => generation.closeCalls)).toEqual([1, 1]);
   });
 
   test("reentrant parent close closes once and releases the epoch slot once", async () => {

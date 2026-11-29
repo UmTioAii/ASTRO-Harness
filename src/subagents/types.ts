@@ -90,6 +90,7 @@ export type SubagentResult =
       truncated: boolean;
       output: string;
       error?: never;
+      queuedFollowUpDropped?: boolean;
     }
   | {
       isError: false;
@@ -100,10 +101,11 @@ export type SubagentResult =
       truncated: boolean;
       error: string;
       output?: never;
+      queuedFollowUpDropped?: boolean;
     }
   | SubagentIdentifiedFailure & { status: "running" | "waiting" | "cancelling" | "settling"; error: string; output?: never }
-  | SubagentIdentifiedFailure & { status: SettledStatuses; output: string; error?: never }
-  | SubagentIdentifiedFailure & { status: SettledStatuses; error: string; output?: never }
+  | SubagentIdentifiedFailure & { status: SettledStatuses; output: string; error?: never; queuedFollowUpDropped?: boolean }
+  | SubagentIdentifiedFailure & { status: SettledStatuses; error: string; output?: never; queuedFollowUpDropped?: boolean }
   | {
       isError: true;
       code: SubagentErrorCode;
@@ -175,10 +177,13 @@ export function normalizeSubagentResult(raw: unknown): SubagentResult {
   const output = typeof value.output === "string" ? value.output : undefined;
   const error = typeof value.error === "string" ? value.error : undefined;
   const code = value.code === undefined ? undefined : closedCode(value.code);
+  const queuedFollowUpDropped = value.queuedFollowUpDropped;
   // A malformed status, discriminator, flag, payload or code is not a result (spec §5).
   if (status === undefined || (value.isError !== undefined && isError === undefined)
     || (value.truncated !== undefined && truncated === undefined) || (value.output !== undefined && output === undefined)
-    || (value.error !== undefined && error === undefined) || (value.code !== undefined && code === undefined)) return safeFailure();
+    || (value.error !== undefined && error === undefined) || (value.code !== undefined && code === undefined)
+    || (queuedFollowUpDropped !== undefined && typeof queuedFollowUpDropped !== "boolean")) return safeFailure();
+  const queued = queuedFollowUpDropped === undefined ? {} : { queuedFollowUpDropped };
   const sessionID = publicId(value.sessionID);
   const generation = publicGeneration(value.generation);
   // A partial or malformed identity never becomes an accepted result.
@@ -193,7 +198,7 @@ export function normalizeSubagentResult(raw: unknown): SubagentResult {
     // Anything else — including a `cancelling` foreground timeout — needs both IDs.
     if (sessionID === undefined || generation === undefined) return safeFailure();
     if (status === "running" || status === "waiting" || status === "cancelling" || status === "settling") return { isError: true, sessionID, generation, status, ...failure };
-    return { isError: true, sessionID, generation, status, ...failure };
+    return { isError: true, sessionID, generation, status, ...failure, ...queued };
   }
   // Accepted outcomes require both real IDs and generation; they are never fabricated.
   if (sessionID === undefined || generation === undefined) return safeFailure();
@@ -202,8 +207,8 @@ export function normalizeSubagentResult(raw: unknown): SubagentResult {
   }
   // Settled outcomes keep `truncated` plus a bounded payload, even when empty.
   return output === undefined
-    ? { isError: false, sessionID, generation, status, truncated: truncated ?? false, error: clean(error) ?? "" }
-    : { isError: false, sessionID, generation, status, truncated: truncated ?? false, output: clean(output) as string };
+    ? { isError: false, sessionID, generation, status, truncated: truncated ?? false, error: clean(error) ?? "", ...queued }
+    : { isError: false, sessionID, generation, status, truncated: truncated ?? false, output: clean(output) as string, ...queued };
 }
 
 /** JSON with `<`, `>` and `&` Unicode-escaped, so no wrapper tag can survive while decoding recovers the text. */
