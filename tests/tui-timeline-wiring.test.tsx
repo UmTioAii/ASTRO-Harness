@@ -128,6 +128,26 @@ test("reasoning.delta grows the last reasoning entry and the final reasoning blo
   expect(rendered).not.toContain("passo um\n"); // no duplicated partial block
 });
 
+test("round.start resets the live reasoning block: multi-round turns keep one entry per completion (#679)", () => {
+  const store = new TimelineTurnStore("t", "inspect");
+  const round = (roundIndex: number): TurnEvent => ({ kind: "round.start", turnId: "t", roundIndex, at });
+  store.apply(round(1));
+  store.apply({ kind: "reasoning.delta", turnId: "t", text: "r1-d1", at });
+  store.apply({ kind: "reasoning", turnId: "t", text: "r1 final", at });
+  store.apply(round(2));
+  store.apply({ kind: "reasoning.delta", turnId: "t", text: "r2-d2", at });
+  // Round 2's delta must open a new block, not grow round 1's final block.
+  expect(store.turn.entries).toEqual([
+    { kind: "reasoning", text: "r1 final" },
+    { kind: "reasoning", text: "r2-d2" },
+  ]);
+  store.apply({ kind: "reasoning", turnId: "t", text: "r2 final", at });
+  expect(store.turn.entries).toEqual([
+    { kind: "reasoning", text: "r1 final" },
+    { kind: "reasoning", text: "r2 final" },
+  ]);
+});
+
 test("an expanded reasoning block redacts a whole multi-line PEM at render time (#660, I-03)", () => {
   const store = new TimelineTurnStore("t", "inspect");
   store.apply({ kind: "reasoning", turnId: "t", text: `plano\n${PEM_BEGIN}\n${PEM_BODY}\n${PEM_END}`, at });
