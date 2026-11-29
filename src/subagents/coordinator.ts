@@ -171,7 +171,7 @@ export class ChildCoordinator {
     if (current !== undefined && !current.settled) {
       if (!("sessionID" in input) || typeof input.sessionID !== "string") return refusal("invalid_request", "child already exists");
       if (input.generation !== undefined && input.generation !== current.generation) return this.#identifiedFailure("generation_stale", input.generation);
-      if (current.status === "cancelling" || current.status === "settling") return this.#identifiedFailure("child_settling", current.generation);
+      if (current.status === "cancelling" || current.status === "settling" || current.handle === undefined) return this.#identifiedFailure("child_settling", current.generation);
       if (current.queue !== undefined) return this.#identifiedFailure("child_queue_full", current.generation);
       current.queue = { prompt: input.prompt, context: input.context };
       current.foreground ||= !input.background;
@@ -279,7 +279,7 @@ export class ChildCoordinator {
     }
     state.drive = running.then(
       (turn) => { this.finishIfQueueEmpty(handle, turn); },
-      (error: unknown) => {
+      () => {
         if (state.settled) return;
         if (state.controller.signal.aborted || state.status === "cancelling") {
           this.#settle(state, this.#cancelled(state));
@@ -291,7 +291,7 @@ export class ChildCoordinator {
             generation: state.generation,
             status: "failed",
             truncated: false,
-            error: redactSecrets(error instanceof Error ? error.message : "child generation failed"),
+            error: "child generation failed",
           });
         }
       },
@@ -349,7 +349,10 @@ export class ChildCoordinator {
     const outcome = new Promise<SubagentResult>((resolve) => { waiter.resolve = resolve; });
     state.waiters.add(waiter);
     const interrupted = new Promise<SubagentResult>((resolve) => {
-      const finish = (): void => { resolve(this.#active(state)); };
+      const finish = (): void => {
+        state.waiters.delete(waiter);
+        resolve(this.#active(state));
+      };
       onAbort = finish;
       if (options.signal?.aborted === true) finish();
       else options.signal?.addEventListener("abort", finish, { once: true });

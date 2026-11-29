@@ -123,6 +123,7 @@ class Runtime implements SubagentRuntime {
 
   openParent(input: { parentSessionID: string; deliver: (outcome: SubagentResult) => void }): ParentSubagentHandle {
     if (this.#closing) throw new SubagentRuntimeRefusedError("session_missing", "runtime is closing");
+    if (this.#parents.has(input.parentSessionID)) throw new SubagentRuntimeRefusedError("invalid_request", "parent epoch ID is already open");
     if (this.#rootReserved >= this.#deps.maxActive) {
       throw new SubagentRuntimeRefusedError("spawn_limit_exceeded", "root cap reached by open epochs");
     }
@@ -349,7 +350,7 @@ class Runtime implements SubagentRuntime {
       }
       epoch.children.clear();
       this.#rootReserved -= 1;
-      this.#parents.delete(epoch.parentSessionID);
+      if (this.#parents.get(epoch.parentSessionID) === epoch) this.#parents.delete(epoch.parentSessionID);
     })();
     return epoch.closePromise;
   }

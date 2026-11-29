@@ -37,10 +37,10 @@ Hoje "a LLM nunca cria agente em runtime" (`src/agent-manager.ts:15`): só exist
 
 Tasks 2–3 of #680 add `src/subagents/runtime.ts` and `coordinator.ts`, a process-local runtime for the new `subagent` tool (spec `docs/superpowers/specs/2026-11-25-subagents-design.md` §4/§5). They extend this ADR's runtime clause for background delegation only:
 
-- Each open parent epoch holds one root slot, even idle; each non-settled generation holds another. The atomic process-local check-and-reserve covers both the root cap (`agents.maxActive`, parent included) and the per-run spawn cap (`spawn.maxActive` clamped); the precheck refusal is `spawn_limit_exceeded`.
-- Admission returns `running` only after the reservation, the child/observer registration and the recheck of closing; any failure or closing before start rolls back every reservation and never starts the worker.
+- Each open parent epoch holds one root slot, even idle; each non-settled generation holds another. The atomic process-local check-and-reserve covers both the root cap (`agents.maxActive`, parent included) and the per-run spawn cap (`spawn.maxActive` clamped); the precheck refusal is `spawn_limit_exceeded`. Parent IDs are unique while open: duplicates fail `invalid_request` before reservation and reopen only after close cleanup removes the ID.
+- Admission returns `running` only after the reservation, the child/observer registration and the recheck of closing; any failure or closing before start rolls back every reservation and never starts the worker. A continuation during provisional admission is refused `child_settling` without queueing or reserving.
 - A child runs serial turns in one generation with at most one queued follow-up. Pause, cancel or close drops that prompt and marks the sole outcome `queuedFollowUpDropped`; a settled generation retains an immutable resume snapshot, consumed only by a successful next start.
-- Foreground deadlines include admission and start. Timeout is classified and never auto-wakes, ordinary cancellation is non-error, explicit waits are independently cancellable, and settlement releases the active generation slot exactly once.
+- Foreground deadlines include admission and start. Timeout is classified and never auto-wakes, ordinary cancellation is non-error, explicit waits are independently cancellable, and settlement releases the active generation slot exactly once. Worker failure exposes only `child_failed` with the fixed `child generation failed` message, never raw exception text.
 - The tool stays unregistered; legacy `task`/fan-out, `spawn.parallel` and lock behavior are unchanged. The generation factory, cross-process account lease and inbox land in Tasks 4–7 of the plan.
 
 ## Alternativas descartadas
