@@ -1,5 +1,5 @@
 /**
- * Process-local `subagent` runtime (#696/#703, Tasks 2-3 of #680; spec §4/§5).
+ * Process-local `subagent` runtime (#696/#703/#708, Tasks 2-4 of #680; spec §4/§5).
  * Parent epochs own stable child records and atomic reservations; each child
  * coordinator owns serial runs, resume state, generation results and waiters.
  * The tool stays unregistered and only sanitized hash-only metadata is audited.
@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import type { Auditor } from "../audit";
 import { redactSecrets } from "../sanitize-external";
 import { ChildCoordinator, CoordinatorAdmissionError, type CoordinatorHost, type GenerationHandle, type GenerationStart } from "./coordinator";
+import { createParentInbox, type ParentInbox } from "./delivery";
 import type { ParentExecutionSnapshot, SubagentCallContext, SubagentErrorCode, SubagentOperation, SubagentResult } from "./types";
 
 /** One child generation turn (spec §4/§5). */
@@ -55,6 +56,8 @@ export interface SubagentRuntimeDeps {
 
 export interface ParentSubagentHandle {
   readonly parentSessionID: string;
+  /** Process-local Task 4/5 consumer seam; no persistence or public tool registration. */
+  readonly inbox: ParentInbox;
   execute(operation: SubagentOperation, context: SubagentCallContext): Promise<SubagentResult>;
   close(): Promise<void>;
 }
@@ -98,6 +101,7 @@ interface ChildRecord {
 
 interface ParentEpoch {
   readonly parentSessionID: string;
+  readonly inbox: ParentInbox;
   readonly deliver: (outcome: SubagentResult) => void;
   readonly children: Map<string, ChildRecord>;
   readonly controller: AbortController;
@@ -130,6 +134,7 @@ class Runtime implements SubagentRuntime {
     this.#rootReserved += 1;
     const epoch: ParentEpoch = {
       parentSessionID: input.parentSessionID,
+      inbox: createParentInbox(input.parentSessionID),
       deliver: input.deliver,
       children: new Map(),
       controller: new AbortController(),
@@ -140,6 +145,7 @@ class Runtime implements SubagentRuntime {
     const self = this;
     return {
       parentSessionID: epoch.parentSessionID,
+      inbox: epoch.inbox,
       execute(operation, context) {
         const run = self.#execute(epoch, operation, context);
         epoch.pending.add(run);
@@ -169,6 +175,15 @@ class Runtime implements SubagentRuntime {
     const host: CoordinatorHost = {
       admit: (start) => this.#openGeneration(parent, start),
       settle: (handle, outcome, deliver) => { this.#settleGeneration(parent, handle, outcome, deliver); },
+      register: (id, generation, preclaim) => { parent.inbox.register(id, generation, preclaim); },
+      update: (id, generation, outcome) => { parent.inbox.update(id, generation, outcome); },
+      preclaim: (id, generation) => { parent.inbox.preclaim(id, generation); },
+      discard: (id, generation, outcome) => { parent.inbox.discard(id, generation, outcome); },
+      markDelivered: (id, generation) => {
+        const record = parent.inbox.get(id, generation);
+        if (record !== undefined) parent.inbox.delivered(record);
+      },
+      wait: (id, generation, options) => parent.inbox.wait(id, generation, options.signal, options.timeoutMs),
       audit: (auditContext, tipo, payload) => { this.#audit(auditContext, tipo, { parentSessionID: parent.parentSessionID, ...payload }); },
     };
     const coordinator = new ChildCoordinator({
@@ -304,22 +319,37 @@ class Runtime implements SubagentRuntime {
   }
 
   #settleGeneration(parent: ParentEpoch, handle: GenerationHandle | undefined, outcome: SubagentResult, deliver: boolean): void {
+    if (handle !== undefined && this.#settledHandles.has(handle)) return;
+    if (handle !== undefined) this.#settledHandles.add(handle);
+    const sessionID = outcome.sessionID;
+    const generation = outcome.generation;
+    const publication = sessionID === undefined || generation === undefined
+      ? undefined
+      : parent.inbox.settle(sessionID, generation, outcome, deliver && !this.#closing && !parent.closed);
+    // Arbitration is complete before cleanup, audit or external callbacks can
+    // abort a waiter, close the epoch or reenter the coordinator.
+    const shouldDeliver = publication?.deliver === true;
     if (handle !== undefined) {
-      if (this.#settledHandles.has(handle)) return;
-      this.#settledHandles.add(handle);
       this.#rootReserved -= 1;
       handle.detach?.();
     }
-    const context = handle?.start.context ?? parent.children.get(outcome.sessionID ?? "")?.context;
+    const context = handle?.start.context ?? parent.children.get(sessionID ?? "")?.context;
     this.#audit(context ?? { run: "subagent-runtime", agent: "runtime", cwd: "" }, "subagent.settled", {
       parentSessionID: parent.parentSessionID,
-      childSessionID: outcome.sessionID,
-      generation: outcome.generation,
+      childSessionID: sessionID,
+      generation,
       status: outcome.status,
       ...(outcome.isError && outcome.code !== undefined ? { code: outcome.code } : {}),
     });
-    if (deliver && !this.#closing && !parent.closed) {
-      try { parent.deliver(outcome); } catch { /* observers never control workers */ }
+    if (shouldDeliver && publication !== undefined && !this.#closing && !parent.closed) {
+      try {
+        // Handoff is not completed model delivery; Task 5 marks delivered only
+        // after its synthetic parent turn succeeds.
+        parent.deliver(outcome);
+      } catch {
+        // Observers never control workers; Task 5 owns qualified wake rearm.
+        parent.inbox.deferred(publication.record, "wake-failed");
+      }
     }
   }
 

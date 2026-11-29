@@ -170,7 +170,8 @@ describe("atomic parent outcome inbox (#708)", () => {
     expect(records.filter((record) => record.state === "deferred")).toHaveLength(32);
     for (const record of inbox.ready()) inbox.delivered(record);
     expect(inbox.rearm()).toHaveLength(32);
-    expect(records.every((record) => record.state === "inbox-claimed")).toBe(true);
+    expect(records.slice(0, 32).every((record) => record.state === "delivered")).toBe(true);
+    expect(records.slice(32).every((record) => record.state === "inbox-claimed")).toBe(true);
 
     const failedWake = await makeInbox("wake-failure");
     const record = failedWake.register("child", 1);
@@ -212,14 +213,15 @@ describe("bounded sanitized background notifications (#708)", () => {
       for (const [index, record] of records.entries()) {
         const size = Math.floor(contentBytes / 4) + (index < contentBytes % 4 ? 1 : 0);
         expect(size).toBeLessThanOrEqual(8_192);
-        settle(inbox, record, completed(record.sessionID, 1, "a".repeat(size)));
+        settle(inbox, record, completed(record.sessionID, 1, "x".repeat(size)));
       }
       const originals = records.map((record) => record.outcome);
       const serialized = serializeSubagentNotificationBatch(records);
       expect(Buffer.byteLength(serialized, "utf8")).toBeLessThanOrEqual(32_768);
       if (target === 32_768) expect(Buffer.byteLength(serialized, "utf8")).toBe(32_768);
       const parsed = payloads(serialized);
-      expect(parsed.every((payload) => payload.truncated === (target === 32_769))).toBe(true);
+      expect(parsed.some((payload) => payload.truncated === true)).toBe(target === 32_769);
+      expect(parsed.every((payload) => payload.truncated === false)).toBe(target === 32_768);
       expect(records.map((record) => record.outcome)).toEqual(originals);
       expect(records.every((record, index) => record.outcome === originals[index])).toBe(true);
     }
@@ -241,6 +243,12 @@ describe("bounded sanitized background notifications (#708)", () => {
     expect(String(payload?.error)).toContain("[REDACTED]");
     expect(record.outcome).toBe(original);
     expect(record.outcome).toMatchObject({ truncated: false });
+
+    const crossing = inbox.register("crossing", 1);
+    settle(inbox, crossing, completed("crossing", 1, `${"x".repeat(8_180)}${secret}`));
+    const crossingJSON = serializeSubagentNotificationBatch([crossing]);
+    expect(crossingJSON).not.toContain(secret);
+    expect(crossingJSON).not.toContain(secret.slice(0, 12));
   });
 });
 
@@ -271,13 +279,13 @@ const CONTEXT: SubagentCallContext = {
 };
 const CREATE = { agent: "explore", description: "map", prompt: "inspect", background: true };
 
-function runtimeHarness(workers: Worker[], onEvent?: (event: AuditEvent) => void) {
+function runtimeHarness(workers: Worker[], onEvent?: (event: AuditEvent) => void, onOpen?: (request: OpenGenerationRequest) => void) {
   const cwd = mkdtempSync(join(tmpdir(), "astro-subagent-delivery-"));
   const auditor = new Auditor(join(cwd, "audit.jsonl"), { onEvent });
   const requests: OpenGenerationRequest[] = [];
   const runtime = createSubagentRuntime({
     auditor, maxActive: 8, spawnLimit: 16, closeTimeoutMs: 20,
-    openGeneration: (request) => { requests.push(request); return Promise.resolve(workers[requests.length - 1]!); },
+    openGeneration: (request) => { requests.push(request); onOpen?.(request); return Promise.resolve(workers[requests.length - 1]!); },
   });
   return { cwd, runtime, requests, auditText: () => readFileSync(join(cwd, "audit.jsonl"), "utf8") };
 }
@@ -285,12 +293,15 @@ function runtimeHarness(workers: Worker[], onEvent?: (event: AuditEvent) => void
 describe("runtime/coordinator inbox integration (#708)", () => {
   test("registration precedes worker start and live runtime waiters win without a wake", async () => {
     const worker = new Worker();
-    const h = runtimeHarness([worker]);
+    let registered: OutcomeRecord | undefined;
+    let parent!: ReturnType<ReturnType<typeof createSubagentRuntime>["openParent"]>;
+    const h = runtimeHarness([worker], undefined, (request) => { registered = parent.inbox.get(request.childSessionID, request.generation); });
     const delivered: SubagentResult[] = [];
-    const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: (outcome) => delivered.push(outcome) });
+    parent = h.runtime.openParent({ parentSessionID: "p1", deliver: (outcome) => delivered.push(outcome) });
     const created = await parent.execute(CREATE, CONTEXT);
     const sessionID = created.sessionID!;
-    expect(parent.inbox.get(sessionID, 1)?.outcome).toMatchObject({ status: "running" });
+    expect(registered?.outcome).toMatchObject({ status: "running" });
+    expect(parent.inbox.get(sessionID, 1)).toBe(registered);
     const first = parent.execute({ action: "wait", sessionID, generation: 1, timeoutMs: 1_000 }, CONTEXT);
     const second = parent.execute({ action: "wait", sessionID, generation: 1, timeoutMs: 1_000 }, CONTEXT);
     worker.turn.resolve({ final: true, messages: [{ role: "assistant", content: "shared" }] });
@@ -317,6 +328,20 @@ describe("runtime/coordinator inbox integration (#708)", () => {
     expect(parent.inbox.get(sessionID, 1)?.state).toBe("delivered");
     expect(delivered).toHaveLength(0);
     await h.runtime.close();
+
+    const abortedWorker = new Worker(true);
+    const abortedHarness = runtimeHarness([abortedWorker]);
+    const abortedDeliveries: SubagentResult[] = [];
+    const abortedParent = abortedHarness.runtime.openParent({ parentSessionID: "aborted", deliver: (outcome) => abortedDeliveries.push(outcome) });
+    const ac = new AbortController();
+    const pending = abortedParent.execute({ ...CREATE, background: false, timeoutMs: 1_000 }, { ...CONTEXT, signal: ac.signal });
+    await flush();
+    ac.abort();
+    expect(await pending).toMatchObject({ status: "cancelled" });
+    const abortedRecord = abortedParent.inbox.get(abortedHarness.requests[0]!.childSessionID, 1);
+    expect(abortedRecord?.state).toBe("wait-claimed");
+    expect(abortedDeliveries).toHaveLength(0);
+    await abortedHarness.runtime.close();
   });
 
   test("settlement arbitration precedes reentrant audit abort and resource-close abort", async () => {
@@ -354,6 +379,24 @@ describe("runtime/coordinator inbox integration (#708)", () => {
     await h.runtime.close();
   });
 
+  test("observer handoff stays inbox-claimed until the consumer completes the wake", async () => {
+    const worker = new Worker();
+    const h = runtimeHarness([worker]);
+    const delivered: SubagentResult[] = [];
+    const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: (outcome) => delivered.push(outcome) });
+    const created = await parent.execute(CREATE, CONTEXT);
+    worker.turn.resolve({ final: true, messages: [{ role: "assistant", content: "ready" }] });
+    await flush();
+    const record = parent.inbox.get(created.sessionID!, 1);
+    expect(delivered).toHaveLength(1);
+    expect(record?.state).toBe("inbox-claimed");
+    expect(await parent.execute({ action: "wait", sessionID: created.sessionID!, generation: 1, timeoutMs: 1 }, CONTEXT)).toBe(record!.outcome);
+    expect(record?.state).toBe("inbox-claimed");
+    parent.inbox.delivered(record!);
+    expect(record?.state).toBe("delivered");
+    await h.runtime.close();
+  });
+
   test("observer failure defers without changing the stored outcome or leaking payloads to audit", async () => {
     const worker = new Worker();
     const h = runtimeHarness([worker]);
@@ -368,7 +411,7 @@ describe("runtime/coordinator inbox integration (#708)", () => {
     expect(record?.outcome).toMatchObject({ status: "completed", output: canary });
     expect(parent.inbox.rearm()).toEqual([]);
     expect(h.auditText()).not.toContain(canary);
-    expect(await parent.execute({ action: "wait", sessionID: created.sessionID!, generation: 1, timeoutMs: 1 }, CONTEXT)).toBe(record?.outcome);
+    expect(await parent.execute({ action: "wait", sessionID: created.sessionID!, generation: 1, timeoutMs: 1 }, CONTEXT)).toBe(record!.outcome);
     expect(record?.state).toBe("deferred");
     await h.runtime.close();
   });
