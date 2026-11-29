@@ -219,4 +219,43 @@ describe("TurnEventStream reasoning deltas (#679)", () => {
     second.stream.reasoningDelta("dois");
     expect(deltaTexts(second.events)).toEqual(["um", "dois"]);
   });
+
+  test("holds back a URL userinfo password split across deltas (I-03)", () => {
+    const { events, stream } = collect();
+    stream.roundStart(1);
+    stream.reasoningDelta("clone https://deploy:s3cr3tP4ssw0rd");
+    stream.reasoningDelta("@ci.internal/repo.git ok");
+
+    const joined = deltaTexts(events).join("");
+    expect(joined).not.toContain("s3cr3tP4ssw0rd");
+    expect(joined).toContain("[REDACTED]");
+    expect(joined).toContain("ok");
+  });
+
+  test("holds back any trailing hex run, so a 64-hex key split 31/33 never leaks the first fragment (I-03)", () => {
+    const key = "a".repeat(64);
+    const { events, stream } = collect();
+    stream.roundStart(1);
+    stream.reasoningDelta(`hash ${key.slice(0, 31)}`);
+    stream.reasoningDelta(`${key.slice(31)} fim`);
+
+    const joined = deltaTexts(events).join("");
+    expect(joined).not.toContain(key.slice(0, 31));
+    expect(joined).not.toContain(key);
+    expect(joined).toContain("[REDACTED]");
+    expect(joined).toContain("fim");
+  });
+
+  test("never emits a hex fragment of a key that straddles the emission cap (I-03)", () => {
+    const key = "a".repeat(64);
+    const { events, stream } = collect();
+    stream.roundStart(1);
+    stream.reasoningDelta("x".repeat(MAX_REASONING_CHARS - 40) + key.slice(0, 30));
+    stream.reasoningDelta(`${key.slice(30)} fim`);
+
+    const joined = deltaTexts(events).join("");
+    expect(joined).not.toContain(key.slice(0, 30));
+    expect(joined).not.toContain(key);
+    expect(Array.from(joined).length).toBeLessThanOrEqual(MAX_REASONING_CHARS);
+  });
 });
