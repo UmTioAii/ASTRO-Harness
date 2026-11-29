@@ -52,8 +52,14 @@ export interface CompletionRequest {
   purpose?: ModelPurpose;
   /** Escolha runtime do call profile (E1–E5); ausente = defaults do modelo. */
   call?: CallSelection;
-  /** Recebe deltas de texto quando o provider suporta streaming (T3). */
+  /** Receives text deltas when the provider supports streaming (T3). */
   onToken?: (text: string) => void;
+  /**
+   * Live reasoning deltas (#679): called per chunk when the model card declares a
+   * reasoning channel; never mixed into `onToken`. A provider without a reasoning
+   * channel never calls it.
+   */
+  onReasoningDelta?: (text: string) => void;
 }
 
 /** Propósito da chamada no roteamento barato/forte (#58). */

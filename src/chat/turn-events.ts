@@ -1,5 +1,5 @@
 /** Live turn events (#600): a causal, sanitized stream; the observer never changes the outcome. */
-import { sanitizeBlockText, sanitizePromptText } from "../sanitize-external";
+import { sanitizeBlockText, sanitizePromptText, secretHoldbackIndex } from "../sanitize-external";
 
 export interface TurnUsage {
   inputTokens: number;
@@ -11,6 +11,7 @@ export type TurnStatus = "done" | "failed" | "cancelled";
 export type TurnEvent =
   | { kind: "round.start"; turnId: string; roundIndex: number; at: string }
   | { kind: "reasoning"; turnId: string; text: string; at: string }
+  | { kind: "reasoning.delta"; turnId: string; text: string; at: string }
   | { kind: "tool.start"; turnId: string; callId: string; name: string; arguments: string; at: string }
   | { kind: "tool.end"; turnId: string; callId: string; isError: boolean; durationMs: number; resultKey: string; at: string }
   | { kind: "turn.end"; turnId: string; status: TurnStatus; usage: TurnUsage; at: string };
@@ -70,6 +71,8 @@ export class TurnEventStream {
   #open = new Map<string, number>();
   #earlyEnds = new Map<string, PendingEnd>();
   #closed = false;
+  #reasoningRaw = "";
+  #reasoningEmitted = "";
 
   constructor(opts: TurnEventStreamOptions) {
     this.#turnId = opts.turnId;
@@ -78,6 +81,9 @@ export class TurnEventStream {
   }
 
   roundStart(roundIndex: number): void {
+    // A new completion starts a fresh reasoning buffer (#679).
+    this.#reasoningRaw = "";
+    this.#reasoningEmitted = "";
     if (this.#closed || this.#observer === undefined) return;
     this.#deliver({ kind: "round.start", turnId: this.#turnId, roundIndex, at: this.#at() });
   }
@@ -88,6 +94,32 @@ export class TurnEventStream {
     const clean = sanitizeReasoningText(text);
     if (clean.trim() === "") return;
     this.#deliver({ kind: "reasoning", turnId: this.#turnId, text: clean, at: this.#at() });
+  }
+
+  /**
+   * Live reasoning chunk (#679): the raw buffer is sanitized as a whole (a secret
+   * may span chunks) and only the new sanitized tail is emitted, holding back any
+   * tail that could still grow into a secret (`secretHoldbackIndex`, I-03).
+   */
+  reasoningDelta(raw: string): void {
+    if (this.#closed || this.#observer === undefined) return;
+    // Single cap point: the raw buffer stops at MAX_REASONING_CHARS with a marker,
+    // so the sanitized text never crosses the cap mid-stream (keeps the emitted
+    // prefix a prefix of the sanitized buffer, I-03).
+    const chars = Array.from(this.#reasoningRaw + raw);
+    this.#reasoningRaw = chars.length >= MAX_REASONING_CHARS
+      ? `${chars.slice(0, MAX_REASONING_CHARS - 1).join("")}…`
+      : chars.join("");
+    const clean = sanitizeReasoningText(this.#reasoningRaw);
+    if (clean.trim() === "") return;
+    const emittable = clean.slice(0, secretHoldbackIndex(clean));
+    // The emitted prefix is always a prefix of the sanitized buffer; if the
+    // invariant ever broke, skip this round instead of re-emitting text.
+    if (!emittable.startsWith(this.#reasoningEmitted)) return;
+    const tail = emittable.slice(this.#reasoningEmitted.length);
+    if (tail === "") return;
+    this.#reasoningEmitted = emittable;
+    this.#deliver({ kind: "reasoning.delta", turnId: this.#turnId, text: tail, at: this.#at() });
   }
 
   toolStart(callId: string, name: string, argumentsJson: string): void {

@@ -29,7 +29,23 @@ export class TimelineTurnStore {
       case "reasoning": {
         // One block per completion; empty text never becomes a placeholder line.
         if (event.text.trim() === "") return false;
-        this.#entries = [...this.#entries, { kind: "reasoning", text: event.text }];
+        // A streamed delta may already hold this block: the final block replaces it.
+        const last = this.#entries[this.#entries.length - 1];
+        if (last !== undefined && last.kind === "reasoning") {
+          this.#entries = [...this.#entries.slice(0, -1), { kind: "reasoning", text: event.text }];
+        } else {
+          this.#entries = [...this.#entries, { kind: "reasoning", text: event.text }];
+        }
+        return true;
+      }
+      case "reasoning.delta": {
+        // Live tail (#679): grow the current reasoning block, or open a new one.
+        const last = this.#entries[this.#entries.length - 1];
+        if (last !== undefined && last.kind === "reasoning") {
+          this.#entries = [...this.#entries.slice(0, -1), { ...last, text: last.text + event.text }];
+        } else {
+          this.#entries = [...this.#entries, { kind: "reasoning", text: event.text }];
+        }
         return true;
       }
       case "tool.start": {

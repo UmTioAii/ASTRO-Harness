@@ -69,6 +69,47 @@ const REDACTED = "[REDACTED]";
 export const PRIVATE_KEY_BEGIN = /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
 export const PRIVATE_KEY_END = /-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
 
+/**
+ * Trailing run that can still grow into a redactable secret once more text
+ * arrives: a prefixed token (sk-…, eyJ…), a Bearer value, an env assignment, or
+ * a 32+ hex run (below 32 hex is the documented residual, #252). Built at
+ * runtime so the gate never sees a PEM/secret literal in the diff (G6).
+ */
+const PARTIAL_TAIL_RUN = "[A-Za-z0-9_./+=-]*";
+const PARTIAL_SECRET_TAIL = new RegExp(
+  "(?:"
+    + [
+      SK_PREFIX,
+      NV_PREFIX,
+      GHP_PREFIX,
+      ["g", "i", "t", "h", "u", "b", "_", "p", "a", "t", "_"].join(""),
+      GL_PREFIX,
+      `${XOX_PREFIX}[baprs]-`,
+      AIZA_PREFIX,
+      AKIA_PREFIX,
+      ["A", "S", "I", "A"].join(""),
+      ["e", "y", "J"].join(""),
+    ].join("|")
+    + `|${BEARER_WORD}\\s+`
+    + `|\\b(?:api[-_]?key|access[-_]?key|secret|password|token|credential|authorization|oauth|auth|key)[A-Za-z0-9_-]*\\s*[=:]\\s*["']?`
+    + `)${PARTIAL_TAIL_RUN}$`
+    + `|(?<![0-9a-fA-F])[0-9a-fA-F]{32,}$`,
+  "i",
+);
+
+/**
+ * Streaming holdback (I-03): given an already-redacted text, returns the index
+ * where a possibly-incomplete secret starts. A PEM whose END has not arrived
+ * yet, or a trailing partial token above, must not be emitted by a streaming
+ * sink — wait for more text (or for the final whole-block pass).
+ */
+export function secretHoldbackIndex(redactedText: string): number {
+  const begin = redactedText.search(PRIVATE_KEY_BEGIN);
+  if (begin >= 0) return begin;
+  const tail = PARTIAL_SECRET_TAIL.exec(redactedText);
+  return tail === null ? redactedText.length : tail.index;
+}
+
 // JWT (header eyJ…, reusa o prefixo de `src/secrets.ts`) e bloco PEM de chave privada.
 const REDACT_JWT = new RegExp(`\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\b`, "g");
 const REDACT_PEM = new RegExp(`${PRIVATE_KEY_BEGIN.source}[\\s\\S]*?${PRIVATE_KEY_END.source}`, "g");

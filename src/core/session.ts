@@ -633,6 +633,8 @@ export async function runSession(
           ...(opts.agentProfile === undefined ? {} : { profile: opts.agentProfile }),
           ...(callSelection === undefined ? {} : { call: callSelection }),
           ...(opts.onToken === undefined ? {} : { onToken: opts.onToken }),
+          // Live reasoning channel (#679): deltas go to the turn stream, never to onToken.
+          onReasoningDelta: (delta) => turnEvents.reasoningDelta(delta),
         }, opts.signal),
         summarize: (input, signal) => {
           const compactionConfig = opts.compaction ?? DEFAULT_COMPACTION_CONFIG;
@@ -1510,6 +1512,8 @@ export async function runMultiAgentSession(
           ...(stepProfile === undefined ? {} : { profile: stepProfile }),
           ...(stepCall === undefined ? {} : { call: stepCall }),
           ...(opts.onToken === undefined ? {} : { onToken: opts.onToken }),
+          // Live reasoning channel (#679): deltas go to the turn stream, never to onToken.
+          onReasoningDelta: (delta) => turnEvents.reasoningDelta(delta),
         }, opts.signal),
         summarize: (input, signal) => {
           const compactionConfig = opts.compaction ?? DEFAULT_COMPACTION_CONFIG;

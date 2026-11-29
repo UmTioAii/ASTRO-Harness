@@ -499,8 +499,11 @@ export class OpenAICompatProvider implements Provider {
           throw new ProviderError(classifyStreamError(payload.error, raw), `stream do provider: ${detail}`);
         }
         const delta = payload.choices?.[0]?.delta;
-        // Reasoning never reaches `onToken`: the answer stream stays the only text sink.
-        if (this.reasoningDeclared && typeof delta?.reasoning_content === "string") reasoning += delta.reasoning_content;
+        // Reasoning never reaches `onToken` (#679): it streams through its own live sink.
+        if (this.reasoningDeclared && typeof delta?.reasoning_content === "string") {
+          reasoning += delta.reasoning_content;
+          req.onReasoningDelta?.(delta.reasoning_content);
+        }
         if (typeof delta?.content === "string" && delta.content !== "") {
           content += delta.content;
           streamStarted.add(req);
