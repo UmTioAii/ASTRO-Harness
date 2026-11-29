@@ -34,10 +34,12 @@ export function EntryLine({
   entry,
   colors,
   expanded,
+  verbosity,
 }: {
   entry: Entry;
   colors: ThemeColors;
   expanded?: TimelineView["expanded"];
+  verbosity?: TimelineView["verbosity"];
 }): ReactElement {
   const { columns } = useWindowSize();
   const width = columns !== undefined && columns > 0 ? columns : 80;
@@ -48,6 +50,7 @@ export function EntryLine({
       turn: entry.timeline,
       ...(entry.results === undefined ? {} : { results: entry.results }),
       ...(expanded === undefined ? {} : { expanded }),
+      ...(verbosity === undefined ? {} : { verbosity }),
     };
     return <TimelineZone view={view} width={width} zone="timeline" />;
   }

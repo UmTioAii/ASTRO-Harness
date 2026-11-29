@@ -62,6 +62,8 @@ export interface TuiTurnOptions {
 export interface TuiTurn {
   busy: boolean;
   partial: string | undefined;
+  /** Live reasoning stream of the running turn (#679); cleared when the turn ends. */
+  reasoningPartial: string | undefined;
   queued: number;
   thinkingCollapsed: boolean;
   toolsExpanded: boolean;
@@ -83,6 +85,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
   const { session, cwd, shell, approvals, streamThrottleMs, onTimelineEntry } = options;
   const [busy, setBusy] = useState(false);
   const [partial, setPartial] = useState<string | undefined>(undefined);
+  const [reasoningPartial, setReasoningPartial] = useState<string | undefined>(undefined);
   /** Messages typed during the turn (#560): sent when it ends. */
   const queueRef = useRef<string[]>([]);
   const [queued, setQueued] = useState(0);
@@ -342,6 +345,14 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       schedule: (cb, ms) => { setTimeout(cb, ms); },
       emit: (delta) => setPartial((current) => (current ?? "") + delta),
     });
+    // Reasoning streams through its own throttled sink (#679): same window as the
+    // answer stream; `0` disables throttling for both.
+    const reasoningSink = createThrottledSink({
+      intervalMs: streamThrottleMs,
+      now: () => Date.now(),
+      schedule: (cb, ms) => { setTimeout(cb, ms); },
+      emit: (delta) => setReasoningPartial((current) => (current ?? "") + delta),
+    });
     /** Commits the live turn to history with every tool body available at that point. */
     const commitTimeline = (status: TimelineTurnStatus): Entry => {
       timeline.setResultsFromMessages(session.snapshot().messages.slice(messagesBefore));
@@ -356,8 +367,11 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       const prompt = materializePrompt(command.text, pendingAttachments.current);
       const attachments = pendingAttachments.current;
       const turnOptions: SendTurnOptions = {
-        // Live timeline (#635): the observer only updates rendered state.
-        observer: (event) => { if (timeline.apply(event)) refreshTimeline(); },
+        // Live timeline (#635) plus the live reasoning sink (#679): the observer only updates rendered state.
+        observer: (event) => {
+          if (event.kind === "reasoning.delta") reasoningSink.add(event.text);
+          if (timeline.apply(event)) refreshTimeline();
+        },
         ...(attachments.length === 0 ? {} : { attachments, approveAttachment }),
       };
       const result = await session.send(
@@ -369,7 +383,9 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       );
       pendingAttachments.current = [];
       sink.flush();
+      reasoningSink.flush();
       setPartial(undefined);
+      setReasoningPartial(undefined);
       // Turn summary leaves the conversation and goes to /log (#514, docs/tui-layout.md), lane [turno] (#560)
       options.log(laneLine("turno", "turno concluído"));
       options.log(laneLine("turno", statusLine(result)));
@@ -399,7 +415,9 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
         options.append([commitTimeline(timeline.status === "running" ? "failed" : timeline.status)]);
       }
       sink.flush(); // invalidate a pending timer: no delta emits after the turn
+      reasoningSink.flush();
       setPartial(undefined);
+      setReasoningPartial(undefined);
       const saved = options.persist(true);
       if (saved.failed) options.commandState.current.lastFile = undefined;
       else if (saved.path !== undefined) options.commandState.current.lastFile = saved.path;
@@ -440,6 +458,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
   return {
     busy,
     partial,
+    reasoningPartial,
     queued,
     thinkingCollapsed,
     toolsExpanded,

@@ -80,6 +80,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   };
   const [initialConfig] = useState(() => loadTuiConfig(cwd));
   const [theme, setTheme] = useState<Theme>(initialConfig.theme);
+  /** Runtime timeline verbosity (#679); `/timeline` switches it in item C. */
+  const [verbosity] = useState<TimelineView["verbosity"]>(initialConfig.verbosity ?? "standard");
   const colors = getThemeColors(theme);
   const persistTheme = (next: Theme): void => {
     // persist before applying: a write failure never leaves the TUI in a theme that does not survive a restart
@@ -315,6 +317,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   const timelineStatus = { model: status.model, mode, costUsd: status.costUsd };
   const timelineExpanded: TimelineView["expanded"] = { tools: turn.toolsExpanded, reasoning: turn.reasoningExpanded };
   const liveView = turn.liveTimeline?.view({ kind: "done" }, timelineStatus, timelineExpanded);
+  const liveViewWithVerbosity = liveView === undefined ? undefined : { ...liveView, verbosity };
+  const showThinkingBody = verbosity !== "minimal" && !turn.thinkingCollapsed;
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";
   const inputLines = input.split("\n");
   return (
@@ -324,18 +328,23 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
         : null}
       {hiddenEntries > 0 ? <Text dimColor>{`… ${hiddenEntries} mensagens anteriores`}</Text> : null}
       <Static items={entries}>
-        {(entry, index) => <EntryLine key={index} entry={entry} colors={colors} expanded={timelineExpanded} />}
+        {(entry, index) => <EntryLine key={index} entry={entry} colors={colors} expanded={timelineExpanded} verbosity={verbosity} />}
       </Static>
-      {liveView === undefined ? null : <TimelineZone view={liveView} width={width} zone="timeline" />}
+      {liveViewWithVerbosity === undefined ? null : <TimelineZone view={liveViewWithVerbosity} width={width} zone="timeline" />}
       {turn.busy ? (
-        // Thinking block (#560): label with the partial stream, collapsible with ctrl+t
+        // Thinking block (#560): label with the live answer/reasoning streams, collapsible with ctrl+t
         <Box flexDirection="column" borderStyle="round" borderColor={colors.warning} paddingX={1}>
           <Text color={colors.warning}>
             {turn.thinkingCollapsed
               ? "pensando… recolhido (ctrl+t mostra)"
               : "pensando…"}
           </Text>
-          {turn.thinkingCollapsed || turn.partial === undefined ? null : <Text>{sanitizeBlockText(turn.partial)}</Text>}
+          {showThinkingBody ? (
+            <Box flexDirection="column">
+              {turn.reasoningPartial === undefined ? null : <Text>{sanitizeBlockText(turn.reasoningPartial)}</Text>}
+              {turn.partial === undefined ? null : <Text>{sanitizeBlockText(turn.partial)}</Text>}
+            </Box>
+          ) : null}
         </Box>
       ) : null}
       {toasts.map((toast) => (
