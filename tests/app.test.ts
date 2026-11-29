@@ -485,3 +485,112 @@ test("runTask loads effective config once for direct run and resume", async () =
     },
   );
 });
+
+const delegatedReferenceCases = [
+  {
+    name: "missing model",
+    worker: { model: "q/ghost" },
+    expected: { kind: "model", pointer: "/agents/worker/model", displayRef: "q/ghost", reason: "missing" },
+  },
+  {
+    name: "missing routing target",
+    worker: { model: "q/m1", modelRouting: { strongModel: "q/ghost" } },
+    expected: { kind: "model", pointer: "/agents/worker/modelRouting/strongModel", displayRef: "q/ghost", reason: "missing" },
+  },
+  {
+    name: "missing pool target",
+    worker: { profile: "heavy" },
+    modelPool: { heavy: { model: "q/ghost" } },
+    expected: { kind: "model", pointer: "/modelPool/heavy/model", displayRef: "q/ghost", reason: "missing" },
+  },
+  {
+    name: "missing provider",
+    worker: { model: "ghost/m1" },
+    models: [{ provider: "ghost", id: "m1", tags: ["writing-code"], context: 8192 }],
+    expected: { kind: "provider", pointer: "/models/2/provider", displayRef: "ghost", reason: "missing" },
+  },
+  {
+    name: "missing credential",
+    worker: { model: "q/m1" },
+    credentialRef: "DELEGATED_MISSING",
+    expected: { kind: "credential", pointer: "/providers/q/credentialRef", displayRef: "DELEGATED_MISSING", reason: "missing" },
+  },
+] as const;
+
+for (const current of delegatedReferenceCases) {
+  test(`delegated worker ${current.name} fails closed before its provider request`, async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "astro-delegated-reference-"));
+    const requests: string[] = [];
+    let plannerCalls = 0;
+    const server = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        const body = await req.json() as { messages: Array<{ role: string; content: string }> };
+        const system = body.messages[0]?.content ?? "";
+        requests.push(system);
+        if (system === "planner" && plannerCalls++ === 0) {
+          return Response.json({
+            choices: [{
+              message: {
+                content: "",
+                tool_calls: [{
+                  id: "delegate-worker", type: "function",
+                  function: { name: "task", arguments: JSON.stringify({ agent: "worker", prompt: "work" }) },
+                }],
+              },
+            }],
+            usage: { prompt_tokens: 1, completion_tokens: 1 },
+          });
+        }
+        return Response.json({
+          choices: [{ message: { content: "unexpected" } }],
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
+        });
+      },
+    });
+    const configPath = join(cwd, "astro.config.json");
+    writeFileSync(configPath, JSON.stringify({
+      providers: {
+        p: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "P_KEY" },
+        q: {
+          kind: "openai-compat",
+          baseUrl: `http://127.0.0.1:${server.port}/v1`,
+          credentialRef: "credentialRef" in current ? current.credentialRef : "Q_KEY",
+        },
+      },
+      models: [
+        { provider: "p", id: "m1", tags: ["writing-code"], context: 8192 },
+        { provider: "q", id: "m1", tags: ["writing-code"], context: 8192 },
+        ...("models" in current ? current.models : []),
+      ],
+      agent: { model: "p/m1", maxSteps: 3, tools: ["task"], entryAgent: "plan" },
+      agents: {
+        plan: { model: "p/m1", maxSteps: 2, tools: ["task"], systemPrompt: "planner" },
+        worker: { maxSteps: 1, tools: [], systemPrompt: "worker", ...current.worker },
+      },
+      ...("modelPool" in current ? { modelPool: current.modelPool } : {}),
+      spawn: { parallel: true },
+      paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+    }));
+    try {
+      let error: unknown;
+      try {
+        await runTask({
+          configPath, cwd, task: "delegate", env: testEnv({ P_KEY: "p", Q_KEY: "q" }),
+          permissionMode: "bypass", approveTool: () => true,
+        });
+      } catch (caught) {
+        error = caught;
+      }
+      expect(error).toMatchObject({
+        name: "BrokenReferenceError",
+        code: "broken_reference",
+        ...current.expected,
+        actions: ["restore", "switch", "migrate"],
+      });
+      expect(requests).toEqual(["planner"]);
+    } finally {
+      server.stop(true);
+    }
+  });
+}

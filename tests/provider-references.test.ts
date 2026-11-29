@@ -3,8 +3,11 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentSession } from "../src/chat/agent-session";
+import { Auditor } from "../src/audit";
 import { runTask } from "../src/core/app";
+import { Registry } from "../src/core/registry";
 import { Ledger } from "../src/ledger";
+import { loadEffectiveConfig, loadProfileStore, resolveEffectiveConfig } from "../src/providers/profiles";
 import { testEnv } from "./setup";
 
 type RawConfig = {
@@ -153,6 +156,46 @@ test("fails executable broken references before fetch", async () => {
   }
 });
 
+async function expectNamedEntryCredentialFailure(field: "credentialRef" | "credentialsPath"): Promise<void> {
+  const requests: string[] = [];
+  const server = completionServer(requests);
+  try {
+    const { cwd, home, configPath } = layout("astro-named-entry-credential-");
+    const config = baseConfig(server.port!);
+    config.agent.entryAgent = "plan";
+    config.models.push(model("q", "m1"));
+    config.agents = { plan: { model: "q/m1", maxSteps: 1, tools: [] } };
+    config.providers.q = field === "credentialRef"
+      ? { ...config.providers.p!, credentialRef: "MISSING_Q_KEY" }
+      : { kind: "codex-oauth", baseUrl: config.providers.p!.baseUrl, credentialsPath: join(home, "missing-q-auth.json") };
+    writeFileSync(configPath, JSON.stringify(config));
+    const error = await asyncFailure(runTask({
+      configPath, cwd, task: "test", env: testEnv({ ASTRO_HOME: home, TEST_KEY: "test-key" }),
+    }));
+    expect(error).toMatchObject({
+      name: "BrokenReferenceError",
+      code: "broken_reference",
+      kind: "credential",
+      source: configPath,
+      pointer: `/providers/q/${field}`,
+      displayRef: field === "credentialRef" ? "MISSING_Q_KEY" : undefined,
+      reason: "missing",
+      actions: ["restore", "switch", "migrate"],
+    });
+    expect(requests).toEqual([]);
+  } finally {
+    server.stop(true);
+  }
+}
+
+test("named entry credentialRef fails closed before fetch", async () => {
+  await expectNamedEntryCredentialFailure("credentialRef");
+});
+
+test("named entry credentialsPath fails closed before fetch", async () => {
+  await expectNamedEntryCredentialFailure("credentialsPath");
+});
+
 test("ignores inert stored selection", async () => {
   const { assertExecutableReferences, inventoryReferences, readReferenceSources } = await import("../src/providers/references");
   const cases = [
@@ -235,6 +278,97 @@ test("distinguishes stored and project credential descriptors", async () => {
       kind: "credential", layer: "global", source: globalPath, pointer: "/providers/storedOauth/credentialsPath", displayRef: undefined, executable: false,
     }),
   ]));
+});
+
+test("uses real legacy store pointers for credential descriptors", async () => {
+  const { inventoryReferences, readReferenceSources } = await import("../src/providers/references");
+  const requests: string[] = [];
+  const server = completionServer(requests);
+  try {
+    const { cwd, home, configPath } = layout("astro-legacy-store-references-");
+    const storePath = join(home, "providers.json");
+    writeFileSync(storePath, JSON.stringify({
+      version: 1,
+      activeProfileId: "p",
+      profiles: [{
+        id: "p", name: "P", kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`,
+        credentialRef: "LEGACY_MISSING", models: [{ id: "m1", tags: ["writing-code"], context: 8192 }],
+      }],
+    }));
+    const config = baseConfig(server.port!);
+    config.providers = { q: { ...config.providers.p!, credentialRef: "PROJECT_KEY" } };
+    config.models = [model("q", "m1")];
+    config.agent.model = "q/m1";
+    writeFileSync(configPath, JSON.stringify(config));
+    const env = testEnv({ ASTRO_HOME: home, PROJECT_KEY: "project-key" });
+    const effective = resolveEffectiveConfig({
+      project: config,
+      store: loadProfileStore(storePath),
+      storeSource: storePath,
+      env,
+      deferReferenceErrors: true,
+    });
+    const error = await asyncFailure(runTask({
+      runtime: {
+        effective,
+        registry: new Registry(effective.config),
+        audit: new Auditor(join(cwd, ".astro", "audit.jsonl")),
+        ledger: new Ledger(join(cwd, ".astro", "ledger.jsonl")),
+      },
+      task: "test", cwd, env,
+    }));
+    expect(error).toMatchObject({
+      name: "BrokenReferenceError",
+      code: "broken_reference",
+      kind: "credential",
+      layer: "store",
+      source: storePath,
+      pointer: "/profiles/0/credentialRef",
+      displayRef: "LEGACY_MISSING",
+      reason: "missing",
+    });
+    expect(requests).toEqual([]);
+    const inventory = inventoryReferences(readReferenceSources({ configPath, env }));
+    expect(inventory.descriptors).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        kind: "credential", layer: "store", source: storePath, pointer: "/profiles/0/credentialRef", displayRef: "LEGACY_MISSING", executable: true,
+      }),
+      expect.objectContaining({
+        kind: "credential", layer: "project", source: configPath, pointer: "/providers/q/credentialRef", displayRef: "PROJECT_KEY", executable: false,
+      }),
+    ]));
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("matches ephemeral env metadata between direct sources and loader", async () => {
+  const { assertExecutableReferences, inventoryReferences, readReferenceSources } = await import("../src/providers/references");
+  const { home, configPath } = layout("astro-env-source-parity-");
+  const config = baseConfig(1);
+  config.providers = {};
+  config.models = [model("openai", "gpt-4o")];
+  config.agent.model = "openai/gpt-4o";
+  writeFileSync(configPath, JSON.stringify(config));
+  const secret = "sk-direct-reader-parity-canary";
+  const env = testEnv({
+    ASTRO_HOME: home,
+    ASTRO_PROVIDER: "openai",
+    OPENAI_API_KEY: secret,
+    OPENAI_MODEL: "gpt-4o",
+  });
+  const direct = inventoryReferences(readReferenceSources({ configPath, env }));
+  const loaded = loadEffectiveConfig(configPath, { env, deferReferenceErrors: true });
+  const directProvider = direct.descriptors.find((entry) => entry.pointer === "/models/0/provider");
+  const loadedProvider = loaded.references.descriptors.find((entry) => entry.pointer === "/models/0/provider");
+  expect(directProvider).toMatchObject({
+    kind: "provider", layer: "project", source: configPath, displayRef: "openai", executable: true,
+  });
+  expect(directProvider?.reason).toBe(loadedProvider?.reason);
+  expect(loadedProvider?.reason).toBeUndefined();
+  expect(() => assertExecutableReferences(direct)).not.toThrow();
+  expect(JSON.stringify(direct)).not.toContain(secret);
+  expect(JSON.stringify(loaded.references)).not.toContain(secret);
 });
 
 test("reload never substitutes a vanished selected model", async () => {
