@@ -72,6 +72,7 @@ class FakeWorker implements ChildGeneration {
 
 class FakeHost implements CoordinatorHost {
   readonly starts: GenerationStart[] = [];
+  readonly handles: GenerationHandle[] = [];
   readonly settlements: { handle: GenerationHandle | undefined; outcome: SubagentResult; deliver: boolean }[] = [];
   readonly delivered: SubagentResult[] = [];
   readonly audits: { tipo: string; payload: Record<string, unknown> }[] = [];
@@ -94,7 +95,9 @@ class FakeHost implements CoordinatorHost {
     if (worker === undefined) return Promise.reject(new CoordinatorAdmissionError("child_failed"));
     this.successfulStarts += 1;
     this.active += 1;
-    return Promise.resolve({ start, worker });
+    const handle = { start, worker };
+    this.handles.push(handle);
+    return Promise.resolve(handle);
   }
 
   settle(handle: GenerationHandle | undefined, outcome: SubagentResult, deliver: boolean): void {
@@ -319,6 +322,36 @@ describe("ChildCoordinator serial workers and races (#703)", () => {
     expect(host.delivered).toHaveLength(1);
   });
 
+  test("same-turn abort before settlement removes the delivery claim synchronously", async () => {
+    const worker = new FakeWorker();
+    const { coordinator, host } = coordinated([worker]);
+    await coordinator.enqueueOrStart({ ...CREATE, context: CONTEXT });
+    const ac = new AbortController();
+    const waiting = coordinator.wait(1, { signal: ac.signal, timeoutMs: 1_000 });
+    ac.abort();
+    coordinator.finishIfQueueEmpty(host.handles[0]!, completed([{ role: "assistant", content: "observer" }]));
+    expect(await waiting).toMatchObject({ isError: false, status: "running" });
+    expect(host.delivered).toHaveLength(1);
+    expect(host.delivered[0]).toBe(host.settlements[0]!.outcome);
+    expect(await coordinator.wait(1, { timeoutMs: 1 })).toBe(host.delivered[0]);
+    expect(host.starts[0]!.controller.signal.aborted).toBe(false);
+  });
+
+  test("same-turn settlement before abort shares the settled outcome with the live waiter", async () => {
+    const worker = new FakeWorker();
+    const { coordinator, host } = coordinated([worker]);
+    await coordinator.enqueueOrStart({ ...CREATE, context: CONTEXT });
+    const ac = new AbortController();
+    const waiting = coordinator.wait(1, { signal: ac.signal, timeoutMs: 1_000 });
+    coordinator.finishIfQueueEmpty(host.handles[0]!, completed([{ role: "assistant", content: "waiter" }]));
+    ac.abort();
+    const settled = host.settlements[0]!.outcome;
+    expect(await waiting).toBe(settled);
+    expect(host.delivered).toHaveLength(0);
+    expect(await coordinator.wait(1, { timeoutMs: 1 })).toBe(settled);
+    expect(host.starts[0]!.controller.signal.aborted).toBe(false);
+  });
+
   test("stale generations never cancel, enqueue or admit work", async () => {
     const worker = new FakeWorker({ abortRejects: true });
     const { coordinator, host } = coordinated([worker]);
@@ -340,7 +373,8 @@ describe("ChildCoordinator serial workers and races (#703)", () => {
     await alive.coordinator.enqueueOrStart({ ...CREATE, context: CONTEXT });
     failure.gates[0]!.reject(new Error("provider outage"));
     await flush();
-    expect(failed.host.settlements[0]!.outcome).toMatchObject({ isError: true, code: "child_failed", status: "failed", error: "provider outage" });
+    expect(failed.host.settlements[0]!.outcome).toMatchObject({ isError: true, code: "child_failed", status: "failed", error: "child generation failed" });
+    expect(JSON.stringify(failed.host.settlements[0]!.outcome)).not.toContain("provider outage");
     expect(alive.host.settlements).toHaveLength(0);
     expect(alive.host.starts[0]!.controller.signal.aborted).toBe(false);
     await failed.coordinator.close();
@@ -440,23 +474,90 @@ describe("runtime control and real ToolExecutor foreground behavior (#703)", () 
     await ordinary.runtime.close();
   });
 
-  test("provider failure maps to failed/child_failed through the real executor without cancelling a sibling", async () => {
+  test("provider failure maps to a fixed public error through foreground ToolExecutor JSON without cancelling a sibling", async () => {
     const failed = new FakeWorker();
     const sibling = new FakeWorker();
     const workers = [failed, sibling];
+    const canary = "PROVIDER_EXPLODED_ARBITRARY_PROMPT_FRAGMENT";
     const h = runtimeHarness(() => Promise.resolve(workers[h.requests.length - 1]!));
     const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: (outcome) => h.delivered.push(outcome) });
     const executor = executorFor(h, parent);
     const failure = call(executor, h.cwd, { ...CREATE, background: false, timeoutMs: 100 });
     await flush();
-    failed.gates[0]!.reject(new Error("provider exploded"));
-    expect((await failure).parsed).toMatchObject({ isError: true, code: "child_failed", status: "failed", error: "provider exploded" });
+    failed.gates[0]!.reject(new Error(`provider exploded: ${canary}`));
+    const failedResult = await failure;
+    expect(failedResult.parsed).toMatchObject({ isError: true, code: "child_failed", status: "failed", error: "child generation failed" });
+    expect(failedResult.result.output).not.toContain(canary);
+    expect(failedResult.result.output).not.toContain("provider exploded");
     const running = await call(executor, h.cwd, { ...CREATE, description: "sibling" });
     expect(running.parsed.status).toBe("running");
     expect(h.requests[1]!.signal.aborted).toBe(false);
     sibling.gates[0]!.resolve(completed([]));
     await flush();
     await h.runtime.close();
+  });
+
+  test("background delivery and explicit wait never expose arbitrary worker rejection text", async () => {
+    const worker = new FakeWorker();
+    const canary = "BACKGROUND_PROVIDER_CANARY_NOT_A_SECRET_PATTERN";
+    const h = runtimeHarness(() => Promise.resolve(worker));
+    const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: (outcome) => h.delivered.push(outcome) });
+    const executor = executorFor(h, parent);
+    const created = await call(executor, h.cwd, CREATE);
+    worker.gates[0]!.reject(new Error(`provider returned prompt: ${canary}`));
+    await flush();
+    const retrieved = await call(executor, h.cwd, { action: "wait", sessionID: created.parsed.sessionID, generation: 1, timeoutMs: 100 });
+    expect(h.delivered).toHaveLength(1);
+    expect(h.delivered[0]).toMatchObject({ isError: true, code: "child_failed", status: "failed", error: "child generation failed" });
+    expect(retrieved.parsed).toMatchObject({ isError: true, code: "child_failed", status: "failed", error: "child generation failed" });
+    expect(retrieved.result.output).not.toContain(canary);
+    expect(JSON.stringify(h.delivered)).not.toContain(canary);
+    expect(h.auditText()).not.toContain(canary);
+    await h.runtime.close();
+  });
+
+  test("a concurrent continuation is refused during provisional admission and the admitted prompt runs after success", async () => {
+    const first = new FakeWorker({ turns: [completed([])] });
+    const second = new FakeWorker({ abortRejects: true });
+    const admission = deferred<ChildGeneration>();
+    const h = runtimeHarness((request) => request.generation === 1 ? Promise.resolve(first) : admission.promise);
+    const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: (outcome) => h.delivered.push(outcome) });
+    const created = await parent.execute(CREATE, CONTEXT);
+    await flush();
+    const sessionID = (created as AnyRecord).sessionID as string;
+    const admitted = parent.execute({ sessionID, prompt: "admitted continuation", background: true }, CONTEXT);
+    const concurrent = parent.execute({ sessionID, prompt: "must be refused", background: true }, CONTEXT);
+    const concurrentResult = await concurrent;
+    admission.resolve(second);
+    const admittedResult = await admitted;
+    await h.runtime.close();
+    expect(concurrentResult).toMatchObject({ isError: true, code: "child_settling", generation: 2 });
+    expect(admittedResult).toMatchObject({ isError: false, status: "running", generation: 2 });
+    expect(h.requests).toHaveLength(2);
+    expect(second.calls).toEqual(["admitted continuation"]);
+  });
+
+  test("a concurrent continuation gets a classified refusal when provisional admission fails", async () => {
+    const first = new FakeWorker({ turns: [completed([])] });
+    const admission = deferred<ChildGeneration>();
+    const h = runtimeHarness((request) => request.generation === 1 ? Promise.resolve(first) : admission.promise);
+    const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: (outcome) => h.delivered.push(outcome) });
+    const created = await parent.execute(CREATE, CONTEXT);
+    await flush();
+    const sessionID = (created as AnyRecord).sessionID as string;
+    const admitted = parent.execute({ sessionID, prompt: "failed continuation", background: true }, CONTEXT);
+    const concurrent = parent.execute({ sessionID, prompt: "must not vanish", background: true }, CONTEXT);
+    const concurrentResult = await concurrent;
+    admission.reject(new Error("ADMISSION_CANARY_NEVER_PUBLIC"));
+    const admittedResult = await admitted;
+    const stale = await parent.execute({ action: "wait", sessionID, generation: 2, timeoutMs: 1 }, CONTEXT);
+    await h.runtime.close();
+    expect(concurrentResult).toMatchObject({ isError: true, code: "child_settling", generation: 2 });
+    expect(admittedResult).toMatchObject({ isError: true, code: "child_failed", generation: 2 });
+    expect(stale).toMatchObject({ isError: true, code: "generation_stale", generation: 2 });
+    expect(h.requests).toHaveLength(2);
+    expect(h.delivered.filter((outcome) => outcome.generation === 2)).toHaveLength(0);
+    expect(JSON.stringify([admittedResult, concurrentResult])).not.toContain("ADMISSION_CANARY_NEVER_PUBLIC");
   });
 
   test("foreign IDs are denied and stale generations are isolated from current work", async () => {
