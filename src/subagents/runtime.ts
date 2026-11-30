@@ -9,7 +9,7 @@ import type { Auditor } from "../audit";
 import { redactSecrets } from "../sanitize-external";
 import { ChildCoordinator, CoordinatorAdmissionError, type CoordinatorHost, type GenerationHandle, type GenerationStart } from "./coordinator";
 import { createParentInbox, type ParentInbox } from "./delivery";
-import type { ParentExecutionSnapshot, SubagentCallContext, SubagentErrorCode, SubagentOperation, SubagentResult } from "./types";
+import { SETTLED_STATUSES, type ParentExecutionSnapshot, type SubagentCallContext, type SubagentErrorCode, type SubagentOperation, type SubagentResult } from "./types";
 
 /** One child generation turn (spec §4/§5). */
 export interface ChildTurn {
@@ -163,8 +163,12 @@ class Runtime implements SubagentRuntime {
       if (operation.action === "wait") {
         return child.coordinator.wait(operation.generation, { signal: context.signal, timeoutMs: operation.timeoutMs });
       }
-      if (operation.action === "cancel") return child.coordinator.cancel(operation.generation);
-      return child.coordinator.enqueueOrStart({ ...operation, context });
+      if (operation.action === "cancel") {
+        const outcome = await child.coordinator.cancel(operation.generation);
+        return this.#publicOutcome(parent, child.childSessionID, outcome);
+      }
+      const outcome = await child.coordinator.enqueueOrStart({ ...operation, context });
+      return this.#publicOutcome(parent, child.childSessionID, outcome);
     }
 
     const childSessionID = `sub-${randomUUID()}`;
@@ -198,7 +202,19 @@ class Runtime implements SubagentRuntime {
     parent.children.set(childSessionID, { childSessionID, context: createContext, coordinator });
     const outcome = await coordinator.enqueueOrStart({ ...operation, context: createContext });
     if (outcome.isError && outcome.sessionID === undefined) parent.children.delete(childSessionID);
-    return outcome;
+    return this.#publicOutcome(parent, childSessionID, outcome);
+  }
+
+  #publicOutcome(parent: ParentEpoch, sessionID: string, outcome: SubagentResult): SubagentResult {
+    // Active foreground timeout is local control metadata, not the child's
+    // settled publication. Settled callers share the exact inbox outcome.
+    if (outcome.generation === undefined || !SETTLED_STATUSES.has(outcome.status)) return outcome;
+    const published = parent.inbox.get(sessionID, outcome.generation)?.outcome;
+    // A provisional generation can finish admission before a refused caller's
+    // promise continues. Only substitute the matching settled publication.
+    if (published === undefined || published.status !== outcome.status
+      || published.isError !== outcome.isError || published.code !== outcome.code) return outcome;
+    return published;
   }
 
   #missingChild(sessionID: string): SubagentResult {
@@ -329,6 +345,7 @@ class Runtime implements SubagentRuntime {
     // Arbitration is complete before cleanup, audit or external callbacks can
     // abort a waiter, close the epoch or reenter the coordinator.
     const shouldDeliver = publication?.deliver === true;
+    const publishedOutcome = publication?.record.outcome ?? outcome;
     if (handle !== undefined) {
       this.#rootReserved -= 1;
       handle.detach?.();
@@ -338,14 +355,14 @@ class Runtime implements SubagentRuntime {
       parentSessionID: parent.parentSessionID,
       childSessionID: sessionID,
       generation,
-      status: outcome.status,
-      ...(outcome.isError && outcome.code !== undefined ? { code: outcome.code } : {}),
+      status: publishedOutcome.status,
+      ...(publishedOutcome.isError && publishedOutcome.code !== undefined ? { code: publishedOutcome.code } : {}),
     });
     if (shouldDeliver && publication !== undefined && !this.#closing && !parent.closed) {
       try {
         // Handoff is not completed model delivery; Task 5 marks delivered only
         // after its synthetic parent turn succeeds.
-        parent.deliver(outcome);
+        parent.deliver(publication.record.outcome);
       } catch {
         // Observers never control workers; Task 5 owns qualified wake rearm.
         parent.inbox.deferred(publication.record, "wake-failed");

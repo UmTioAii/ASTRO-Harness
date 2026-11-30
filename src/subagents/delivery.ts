@@ -4,7 +4,7 @@
  * overflow, and serializes bounded notifications without changing settled data.
  */
 import { limitSubagentEnvelopeBytes } from "../output-limit";
-import { SETTLED_STATUSES, xmlSafeJson, type SubagentErrorCode, type SubagentResult } from "./types";
+import { normalizeSubagentResult, SETTLED_STATUSES, xmlSafeJson, type SubagentErrorCode, type SubagentResult } from "./types";
 
 export type DeliveryState = "unclaimed" | "inbox-claimed" | "wait-claimed" | "delivered" | "deferred";
 export type DeferredReason = "overflow" | "wake-failed";
@@ -74,6 +74,14 @@ const identifiedFailure = (code: SubagentErrorCode, sessionID: string, generatio
   isError: true, code, sessionID, generation, status: "failed", truncated: false, error: code.replaceAll("_", " "),
 });
 
+/** One sanitized publication per ingress; mismatched identities fail closed instead of changing the record key. */
+function publicOutcome(sessionID: string, generation: number, outcome: SubagentResult): SubagentResult {
+  const normalized = normalizeSubagentResult(outcome);
+  return Object.freeze(normalized.sessionID === sessionID && normalized.generation === generation
+    ? normalized
+    : normalizeSubagentResult(undefined));
+}
+
 class Inbox implements ParentInbox {
   readonly #entries = new Map<string, Entry>();
   readonly #latest = new Map<string, number>();
@@ -104,10 +112,11 @@ class Inbox implements ParentInbox {
   update(sessionID: string, generation: number, outcome: SubagentResult): boolean {
     const entry = this.#entry(sessionID, generation);
     if (entry === undefined || entry.settled) return false;
-    entry.record.outcome = Object.freeze(outcome);
+    const published = publicOutcome(sessionID, generation, outcome);
+    entry.record.outcome = published;
     // Close can publish a local cancelled result before the worker boundary.
     // It resolves local waiters but never creates an automatic inbox claim.
-    if (SETTLED_STATUSES.has(outcome.status)) this.#publishLocal(entry, outcome);
+    if (SETTLED_STATUSES.has(published.status)) this.#publishLocal(entry, published);
     return true;
   }
 
@@ -116,13 +125,14 @@ class Inbox implements ParentInbox {
     if (entry === undefined) return { record: identifiedRecord(this.parentSessionID, sessionID, generation, outcome), deliver: false };
     if (entry.settled) return { record: entry.record, deliver: false };
 
+    const published = publicOutcome(sessionID, generation, outcome);
     // Linearization point: result publication and claim selection complete before
     // the runtime performs resource cleanup, audit or any observer callback.
     entry.settled = true;
-    entry.record.outcome = Object.freeze(outcome);
+    entry.record.outcome = published;
     if (entry.waiters.size > 0) {
       if (entry.record.state === "unclaimed" || entry.record.state === "wait-claimed") entry.record.state = "wait-claimed";
-      this.#publish(entry, outcome);
+      this.#publish(entry, published);
       return { record: entry.record, deliver: false };
     }
     if (entry.record.state !== "unclaimed" || !observer) return { record: entry.record, deliver: false };
@@ -133,8 +143,9 @@ class Inbox implements ParentInbox {
     const id = key(sessionID, generation);
     const entry = this.#entries.get(id);
     if (entry === undefined || entry.settled) return;
-    entry.record.outcome = Object.freeze(outcome);
-    this.#publish(entry, outcome);
+    const published = publicOutcome(sessionID, generation, outcome);
+    entry.record.outcome = published;
+    this.#publish(entry, published);
     this.#ready.delete(entry.record);
     this.#entries.delete(id);
     if (this.#latest.get(sessionID) === generation) {
@@ -278,7 +289,7 @@ class Inbox implements ParentInbox {
 }
 
 function identifiedRecord(parentSessionID: string, sessionID: string, generation: number, outcome: SubagentResult): OutcomeRecord {
-  return new MutableOutcomeRecord(parentSessionID, sessionID, generation, Object.freeze(outcome));
+  return new MutableOutcomeRecord(parentSessionID, sessionID, generation, publicOutcome(sessionID, generation, outcome));
 }
 
 export function createParentInbox(parentSessionID: string): ParentInbox {

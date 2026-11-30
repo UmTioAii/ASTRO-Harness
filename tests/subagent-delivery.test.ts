@@ -457,7 +457,7 @@ describe("runtime/coordinator inbox integration (#708)", () => {
     const outcome = await pending;
     const record = parent.inbox.get(h.requests[0]!.childSessionID, 1);
     expect(outcome).toMatchObject({ status: "completed", output: "audit-close" });
-    expect(outcome).toBe(record?.outcome);
+    expect(outcome).toBe(record!.outcome);
     expect(Object.isFrozen(outcome)).toBe(true);
     expect(record?.state).toBe("delivered");
     expect(wakes).toHaveLength(0);
@@ -479,7 +479,7 @@ describe("runtime/coordinator inbox integration (#708)", () => {
     const outcome = await pending;
     const record = parent.inbox.get(h.requests[0]!.childSessionID, 1);
     expect(outcome).toMatchObject({ status: "completed", output: "resource-close" });
-    expect(outcome).toBe(record?.outcome);
+    expect(outcome).toBe(record!.outcome);
     expect(Object.isFrozen(outcome)).toBe(true);
     expect(record?.state).toBe("delivered");
     expect(wakes).toHaveLength(0);
@@ -533,7 +533,7 @@ describe("runtime/coordinator inbox integration (#708)", () => {
     await flush();
     const record = parent.inbox.get(created.sessionID!, 1);
     expect(observed).toHaveLength(1);
-    expect(observed[0]).toBe(record?.outcome);
+    expect(observed[0]).toBe(record!.outcome);
     expect(observed[0]).toMatchObject({ output: "provider/prompt observer [REDACTED]" });
     expect(JSON.stringify(observed[0])).not.toContain(secret);
     expect(Object.isFrozen(observed[0])).toBe(true);

@@ -140,9 +140,11 @@ export class ChildCoordinator {
     if ("isError" in accepted) return accepted;
     const { state, started } = accepted;
     let expired = false;
-    const abandon = (): void => { expired = true; };
+    const abandon = (): void => {
+      if (!state.settled) expired = true;
+    };
     if (!input.background) {
-      if (input.context.signal?.aborted === true) expired = true;
+      if (input.context.signal?.aborted === true && !state.settled) expired = true;
       else input.context.signal?.addEventListener("abort", abandon, { once: true });
     }
     const work = (async (): Promise<SubagentResult> => {
@@ -162,6 +164,7 @@ export class ChildCoordinator {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const interruption = new Promise<SubagentResult>((resolve) => {
       timer = setTimeout(() => {
+        if (state.settled) return;
         expired = true;
         this.#requestCancel(state, input.context);
         resolve({
