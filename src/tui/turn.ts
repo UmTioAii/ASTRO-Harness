@@ -22,7 +22,7 @@ import { errorLine } from "./error-hint";
 import { laneLine } from "./log";
 import type { ApprovalBridge } from "./approvals";
 import type { ProfileManager } from "../providers/profile-manager";
-import { saveTuiConfig, type Theme } from "./theme";
+import { saveTuiConfig, type Theme, type TimelineVerbosity } from "./theme";
 import type { ShellRunner } from "./shell";
 import { runCommand, type CommandState, type Entry } from "./commands";
 import { createThrottledSink } from "./stream";
@@ -49,6 +49,9 @@ export interface TuiTurnOptions {
   commandState: RefObject<CommandState>;
   theme: Theme;
   setTheme(theme: Theme): void;
+  /** Live timeline verbosity and the persisting applier for `/timeline` (#679). */
+  verbosity: TimelineVerbosity;
+  setVerbosity(verbosity: TimelineVerbosity): void;
   refreshHealth(): void;
   logSessionHeader(): void;
   openLog(n?: number): void;
@@ -273,9 +276,11 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       return;
     }
     if (command.kind !== "prompt") {
-      // `/theme` needs the live theme and the applier that persists TUI state in `$ASTRO_HOME` (#64, #468)
+      // `/theme` and `/timeline` need the live values and the appliers that persist TUI state in `$ASTRO_HOME` (#64, #468, #679)
       options.commandState.current.theme = options.theme;
       options.commandState.current.setTheme = options.setTheme;
+      options.commandState.current.verbosity = options.verbosity;
+      options.commandState.current.setVerbosity = options.setVerbosity;
       const outcome = await runCommand(command, session, options.commandState.current, { cwd, sessionApi: options.sessionApi });
       if (outcome.openLog !== undefined) {
         // /log opens the screen with the buffer; null = everything, n = last n lines (#514)
@@ -323,7 +328,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       }
       // Only session state dedupes (#480): /help, /usage and /save repeat.
       const stateful = command.kind === "model" || command.kind === "provider"
-        || command.kind === "resume" || command.kind === "theme" || command.kind === "mode";
+        || command.kind === "resume" || command.kind === "theme" || command.kind === "timeline" || command.kind === "mode";
       options.append(stateful ? added.map((entry) => (entry.kind === "info" ? { ...entry, state: true } : entry)) : added);
       options.syncStatus();
       if (outcome.exit) finish();

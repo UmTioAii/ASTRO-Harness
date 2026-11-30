@@ -10,7 +10,7 @@ import { initAgents } from "../chat/init";
 import { usageLines } from "../chat/usage";
 import { DEFAULT_MEMORY_MAX_CHARS, loadMemory, memoryReport } from "../memory";
 import { termsReport } from "../terms";
-import { THEMES, isTheme, type Theme } from "./theme";
+import { THEMES, isTheme, TIMELINE_VERBOSITIES, isTimelineVerbosity, type Theme, type TimelineVerbosity } from "./theme";
 import { detectHostShells } from "../tools/host-shell";
 import {
   CONTROL_ENTRY_WARNING,
@@ -40,6 +40,9 @@ export interface CommandState {
   /** Tema ativo e aplicador (persiste + troca ao vivo) para `/theme` (#64). */
   theme?: Theme;
   setTheme?(theme: Theme): void;
+  /** Active verbosity and applier (persists + switches live) for `/timeline` (#679). */
+  verbosity?: TimelineVerbosity;
+  setVerbosity?(verbosity: TimelineVerbosity): void;
 }
 
 export interface CommandOutcome {
@@ -203,6 +206,26 @@ export async function runCommand(
         return { entries: [{ kind: "info", text: `tema: ${command.theme}` }] };
       } catch (error) {
         return { entries: [{ kind: "error", text: `erro: ${messageOf(error)}` }] };
+      }
+    }
+    case "timeline": {
+      const current = state.verbosity ?? "standard";
+      if (command.verbosity === undefined) {
+        const lines = TIMELINE_VERBOSITIES.map((level) => `${level === current ? "→" : " "} ${level}`);
+        return { entries: [{ kind: "info", text: `${lines.join("\n")}\nactive: ${current}` }] };
+      }
+      if (!isTimelineVerbosity(command.verbosity)) {
+        // do not echo the argument: it may be a pasted secret (I-03)
+        return { entries: [{ kind: "error", text: `invalid level (use ${TIMELINE_VERBOSITIES.join(", ")})` }] };
+      }
+      if (state.setVerbosity === undefined) {
+        return { entries: [{ kind: "error", text: "timeline verbosity unavailable in this session" }] };
+      }
+      try {
+        state.setVerbosity(command.verbosity);
+        return { entries: [{ kind: "info", text: `timeline: ${command.verbosity}` }] };
+      } catch (error) {
+        return { entries: [{ kind: "error", text: `error: ${messageOf(error)}` }] };
       }
     }
     case "usage": {

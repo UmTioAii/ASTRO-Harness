@@ -600,6 +600,11 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
         io.write("tema: disponível só na TUI (astro · /theme)");
         continue;
       }
+      if (command.kind === "timeline") {
+        // timeline verbosity lives in the TUI project config; the REPL has no timeline (#679)
+        io.write("timeline verbosity: TUI only (astro · /timeline)");
+        continue;
+      }
       if (command.kind === "attach") {
         if (command.path === undefined) {
           io.write(listPending());

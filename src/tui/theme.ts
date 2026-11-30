@@ -27,6 +27,16 @@ export interface TuiConfig {
   streamThrottleMs?: number;
 }
 
+export type TimelineVerbosity = NonNullable<TuiConfig["verbosity"]>;
+
+/** Levels in the order `/timeline` lists them (#679). */
+export const TIMELINE_VERBOSITIES: readonly TimelineVerbosity[] = ["minimal", "standard", "full"];
+
+/** Level guard for the `/timeline` argument (pure). */
+export function isTimelineVerbosity(value: string): value is TimelineVerbosity {
+  return (TIMELINE_VERBOSITIES as readonly string[]).includes(value);
+}
+
 export type ThemeColors = { accent: string; warning: string; error: string };
 
 const DEFAULT_CONFIG: TuiConfig = { theme: "dark", verbosity: "standard", streamThrottleMs: 40 };
