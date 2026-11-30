@@ -10,7 +10,6 @@ import { ToolExecutor } from "../src/tools/executor";
 import { HOST_SHELLS, detectHostShells, hostShellArgv, selectHostShell } from "../src/tools/host-shell";
 import type { ToolContext, ToolResult } from "../src/tools/types";
 import {
-  HOST_SHELL_BYPASS_CONFIRMATION_ENV,
   MAX_OUTPUT,
   configureRunCommand,
   resolveRunCommandMode,
@@ -268,32 +267,80 @@ describe("run_command on the host by default, approved per command (#474, #599)"
     expect(requests).toHaveLength(2);
   });
 
-  test("bypass usa o modo do EXECUTOR, não estado global: recusa sem confirmação e executa com ela", async () => {
-    mock = installNoDockerSpawnMock({ stdout: "bypass-ok\n" });
-    const mod = await isolatedRunCommand("host-bypass");
+  test("bypass runs a rule-denied command with no prompt and no env var (#714)", async () => {
+    mock = installNoDockerSpawnMock({ stdout: "bypass-free\n" });
+    const mod = await isolatedRunCommand("host-bypass-free");
+    mod.configureRunCommand({ mode: "host", rules: [{ match: "echo *", effect: "deny" }] });
+    const dir = cwd();
+    const { executor, requests, auditPath } = await hostExecutor(mod, { cwd: dir, mode: "bypass" });
+    const result = await executor.run(ctxOf(dir), {
+      id: "c1", name: "run_command", arguments: JSON.stringify({ command: "echo bypass-free" }),
+    });
+    expect(result.isError).toBeFalsy();
+    expect(result.output).toContain("bypass-free");
+    expect(requests).toHaveLength(0); // being in bypass is the approval: no prompt
+    expect(mock.calls.filter((cmd) => cmd[0] !== "docker")).toHaveLength(1);
+    const decision = auditEvents(auditPath).find((event) => event.tipo === "permission.decision");
+    expect(decision?.payload).toMatchObject({
+      name: "run_command", decision: "allow", mode: "bypass", origin: "mode", reason: "shell_rule_denied",
+    });
+  });
+
+  test("bypass runs a path-token-blocked command with no prompt and no env var (#714)", async () => {
+    mock = installNoDockerSpawnMock({ stdout: "token-ran\n" });
+    const mod = await isolatedRunCommand("host-bypass-token");
     mod.configureRunCommand({ mode: "host" });
     const dir = cwd();
-    const { executor, auditPath } = await hostExecutor(mod, { cwd: dir, mode: "bypass" });
-    const denied = await executor.run(ctxOf(dir), {
-      id: "c1", name: "run_command", arguments: JSON.stringify({ command: "echo bypass-ok" }),
+    writeFileSync(join(dir, ".env"), "SECRET=1\n");
+    const { executor, requests } = await hostExecutor(mod, { cwd: dir, mode: "bypass" });
+    const result = await executor.run(ctxOf(dir), {
+      id: "c1", name: "run_command", arguments: JSON.stringify({ command: "cat .env" }),
     });
-    expect(denied.isError).toBe(true);
-    expect(denied.code).toBe("host_shell_confirmation_required");
-    expect(mock.runCalls).toHaveLength(0);
-    expect(mock.calls.filter((cmd) => cmd[0] !== "docker")).toHaveLength(0);
-    const denyEvent = auditEvents(auditPath).find((event) =>
-      event.tipo === "host_shell.decision" && (event.payload as { reason?: string }).reason === "bypass_confirmation_required");
-    expect(denyEvent?.payload).toMatchObject({
-      effect: "deny", origin: "mode", stage: "execution", tool: "run_command", transport: "host",
-      reason: "bypass_confirmation_required",
-    });
+    expect(result.isError).toBeFalsy();
+    expect(requests).toHaveLength(0);
+    expect(mock.calls.filter((cmd) => cmd[0] !== "docker")).toHaveLength(1);
+  });
 
-    const allowed = await executor.run(
-      ctxOf(dir, { env: { ...process.env, [HOST_SHELL_BYPASS_CONFIRMATION_ENV]: "1" } }),
-      { id: "c2", name: "run_command", arguments: JSON.stringify({ command: "echo bypass-ok" }) },
-    );
-    expect(allowed.isError).toBeFalsy();
-    expect(allowed.output).toContain("bypass-ok");
+  test("a declined consent stays final in bypass: deny, no prompt, no spawn (#714)", async () => {
+    mock = installNoDockerSpawnMock();
+    const mod = await isolatedRunCommand("host-bypass-consent");
+    mod.configureRunCommand({ mode: "host", rules: [{ match: "*", effect: "allow" }] });
+    mod.setShellConsent("declined");
+    const dir = cwd();
+    const { executor, requests } = await hostExecutor(mod, { cwd: dir, mode: "bypass" });
+    const result = await executor.run(ctxOf(dir), {
+      id: "c1", name: "run_command", arguments: JSON.stringify({ command: "echo x" }),
+    });
+    expect(result.isError).toBe(true);
+    expect(result.code).toBe("shell_consent_declined");
+    expect(requests).toHaveLength(0);
+    expect(mock.calls).toHaveLength(0);
+  });
+
+  test("a direct call without the gate refuses a blocked command fail-closed (#714)", async () => {
+    mock = installNoDockerSpawnMock();
+    const mod = await isolatedRunCommand("host-direct-blocked");
+    mod.configureRunCommand({ mode: "host", rules: [{ match: "rm *", effect: "deny" }] });
+    const result = await mod.runCommandTool.execute({ command: "rm -rf build" }, ctxOf(cwd()));
+    expect(result.isError).toBe(true);
+    expect(result.code).toBe("shell_rule_denied");
+    expect(mock.calls).toHaveLength(0);
+  });
+
+  test("ask and allow-edits still prompt for a rule-denied command (#714)", async () => {
+    mock = installNoDockerSpawnMock();
+    for (const mode of ["ask", "allow-edits"] as const) {
+      const mod = await isolatedRunCommand(`host-${mode}-blocked-prompt`);
+      mod.configureRunCommand({ mode: "host", rules: [{ match: "echo *", effect: "deny" }] });
+      const dir = cwd();
+      const { executor, requests } = await hostExecutor(mod, { cwd: dir, mode, approve: () => false });
+      const result = await executor.run(ctxOf(dir), {
+        id: "c1", name: "run_command", arguments: JSON.stringify({ command: "echo denied" }),
+      });
+      expect(result.isError).toBe(true);
+      expect(requests).toHaveLength(1);
+      expect(mock.calls).toHaveLength(0);
+    }
   });
 
   test("path token do comando vira ask no hint da tool (#714): negado só se a resposta negar", async () => {

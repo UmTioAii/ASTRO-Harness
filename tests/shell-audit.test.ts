@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { ToolExecutor } from "../src/tools/executor";
-import { HOST_SHELL_BYPASS_CONFIRMATION_ENV } from "../src/tools/run-command";
 import { installNoDockerSpawnMock, isolatedRunCommand, type DockerMock } from "./helpers/docker-mock";
 import { listShellDecisions, shellHarness } from "./helpers/shell-harness";
 
@@ -118,12 +117,11 @@ describe("host_shell.decision audit (#599, D-11, I-03)", () => {
     expect(auditText(harness.auditPath)).not.toContain("STDOUTMARK_DEGRADED");
   });
 
-  test("bypass stamps the mode when it discards an ask rule", async () => {
+  test("bypass stamps the mode when it discards an ask rule, with no env var (#714)", async () => {
     mock = installNoDockerSpawnMock({ stdout: "STDOUTMARK_BYPASS\n" });
     const harness = await shellHarness(await isolatedRunCommand("audit-bypass-origin"), {
       rules: [{ match: "*", effect: "ask" }],
       mode: "bypass",
-      env: { ...process.env, [HOST_SHELL_BYPASS_CONFIRMATION_ENV]: "1" },
     });
     expect((await harness.run("echo CMDMARK_BYPASS")).isError).toBeFalsy();
     expect(harness.requests).toHaveLength(0);

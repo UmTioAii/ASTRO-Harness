@@ -7,7 +7,6 @@ import { ConfigError, validateConfig } from "../src/core/config";
 import { ToolExecutor } from "../src/tools/executor";
 import { SHELL_UNPARSABLE, evaluateShellPolicy, scanShellCommand, type ShellRule } from "../src/tools/shell-policy";
 import type { ToolContext } from "../src/tools/types";
-import { HOST_SHELL_BYPASS_CONFIRMATION_ENV } from "../src/tools/run-command";
 import { installNoDockerSpawnMock, isolatedRunCommand, type DockerMock } from "./helpers/docker-mock";
 
 let mock: DockerMock | undefined;
@@ -193,14 +192,12 @@ describe("blocked commands become ask-with-reason (#714)", () => {
 });
 
 describe("shell rules at the gate (#599)", () => {
-  test("a rule-denied command in bypass runs with the env confirmation (#714)", async () => {
+  test("a rule-denied command in bypass runs with no prompt and no env var (#714)", async () => {
     mock = installNoDockerSpawnMock({ stdout: "ran\n" });
     const cwd = cwdOf();
     const deny = await hostTool("rules-bypass-deny", { rules: [{ match: "echo *", effect: "deny" }] });
-    // The block became an ask, so bypass (with the env confirmation) runs it without prompting.
-    const bypass = await runWith(deny, cwd, "echo secret", {
-      mode: "bypass", env: { ...process.env, [HOST_SHELL_BYPASS_CONFIRMATION_ENV]: "1" },
-    });
+    // The block became an ask, so bypass runs it without prompting and without any env var.
+    const bypass = await runWith(deny, cwd, "echo secret", { mode: "bypass" });
     expect(bypass.result.isError).toBeFalsy();
     expect(bypass.requests).toHaveLength(0);
     expect(mock.calls).toHaveLength(1);
@@ -260,17 +257,15 @@ describe("shell rules at the gate (#599)", () => {
       event.tipo === "permission.decision" && event.payload?.decision === "deny");
     expect(decision?.payload).toMatchObject({ origin: "unparsable", reason: SHELL_UNPARSABLE });
   });
-  test("bypass only runs on the explicit confirmation and still asks nothing", async () => {
+  test("bypass runs free without any env confirmation and asks nothing (#714)", async () => {
     mock = installNoDockerSpawnMock({ stdout: "bypass-ok\n" });
     const mod = await hostTool("rules-bypass-allow", { rules: [{ match: "echo *", effect: "allow" }] });
     const cwd = cwdOf();
-    const blocked = await runWith(mod, cwd, "echo ok", { mode: "bypass" });
-    expect(blocked.result.code).toBe("host_shell_confirmation_required");
-    const allowed = await runWith(mod, cwd, "echo ok", {
-      mode: "bypass", env: { ...process.env, [HOST_SHELL_BYPASS_CONFIRMATION_ENV]: "1" },
-    });
+    const allowed = await runWith(mod, cwd, "echo ok", { mode: "bypass" });
     expect(allowed.result.isError).toBeFalsy();
+    expect(allowed.result.output).toContain("bypass-ok");
     expect(allowed.requests).toHaveLength(0);
+    expect(mock.calls).toHaveLength(1);
   });
   test("the gate asks on --flag= and cd escapes before any spawn (#714)", async () => {
     mock = installNoDockerSpawnMock();

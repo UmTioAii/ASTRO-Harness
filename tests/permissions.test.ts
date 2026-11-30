@@ -30,9 +30,9 @@ import { grepTool } from "../src/tools/grep";
 import { listDirTool } from "../src/tools/list-dir";
 import { lspTool } from "../src/tools/lsp";
 import { readFileTool } from "../src/tools/read-file";
-import { configureRunCommand, runCommandTool } from "../src/tools/run-command";
+import { configureRunCommand, runCommandTool, SHELL_CONSENT_DECLINED } from "../src/tools/run-command";
 import { writeFileTool } from "../src/tools/write-file";
-import type { Tool } from "../src/tools/types";
+import type { Tool, ToolPermissionHint } from "../src/tools/types";
 
 const expected: Record<PermissionMode, Record<ActionClass, PermissionDecision>> = {
   bypass: {
@@ -1003,5 +1003,113 @@ describe("argumento material no pedido de aprovação (#536)", () => {
     expect(prompts[0]).not.toContain(SYNTH);
     // shell prompt: 3 options a/d/p, not the file-tool s/a/r (#714)
     expect(prompts[0]).toMatch(/\[a\] allow once.*\[d\] deny once.*\[p\] always \(project\)/);
+  });
+});
+
+describe("bypass free pass for shell-class hints (#714)", () => {
+  const baseManifest = {
+    description: "probe", parameters: { type: "object", properties: {} },
+    risk: "high" as const, permission: "execute", timeoutMs: 5_000, retryable: false,
+    idempotent: false, sideEffects: "process" as const,
+  };
+  const hintTool = (
+    name: string,
+    cls: "shell" | "edit",
+    hint: ToolPermissionHint | undefined,
+    ran: { count: number },
+  ): Tool => ({
+    manifest: {
+      ...baseManifest,
+      name,
+      class: cls,
+      ...(cls === "edit" ? { permission: "write" as const, sideEffects: "filesystem" as const } : {}),
+    },
+    permissionHint: () => hint,
+    async execute() {
+      ran.count += 1;
+      return { output: "ran" };
+    },
+  });
+
+  function gate(tool: Tool, mode: PermissionMode, requests: unknown[]) {
+    const cwd = mkdtempSync(join(tmpdir(), "astro-bypass-hint-"));
+    const audit = new Auditor(join(cwd, "audit.jsonl"));
+    const executor = new ToolExecutor({
+      tools: [tool], allow: [tool.manifest.name], audit, permissionMode: mode,
+      approveTool: (request) => { requests.push(request); return true; },
+    });
+    return { cwd, executor };
+  }
+
+  const run = (executor: ToolExecutor, cwd: string, name: string) =>
+    executor.run({ cwd, run: "r1", agent: "a" }, { id: "c1", name, arguments: "{}" });
+
+  test("an ask hint on a shell tool is a free pass in bypass (no prompt)", async () => {
+    const ran = { count: 0 };
+    const requests: unknown[] = [];
+    const tool = hintTool("stub_shell", "shell", { decision: "ask", origin: "rule", code: "shell_rule_denied" }, ran);
+    const { cwd, executor } = gate(tool, "bypass", requests);
+    const result = await run(executor, cwd, "stub_shell");
+    expect(result.isError).toBeFalsy();
+    expect(ran.count).toBe(1);
+    expect(requests).toHaveLength(0);
+  });
+
+  test("a legacy deny hint on a shell tool is a free pass in bypass", async () => {
+    const ran = { count: 0 };
+    const requests: unknown[] = [];
+    const tool = hintTool("stub_shell", "shell", { decision: "deny", origin: "rule", code: "shell_rule_denied" }, ran);
+    const { cwd, executor } = gate(tool, "bypass", requests);
+    const result = await run(executor, cwd, "stub_shell");
+    expect(result.isError).toBeFalsy();
+    expect(ran.count).toBe(1);
+    expect(requests).toHaveLength(0);
+  });
+
+  test("the consent deny stays final in bypass: deny, no prompt, no run", async () => {
+    const ran = { count: 0 };
+    const requests: unknown[] = [];
+    const tool = hintTool("stub_shell", "shell", {
+      decision: "deny", origin: "consent", code: SHELL_CONSENT_DECLINED, message: "consent declined",
+    }, ran);
+    const { cwd, executor } = gate(tool, "bypass", requests);
+    const result = await run(executor, cwd, "stub_shell");
+    expect(result.isError).toBe(true);
+    expect(result.code).toBe(SHELL_CONSENT_DECLINED);
+    expect(ran.count).toBe(0);
+    expect(requests).toHaveLength(0);
+  });
+
+  test("the typed allow_invalid deny stays final in bypass", async () => {
+    const ran = { count: 0 };
+    const requests: unknown[] = [];
+    const tool = hintTool("stub_shell", "shell", { decision: "deny", code: "allow_invalid" }, ran);
+    const { cwd, executor } = gate(tool, "bypass", requests);
+    const result = await run(executor, cwd, "stub_shell");
+    expect(result.isError).toBe(true);
+    expect(ran.count).toBe(0);
+    expect(requests).toHaveLength(0);
+  });
+
+  test("a deny hint on a non-shell tool stays final in bypass (file tools untouched)", async () => {
+    const ran = { count: 0 };
+    const requests: unknown[] = [];
+    const tool = hintTool("stub_edit", "edit", { decision: "deny", code: "path_hard_blocked" }, ran);
+    const { cwd, executor } = gate(tool, "bypass", requests);
+    const result = await run(executor, cwd, "stub_edit");
+    expect(result.isError).toBe(true);
+    expect(ran.count).toBe(0);
+    expect(requests).toHaveLength(0);
+  });
+
+  test("ask still prompts for a shell ask hint and runs on approval", async () => {
+    const ran = { count: 0 };
+    const requests: unknown[] = [];
+    const tool = hintTool("stub_shell", "shell", { decision: "ask", origin: "rule", code: "shell_rule_denied" }, ran);
+    const { cwd, executor } = gate(tool, "ask", requests);
+    const result = await run(executor, cwd, "stub_shell");
+    expect(result.isError).toBeFalsy();
+    expect(ran.count).toBe(1);
+    expect(requests).toHaveLength(1);
   });
 });
