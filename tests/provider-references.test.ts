@@ -8,6 +8,7 @@ import { runTask } from "../src/core/app";
 import { Registry } from "../src/core/registry";
 import { Ledger } from "../src/ledger";
 import { loadEffectiveConfig, loadProfileStore, resolveEffectiveConfig } from "../src/providers/profiles";
+import { TurnCredentialGuard } from "../src/providers/attempt";
 import { testEnv } from "./setup";
 
 type RawConfig = {
@@ -350,6 +351,7 @@ test("uses real legacy store pointers for credential descriptors", async () => {
         registry: new Registry(effective.config),
         audit: new Auditor(join(cwd, ".astro", "audit.jsonl")),
         ledger: new Ledger(join(cwd, ".astro", "ledger.jsonl")),
+        credentialGuard: new TurnCredentialGuard(),
       },
       task: "test", cwd, env,
     }));
@@ -417,6 +419,7 @@ test("attributes named-entry credentialsPath to its legacy q profile", async () 
         registry: new Registry(effective.config),
         audit: new Auditor(join(cwd, ".astro", "audit.jsonl")),
         ledger: new Ledger(join(cwd, ".astro", "ledger.jsonl")),
+        credentialGuard: new TurnCredentialGuard(),
       },
       task: "test", cwd, env,
     }));

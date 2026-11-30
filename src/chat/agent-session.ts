@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runTask, createProvider, shortTaskHash, type RunReport, type RunRuntime } from "../core/app";
+import { TurnCredentialGuard } from "../providers/attempt";
 import { throwIfAborted } from "../abort";
 import type { SwapApprover } from "../approval";
 import { Auditor } from "../audit";
@@ -325,6 +326,8 @@ export class AgentSession {
       registry,
       audit: new Auditor(auditPath),
       ledger: new Ledger(ledgerPath, { warnedNoPrice: this.#warnedNoPrice }),
+      // PL-3: one fresh credential guard per turn; captures die with the turn.
+      credentialGuard: new TurnCredentialGuard(),
       modelRef,
       config,
       auditPath,

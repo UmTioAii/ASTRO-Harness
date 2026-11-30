@@ -7,6 +7,7 @@ import { maxRoundsMessage, runTask, type RunOptions } from "../src/core/app";
 import { Registry } from "../src/core/registry";
 import { Ledger } from "../src/ledger";
 import { Metrics } from "../src/metrics";
+import { TurnCredentialGuard } from "../src/providers/attempt";
 import * as profiles from "../src/providers/profiles";
 import { testEnv } from "./setup";
 
@@ -45,6 +46,7 @@ function frozenRuntime(configPath: string, cwd: string, env: Record<string, stri
     registry: new Registry(effective.config),
     audit: new Auditor(join(cwd, ".astro", "audit.jsonl")),
     ledger: new Ledger(join(cwd, ".astro", "ledger.jsonl")),
+    credentialGuard: new TurnCredentialGuard(),
   };
 }
 
@@ -232,6 +234,7 @@ test("runTask uses an injected runtime", async () => {
         registry: new Registry(effective.config),
         audit: new Auditor(join(dir, ".astro", "audit.jsonl")),
         ledger: new Ledger(join(dir, ".astro", "ledger.jsonl")),
+        credentialGuard: new TurnCredentialGuard(),
       };
       const loader = spyOn(profiles, "loadEffectiveConfig");
       try {

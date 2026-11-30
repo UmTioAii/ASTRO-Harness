@@ -24,7 +24,8 @@ import { CompletionCache, cachedProvider } from "../cache";
 import { loadPlugins, pluginAllowlistFromEnv, type PluginProviderFactory } from "../plugins";
 import { sendAuditWebhook } from "../team";
 import { resolveTaskSkill } from "../skills/executor";
-import { CredentialMissingError, resolveCredentialValue } from "../credential-ref";
+import { CredentialMissingError, resolveCredentialSource, resolveCredentialValue } from "../credential-ref";
+import { TurnCredentialGuard, attachCredentialIdentity, credentialIdentityOf } from "../providers/attempt";
 import { Vault, vaultPath } from "../vault";
 import { cardFor } from "../models/overrides";
 import { PROVIDER_CATALOG } from "../providers/catalog";
@@ -124,6 +125,8 @@ export interface RunRuntime {
   registry: Registry;
   audit: Auditor;
   ledger: Ledger;
+  /** Per-turn credential guard (PL-3); required. Frozen-runtime forwarding preserves it by spread. */
+  credentialGuard: TurnCredentialGuard;
 }
 
 export interface RunOptionsCommon {
@@ -324,14 +327,17 @@ export function createProvider(
   pluginFactories: Map<string, PluginProviderFactory> = new Map(),
   /** Injetável em testes; default lê o cofre do `ASTRO_HOME` do env. */
   vault: Vault = new Vault(vaultPath(env)),
+  /** Turn-scoped credential guard (PL-3) forwarded to credential-consuming leaves. */
+  credentialGuard?: TurnCredentialGuard,
 ): ProviderSetup {
   const providerConfig = providerConfigFor(config, model);
   const { credentialRef, quotaDomain } = providerIdentity(config, model.provider);
 
   if (isOpenAICompat(providerConfig)) {
-    const apiKey = credentialRef === undefined
+    const source = credentialRef === undefined
       ? undefined
-      : resolveCredentialValue(credentialRef, env, vault);
+      : resolveCredentialSource(credentialRef, env, vault);
+    const apiKey = source?.value;
     if (credentialRef !== undefined && (apiKey === undefined || apiKey.length === 0)) {
       // #510: erro tipado com code + próximo passo; nomeia só o ref, nunca o valor (I-03)
       throw new CredentialMissingError(credentialRef, model.provider);
@@ -341,6 +347,7 @@ export function createProvider(
       provider: new OpenAICompatProvider({
         baseUrl: providerConfig.baseUrl,
         ...(apiKey === undefined ? {} : { apiKey }),
+        ...(source?.revision === undefined ? {} : { credentialRevision: source.revision }),
         ...(providerConfig.headers === undefined ? {} : { headers: providerConfig.headers }),
         ...(providerConfig.timeoutMs === undefined ? {} : { timeoutMs: providerConfig.timeoutMs }),
         ...(providerConfig.streamTimeoutMs === undefined ? {} : { streamTimeoutMs: providerConfig.streamTimeoutMs }),
@@ -368,6 +375,7 @@ export function createProvider(
         providerName: model.provider,
         ...(model.call === undefined ? {} : { call: model.call }),
         reasoning: cardDeclaresReasoning(model),
+        ...(credentialGuard === undefined ? {} : { credentialGuard }),
       }),
       credentialRef,
       quotaDomain,
@@ -427,38 +435,41 @@ function createGuardedProvider(
   quotaLimits: Record<string, QuotaLimit> | undefined,
   profile?: string,
   agentName?: () => string,
+  credentialGuard?: TurnCredentialGuard,
+  /** PL-3: leaves are recaptured per logical call, so `credential.acquired` is logged once per destination per run. */
+  acquiredLog?: Set<string>,
 ): Provider {
-  const setup = createProvider(config, model, env, pluginFactories);
-  audit.append({
-    run,
-    agent: agentName?.() ?? AGENT_NAME,
-    tipo: "credential.acquired",
-    payload: {
-      provider: model.provider,
-      ...(setup.credentialRef === undefined ? {} : { credentialRef: setup.credentialRef }),
-      quotaDomain: setup.quotaDomain,
-      ...(profile === undefined ? {} : { profile }),
-    },
-  });
-  if (quotaLimits === undefined) {
-    return {
-      complete: async (req, signal) => {
-        try {
-          const response = await setup.provider.complete(req, signal);
-          markProviderSuccess(model.provider);
-          return response;
-        } catch (error) {
-          if (!isAbortError(error, signal)) {
-            markProviderFailure(model.provider, error instanceof ProviderError ? error.errClass : "invalid_request");
-          }
-          throw error;
-        }
+  const setup = createProvider(config, model, env, pluginFactories, undefined, credentialGuard);
+  const acquiredKey = `${run}|${model.provider}|${profile ?? ""}`;
+  if (acquiredLog === undefined || !acquiredLog.has(acquiredKey)) {
+    acquiredLog?.add(acquiredKey);
+    audit.append({
+      run,
+      agent: agentName?.() ?? AGENT_NAME,
+      tipo: "credential.acquired",
+      payload: {
+        provider: model.provider,
+        ...(setup.credentialRef === undefined ? {} : { credentialRef: setup.credentialRef }),
+        quotaDomain: setup.quotaDomain,
+        ...(profile === undefined ? {} : { profile }),
       },
-    };
+    });
   }
-  return {
+  // PL-3: forward the leaf's private capture so the attempt wrapper can run it
+  // through the turn guard before the request (never serialized, I-03).
+  const identity = credentialIdentityOf(setup.provider);
+  const wrapper: Provider = {
     complete: async (req, signal) => {
-      assertWithinQuota(ledger, quotaLimits, setup.quotaDomain);
+      // PL-3: guard the leaf on paths without a C6/profile wrapper too; a
+      // changed credential rejects before any fetch.
+      if (credentialGuard !== undefined && setup.credentialRef !== undefined && identity !== undefined) {
+        credentialGuard.capture({
+          ref: setup.credentialRef,
+          quotaDomain: setup.quotaDomain ?? "default",
+          read: () => identity,
+        });
+      }
+      if (quotaLimits !== undefined) assertWithinQuota(ledger, quotaLimits, setup.quotaDomain);
       try {
         const response = await setup.provider.complete(req, signal);
         markProviderSuccess(model.provider);
@@ -471,22 +482,39 @@ function createGuardedProvider(
       }
     },
   };
+  return wrapper;
 }
 
 /**
  * Memoiza a criação do provider na primeira chamada (F-31c). Falha de fábrica
- * não fica cacheada: o próximo completion tenta de novo. Preserva o estado em
- * memória do provider (ex.: refresh do Codex OAuth) entre steps.
+ * não fica cacheada: o próximo completion tenta de novo.
  */
 function memoizedCreate(create: () => Provider): () => Provider {
   let provider: Provider | undefined;
   return () => (provider ??= create());
 }
 
-/** Provider criado na primeira chamada (F-31c): credencial só resolve quando o provider entra em uso. */
-function lazyProvider(create: () => Provider): Provider {
-  const get = memoizedCreate(create);
-  return { complete: (req, signal) => get().complete(req, signal) };
+/**
+ * PL-3: only leaves that actually capture a credential (openai-compat with a
+ * credentialRef, codex-oauth) are recreated per logical call; other leaves
+ * (plugins, keyless) have nothing to recapture and stay memoized (F-31c).
+ */
+function consumesCredential(providerName: string, config: AstroConfig): boolean {
+  const provider = config.providers[providerName];
+  if (provider === undefined) return false;
+  if (isCodexOAuth(provider)) return true;
+  return isOpenAICompat(provider) && provider.credentialRef !== undefined && provider.credentialRef.length > 0;
+}
+
+/**
+ * F-31c lazy leaf, created on first use. PL-3: a credential-consuming leaf is
+ * recreated on every logical call so the turn guard recaptures a fresh
+ * endpoint+credential; a credential-less leaf (nothing to guard) stays
+ * memoized across calls.
+ */
+function lazyLeaf(providerName: string, config: AstroConfig, create: () => Provider): Provider {
+  const factory = consumesCredential(providerName, config) ? create : memoizedCreate(create);
+  return { complete: (req, signal) => factory().complete(req, signal) };
 }
 
 /**
@@ -541,6 +569,8 @@ function providerChain(
   approveSwap?: SwapApprover,
   agentName?: () => string,
   priceOf?: (provider: string, model: string) => PriceConfig | undefined,
+  credentialGuard?: TurnCredentialGuard,
+  acquiredLog?: Set<string>,
 ): Provider {
   const primaryConfig = config.providers[model.provider];
   const entryCredential = (name: string): { credentialRef?: string } => {
@@ -560,17 +590,28 @@ function providerChain(
     const agentKey = redactSecrets(agentId());
     return accountHasCapacity(ledger, entry.accountRef, { run: runKey, agent_id: agentKey }, spawnConcurrencyCap(config).cap);
   };
+  const entryQuota = (name: string): { quotaDomain?: string } => {
+    if (config.providers[name] === undefined) return {};
+    return { quotaDomain: providerIdentity(config, name).quotaDomain };
+  };
+  // PL-3: credential-consuming destinations are recreated per logical call for a
+  // fresh capture; credential-less leaves stay memoized (F-31c).
+  const leafFactory = (name: string, m: ModelEntry): () => Provider => {
+    const create = () => createGuardedProvider(
+      config, m, env, pluginFactories, audit, run, ledger, quotaLimits, profile, agentName, credentialGuard, acquiredLog,
+    );
+    return consumesCredential(name, config) ? create : memoizedCreate(create);
+  };
   return new FallbackProvider({
     providers: [
       {
         name: model.provider,
         priority: primaryConfig?.priority ?? DEFAULT_PRIORITY,
         ...entryCredential(model.provider),
+        ...entryQuota(model.provider),
         ...(primaryConfig === undefined ? {} : { accountRef: providerAccountRefFor(model.provider, primaryConfig) }),
         ...(priceOf === undefined ? {} : { costUsd: auditedCost(model.provider, model.id, priceOf) }),
-        create: memoizedCreate(() => createGuardedProvider(
-          config, model, env, pluginFactories, audit, run, ledger, quotaLimits, profile, agentName,
-        )),
+        create: leafFactory(model.provider, model),
       },
       ...(primaryConfig?.fallback ?? []).map((name) => {
         // O fallback pode ser outro kind/provider: usa a entrada de `models[]`
@@ -585,14 +626,14 @@ function providerChain(
           name,
           priority: config.providers[name]?.priority ?? DEFAULT_PRIORITY,
           ...entryCredential(name),
+          ...entryQuota(name),
           ...(config.providers[name] === undefined ? {} : { accountRef: providerAccountRefFor(name, config.providers[name]!) }),
           ...(priceOf === undefined ? {} : { costUsd: auditedCost(name, fallbackModel.id, priceOf) }),
-          create: memoizedCreate(() => createGuardedProvider(
-            config, fallbackModel, env, pluginFactories, audit, run, ledger, quotaLimits, profile, agentName,
-          )),
+          create: leafFactory(name, fallbackModel),
         };
       }),
     ],
+    ...(credentialGuard === undefined ? {} : { credentialGuard }),
     maxRetries: primaryConfig?.maxRetries,
     retryBackoffMs: primaryConfig?.retryBackoffMs,
     audit,
@@ -850,6 +891,9 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     ...(collector === undefined ? {} : { onRecord: collector.onLedgerRecord }),
     ...(opts.warnedNoPrice === undefined ? {} : { warnedNoPrice: opts.warnedNoPrice }),
   });
+  // PL-3: one credential guard per turn/run; leaves are recaptured per logical call.
+  const credentialGuard = opts.runtime?.credentialGuard ?? new TurnCredentialGuard();
+  const acquiredLog = new Set<string>();
   const onEvent =
     collector === undefined && webhookUrl === undefined
       ? undefined
@@ -1043,9 +1087,9 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     return accountHasCapacity(ledger, entry.accountRef, { run: runKey, agent_id: agentKey }, spawnConcurrencyCap(config).cap);
   };
   let effectiveProvider = (baseConfig?.fallback ?? []).length > 0
-    ? providerChain(config, model, env, loaded.providerFactories, audit, run, ledger, quotaLimits, undefined, approveSwap, () => activeAgent.name, priceOf)
-    : lazyProvider(() => createGuardedProvider(
-      config, model, env, loaded.providerFactories, audit, run, ledger, quotaLimits, undefined, () => activeAgent.name,
+    ? providerChain(config, model, env, loaded.providerFactories, audit, run, ledger, quotaLimits, undefined, approveSwap, () => activeAgent.name, priceOf, credentialGuard, acquiredLog)
+    : lazyLeaf(model.provider, config, () => createGuardedProvider(
+      config, model, env, loaded.providerFactories, audit, run, ledger, quotaLimits, undefined, () => activeAgent.name, credentialGuard, acquiredLog,
     ));
 
   const pool = config.modelPool ?? {};
@@ -1064,8 +1108,10 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
         ...(profileProvider === undefined ? {} : { accountRef: providerAccountRefFor(providerName, profileProvider) }),
         create: () => {
           const profileModel = registry.resolveProfile(name);
+          // Sticky C6 wrapper only: it retains no adapters/tokens, so each
+          // logical call still recaptures the destination (PL-3).
           chain ??= providerChain(
-            config, profileModel, env, loaded.providerFactories, audit, run, ledger, quotaLimits, name, approveSwap, () => activeAgent.name, priceOf,
+            config, profileModel, env, loaded.providerFactories, audit, run, ledger, quotaLimits, name, approveSwap, () => activeAgent.name, priceOf, credentialGuard, acquiredLog,
           );
           return chain;
         },
@@ -1080,6 +1126,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
       run,
       approveSwap,
       agentName: () => activeAgent.name,
+      credentialGuard,
       currentAccount,
       canUseAccount,
       moveAccount: (entry, reason) => moveAgentLock(ledger, audit, {
@@ -1154,8 +1201,8 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     const cached = modelProviders.get(key);
     if (cached !== undefined) return cached;
     const built = (config.providers[m.provider]?.fallback ?? []).length > 0
-      ? providerChain(config, m, env, loaded.providerFactories, audit, run, ledger, quotaLimits, undefined, approveSwap, () => activeAgent.name, priceOf)
-      : createGuardedProvider(config, m, env, loaded.providerFactories, audit, run, ledger, quotaLimits, undefined, () => activeAgent.name);
+      ? providerChain(config, m, env, loaded.providerFactories, audit, run, ledger, quotaLimits, undefined, approveSwap, () => activeAgent.name, priceOf, credentialGuard, acquiredLog)
+      : lazyLeaf(m.provider, config, () => createGuardedProvider(config, m, env, loaded.providerFactories, audit, run, ledger, quotaLimits, undefined, () => activeAgent.name, credentialGuard, acquiredLog));
     const wrapped = withCache(built, cacheScope(m));
     modelProviders.set(key, wrapped);
     return wrapped;
@@ -1191,12 +1238,12 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
       const built = (config.providers[target.provider]?.fallback ?? []).length > 0
         ? providerChain(
             config, target, env, loaded.providerFactories, audit, childRun, ledger,
-            quotaLimits, targetProfile, approveSwap, () => childAgent, priceOf,
+            quotaLimits, targetProfile, approveSwap, () => childAgent, priceOf, credentialGuard, acquiredLog,
           )
-        : createGuardedProvider(
+        : lazyLeaf(target.provider, config, () => createGuardedProvider(
             config, target, env, loaded.providerFactories, audit, childRun, ledger,
-            quotaLimits, targetProfile, () => childAgent,
-          );
+            quotaLimits, targetProfile, () => childAgent, credentialGuard, acquiredLog,
+          ));
       return withCache(built, cacheScope(target), { run: childRun, agent: childAgent });
     };
     const base = build(m, profile);

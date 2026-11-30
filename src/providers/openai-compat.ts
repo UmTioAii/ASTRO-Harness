@@ -1,5 +1,6 @@
 import { isAbortError } from "../abort";
 import { applyCallToBody, type AppliedCallProfile, type CallConfig } from "../call-profile";
+import { attachCredentialIdentity } from "./attempt";
 import { DEFAULT_PROVIDER_TIMEOUT_MS, networkCall, type NetworkCall } from "./network";
 import { RETRYABLE_CLASSES } from "./policy";
 import { redactSecrets } from "../sanitize-external";
@@ -38,6 +39,8 @@ interface OpenAICompatProviderOptions {
   reasoning?: boolean;
   /** Injeção de timer para testes; ausente = `setTimeout` real. */
   sleepFn?: (ms: number) => Promise<void>;
+  /** Opaque vault revision of the credential when vault-backed (PL-3). */
+  credentialRevision?: string;
 }
 
 const DEFAULT_MAX_ATTEMPTS = 3;
@@ -302,6 +305,13 @@ export class OpenAICompatProvider implements Provider {
 
     const windowMs = opts.retry?.windowMs ?? DEFAULT_WINDOW_MS;
     this.windowMs = Number.isFinite(windowMs) ? Math.max(0, windowMs) : DEFAULT_WINDOW_MS;
+
+    // PL-3: the constructor freezes URL/headers/key as the attempt capture; the
+    // wrapper reads it back through the private identity channel for the turn guard.
+    attachCredentialIdentity(this, {
+      value: this.apiKey,
+      ...(opts.credentialRevision === undefined ? {} : { revision: opts.credentialRevision }),
+    });
   }
 
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {

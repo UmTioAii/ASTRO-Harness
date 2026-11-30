@@ -95,6 +95,8 @@ Só `transient_rate_limit`, `outage` e `network_timeout` retryam (D-14); erros d
 
 Gerenciamento: `bun src/cli.ts providers list` (prioridade e cadeia), `providers health` (relatório com prioridade) e `providers test <provider>` (1 chamada real mínima) — `src/health.ts`, `src/cli.ts`.
 
+**Attempt capture (PL-3, #668).** Each logical provider call captures provider/model/endpoint/credential atomically in a per-turn `TurnCredentialGuard` (`RunRuntime.credentialGuard`, keyed by frozen `credentialRef` + `quotaDomain`); every same-provider retry — adapter-internal or outer C6 — reuses that capture. Credential-consuming leaves are recreated per logical call, so a credential that changes mid-turn (env, vault rotation, Codex auth file/account claim) is rejected before any fetch with `CredentialChangedError` (`auth`, `code: "credential_changed"`), which never retries and never falls back to another destination; the next turn accepts the new pair. Vault entries carry an opaque random `revision` (`randomUUID` on create/rotate; `"legacy"` until first rotation); captures stay private and redacted in JSON (I-03). Codex re-reads `auth.json` per logical call (read-only), refreshes at most once, and verifies the refreshed account claim before the request.
+
 ## Fallback por profile (F-31)
 
 Profiles da model pool aceitam `fallback?: string[]` com nomes de outros profiles. A validação no startup rejeita profile inexistente, autorreferência e ciclo (a mensagem cita o caminho, ex.: `p1 -> p2 -> p1`); `[]` é aceita e equivale a não ter fallback.

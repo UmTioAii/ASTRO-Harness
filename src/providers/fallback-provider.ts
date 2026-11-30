@@ -12,6 +12,7 @@
 import { auditCostUsd, auditDurationMs, type Auditor } from "../audit";
 import { isAbortError } from "../abort";
 import { AccountLockedError } from "../agent-lock";
+import { CredentialChangedError, TurnCredentialGuard, credentialIdentityOf } from "./attempt";
 import { markProviderFailure, markProviderSuccess } from "./health-state";
 import { maxRetriesFor } from "./policy";
 import { streamStarted } from "./types";
@@ -26,6 +27,8 @@ export interface FallbackChainEntry {
   priority: number;
   /** Credencial do provider, usada no lock de destino (A7); ausente em keyless. */
   credentialRef?: string;
+  /** Quota domain of the destination; the turn guard keys captures by ref + domain (PL-3). */
+  quotaDomain?: string;
   /** Conta exclusiva do provider; usada para validar o sticky do agente (A4). */
   accountRef?: string;
   /**
@@ -58,6 +61,8 @@ export interface FallbackProviderOptions {
   canUseAccount?: (entry: FallbackChainEntry) => boolean;
   /** Nome do agente corrente no multi-agent (atribui swap.* corretamente). */
   agentName?: () => string;
+  /** Turn-scoped credential guard (PL-3); absent = a private guard for this chain. */
+  credentialGuard?: TurnCredentialGuard;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -84,6 +89,7 @@ export class FallbackProvider implements Provider {
   readonly #currentAccount?: () => string | undefined;
   readonly #canUseAccount?: (entry: FallbackChainEntry) => boolean;
   readonly #agentName?: () => string;
+  readonly #credentialGuard: TurnCredentialGuard;
   /** Provider que atendeu por último, por agente (não vaza entre handoffs). */
   readonly #activeByAgent = new Map<string, { provider: string; account?: string }>();
 
@@ -99,6 +105,7 @@ export class FallbackProvider implements Provider {
     this.#currentAccount = opts.currentAccount;
     this.#canUseAccount = opts.canUseAccount;
     this.#agentName = opts.agentName;
+    this.#credentialGuard = opts.credentialGuard ?? new TurnCredentialGuard();
   }
 
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
@@ -159,6 +166,9 @@ export class FallbackProvider implements Provider {
       try {
         provider = entry.create();
       } catch (error) {
+        // PL-3: a credential that changed inside the turn is terminal — it never
+        // becomes `invalid_request` nor selects another destination.
+        if (error instanceof CredentialChangedError) throw error;
         // Falha de fábrica (ex.: credencial ausente) não aborta a cadeia:
         // vira evento de falha e o próximo provider saudável é tentado
         lastError = error;
@@ -166,6 +176,20 @@ export class FallbackProvider implements Provider {
         previous = entry.name;
         previousReason = "invalid_request";
         continue;
+      }
+      if (entry.credentialRef !== undefined) {
+        const source = credentialIdentityOf(provider);
+        if (source !== undefined) {
+          // PL-3: one capture per logical destination attempt, taken once before
+          // the retry loop; every same-provider retry reuses this adapter. A
+          // later logical call recaptures and rejects a changed credential
+          // before the request.
+          this.#credentialGuard.capture({
+            ref: entry.credentialRef,
+            quotaDomain: entry.quotaDomain ?? "default",
+            read: () => source,
+          });
+        }
       }
       let lastClass: ErrorClass = "invalid_request";
       for (let attempt = 1; attempt <= this.#maxRetries + 1; attempt++) {
@@ -191,6 +215,9 @@ export class FallbackProvider implements Provider {
           if (isAbortError(error, signal)) throw error;
           // Negação de troca é terminal (I-08): não tenta o próximo provider
           if (error instanceof SwapDeniedError) throw error;
+          // PL-3: credential_changed stays `auth` and propagates; it never
+          // falls through to another destination in C6.
+          if (error instanceof CredentialChangedError) throw error;
           const errorClass = error instanceof ProviderError ? error.errClass : "invalid_request";
           if (streamStarted.has(req)) {
             markProviderFailure(entry.name, errorClass);

@@ -23,13 +23,21 @@ export interface VaultCredential {
   scheme: VaultScheme;
   /** dpapi: blob base64; plain: valor em claro. Nunca logado (I-03). */
   secret: string;
+  /**
+   * Opaque random revision (PL-3): set on create/rotate with `randomUUID`,
+   * never a hash of the secret. Absent on legacy entries until first rotation.
+   */
+  revision?: string;
   createdAt: string;
   lastUsedAt: string;
   active: boolean;
 }
 
-// Visão sem o campo secreto (listagem/TUI); o valor só existe em memória (I-03).
-export type VaultPublic = Omit<VaultCredential, "secret">;
+// Public view without secret or revision (listing/TUI); the value exists only in memory (I-03).
+export type VaultPublic = Omit<VaultCredential, "secret" | "revision">;
+
+/** Revision marker for legacy entries persisted before PL-3; changes on first rotation. */
+export const VAULT_LEGACY_REVISION = "legacy";
 
 export interface VaultStore {
   version: 1;
@@ -136,7 +144,7 @@ export function dpapiUnprotect(blob: string): string {
 }
 
 const ROOT_KEYS = new Set(["version", "credentials"]);
-const CRED_KEYS = new Set(["id", "providerId", "label", "scheme", "secret", "createdAt", "lastUsedAt", "active"]);
+const CRED_KEYS = new Set(["id", "providerId", "label", "scheme", "secret", "revision", "createdAt", "lastUsedAt", "active"]);
 
 function fail(message: string): never {
   throw new Error(message);
@@ -166,6 +174,7 @@ export function validateVaultStore(raw: unknown): VaultStore {
     if (looksLikeSecret(cred.label)) fail(`"label" parece conter segredo`);
     if (cred.scheme !== "dpapi" && cred.scheme !== "plain") fail(`"scheme" deve ser "dpapi" ou "plain"`);
     if (typeof cred.secret !== "string" || cred.secret === "") fail(`"secret" inválido`);
+    if (cred.revision !== undefined && (typeof cred.revision !== "string" || cred.revision === "")) fail(`"revision" inválido`);
     if (typeof cred.createdAt !== "string" || typeof cred.lastUsedAt !== "string") fail("datas inválidas");
     if (typeof cred.active !== "boolean") fail(`"active" deve ser booleano`);
     ids.add(cred.id);
@@ -260,6 +269,8 @@ export interface VaultEntry {
   label: string;
   scheme: VaultScheme;
   value: string;
+  /** Opaque revision (PL-3); `VAULT_LEGACY_REVISION` until the first rotation. */
+  revision: string;
 }
 
 export class Vault {
@@ -287,9 +298,9 @@ export class Vault {
     });
   }
 
-  /** Listagem sem o campo secreto (seguro para TUI/log). */
+  /** Listing without secret or revision (safe for TUI/log). */
   list(): VaultPublic[] {
-    return this.#load().credentials.map(({ secret: _secret, ...rest }) => rest);
+    return this.#load().credentials.map(({ secret: _secret, revision: _revision, ...rest }) => rest);
   }
 
   /** Cria credencial cifrada e a deixa ativa (desativa as demais do mesmo provider). */
@@ -305,6 +316,7 @@ export class Vault {
         label: input.label,
         scheme: this.backend.scheme,
         secret: this.backend.protect(input.secret),
+        revision: randomUUID(),
         createdAt: ts,
         lastUsedAt: ts,
         active: true,
@@ -314,7 +326,7 @@ export class Vault {
       }
       store.credentials.push(cred);
       saveVault(store, this.path);
-      const { secret: _secret, ...pub } = cred;
+      const { secret: _secret, revision: _revision, ...pub } = cred;
       return pub;
     });
   }
@@ -328,6 +340,7 @@ export class Vault {
       if (cred === undefined) throw new Error("credencial não encontrada no cofre");
       cred.scheme = this.backend.scheme;
       cred.secret = this.backend.protect(secret);
+      cred.revision = randomUUID(); // rotation always issues a fresh opaque revision (PL-3)
       cred.lastUsedAt = now.toISOString();
       saveVault(store, this.path);
     });
@@ -376,6 +389,7 @@ export class Vault {
       label: cred.label,
       scheme: cred.scheme,
       value: this.backend.unprotect(cred.secret),
+      revision: cred.revision ?? VAULT_LEGACY_REVISION,
     };
   }
 }

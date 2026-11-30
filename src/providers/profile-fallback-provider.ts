@@ -2,6 +2,7 @@
 import type { Auditor } from "../audit";
 import { isAbortError } from "../abort";
 import { AccountLockedError } from "../agent-lock";
+import { CredentialChangedError, TurnCredentialGuard, credentialIdentityOf } from "./attempt";
 import { streamStarted } from "./types";
 import { SwapDeniedError, type SwapApprover, type SwapRequest } from "../approval";
 import { DEFAULT_LIMITS, errorPolicy } from "./policy";
@@ -34,6 +35,8 @@ export interface ProfileFallbackProviderOptions {
   canUseAccount?: (entry: ProfileChainEntry) => boolean;
   /** Nome do agente corrente no multi-agent (atribui swap.* corretamente). */
   agentName?: () => string;
+  /** Turn-scoped credential guard (PL-3); absent = a private guard for this wrapper. */
+  credentialGuard?: TurnCredentialGuard;
 }
 
 const EXHAUSTED_ATTEMPT = Math.max(DEFAULT_LIMITS.maxRateLimitRetries, DEFAULT_LIMITS.maxOutageRetries) + 1;
@@ -48,6 +51,7 @@ export class ProfileFallbackProvider implements Provider {
   readonly #currentAccount?: () => string | undefined;
   readonly #canUseAccount?: (entry: ProfileChainEntry) => boolean;
   readonly #agentName?: () => string;
+  readonly #credentialGuard: TurnCredentialGuard;
   /** Profile que atendeu por último nesta execução: não volta ao primário a cada step. */
   readonly #activeProfile = new Map<string, { profile: string; account?: string }>();
 
@@ -61,6 +65,7 @@ export class ProfileFallbackProvider implements Provider {
     this.#currentAccount = opts.currentAccount;
     this.#canUseAccount = opts.canUseAccount;
     this.#agentName = opts.agentName;
+    this.#credentialGuard = opts.credentialGuard ?? new TurnCredentialGuard();
   }
 
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
@@ -139,11 +144,26 @@ export class ProfileFallbackProvider implements Provider {
       try {
         provider = entry.create();
       } catch (error) {
+        // PL-3: credential_changed is terminal; it never skips to the next profile.
+        if (error instanceof CredentialChangedError) throw error;
         // Fábrica quebrada (ex.: credencial ausente) segue o padrão do C6: tenta o próximo.
         lastError = error;
         lastReason = "invalid_request";
         this.#log("profile.failure", { profile: entry.name, provider: entry.provider, errorClass: "invalid_request" });
         continue;
+      }
+      if (entry.credentialRef !== undefined) {
+        const source = credentialIdentityOf(provider);
+        if (source !== undefined) {
+          // PL-3: fresh adapter capture per logical call at the sticky destination
+          // (only the route/profile ID is sticky); a changed credential rejects
+          // before the request.
+          this.#credentialGuard.capture({
+            ref: entry.credentialRef,
+            quotaDomain: "default",
+            read: () => source,
+          });
+        }
       }
       let attempt: CompletionRequest | undefined;
       try {
@@ -159,6 +179,8 @@ export class ProfileFallbackProvider implements Provider {
         if (isAbortError(error, signal)) throw error;
         // Negação de troca é terminal (I-08): não vira hop para o próximo profile
         if (error instanceof SwapDeniedError) throw error;
+        // PL-3: credential_changed stays `auth` and aborts; never another profile.
+        if (error instanceof CredentialChangedError) throw error;
         if (streamStarted.has(req) || (attempt !== undefined && streamStarted.has(attempt))) throw error;
         lastError = error;
         const errorClass: ErrorClass = error instanceof ProviderError ? error.errClass : "invalid_request";
