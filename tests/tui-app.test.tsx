@@ -1955,3 +1955,29 @@ test("verbosity full expands reasoning and tool lines live and in the committed 
   }
 });
 
+test("/timeline full switches runtime verbosity live and persists tui.json (#679)", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-timeline-cmd-"));
+  const session = new ReasoningSession();
+  const park = new TurnGate();
+  session.park = park;
+  const instance = render(<TuiApp session={session} cwd={cwd} />);
+  try {
+    instance.stdin.write("/timeline full");
+    instance.stdin.write("\r");
+    await waitFor(() => frameHas(instance, "timeline: full"), "/timeline confirms the new level");
+    const saved = JSON.parse(readFileSync(projectTuiConfigPath(cwd), "utf8")) as { verbosity?: string };
+    expect(saved.verbosity).toBe("full");
+    instance.stdin.write("olá");
+    instance.stdin.write("\r");
+    await waitFor(
+      () => park.parked === 1 && frameHas(instance, "pensando um dois completo"),
+      "full expands live reasoning after the command",
+    );
+    expect(instance.lastFrame()).toContain("read_file");
+    park.release();
+    await waitFor(() => frameHas(instance, "eco:olá"), "turn answered");
+  } finally {
+    instance.unmount();
+  }
+});
+
