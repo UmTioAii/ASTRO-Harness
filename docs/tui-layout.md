@@ -35,7 +35,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | State | Zone 2–3 |
 |---|---|
 | empty | wordmark, `astro · /help para comandos · /exit para sair` |
-| thinking | `▸ thinking` (no counter) and the streamed partial in a bordered block |
+| thinking | `▸ thinking` (no counter), the live reasoning stream and the partial answer in a bordered block (`minimal` shows only the word) |
 | streaming | sanitized partial answer |
 | approval | question wraps above the timeline; answer line and `enter responde · ctrl+c cancela` |
 | error | `✗ mensagem` plus `→ próximo passo` |
@@ -46,6 +46,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 - Collapsed by default. `ctrl+o` reveals tool bodies keyed by `callId`; `ctrl+t` collapses the thinking block and reveals reasoning only when the provider emitted it (never a placeholder).
 - Every expanded body crosses `sanitizeBlockText` (ANSI, whole-block secrets, per-line sanitizing) before width measurement (I-03).
 - **Decision: the flags are live-and-append-only.** `ctrl+o`/`ctrl+t` apply immediately to the live turn and to entries printed while the flag is ON. Committed turns go through Ink `<Static>` and are printed once, so a later toggle never rewrites scrollback: a turn committed expanded stays expanded, one committed collapsed stays collapsed. Reopening history is out of scope; the next turn follows the current flag.
+- Verbosity (#679): `view.verbosity` is `minimal | standard | full`; `/timeline [level]` switches it at runtime and persists the project `tui.json`. `minimal` hides reasoning/tool lines and the thinking body, `standard` keeps the collapsed default, `full` expands reasoning and tool bodies.
 - Rationale: `<Static>` is append-only by design; rewriting it would reparse and reflow the whole transcript and break stable scrollback. Covered by `tests/tui-timeline-wiring.test.tsx` (expanded history survives a toggle; the next live turn follows the flag).
 - Cancelling with `ctrl+c` marks every `running` entry `failed`.
 

@@ -15,7 +15,7 @@ import { appendLog, laneLine, sessionHeaderLine, tailLog } from "./log";
 import { errorLine } from "./error-hint";
 import { indexFiles } from "./files";
 import { providerHealth } from "./health";
-import { loadTuiConfig, saveTuiConfig, getThemeColors, type Theme } from "./theme";
+import { loadTuiConfig, saveTuiConfig, getThemeColors, type Theme, type TimelineVerbosity } from "./theme";
 import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, toastLine, type Toast } from "./toasts";
 import { STREAM_THROTTLE_MS } from "./stream";
 import { budgetSegment } from "../chat/usage";
@@ -80,13 +80,18 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   };
   const [initialConfig] = useState(() => loadTuiConfig(cwd));
   const [theme, setTheme] = useState<Theme>(initialConfig.theme);
-  /** Runtime timeline verbosity (#679); `/timeline` switches it in item C. */
-  const [verbosity] = useState<TimelineView["verbosity"]>(initialConfig.verbosity ?? "standard");
+  /** Runtime timeline verbosity (#679); `/timeline` switches and persists it. */
+  const [verbosity, setVerbosity] = useState<TimelineVerbosity>(initialConfig.verbosity ?? "standard");
   const colors = getThemeColors(theme);
   const persistTheme = (next: Theme): void => {
     // persist before applying: a write failure never leaves the TUI in a theme that does not survive a restart
     saveTuiConfig(cwd, { theme: next });
     setTheme(next);
+  };
+  const persistVerbosity = (next: TimelineVerbosity): void => {
+    // same order as the theme: persist first, then apply the live state
+    saveTuiConfig(cwd, { verbosity: next });
+    setVerbosity(next);
   };
   const [status, setStatus] = useState<Status>(() => statusOf(session.snapshot()));
   const syncStatus = (): void => setStatus(statusOf(session.snapshot()));
@@ -217,6 +222,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
     commandState,
     theme,
     setTheme: persistTheme,
+    verbosity,
+    setVerbosity: persistVerbosity,
     refreshHealth: () => { void refreshHealth(); },
     logSessionHeader,
     openLog: (n) => setLogScreen(n === undefined ? {} : { n }),

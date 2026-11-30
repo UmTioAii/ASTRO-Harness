@@ -26,6 +26,7 @@ export const COMMANDS: readonly CommandInfo[] = [
   { name: "/log", description: "mostra o log da sessão (com /log <n>, só as últimas n linhas)" },
   { name: "/terms", description: "termos de uso por inteiro e a versão aceita" },
   { name: "/theme", description: "lista ou troca o tema (dark, light, contrast)" },
+  { name: "/timeline", description: "list or switch timeline verbosity (minimal, standard, full)" },
   { name: "/compact", description: "resume o histórico em um sumário" },
   { name: "/summarize", description: "alias de /compact" },
   { name: "/attach", description: "anexa arquivo ou diretório (completion de path)" },

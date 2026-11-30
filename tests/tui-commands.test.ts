@@ -454,6 +454,56 @@ describe("/theme na TUI (#64)", () => {
   });
 });
 
+type TimelineVerbosity = "minimal" | "standard" | "full";
+
+describe("/timeline na TUI (#679)", () => {
+  type TimelineCommand = Parameters<typeof runCommand>[0];
+  const command = (verbosity?: string): TimelineCommand =>
+    ({ kind: "timeline", ...(verbosity === undefined ? {} : { verbosity }) } as unknown as TimelineCommand);
+  const state = (
+    verbosity: TimelineVerbosity,
+    setVerbosity?: (verbosity: TimelineVerbosity) => void,
+  ): CommandState =>
+    ({ verbosity, ...(setVerbosity === undefined ? {} : { setVerbosity }) } as unknown as CommandState);
+
+  test("sem arg lista os três níveis com o ativo marcado", async () => {
+    const out = await runCommand(command(), new FakeSession(), state("standard"));
+    expect(out.entries[0]).toMatchObject({ kind: "info" });
+    expect(out.entries[0]!.text).toBe("  minimal\n→ standard\n  full\nactive: standard");
+  });
+
+  test("nível válido aplica e confirma", async () => {
+    const applied: TimelineVerbosity[] = [];
+    const out = await runCommand(command("full"), new FakeSession(), state("standard", (v) => applied.push(v)));
+    expect(applied).toEqual(["full"]);
+    expect(out.entries[0]).toMatchObject({ kind: "info", text: "timeline: full" });
+  });
+
+  test("nível inválido lista os válidos e sessão sem setVerbosity avisa", async () => {
+    const bad = await runCommand(command("neon"), new FakeSession(), state("standard", () => {}));
+    expect(bad.entries[0]!.kind).toBe("error");
+    expect(bad.entries[0]!.text).toBe("invalid level (use minimal, standard, full)");
+    const plain = await runCommand(command("full"), new FakeSession(), state("standard"));
+    expect(plain.entries[0]!.kind).toBe("error");
+    expect(plain.entries[0]!.text).toContain("unavailable");
+  });
+
+  test("argumento inválido com cara de segredo não é ecoado (I-03, #679)", async () => {
+    const out = await runCommand(command("sk-ant-api03-segredo"), new FakeSession(), state("standard", () => {}));
+    expect(out.entries[0]!.kind).toBe("error");
+    expect(out.entries[0]!.text).toBe("invalid level (use minimal, standard, full)");
+    expect(out.entries[0]!.text).not.toContain("sk-ant");
+  });
+
+  test("falha ao persistir vira erro redacted sem derrubar a TUI", async () => {
+    const out = await runCommand(command("full"), new FakeSession(), state("standard", () => {
+      throw new Error("failed to write .astro/tui.json");
+    }));
+    expect(out.entries[0]!.kind).toBe("error");
+    expect(out.entries[0]!.text).toBe("error: failed to write .astro/tui.json");
+  });
+});
+
 describe("/config editing safety and profile warnings (#594)", () => {
   test("redacts invalid keys and warns immediately on Control entry", async () => {
     const sentinel = "review-sentinel-not-secret", edits: Record<string, string>[] = [], session = new FakeSession(); Object.assign(session, { applyConfigEdits: (edit: Record<string, string>) => { edits.push(edit); return edit; } });
