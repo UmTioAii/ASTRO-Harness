@@ -108,6 +108,37 @@ describe("ParentDriver serial user and synthetic turns (#709)", () => {
     expect(second.record.state).toBe("delivered");
   });
 
+  test("a reentrant pump shares the active drain and never starts a concurrent parent turn", async () => {
+    let active = 0;
+    let maximum = 0;
+    let attempts = 0;
+    let nested: Promise<void> | undefined;
+    let second!: OutcomeRecord;
+    const { driver, inbox } = await makeDriver({
+      submitUser: () => {},
+      submitSynthetic: () => {
+        attempts += 1;
+        active += 1;
+        maximum = Math.max(maximum, active);
+        if (attempts === 1) {
+          second = record(inbox, "second", 1).record;
+          driver.enqueue(second);
+          nested = driver.pump();
+        }
+        active -= 1;
+      },
+    });
+    const first = record(inbox, "first", 1);
+    driver.enqueue(first.record);
+    const outer = driver.pump();
+    await outer;
+    expect(nested).toBe(outer);
+    expect(maximum).toBe(1);
+    expect(attempts).toBe(2);
+    expect(first.record.state).toBe("delivered");
+    expect(second.state).toBe("delivered");
+  });
+
   test("synchronous throws, rejections and aborts resolve their callers and never stop later work", async () => {
     const calls: string[] = [];
     const { driver, inbox } = await makeDriver({
@@ -199,6 +230,30 @@ describe("ParentDriver serial user and synthetic turns (#709)", () => {
     await driver.pump();
     expect(calls).toEqual(["wake", "user:during-wake", "user:after-failure", "wake"]);
     expect(notification.record.state).toBe("delivered");
+  });
+
+  test("a full ready inbox cannot strand the failed record behind newly arrived work", async () => {
+    const batches: string[][] = [];
+    const { driver, inbox } = await makeDriver({
+      submitUser: () => {},
+      submitSynthetic: (prompt) => {
+        const ids = wakeIDs(prompt).map((row) => row.sessionID);
+        batches.push(ids);
+        if (batches.length === 1) throw Object.assign(new Error("first wake failed"), { code: "failed" });
+      },
+    });
+    const failed = record(inbox, "failed-first", 1);
+    driver.enqueue(failed.record);
+    await driver.pump();
+    expect(failed.record.state).toBe("deferred");
+    const passive = Array.from({ length: 32 }, (_, index) => record(inbox, `passive-${index}`, 1));
+    for (const item of passive) driver.enqueue(item.record);
+    driver.noteSubagentCall();
+    await driver.pump();
+    expect(batches).toHaveLength(3);
+    expect(batches[2]).toEqual(["failed-first"]);
+    expect(failed.record.state).toBe("delivered");
+    expect(passive.every((item) => item.record.state === "delivered")).toBe(true);
   });
 
   test("overflow rearms without a prompt as soon as a successful batch releases capacity", async () => {

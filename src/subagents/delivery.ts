@@ -3,6 +3,7 @@
  * One parent-epoch inbox arbitrates observers and independent waiters, retains
  * overflow, and serializes bounded notifications without changing settled data.
  */
+import { createHash } from "node:crypto";
 import { limitSubagentEnvelopeBytes } from "../output-limit";
 import { normalizeSubagentResult, SETTLED_STATUSES, xmlSafeJson, type SubagentErrorCode, type SubagentResult } from "./types";
 
@@ -34,7 +35,7 @@ export interface ParentInbox {
   claim(record: OutcomeRecord): boolean;
   delivered(record: OutcomeRecord): boolean;
   deferred(record: OutcomeRecord, reason: DeferredReason): boolean;
-  rearm(): OutcomeRecord[];
+  rearm(qualifyWakeFailures?: boolean): OutcomeRecord[];
   get(sessionID: string, generation?: number): OutcomeRecord | undefined;
   ready(): OutcomeRecord[];
   wait(sessionID: string, generation?: number, signal?: AbortSignal, timeoutMs?: number): Promise<SubagentResult>;
@@ -193,11 +194,12 @@ class Inbox implements ParentInbox {
     return true;
   }
 
-  rearm(): OutcomeRecord[] {
+  rearm(qualifyWakeFailures = false): OutcomeRecord[] {
     const claimed: OutcomeRecord[] = [];
     for (const entry of this.#entries.values()) {
       if (this.#ready.size >= SUBAGENT_NOTIFICATION_LIMITS.inboxEntries) break;
-      if (entry.record.state !== "deferred" || entry.record.deferredReason !== "overflow") continue;
+      if (entry.record.state !== "deferred") continue;
+      if (entry.record.deferredReason !== "overflow" && !(qualifyWakeFailures && entry.record.deferredReason === "wake-failed")) continue;
       entry.record.state = "inbox-claimed";
       entry.record.deferredReason = undefined;
       this.#ready.add(entry.record);
@@ -334,4 +336,232 @@ export function serializeSubagentNotificationBatch(records: readonly OutcomeReco
 
 export function serializeSubagentNotification(record: OutcomeRecord): string {
   return serializeSubagentNotificationBatch([record]);
+}
+
+// ---------------------------------------------------------------------------
+// Serial parent turns and qualified automatic wakes (#709, Task 5)
+// ---------------------------------------------------------------------------
+
+export type ParentWakeFailureCode = "max_turns" | "budget_exceeded" | "permission_denied" | "aborted" | "failed";
+export interface ParentWakeOutcome {
+  readonly sessionID: string;
+  readonly generation: number;
+}
+export interface ParentWakeAuditEvent {
+  readonly parentSessionID: string;
+  readonly attempt: number;
+  readonly status: "started" | "delivered" | "deferred";
+  readonly hash: string;
+  readonly outcomes: readonly ParentWakeOutcome[];
+  readonly code?: ParentWakeFailureCode;
+}
+
+export interface ParentDriverDeps<TOptions = undefined> {
+  readonly inbox: ParentInbox;
+  submitUser(prompt: string, options: TOptions | undefined): void | Promise<void>;
+  submitSynthetic(prompt: string): void | Promise<void>;
+  /** Receives only stable IDs, generations, bounded-content hashes and closed codes. */
+  audit?(event: ParentWakeAuditEvent): void;
+}
+
+export interface ParentDriver<TOptions = undefined> {
+  submitUser(prompt: string, options?: TOptions): Promise<void>;
+  enqueue(record: OutcomeRecord): void;
+  /** Called only after a valid explicit `subagent` call; never starts a nested turn. */
+  noteSubagentCall(): void;
+  pump(): Promise<void>;
+}
+
+interface UserTurn<TOptions> {
+  readonly prompt: string;
+  readonly options: TOptions | undefined;
+  readonly resolve: () => void;
+  readonly reject: (error: unknown) => void;
+}
+
+function wakeFailureCode(error: unknown): ParentWakeFailureCode {
+  if (typeof error === "object" && error !== null) {
+    const candidate = error as { code?: unknown; name?: unknown };
+    if (candidate.name === "AbortError" || candidate.code === "aborted") return "aborted";
+    if (candidate.code === "max_turns" || candidate.code === "budget_exceeded" || candidate.code === "permission_denied") return candidate.code;
+  }
+  return "failed";
+}
+
+class SerialParentDriver<TOptions> implements ParentDriver<TOptions> {
+  readonly #deps: ParentDriverDeps<TOptions>;
+  readonly #users: UserTurn<TOptions>[] = [];
+  #pending: OutcomeRecord[] = [];
+  readonly #pendingSet = new Set<OutcomeRecord>();
+  #running?: Promise<void>;
+  #scheduled = false;
+  #dirty = false;
+  #active?: "user" | "synthetic";
+  #automaticBlocked = false;
+  #qualified = false;
+  #retryActive = false;
+  #attempt = 0;
+
+  constructor(deps: ParentDriverDeps<TOptions>) {
+    this.#deps = deps;
+  }
+
+  submitUser(prompt: string, options?: TOptions): Promise<void> {
+    const outcome = new Promise<void>((resolve, reject) => {
+      this.#users.push({ prompt, options, resolve: () => { resolve(); }, reject });
+    });
+    // A user arriving while the failed wake itself is active is not subsequent
+    // to that failure and therefore does not qualify its retry.
+    if (this.#automaticBlocked && this.#active !== "synthetic") this.#qualified = true;
+    this.#requestPump();
+    return outcome;
+  }
+
+  enqueue(record: OutcomeRecord): void {
+    this.#addPending([record]);
+    this.#requestPump();
+  }
+
+  noteSubagentCall(): void {
+    if (this.#automaticBlocked && this.#active !== "synthetic") this.#qualified = true;
+    this.#requestPump();
+  }
+
+  pump(): Promise<void> {
+    if (this.#running !== undefined) return this.#running;
+    // Install the shared promise before any injected turn can reenter pump().
+    const running = Promise.resolve().then(() => this.#drain());
+    this.#running = running;
+    void running.then(() => {
+      if (this.#running === running) this.#running = undefined;
+      if (this.#dirty) this.#schedule();
+    });
+    return running;
+  }
+
+  #requestPump(): void {
+    this.#dirty = true;
+    this.#schedule();
+  }
+
+  #schedule(): void {
+    if (this.#scheduled) return;
+    this.#scheduled = true;
+    queueMicrotask(() => {
+      this.#scheduled = false;
+      void this.pump();
+    });
+  }
+
+  async #drain(): Promise<void> {
+    do {
+      this.#dirty = false;
+      while (true) {
+        // This is a safe boundary: overflow can use newly released capacity,
+        // while wake-failed records still need an explicit qualification.
+        this.#addPending(this.#deps.inbox.rearm());
+        if (this.#retryActive) {
+          this.#addPending(this.#deps.inbox.rearm(true));
+          if (!this.#pending.some((record) => record.state === "deferred" && record.deferredReason === "wake-failed")) this.#retryActive = false;
+        }
+        const user = this.#users.shift();
+        if (user !== undefined) {
+          await this.#runUser(user);
+          continue;
+        }
+        if (this.#automaticBlocked) {
+          if (!this.#qualified) break;
+          this.#qualified = false;
+          this.#automaticBlocked = false;
+          this.#retryActive = true;
+          this.#addPending(this.#deps.inbox.rearm(true));
+        }
+        const batch = this.#batch();
+        if (batch.length === 0) break;
+        await this.#runSynthetic(batch);
+      }
+    } while (this.#dirty);
+  }
+
+  async #runUser(user: UserTurn<TOptions>): Promise<void> {
+    this.#active = "user";
+    try {
+      await this.#deps.submitUser(user.prompt, user.options);
+      user.resolve();
+    } catch (error) {
+      user.reject(error);
+    } finally {
+      this.#active = undefined;
+    }
+  }
+
+  async #runSynthetic(batch: OutcomeRecord[]): Promise<void> {
+    this.#active = "synthetic";
+    const attempt = ++this.#attempt;
+    let prompt: string | undefined;
+    try {
+      prompt = serializeSubagentNotificationBatch(batch);
+      this.#audit("started", attempt, prompt, batch);
+      await this.#deps.submitSynthetic(prompt);
+      for (const record of batch) this.#deps.inbox.delivered(record);
+      this.#discard(batch);
+      this.#audit("delivered", attempt, prompt, batch);
+    } catch (error) {
+      for (const record of batch) this.#deps.inbox.deferred(record, "wake-failed");
+      this.#automaticBlocked = true;
+      this.#qualified = false;
+      this.#retryActive = false;
+      if (prompt !== undefined) this.#audit("deferred", attempt, prompt, batch, wakeFailureCode(error));
+    } finally {
+      this.#active = undefined;
+    }
+  }
+
+  #audit(status: ParentWakeAuditEvent["status"], attempt: number, prompt: string, batch: OutcomeRecord[], code?: ParentWakeFailureCode): void {
+    try {
+      this.#deps.audit?.({
+        parentSessionID: this.#deps.inbox.parentSessionID,
+        attempt,
+        status,
+        hash: createHash("sha256").update(prompt, "utf8").digest("hex"),
+        outcomes: batch.map((record) => ({ sessionID: record.sessionID, generation: record.generation })),
+        ...(code === undefined ? {} : { code }),
+      });
+    } catch {
+      // Audit failure never controls a parent turn or its delivery state.
+    }
+  }
+
+  #batch(): OutcomeRecord[] {
+    const batch: OutcomeRecord[] = [];
+    for (const record of this.#pending) {
+      if (record.state === "delivered") {
+        this.#pendingSet.delete(record);
+        continue;
+      }
+      if (record.state !== "inbox-claimed") continue;
+      batch.push(record);
+      if (batch.length === SUBAGENT_NOTIFICATION_LIMITS.inboxEntries) break;
+    }
+    this.#pending = this.#pending.filter((record) => this.#pendingSet.has(record));
+    return batch;
+  }
+
+  #discard(batch: OutcomeRecord[]): void {
+    for (const record of batch) this.#pendingSet.delete(record);
+    this.#pending = this.#pending.filter((record) => this.#pendingSet.has(record));
+  }
+
+  #addPending(records: readonly OutcomeRecord[]): void {
+    for (const record of records) {
+      if (record.parentSessionID !== this.#deps.inbox.parentSessionID || record.state !== "inbox-claimed") continue;
+      if (this.#deps.inbox.get(record.sessionID, record.generation) !== record || this.#pendingSet.has(record)) continue;
+      this.#pendingSet.add(record);
+      this.#pending.push(record);
+    }
+  }
+}
+
+export function createParentDriver<TOptions = undefined>(deps: ParentDriverDeps<TOptions>): ParentDriver<TOptions> {
+  return new SerialParentDriver(deps);
 }
