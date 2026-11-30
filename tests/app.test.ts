@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Auditor, type AuditEvent } from "../src/audit";
@@ -594,3 +594,87 @@ for (const current of delegatedReferenceCases) {
     }
   });
 }
+
+async function expectDelegatedInheritedModel(selection: "flag" | "store"): Promise<void> {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-delegated-inheritance-"));
+  const home = join(cwd, "home");
+  mkdirSync(home, { recursive: true });
+  const requests: Array<{ system: string; model: string }> = [];
+  let plannerCalls = 0;
+  const server = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      const body = await req.json() as { model?: string; messages: Array<{ role: string; content: string }> };
+      const system = body.messages[0]?.content ?? "";
+      requests.push({ system, model: body.model ?? "" });
+      if (system === "planner" && plannerCalls++ === 0) {
+        return Response.json({
+          choices: [{
+            message: {
+              content: "",
+              tool_calls: [{
+                id: "delegate-inherited", type: "function",
+                function: { name: "task", arguments: JSON.stringify({ agent: "worker", prompt: "work" }) },
+              }],
+            },
+          }],
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
+        });
+      }
+      return Response.json({
+        choices: [{ message: { content: system === "worker" ? "worker-final" : "parent-final" } }],
+        usage: { prompt_tokens: 1, completion_tokens: 1 },
+      });
+    },
+  });
+  const configPath = join(cwd, "astro.config.json");
+  const providers: Record<string, unknown> = {
+    p: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "P_KEY" },
+  };
+  const models: Array<Record<string, unknown>> = [];
+  if (selection === "flag") {
+    providers.q = { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "Q_KEY" };
+    models.push({ provider: "q", id: "m1", tags: ["writing-code"], context: 8192 });
+  } else {
+    writeFileSync(join(home, "config.json"), JSON.stringify({
+      activeProfileId: "q",
+      providers: { q: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "Q_KEY" } },
+      models: [{ provider: "q", id: "m1", tags: ["writing-code"], context: 8192 }],
+    }));
+  }
+  writeFileSync(configPath, JSON.stringify({
+    providers,
+    models,
+    agent: { model: "p/m1", maxSteps: 3, tools: ["task"], entryAgent: "plan" },
+    agents: {
+      plan: { maxSteps: 2, tools: ["task"], systemPrompt: "planner" },
+      worker: { maxSteps: 1, tools: [], systemPrompt: "worker" },
+    },
+    spawn: { parallel: true },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+  try {
+    const result = await runTask({
+      configPath,
+      cwd,
+      task: "delegate",
+      env: testEnv({ ASTRO_HOME: home, P_KEY: "p", Q_KEY: "q" }),
+      ...(selection === "flag" ? { provider: "q" } : {}),
+      permissionMode: "bypass",
+      approveTool: () => true,
+    });
+    expect(result.final).toBe("parent-final");
+    expect(requests.map((request) => request.system)).toEqual(["planner", "worker", "planner"]);
+    expect(requests.map((request) => request.model)).toEqual(["m1", "m1", "m1"]);
+  } finally {
+    server.stop(true);
+  }
+}
+
+test("delegated worker inherits provider-flag effective model", async () => {
+  await expectDelegatedInheritedModel("flag");
+});
+
+test("delegated worker inherits stored-selection effective model", async () => {
+  await expectDelegatedInheritedModel("store");
+});

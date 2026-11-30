@@ -196,6 +196,42 @@ test("named entry credentialsPath fails closed before fetch", async () => {
   await expectNamedEntryCredentialFailure("credentialsPath");
 });
 
+test("main profile fallback does not mask named entry credential failure", async () => {
+  const requests: string[] = [];
+  const server = completionServer(requests);
+  try {
+    const { cwd, home, configPath } = layout("astro-entry-profile-credential-");
+    const config = baseConfig(server.port!);
+    delete config.agent.model;
+    config.agent.profile = "main";
+    config.agent.entryAgent = "plan";
+    config.modelPool = {
+      main: { model: "p/m1", fallback: ["backup"] },
+      backup: { model: "p/m1" },
+    };
+    config.models.push(model("q", "m1"));
+    config.providers.q = { ...config.providers.p!, credentialRef: "MISSING_Q_KEY" };
+    config.agents = { plan: { model: "q/m1", maxSteps: 1, tools: [] } };
+    writeFileSync(configPath, JSON.stringify(config));
+    const error = await asyncFailure(runTask({
+      configPath, cwd, task: "test", env: testEnv({ ASTRO_HOME: home, TEST_KEY: "test-key" }),
+    }));
+    expect(error).toMatchObject({
+      name: "BrokenReferenceError",
+      code: "broken_reference",
+      kind: "credential",
+      source: configPath,
+      pointer: "/providers/q/credentialRef",
+      displayRef: "MISSING_Q_KEY",
+      reason: "missing",
+      actions: ["restore", "switch", "migrate"],
+    });
+    expect(requests).toEqual([]);
+  } finally {
+    server.stop(true);
+  }
+});
+
 test("ignores inert stored selection", async () => {
   const { assertExecutableReferences, inventoryReferences, readReferenceSources } = await import("../src/providers/references");
   const cases = [
@@ -342,6 +378,75 @@ test("uses real legacy store pointers for credential descriptors", async () => {
   }
 });
 
+test("attributes named-entry credentialsPath to its legacy q profile", async () => {
+  const { inventoryReferences, readReferenceSources } = await import("../src/providers/references");
+  const requests: string[] = [];
+  const server = completionServer(requests);
+  try {
+    const { cwd, home, configPath } = layout("astro-legacy-multiple-paths-");
+    const storePath = join(home, "providers.json");
+    const pPath = join(home, "p-auth.json");
+    const qPath = join(home, "q-auth.json");
+    const baseUrl = `http://127.0.0.1:${server.port}/v1`;
+    writeFileSync(storePath, JSON.stringify({
+      version: 1,
+      activeProfileId: "p",
+      profiles: [
+        { id: "p", name: "P", kind: "codex-oauth", baseUrl, credentialsPath: pPath, models: [{ id: "m1", tags: ["writing-code"], context: 8192 }] },
+        { id: "q", name: "Q", kind: "codex-oauth", baseUrl, credentialsPath: qPath, models: [{ id: "m1", tags: ["writing-code"], context: 8192 }] },
+      ],
+    }));
+    const config = baseConfig(server.port!);
+    config.providers = {};
+    config.models = [];
+    config.agent.entryAgent = "plan";
+    config.agents = { plan: { model: "q/m1", maxSteps: 1, tools: [] } };
+    writeFileSync(configPath, JSON.stringify(config));
+    const env = testEnv({ ASTRO_HOME: home });
+    const effective = resolveEffectiveConfig({
+      project: config,
+      projectPath: configPath,
+      store: loadProfileStore(storePath),
+      storeSource: storePath,
+      env,
+      deferReferenceErrors: true,
+    });
+    const error = await asyncFailure(runTask({
+      runtime: {
+        effective,
+        registry: new Registry(effective.config),
+        audit: new Auditor(join(cwd, ".astro", "audit.jsonl")),
+        ledger: new Ledger(join(cwd, ".astro", "ledger.jsonl")),
+      },
+      task: "test", cwd, env,
+    }));
+    expect(error).toMatchObject({
+      name: "BrokenReferenceError",
+      code: "broken_reference",
+      kind: "credential",
+      layer: "store",
+      source: storePath,
+      pointer: "/profiles/1/credentialsPath",
+      displayRef: undefined,
+      reason: "missing",
+    });
+    expect(requests).toEqual([]);
+    const dto = error as { message: string; cause?: unknown };
+    const serialized = JSON.stringify({ message: dto.message, error, cause: dto.cause });
+    expect(dto.message).not.toContain(pPath);
+    expect(dto.message).not.toContain(qPath);
+    expect(serialized).not.toContain(pPath);
+    expect(serialized).not.toContain(qPath);
+    const inventory = inventoryReferences(readReferenceSources({ configPath, env }));
+    expect(inventory.descriptors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "credential", layer: "store", pointer: "/profiles/0/credentialsPath", displayRef: undefined, executable: true }),
+      expect.objectContaining({ kind: "credential", layer: "store", pointer: "/profiles/1/credentialsPath", displayRef: undefined, executable: true }),
+    ]));
+  } finally {
+    server.stop(true);
+  }
+});
+
 test("matches ephemeral env metadata between direct sources and loader", async () => {
   const { assertExecutableReferences, inventoryReferences, readReferenceSources } = await import("../src/providers/references");
   const { home, configPath } = layout("astro-env-source-parity-");
@@ -367,6 +472,32 @@ test("matches ephemeral env metadata between direct sources and loader", async (
   expect(directProvider?.reason).toBe(loadedProvider?.reason);
   expect(loadedProvider?.reason).toBeUndefined();
   expect(() => assertExecutableReferences(direct)).not.toThrow();
+  expect(JSON.stringify(direct)).not.toContain(secret);
+  expect(JSON.stringify(loaded.references)).not.toContain(secret);
+});
+
+test("keeps unselected env profiles out of direct and loaded inventories", async () => {
+  const { inventoryReferences, readReferenceSources } = await import("../src/providers/references");
+  const { home, configPath } = layout("astro-unselected-env-parity-");
+  const config = baseConfig(1);
+  config.models.push(model("openai", "gpt-4o"));
+  config.agent.entryAgent = "plan";
+  config.agents = { plan: { model: "openai/gpt-4o", maxSteps: 1, tools: [] } };
+  writeFileSync(configPath, JSON.stringify(config));
+  const secret = "unit-test-unselected-env-canary";
+  const env = testEnv({
+    ASTRO_HOME: home,
+    OPENAI_API_KEY: secret,
+    OPENAI_MODEL: "gpt-4o",
+  });
+  const direct = inventoryReferences(readReferenceSources({ configPath, env, provider: "p" }));
+  const loaded = loadEffectiveConfig(configPath, { env, provider: "p", deferReferenceErrors: true });
+  const directProvider = direct.descriptors.find((entry) => entry.pointer === "/models/1/provider");
+  const loadedProvider = loaded.references.descriptors.find((entry) => entry.pointer === "/models/1/provider");
+  expect(direct.selectedProvider).toBe(loaded.references.selectedProvider);
+  expect(loaded.references.selectedProvider).toBe("p");
+  expect(directProvider?.reason).toBe(loadedProvider?.reason);
+  expect(loadedProvider?.reason).toBe("missing");
   expect(JSON.stringify(direct)).not.toContain(secret);
   expect(JSON.stringify(loaded.references)).not.toContain(secret);
 });
