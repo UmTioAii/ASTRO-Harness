@@ -196,15 +196,20 @@ class Inbox implements ParentInbox {
 
   rearm(qualifyWakeFailures = false): OutcomeRecord[] {
     const claimed: OutcomeRecord[] = [];
-    for (const entry of this.#entries.values()) {
-      if (this.#ready.size >= SUBAGENT_NOTIFICATION_LIMITS.inboxEntries) break;
-      if (entry.record.state !== "deferred") continue;
-      if (entry.record.deferredReason !== "overflow" && !(qualifyWakeFailures && entry.record.deferredReason === "wake-failed")) continue;
-      entry.record.state = "inbox-claimed";
-      entry.record.deferredReason = undefined;
-      this.#ready.add(entry.record);
-      claimed.push(entry.record);
-    }
+    const claimDeferred = (reason: DeferredReason): void => {
+      for (const entry of this.#entries.values()) {
+        if (this.#ready.size >= SUBAGENT_NOTIFICATION_LIMITS.inboxEntries) break;
+        if (entry.record.state !== "deferred" || entry.record.deferredReason !== reason) continue;
+        entry.record.state = "inbox-claimed";
+        entry.record.deferredReason = undefined;
+        this.#ready.add(entry.record);
+        claimed.push(entry.record);
+      }
+    };
+    // A qualified retry gets capacity before ordinary overflow. The default
+    // no-argument path remains the Task 4 overflow-only insertion-order walk.
+    if (qualifyWakeFailures) claimDeferred("wake-failed");
+    claimDeferred("overflow");
     return claimed;
   }
 
@@ -379,11 +384,34 @@ interface UserTurn<TOptions> {
   readonly reject: (error: unknown) => void;
 }
 
-function wakeFailureCode(error: unknown): ParentWakeFailureCode {
-  if (typeof error === "object" && error !== null) {
-    const candidate = error as { code?: unknown; name?: unknown };
-    if (candidate.name === "AbortError" || candidate.code === "aborted") return "aborted";
-    if (candidate.code === "max_turns" || candidate.code === "budget_exceeded" || candidate.code === "permission_denied") return candidate.code;
+const USER_FAILURE_MESSAGES: Readonly<Record<ParentWakeFailureCode, string>> = {
+  max_turns: "parent turn failed: max_turns",
+  budget_exceeded: "parent turn failed: budget_exceeded",
+  permission_denied: "parent turn failed: permission_denied",
+  aborted: "parent turn aborted",
+  failed: "parent turn failed",
+};
+
+/** Closed user-turn failure; the original provider error is never retained. */
+export class ParentDriverError extends Error {
+  readonly code: ParentWakeFailureCode;
+  constructor(code: ParentWakeFailureCode) {
+    super(USER_FAILURE_MESSAGES[code]);
+    this.name = "ParentDriverError";
+    this.code = code;
+  }
+}
+
+/** Total classification: hostile accessors and proxies can only produce `failed`. */
+function turnFailureCode(error: unknown): ParentWakeFailureCode {
+  try {
+    if (typeof error === "object" && error !== null) {
+      const candidate = error as { code?: unknown; name?: unknown };
+      if (candidate.name === "AbortError" || candidate.code === "aborted") return "aborted";
+      if (candidate.code === "max_turns" || candidate.code === "budget_exceeded" || candidate.code === "permission_denied") return candidate.code;
+    }
+  } catch {
+    return "failed";
   }
   return "failed";
 }
@@ -432,10 +460,12 @@ class SerialParentDriver<TOptions> implements ParentDriver<TOptions> {
     // Install the shared promise before any injected turn can reenter pump().
     const running = Promise.resolve().then(() => this.#drain());
     this.#running = running;
-    void running.then(() => {
+    const cleanup = (): void => {
       if (this.#running === running) this.#running = undefined;
       if (this.#dirty) this.#schedule();
-    });
+    };
+    // The derived cleanup promise must never add an unhandled rejection.
+    void running.then(cleanup, cleanup);
     return running;
   }
 
@@ -457,12 +487,15 @@ class SerialParentDriver<TOptions> implements ParentDriver<TOptions> {
     do {
       this.#dirty = false;
       while (true) {
-        // This is a safe boundary: overflow can use newly released capacity,
-        // while wake-failed records still need an explicit qualification.
-        this.#addPending(this.#deps.inbox.rearm());
-        if (this.#retryActive) {
+        // A qualified retry gets capacity before ordinary overflow, both at
+        // qualification and after every batch that releases ready entries.
+        if (this.#retryActive || (this.#automaticBlocked && this.#qualified)) {
           this.#addPending(this.#deps.inbox.rearm(true));
-          if (!this.#pending.some((record) => record.state === "deferred" && record.deferredReason === "wake-failed")) this.#retryActive = false;
+          if (this.#retryActive && !this.#pending.some((record) => record.state === "deferred" && record.deferredReason === "wake-failed")) {
+            this.#retryActive = false;
+          }
+        } else {
+          this.#addPending(this.#deps.inbox.rearm());
         }
         const user = this.#users.shift();
         if (user !== undefined) {
@@ -474,7 +507,6 @@ class SerialParentDriver<TOptions> implements ParentDriver<TOptions> {
           this.#qualified = false;
           this.#automaticBlocked = false;
           this.#retryActive = true;
-          this.#addPending(this.#deps.inbox.rearm(true));
         }
         const batch = this.#batch();
         if (batch.length === 0) break;
@@ -489,7 +521,7 @@ class SerialParentDriver<TOptions> implements ParentDriver<TOptions> {
       await this.#deps.submitUser(user.prompt, user.options);
       user.resolve();
     } catch (error) {
-      user.reject(error);
+      user.reject(new ParentDriverError(turnFailureCode(error)));
     } finally {
       this.#active = undefined;
     }
@@ -511,7 +543,7 @@ class SerialParentDriver<TOptions> implements ParentDriver<TOptions> {
       this.#automaticBlocked = true;
       this.#qualified = false;
       this.#retryActive = false;
-      if (prompt !== undefined) this.#audit("deferred", attempt, prompt, batch, wakeFailureCode(error));
+      if (prompt !== undefined) this.#audit("deferred", attempt, prompt, batch, turnFailureCode(error));
     } finally {
       this.#active = undefined;
     }
