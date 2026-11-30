@@ -1,5 +1,5 @@
 /**
- * Process-local serial child coordinator (#703, Task 3 of #680; spec §5).
+ * Process-local serial child coordinator (#703/#708, Tasks 3-4 of #680; spec §5).
  * Follow-ups share the active generation; a settled generation is replaced by
  * an explicitly admitted new one. Results and waiters are generation-scoped.
  */
@@ -42,6 +42,13 @@ export interface CoordinatorHost {
   admit(start: GenerationStart): Promise<GenerationHandle>;
   /** Publishes one outcome and releases its active reservation, if admission succeeded. */
   settle(handle: GenerationHandle | undefined, outcome: SubagentResult, deliver: boolean): void;
+  /** Task 4 inbox hooks; standalone coordinator hosts retain the legacy local path. */
+  register?(childSessionID: string, generation: number, preclaim: boolean): void;
+  update?(childSessionID: string, generation: number, outcome: SubagentResult): void;
+  preclaim?(childSessionID: string, generation: number): void;
+  discard?(childSessionID: string, generation: number, outcome: SubagentResult): void;
+  markDelivered?(childSessionID: string, generation: number): void;
+  wait?(childSessionID: string, generation: number | undefined, options: { signal?: AbortSignal; timeoutMs?: number }): Promise<SubagentResult>;
   audit?(context: SubagentCallContext, tipo: string, payload: Record<string, unknown>): void;
 }
 
@@ -132,17 +139,33 @@ export class ChildCoordinator {
     const accepted = this.#accept(input);
     if ("isError" in accepted) return accepted;
     const { state, started } = accepted;
+    let expired = false;
+    const abandon = (): void => {
+      if (!state.settled) expired = true;
+    };
+    if (!input.background) {
+      if (input.context.signal?.aborted === true && !state.settled) expired = true;
+      else input.context.signal?.addEventListener("abort", abandon, { once: true });
+    }
     const work = (async (): Promise<SubagentResult> => {
-      const admissionFailure = await started;
-      if (admissionFailure !== undefined) return admissionFailure;
-      if (input.background) return { isError: false, sessionID: this.childSessionID, generation: state.generation, status: "running" };
-      return state.result ?? this.#awaitOutcome(state);
+      try {
+        const admissionFailure = await started;
+        if (admissionFailure !== undefined) return admissionFailure;
+        if (input.background) return { isError: false, sessionID: this.childSessionID, generation: state.generation, status: "running" };
+        const outcome = state.result ?? await this.#awaitOutcome(state);
+        if (!expired) this.#host.markDelivered?.(this.childSessionID, state.generation);
+        return outcome;
+      } finally {
+        if (!input.background) input.context.signal?.removeEventListener("abort", abandon);
+      }
     })();
     if (input.background) return work;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const expired = new Promise<SubagentResult>((resolve) => {
+    const interruption = new Promise<SubagentResult>((resolve) => {
       timer = setTimeout(() => {
+        if (state.settled) return;
+        expired = true;
         this.#requestCancel(state, input.context);
         resolve({
           isError: true,
@@ -156,7 +179,7 @@ export class ChildCoordinator {
       }, input.timeoutMs ?? DEFAULT_FOREGROUND_TIMEOUT_MS);
     });
     try {
-      return await Promise.race([work, expired]);
+      return await Promise.race([work, interruption]);
     } finally {
       if (timer !== undefined) clearTimeout(timer);
     }
@@ -175,7 +198,10 @@ export class ChildCoordinator {
       if (current.queue !== undefined) return this.#identifiedFailure("child_queue_full", current.generation);
       current.queue = { prompt: input.prompt, context: input.context };
       current.foreground ||= !input.background;
-      if (!input.background) this.#linkForeground(current, input.context);
+      if (!input.background) {
+        this.#host.preclaim?.(this.childSessionID, current.generation);
+        this.#linkForeground(current, input.context);
+      }
       this.#host.audit?.(input.context, "subagent.follow_up", {
         childSessionID: this.childSessionID,
         generation: current.generation,
@@ -205,6 +231,8 @@ export class ChildCoordinator {
     };
     this.#current = state;
     this.#states.set(state.generation, state);
+    // The active outcome exists before admission can invoke or start a worker.
+    this.#host.register?.(this.childSessionID, state.generation, !input.background);
     this.#linkAdmission(state, input.context, input.background);
     return { state, started: this.#startAdmission(state, input.prompt, input.context) };
   }
@@ -263,7 +291,9 @@ export class ChildCoordinator {
     if (this.#current === state) this.#current = state.previous;
     this.#states.delete(state.generation);
     this.#detach(state);
-    for (const waiter of state.waiters) waiter.resolve(this.#identifiedFailure("child_failed", state.generation));
+    const failure = this.#identifiedFailure("child_failed", state.generation);
+    this.#host.discard?.(this.childSessionID, state.generation, failure);
+    for (const waiter of state.waiters) waiter.resolve(failure);
     state.waiters.clear();
   }
 
@@ -271,6 +301,7 @@ export class ChildCoordinator {
     const handle = state.handle;
     if (handle === undefined || state.settled) return;
     state.status = "running";
+    this.#host.update?.(this.childSessionID, state.generation, this.#active(state));
     let running: Promise<ChildTurn>;
     try {
       running = handle.worker.run(prompt, state.controller.signal);
@@ -323,6 +354,7 @@ export class ChildCoordinator {
     if (queued !== undefined) {
       state.queue = undefined;
       state.status = "waiting";
+      this.#host.update?.(this.childSessionID, state.generation, this.#active(state));
       // Commit the next run before returning to any cancel/follow-up caller.
       this.#run(state, queued.prompt);
       return;
@@ -338,6 +370,7 @@ export class ChildCoordinator {
   }
 
   async wait(generation?: number, options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<SubagentResult> {
+    if (this.#host.wait !== undefined) return this.#host.wait(this.childSessionID, generation, options);
     const state = this.#stateFor(generation);
     if (state === undefined) return this.#identifiedFailure(this.#closed ? "session_missing" : "generation_stale", generation ?? 1);
     if (state.result !== undefined) return state.result;
@@ -380,6 +413,7 @@ export class ChildCoordinator {
     if (state.settled || (state.status !== "running" && state.status !== "waiting")) return;
     state.status = "cancelling";
     this.#dropQueue(state);
+    this.#host.update?.(this.childSessionID, state.generation, this.#active(state));
     this.#host.audit?.(context ?? state.handle?.start.context ?? { run: "", agent: "", cwd: "" }, "subagent.cancel", {
       childSessionID: this.childSessionID,
       generation: state.generation,
@@ -422,12 +456,13 @@ export class ChildCoordinator {
     this.#states.set(state.generation, state);
     const handle = state.handle;
     const deliver = handle !== undefined && !this.#closed && !state.foreground && state.waiters.size === 0;
-    this.#closeResources(state);
     try {
+      // The host's inbox arbitrates before resource close, audit or observers.
       this.#host.settle(handle, outcome, deliver);
     } catch {
       // Outcome storage and waiter settlement are not observer-dependent.
     } finally {
+      this.#closeResources(state);
       for (const waiter of state.waiters) waiter.resolve(outcome);
       state.waiters.clear();
       state.publishing = false;
@@ -515,15 +550,16 @@ export class ChildCoordinator {
       state.status = "cancelling";
       this.#dropQueue(state);
       state.controller.abort();
-      this.#closeResources(state);
       // A foreground caller must never hold close hostage to an uncooperative
       // provider. The actual outcome/slot still settle only at the run boundary.
       const local = Object.freeze(state.queuedFollowUpDropped
         ? { ...this.#cancelled(state), queuedFollowUpDropped: true } as SubagentResult
         : this.#cancelled(state));
       state.closeOutcome = local;
+      this.#host.update?.(this.childSessionID, state.generation, local);
       for (const waiter of state.waiters) waiter.resolve(local);
       state.waiters.clear();
+      this.#closeResources(state);
     }
     this.#closePromise = (async () => {
       if (state === undefined) return;

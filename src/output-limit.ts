@@ -84,36 +84,47 @@ type AnyRecord = Record<string, unknown>;
  * payload shrinks monotonically until it fits. The generic head/tail/artifact
  * limiter never rewrites or persists this payload.
  */
-export function limitSubagentEnvelope(result: ToolResult, capTokens?: number): ToolResult {
+function parseSubagentEnvelope(output: string): SubagentResult {
   let parsed: unknown;
   try {
-    parsed = result.output === "" ? undefined : JSON.parse(result.output);
+    parsed = output === "" ? undefined : JSON.parse(output);
   } catch {
     parsed = undefined;
   }
-  const normalized = normalizeSubagentResult(parsed);
-  const fitted = (maxBytes: number): SubagentResult => {
-    const bounded: AnyRecord = { ...normalized };
-    for (const key of NESTED_KEYS) {
-      const payload = bounded[key];
-      if (typeof payload !== "string") continue;
-      const clean = redactSecrets(payload);
-      const cut = boundBytes(clean, maxBytes);
-      // A present nested field stays present, even when the budget empties it.
-      if (Buffer.byteLength(cut, "utf8") < Buffer.byteLength(clean, "utf8")) bounded.truncated = true;
-      bounded[key] = cut;
-    }
-    return bounded as SubagentResult;
-  };
-  if (capTokens === undefined) return envelopeResult(result, fitted(SUBAGENT_PAYLOAD_BYTES));
+  return normalizeSubagentResult(parsed);
+}
+
+function fitSubagentPayload(normalized: SubagentResult, maxBytes: number): SubagentResult {
+  const bounded: AnyRecord = { ...normalized };
+  for (const key of NESTED_KEYS) {
+    const payload = bounded[key];
+    if (typeof payload !== "string") continue;
+    const clean = redactSecrets(payload);
+    const cut = boundBytes(clean, maxBytes);
+    // A present nested field stays present, even when the budget empties it.
+    if (Buffer.byteLength(cut, "utf8") < Buffer.byteLength(clean, "utf8")) bounded.truncated = true;
+    bounded[key] = cut;
+  }
+  return bounded as SubagentResult;
+}
+
+/** Byte-bounded variant shared by background notification batches (spec §5). */
+export function limitSubagentEnvelopeBytes(result: ToolResult, maxBytes: number): ToolResult {
+  const budget = Math.max(0, Math.min(SUBAGENT_PAYLOAD_BYTES, Math.floor(maxBytes)));
+  return envelopeResult(result, fitSubagentPayload(parseSubagentEnvelope(result.output), budget));
+}
+
+export function limitSubagentEnvelope(result: ToolResult, capTokens?: number): ToolResult {
+  if (capTokens === undefined) return limitSubagentEnvelopeBytes(result, SUBAGENT_PAYLOAD_BYTES);
+  const normalized = parseSubagentEnvelope(result.output);
   // Monotone search: the largest nested budget whose measured envelope fits the cap.
   let low = 0;
   let high = SUBAGENT_PAYLOAD_BYTES;
-  let best = fitted(0);
+  let best = fitSubagentPayload(normalized, 0);
   while (low <= high) {
     const mid = (low + high) >> 1;
-    if (estimateTokens(xmlSafeJson(fitted(mid))) <= capTokens) {
-      best = fitted(mid);
+    if (estimateTokens(xmlSafeJson(fitSubagentPayload(normalized, mid))) <= capTokens) {
+      best = fitSubagentPayload(normalized, mid);
       low = mid + 1;
     } else {
       high = mid - 1;
