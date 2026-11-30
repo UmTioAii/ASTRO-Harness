@@ -558,3 +558,57 @@ describe("limites do host (#474)", () => {
     expect(result.code).toBe("sandbox_required_for_shell");
   });
 });
+
+describe("run_command path tokens live in the tool hint, not the executor gate (#714)", () => {
+  test("permissionHint returns ask/path_hard_blocked for a hard-block token", async () => {
+    const mod = await isolatedRunCommand("hint-path-hard-block");
+    mod.configureRunCommand({ mode: "host" });
+    const dir = cwd();
+    const hint = mod.runCommandTool.permissionHint?.({ command: "cat .env" }, ctxOf(dir));
+    expect(hint).toMatchObject({ decision: "ask", origin: "path_hard_blocked", code: "path_hard_blocked" });
+    // The token anywhere in a compound command still blocks.
+    const compound = mod.runCommandTool.permissionHint?.({ command: "echo ok && cat ~/.ssh/id_rsa" }, ctxOf(dir));
+    expect(compound).toMatchObject({ decision: "ask", origin: "path_hard_blocked", code: "path_hard_blocked" });
+  });
+
+  test("permissionHint stays undefined for a normal path token and for a plain command", async () => {
+    const mod = await isolatedRunCommand("hint-path-normal");
+    mod.configureRunCommand({ mode: "host" });
+    const dir = cwd();
+    expect(mod.runCommandTool.permissionHint?.({ command: "cat src/index.ts" }, ctxOf(dir))).toBeUndefined();
+    expect(mod.runCommandTool.permissionHint?.({ command: "echo oi" }, ctxOf(dir))).toBeUndefined();
+  });
+
+  test("the gate asks with the full command + block reason; approve runs, deny spawns nothing", async () => {
+    mock = installNoDockerSpawnMock({ stdout: "ran\n" });
+    const mod = await isolatedRunCommand("host-path-token-ask");
+    mod.configureRunCommand({ mode: "host" });
+    const dir = cwd();
+    const { executor, requests, auditPath } = await hostExecutor(mod, { cwd: dir });
+    const result = await executor.run(ctxOf(dir), {
+      id: "c1", name: "run_command", arguments: JSON.stringify({ command: "cat .env" }),
+    });
+    expect(result.isError).toBeFalsy();
+    expect(requests).toHaveLength(1);
+    expect((requests[0] as { name: string }).name).toBe("run_command");
+    // Full command (never elided, #474) plus the block reason in the detail.
+    expect((requests[0] as { detail?: { kind: string; value: string; reason?: string } }).detail)
+      .toEqual({ kind: "command", value: "cat .env", reason: "path_hard_blocked" });
+    expect(mock.calls.filter((cmd) => cmd[0] !== "docker")).toHaveLength(1);
+
+    const deniedHost = await hostExecutor(mod, { cwd: dir, approve: () => false });
+    const denied = await deniedHost.executor.run(ctxOf(dir), {
+      id: "c2", name: "run_command", arguments: JSON.stringify({ command: "cat .env" }),
+    });
+    expect(denied.isError).toBe(true);
+    // The gate no longer denies it: the human answer did (fail-closed on deny).
+    expect(denied.code).not.toBe("path_hard_blocked");
+    expect(deniedHost.requests).toHaveLength(1);
+    expect(mock.calls.filter((cmd) => cmd[0] !== "docker")).toHaveLength(1); // nothing new spawned
+    const decision = auditEvents(deniedHost.auditPath).find((event) => event.tipo === "permission.decision");
+    expect(decision?.payload).toMatchObject({
+      name: "run_command", decision: "deny", origin: "path_hard_blocked", reason: "path_hard_blocked",
+    });
+    expect(JSON.stringify(auditEvents(auditPath))).not.toContain("cat .env"); // hash-only (D-11)
+  });
+});
