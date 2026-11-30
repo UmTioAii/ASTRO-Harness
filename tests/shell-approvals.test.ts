@@ -121,7 +121,7 @@ describe("always writes a prefix rule in the project layer (#599)", () => {
     }
   });
 
-  test("a configured deny becomes an ask; a matching saved approval lifts it (#714)", async () => {
+  test("a configured deny becomes an ask; `always` saves the denied prefix and lifts it (#714)", async () => {
     mock = installNoDockerSpawnMock({ stdout: "ok\n" });
     const cwd = dirOf();
     const configPath = join(cwd, "astro.config.json");
@@ -131,13 +131,21 @@ describe("always writes a prefix rule in the project layer (#599)", () => {
       mode: "host", configPath,
       rules: [{ match: "git *", effect: "ask" }, { match: "git push *", effect: "deny" }],
     });
-    // No approval saved yet: the deny asks; `always` finds nothing uncovered to
-    // persist, so it degrades to a one-call approval.
+    // The deny asks with its reason and the prompt names the exact prefix
+    // `always` will persist.
     const asked = await run(mod, cwd, "git push origin main", () => "always");
     expect(asked.requests).toHaveLength(1);
     expect(asked.result.isError).toBeFalsy();
-    expect(asked.result.output).toContain("not saved");
-    expect(approvalsOf(configPath)).toBeUndefined();
+    expect((asked.requests[0] as { detail?: { reason?: string; saves?: string } }).detail)
+      .toMatchObject({ reason: "shell_rule_denied", saves: "git push *" });
+    expect(approvalsOf(configPath)).toEqual([{ match: "git push *", effect: "allow" }]);
+    expect(auditEvents(asked.auditPath).find((event) => event.tipo === "shell.approval.saved")?.payload)
+      .toEqual({ pattern: "git push *", origin: "approval" });
+    // Approvals are evaluated before the rules: the next identical command runs
+    // without asking.
+    const second = await run(mod, cwd, "git push origin main", () => "always", "c2");
+    expect(second.requests).toHaveLength(0);
+    expect(second.result.isError).toBeFalsy();
     // A saved `allow` approval is evaluated before the rules and lifts the deny.
     const lifting = await isolatedRunCommand("always-lift");
     lifting.configureRunCommand({
@@ -145,9 +153,34 @@ describe("always writes a prefix rule in the project layer (#599)", () => {
       rules: [{ match: "git *", effect: "ask" }, { match: "git push *", effect: "deny" }],
       approvals: [{ match: "git push *", effect: "allow" }],
     });
-    const lifted = await run(lifting, cwd, "git push origin main", () => false, "c2");
+    const lifted = await run(lifting, cwd, "git push origin main", () => false, "c3");
     expect(lifted.requests).toHaveLength(0);
     expect(lifted.result.isError).toBeFalsy();
+  });
+
+  test("always on a path-hard-blocked command saves the command prefix and the prompt names it (#714)", async () => {
+    mock = installNoDockerSpawnMock({ stdout: "ok\n" });
+    const cwd = dirOf();
+    const configPath = join(cwd, "astro.config.json");
+    writeFileSync(configPath, "{}\n");
+    const mod = await isolatedRunCommand("always-path-block");
+    mod.configureRunCommand({ mode: "host", configPath, rules: [{ match: "*", effect: "ask" }] });
+    // The hard-blocked token is in the second part: the prompt names that
+    // part's prefix, not a prefix covering the unseen first part (#650).
+    const first = await run(mod, cwd, "echo ok && cat .env", () => "always");
+    expect(first.requests).toHaveLength(1);
+    expect(first.result.isError).toBeFalsy();
+    expect((first.requests[0] as { detail?: { value?: string; reason?: string; saves?: string } }).detail)
+      .toMatchObject({ value: "echo ok && cat .env (part: cat .env)", reason: "path_hard_blocked", saves: "cat *" });
+    expect(approvalsOf(configPath)).toEqual([{ match: "cat *", effect: "allow" }]);
+    // The saved prefix covers other `cat` commands: a non-blocked path runs
+    // without asking.
+    const second = await run(mod, cwd, "cat README.md", () => "always", "c2");
+    expect(second.requests).toHaveLength(0);
+    expect(second.result.isError).toBeFalsy();
+    // The hard-blocked path itself still asks on every call (ADR-0027).
+    const third = await run(mod, cwd, "cat .env", () => "always", "c3");
+    expect(third.requests).toHaveLength(1);
   });
 
   test("always saves the subcommand that triggered the ask, not the first one", async () => {

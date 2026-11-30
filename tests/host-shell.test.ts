@@ -668,4 +668,27 @@ describe("run_command path tokens live in the tool hint, not the executor gate (
     });
     expect(JSON.stringify(auditEvents(auditPath))).not.toContain("cat .env"); // hash-only (D-11)
   });
+
+  test("always on a path-hard-blocked compound persists the blocked part's prefix shown in detail.saves (#714)", async () => {
+    mock = installNoDockerSpawnMock({ stdout: "ran\n" });
+    const mod = await isolatedRunCommand("host-path-token-always");
+    const dir = cwd();
+    const configPath = join(dir, "astro.config.json");
+    writeFileSync(configPath, "{}\n");
+    mod.configureRunCommand({ mode: "host", configPath });
+    const { executor, requests } = await hostExecutor(mod, { cwd: dir, approve: () => "always" });
+    const result = await executor.run(ctxOf(dir), {
+      id: "c1", name: "run_command", arguments: JSON.stringify({ command: "echo ok && cat .env" }),
+    });
+    expect(result.isError).toBeFalsy();
+    expect(requests).toHaveLength(1);
+    // The prompt shows the exact pattern `always` saves: the `cat` prefix of the
+    // part carrying the hard-blocked token, not a prefix over `echo` (#650).
+    expect((requests[0] as { detail?: Record<string, unknown> }).detail).toMatchObject({
+      kind: "command", value: "echo ok && cat .env (part: cat .env)", reason: "path_hard_blocked", saves: "cat *",
+    });
+    const saved = JSON.parse(readFileSync(configPath, "utf8")) as { shell?: { approvals?: unknown } };
+    expect(saved.shell?.approvals).toEqual([{ match: "cat *", effect: "allow" }]);
+    expect(mock.calls.filter((cmd) => cmd[0] !== "docker")).toHaveLength(1);
+  });
 });
