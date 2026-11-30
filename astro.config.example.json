@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "2.2.0",
   "providers": {
     "nvidia": {
       "kind": "openai-compat",
@@ -47,22 +47,5 @@
     "model": "nvidia/meta/llama-3.3-70b-instruct",
     "maxSteps": 50,
     "tools": ["read_file", "write_file", "run_command", "grep", "glob", "list_dir", "edit", "lsp", "pipeline"]
-  },
-  "shell": {
-    "mode": "host"
-  },
-  "telemetry": {
-    "enabled": false,
-    "endpoint": "https://telemetry.astro.local/v1/runs",
-    "sampleRate": 1.0
-  },
-  "cache": {
-    "enabled": false,
-    "ttlHours": 24,
-    "maxEntries": 10000
-  },
-  "paths": {
-    "ledger": ".astro/ledger.jsonl",
-    "audit": ".astro/audit.jsonl"
   }
 }

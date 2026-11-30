@@ -114,9 +114,9 @@ describe("parent execution snapshot (#716)", () => {
     expect(Object.isFrozen(snapshot.shell)).toBe(true);
     expect(Object.isFrozen(snapshot.shell.rules)).toBe(true);
     expect(Object.isFrozen(snapshot.shell.rules[0])).toBe(true);
-    (input.allow as string[]).push("glob");
+    (input.allow as string[]).push("new_tool");
     input.shell.rules[0]!.match = "changed";
-    expect(snapshot.allow).not.toContain("glob");
+    expect(snapshot.allow).not.toContain("new_tool");
     expect(snapshot.shell.rules[0]!.match).toBe("git *");
   });
 
@@ -128,6 +128,9 @@ describe("parent execution snapshot (#716)", () => {
       await expect(resolveAgent("general", { parent: parent(over as Partial<CompleteParentExecutionSnapshot>) }))
         .rejects.toMatchObject({ code: "invalid_request" });
     }
+    await expect(resolveAgent("custom", {
+      target: { model: "p/target", outputLimitTokens: -1 } as AgentEntry,
+    })).rejects.toMatchObject({ code: "invalid_request" });
   });
 });
 

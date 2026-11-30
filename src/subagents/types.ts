@@ -4,6 +4,9 @@
  * serialization shared by the tool and the envelope limiter.
  */
 import { redactSecrets } from "../sanitize-external";
+import type { RunLimit } from "../core/config";
+import type { PermissionMode } from "../permissions";
+import type { ShellExternalDirectory, ShellRule } from "../tools/shell-policy";
 /** Closed stable error codes (spec §2). */
 export type SubagentErrorCode =
   | "invalid_request" | "unknown_agent" | "session_missing" | "ownership_denied" | "generation_stale"
@@ -40,13 +43,75 @@ export interface SubagentCallContext {
 }
 
 /** Immutable parent state captured at create; a later generation never follows a reload. */
+export interface SubagentBudgetSnapshot {
+  /** Null records consumption without imposing a budget limit. */
+  limitUsd: number | null;
+  hardCeilingUsd?: number;
+}
+
+export interface SubagentShellSnapshot {
+  mode: "host" | "off";
+  sandbox: boolean | "auto" | "docker";
+  rules: readonly ShellRule[];
+  approvals: readonly ShellRule[];
+  externalDirectory?: ShellExternalDirectory;
+}
+
 export interface ParentExecutionSnapshot {
   run: string;
   agent: string;
   cwd: string;
+  model?: string;
+  profile?: string;
   allow?: readonly string[];
+  ceiling?: readonly string[];
   permission?: string;
+  permissionMode?: PermissionMode;
   maxSteps?: number;
+  maxTurns?: RunLimit;
+  maxRoundsPerTurn?: RunLimit;
+  approvalTimeoutMs?: number;
+  outputLimitTokens?: number;
+  budget?: SubagentBudgetSnapshot;
+  protectedPaths?: readonly string[];
+  secretEnvNames?: readonly string[];
+  allowCritical?: readonly string[];
+  allowSensitive?: readonly string[];
+  paths?: { ledger: string; audit: string };
+  shell?: SubagentShellSnapshot;
+}
+
+/** Complete scalar scope required by catalog resolution; older runtime callers may still hold the partial form. */
+export interface CompleteParentExecutionSnapshot extends ParentExecutionSnapshot {
+  model: string;
+  allow: readonly string[];
+  ceiling: readonly string[];
+  permission: string;
+  permissionMode: PermissionMode;
+  maxSteps: number;
+  maxTurns: RunLimit;
+  maxRoundsPerTurn: RunLimit;
+  approvalTimeoutMs: number;
+  outputLimitTokens: number;
+  protectedPaths: readonly string[];
+  secretEnvNames: readonly string[];
+  allowCritical: readonly string[];
+  allowSensitive: readonly string[];
+  paths: { ledger: string; audit: string };
+  shell: SubagentShellSnapshot;
+}
+
+export interface SubagentGenerationUsage {
+  steps: number;
+  turns: number;
+  rounds: number;
+  costUsd: number;
+}
+
+/** Original immutable scope plus cumulative usage; a new generation can only narrow it. */
+export interface SubagentGenerationScope {
+  snapshot: ParentExecutionSnapshot;
+  usage: SubagentGenerationUsage;
 }
 
 /**
