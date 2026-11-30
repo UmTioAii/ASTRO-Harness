@@ -487,6 +487,39 @@ describe("runtime/coordinator inbox integration (#708)", () => {
     await h.runtime.close();
   });
 
+  test("close update and final settlement reuse one public immutable publication", async () => {
+    const worker = new Worker();
+    const h = runtimeHarness([worker]);
+    const wakes: SubagentResult[] = [];
+    const parent = h.runtime.openParent({ parentSessionID: "close-publication", deliver: (outcome) => wakes.push(outcome) });
+    const created = await parent.execute(CREATE, CONTEXT);
+    const sessionID = created.sessionID!;
+    await parent.execute({ sessionID, prompt: "queued follow-up", background: true }, CONTEXT);
+    const activeWait = parent.execute({ action: "wait", sessionID, generation: 1, timeoutMs: 1_000 }, CONTEXT);
+    const closing = parent.close();
+    const publicationA = await activeWait;
+    expect(publicationA).toMatchObject({
+      isError: false, sessionID, generation: 1, status: "cancelled", output: "", queuedFollowUpDropped: true,
+    });
+    expect(publicationA).not.toHaveProperty("code");
+    expect(Object.isFrozen(publicationA)).toBe(true);
+
+    worker.turn.resolve({ final: true, messages: [{ role: "assistant", content: "late provider result" }] });
+    await closing;
+    await parent.close();
+    const publicationB = await parent.inbox.wait(sessionID, 1, undefined, 1);
+    expect(publicationB).toMatchObject({ status: "cancelled", output: "", queuedFollowUpDropped: true });
+    expect(Object.isFrozen(publicationB)).toBe(true);
+    expect(wakes).toHaveLength(0);
+    expect(worker.closeCalls).toBe(1);
+    expect(h.requests[0]!.signal.aborted).toBe(true);
+    const settlements = h.auditText().trim().split(/\r?\n/).filter(Boolean)
+      .map((line) => JSON.parse(line) as { tipo?: string })
+      .filter((event) => event.tipo === "subagent.settled");
+    expect(settlements).toHaveLength(1);
+    expect(publicationB).toBe(publicationA);
+  });
+
   test("late observers from a closed parent epoch cannot touch a reused parent ID", async () => {
     const worker = new Worker();
     const h = runtimeHarness([worker]);
