@@ -305,7 +305,13 @@ describe("!cmd reload fails closed when the config cannot be re-read (#650)", ()
     write({ rules: [{ match: "*", effect: "ask" }, { match: "echo *", effect: "deny" }] });
     const narrowed = await shell.run("echo ok");
     expect(narrowed.isError).toBe(true);
-    expect(narrowed.output).toContain("shell_rule_denied");
+    // #714: the deny became an ask and, with no approver, it fails closed; the
+    // block reason rides the audit, never the command.
+    expect(narrowed.output).not.toContain("ran");
+    const narrowedEvents = readFileSync(join(cwd, ".astro/audit.jsonl"), "utf8")
+      .trim().split("\n").map((line) => JSON.parse(line) as { tipo: string; payload: Record<string, unknown> });
+    expect(narrowedEvents.some((event) => event.tipo === "permission.decision"
+      && event.payload.decision === "deny" && event.payload.reason === "shell_rule_denied")).toBe(true);
     writeFileSync(configPath, "{ broken");
     const corrupted = await shell.run("echo ok");
     expect(corrupted.isError).toBe(true);

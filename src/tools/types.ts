@@ -156,8 +156,8 @@ export interface ToolPermissionHint {
   code?: string;
   /** Sanitized message for a deny; never the raw command. */
   message?: string;
-  /** Policy origin for the audit record (#599 review). */
-  origin?: "rule" | "external_directory" | "unparsable" | "approval" | "consent";
+  /** Policy origin for the audit record (#599 review); `path_hard_blocked` is the run_command path-token block (#714). */
+  origin?: "rule" | "external_directory" | "unparsable" | "approval" | "consent" | "path_hard_blocked";
 }
 
 /** Sanitized record of a tool-owned decision (#599); shell decisions hash the command. */

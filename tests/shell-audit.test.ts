@@ -49,37 +49,55 @@ describe("host_shell.decision audit (#599, D-11, I-03)", () => {
     expect(auditText(harness.auditPath)).not.toContain("STDOUTMARK_ASK");
   });
 
-  test("a deny and an external_directory keep their own origin and stable reason", async () => {
+  test("a rule-denied block asks with its origin; the stable reason lands on the deny (#714)", async () => {
     mock = installNoDockerSpawnMock();
     const denied = await shellHarness(await isolatedRunCommand("audit-deny"), {
       rules: [{ match: "git push *", effect: "deny" }],
     });
-    expect((await denied.run("git push CMDMARK_DENY")).code).toBe("shell_rule_denied");
-    const ruleDeny = listShellDecisions(denied.auditPath)[0];
-    expect(ruleDeny).toMatchObject({ effect: "deny", origin: "rule", reason: "shell_rule_denied" });
-    expect(hashOf(ruleDeny)).toMatch(/^[a-f0-9]{16}$/);
+    const result = await denied.run("git push CMDMARK_DENY");
+    expect(result).toMatchObject({ isError: true, failure: "denied" });
+    expect(denied.requests).toHaveLength(1); // the block asked instead of denying
+    const [ask, deny] = listShellDecisions(denied.auditPath);
+    expect(ask).toMatchObject({ effect: "ask", origin: "rule" });
+    expect(deny).toMatchObject({ effect: "deny", origin: "approval" });
+    expect(hashOf(deny)).toBe(hashOf(ask));
+    const events = readFileSync(denied.auditPath, "utf8").trim().split("\n")
+      .map((line) => JSON.parse(line) as { tipo: string; payload: Record<string, unknown> });
+    const decision = events.find((event) => event.tipo === "permission.decision");
+    expect(decision?.payload).toMatchObject({ decision: "deny", origin: "rule", reason: "shell_rule_denied" });
     expect(auditText(denied.auditPath)).not.toContain("CMDMARK_DENY");
 
     const external = await shellHarness(await isolatedRunCommand("audit-external"), {
       rules: [{ match: "*", effect: "allow" }],
       externalDirectory: "deny",
     });
-    expect((await external.run("cat ../CMDMARK_EXTERNAL.txt")).code).toBe("external_directory");
+    const extResult = await external.run("cat ../CMDMARK_EXTERNAL.txt");
+    expect(extResult).toMatchObject({ isError: true, failure: "denied" });
+    expect(external.requests).toHaveLength(1);
     expect(listShellDecisions(external.auditPath)[0])
-      .toMatchObject({ effect: "deny", origin: "external_directory", reason: "external_directory" });
+      .toMatchObject({ effect: "ask", origin: "external_directory" });
+    const extEvents = readFileSync(external.auditPath, "utf8").trim().split("\n")
+      .map((line) => JSON.parse(line) as { tipo: string; payload: Record<string, unknown> });
+    const extDecision = extEvents.find((event) => event.tipo === "permission.decision");
+    expect(extDecision?.payload).toMatchObject({ decision: "deny", origin: "external_directory", reason: "external_directory" });
     expect(auditText(external.auditPath)).not.toContain("CMDMARK_EXTERNAL");
     expect(mock.calls).toHaveLength(0);
   });
 
-  test("an unparsable command is a deny with the scanner origin", async () => {
+  test("an unparsable command asks with the scanner origin; declined, it denies (#714)", async () => {
     mock = installNoDockerSpawnMock();
     const harness = await shellHarness(await isolatedRunCommand("audit-unparsable"), {
       rules: [{ match: "*", effect: "allow" }],
     });
     const result = await harness.run("echo $(CMDMARK_UNPARSABLE)");
-    expect(result.code).toBe("shell_unparsable");
+    expect(result).toMatchObject({ isError: true, failure: "denied" });
+    expect(harness.requests).toHaveLength(1);
     expect(listShellDecisions(harness.auditPath)[0])
-      .toMatchObject({ effect: "deny", origin: "unparsable", reason: "shell_unparsable" });
+      .toMatchObject({ effect: "ask", origin: "unparsable" });
+    const events = readFileSync(harness.auditPath, "utf8").trim().split("\n")
+      .map((line) => JSON.parse(line) as { tipo: string; payload: Record<string, unknown> });
+    const decision = events.find((event) => event.tipo === "permission.decision");
+    expect(decision?.payload).toMatchObject({ decision: "deny", origin: "unparsable", reason: "shell_unparsable" });
     expect(auditText(harness.auditPath)).not.toContain("CMDMARK_UNPARSABLE");
     expect(mock.calls).toHaveLength(0);
   });

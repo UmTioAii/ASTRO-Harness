@@ -12,7 +12,7 @@ export type ShellExternalDirectory = ShellRuleEffect;
 export interface ShellRule { match: string; effect: ShellRuleEffect }
 export type ShellPolicyConfig = {
   rules?: readonly ShellRule[];
-  /** Saved `always` approvals (#599); never override a rule `deny`. */
+  /** Saved `always` approvals (#599): evaluated per part BEFORE the rules, so a matching `allow` lifts a covered `deny` (#714). */
   approvals?: readonly ShellRule[];
   externalDirectory?: ShellExternalDirectory;
 };
@@ -24,6 +24,8 @@ export type ShellPolicyResult = {
   uncovered?: readonly string[];
   code?: string;
   message?: string;
+  /** A host-shell block (#714): the ask carries the reason instead of being a final deny. */
+  blocked?: true;
 };
 export type ShellScan =
   | { ok: true; parts: readonly string[]; words: readonly (readonly string[])[] }
@@ -204,10 +206,13 @@ function externalPart(parts: readonly (readonly string[])[], cwd: string): strin
 
 /**
  * Evaluate rules and external_directory before the permission matrix. Every
- * subcommand is evaluated; the last matching rule wins. A `deny` is returned as
- * such, so no mode or saved approval can lift it. A saved approval only covers a
- * subcommand whose rule decision is not `allow` (or every subcommand when no
- * rules are configured), and never a `deny`.
+ * subcommand is evaluated; the last matching rule wins. A saved `allow`
+ * approval is checked per part BEFORE the rules, so it lifts a rule `deny`
+ * for that part (#714). A `deny` no approval covers, an `external_directory`
+ * `"deny"` and an unparsable command are not final: they return
+ * `decision: "ask"` with `blocked: true` and the reason (`code`/`message`
+ * preserved), so the gate can prompt with the block reason. Parts without an
+ * explicit allow still ask per call.
  */
 export function evaluateShellPolicy(
   command: string,
@@ -215,28 +220,30 @@ export function evaluateShellPolicy(
   policy: ShellPolicyConfig = {},
 ): ShellPolicyResult {
   const scan = scanShellCommand(command);
-  if (!scan.ok) return { decision: "deny", origin: "unparsable", code: scan.code, message: scan.message };
+  if (!scan.ok) {
+    return { decision: "ask", blocked: true, origin: "unparsable", code: scan.code, message: scan.message };
+  }
   const rules = policy.rules ?? [];
   const approvals = policy.approvals ?? [];
+  const saved = (part: string): boolean =>
+    approvals.some((rule) => rule.effect === "allow" && matches(rule.match, part));
   const perPart = scan.parts.map((part) => {
     let effect: ShellRuleEffect | undefined;
     for (const rule of rules) if (matches(rule.match, part)) effect = rule.effect;
-    return { part, effect };
+    return { part, effect, covered: saved(part) };
   });
-  for (const { part, effect } of perPart) {
-    if (effect === "deny") {
+  for (const { part, effect, covered } of perPart) {
+    if (effect === "deny" && !covered) {
       return {
-        decision: "deny", origin: "rule", trigger: part, code: SHELL_RULE_DENIED,
+        decision: "ask", blocked: true, origin: "rule", trigger: part, code: SHELL_RULE_DENIED,
         message: "shell_rule_denied: the command matches an explicit deny rule in shell.rules; " +
           "remove or reorder the rule to allow it",
       };
     }
   }
-  const saved = (part: string): boolean =>
-    approvals.some((rule) => rule.effect === "allow" && matches(rule.match, part));
   // Parts without an explicit allow; with no rules, every part needs a saved approval.
   const gated = perPart.filter(({ effect }) => rules.length > 0 ? effect !== "allow" : true);
-  const uncovered = gated.filter(({ part }) => !saved(part));
+  const uncovered = gated.filter(({ covered }) => !covered);
   let decision: ShellRuleEffect = "allow";
   let trigger: string | undefined;
   let origin: ShellPolicyResult["origin"] = "default";
@@ -252,9 +259,9 @@ export function evaluateShellPolicy(
   const external = externalPart(scan.words, cwd);
   if (external !== undefined) {
     const mode = policy.externalDirectory ?? "ask";
-    if (mode === "deny") {
+    if (mode === "deny" && !saved(external)) {
       return {
-        decision: "deny", origin: "external_directory", trigger: external, code: EXTERNAL_DIRECTORY,
+        decision: "ask", blocked: true, origin: "external_directory", trigger: external, code: EXTERNAL_DIRECTORY,
         message: "external_directory: the command targets a path outside the project; " +
           'set shell.externalDirectory to "ask" or "allow" to permit it',
       };

@@ -780,14 +780,25 @@ function runCommandPolicyHint(input: unknown, ctx: ToolContext): ToolPermissionH
   const command = commandOf(input);
   const policy = command === undefined ? undefined : shellPolicyFor(command, ctx.cwd);
   if (policy === undefined || policy.origin === "default") return undefined;
-  return policy.decision === "deny"
-    ? {
-        decision: "deny",
-        origin: policy.origin,
-        ...(policy.code === undefined ? {} : { code: policy.code }),
-        ...(policy.message === undefined ? {} : { message: policy.message }),
-      }
-    : { decision: policy.decision, origin: policy.origin };
+  if (policy.decision === "deny") {
+    return {
+      decision: "deny",
+      origin: policy.origin,
+      ...(policy.code === undefined ? {} : { code: policy.code }),
+      ...(policy.message === undefined ? {} : { message: policy.message }),
+    };
+  }
+  // A block (#714) is an ask that carries its reason: the executor audits it
+  // as `reason` and the prompt shows it.
+  if (policy.code !== undefined) {
+    return {
+      decision: "ask",
+      origin: policy.origin,
+      code: policy.code,
+      ...(policy.message === undefined ? {} : { message: policy.message }),
+    };
+  }
+  return { decision: policy.decision, origin: policy.origin };
 }
 
 /** Prompt detail: the whole command, plus the part that triggered a compound ask (#599). */

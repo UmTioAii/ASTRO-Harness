@@ -107,18 +107,33 @@ describe("always writes a prefix rule in the project layer (#599)", () => {
     }
   });
 
-  test("a configured deny is never overridden by a saved approval", async () => {
-    mock = installNoDockerSpawnMock();
+  test("a configured deny becomes an ask; a matching saved approval lifts it (#714)", async () => {
+    mock = installNoDockerSpawnMock({ stdout: "ok\n" });
     const cwd = dirOf();
-    writeFileSync(join(cwd, "astro.config.json"), "{}\n");
+    const configPath = join(cwd, "astro.config.json");
+    writeFileSync(configPath, "{}\n");
     const mod = await isolatedRunCommand("always-deny");
     mod.configureRunCommand({
-      mode: "host", configPath: join(cwd, "astro.config.json"),
+      mode: "host", configPath,
       rules: [{ match: "git *", effect: "ask" }, { match: "git push *", effect: "deny" }],
     });
-    const denied = await run(mod, cwd, "git push origin main", () => "always");
-    expect(denied.result.code).toBe("shell_rule_denied");
-    expect(denied.requests).toHaveLength(0);
+    // No approval saved yet: the deny asks; `always` finds nothing uncovered to
+    // persist, so it degrades to a one-call approval.
+    const asked = await run(mod, cwd, "git push origin main", () => "always");
+    expect(asked.requests).toHaveLength(1);
+    expect(asked.result.isError).toBeFalsy();
+    expect(asked.result.output).toContain("not saved");
+    expect(approvalsOf(configPath)).toBeUndefined();
+    // A saved `allow` approval is evaluated before the rules and lifts the deny.
+    const lifting = await isolatedRunCommand("always-lift");
+    lifting.configureRunCommand({
+      mode: "host", configPath,
+      rules: [{ match: "git *", effect: "ask" }, { match: "git push *", effect: "deny" }],
+      approvals: [{ match: "git push *", effect: "allow" }],
+    });
+    const lifted = await run(lifting, cwd, "git push origin main", () => false, "c2");
+    expect(lifted.requests).toHaveLength(0);
+    expect(lifted.result.isError).toBeFalsy();
   });
 
   test("always saves the subcommand that triggered the ask, not the first one", async () => {

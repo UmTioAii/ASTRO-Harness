@@ -81,29 +81,29 @@ describe("ordered rules and external_directory (#599)", () => {
   test("last match wins; every part is evaluated; uncovered parts ask", () => {
     const rules: ShellRule[] = [{ match: "*", effect: "allow" }, { match: "git push *", effect: "deny" }];
     expect(evaluateShellPolicy("git push origin main", "/repo", { rules }))
-      .toMatchObject({ decision: "deny", origin: "rule", trigger: "git push origin main" });
+      .toMatchObject({ decision: "ask", blocked: true, origin: "rule", trigger: "git push origin main", code: "shell_rule_denied" });
     expect(evaluateShellPolicy("git status -s", "/repo", { rules }).decision).toBe("allow");
     expect(evaluateShellPolicy("git push x", "/repo", {
       rules: [{ match: "git push *", effect: "deny" }, { match: "*", effect: "allow" }],
     }).decision).toBe("allow"); // order is the user's contract
     expect(evaluateShellPolicy("echo ok && rm -rf build", "/repo", {
       rules: [{ match: "echo *", effect: "allow" }, { match: "rm *", effect: "deny" }],
-    })).toMatchObject({ decision: "deny", trigger: "rm -rf build" });
+    })).toMatchObject({ decision: "ask", blocked: true, trigger: "rm -rf build", code: "shell_rule_denied" });
     expect(evaluateShellPolicy("whoami", "/repo", { rules: [{ match: "git *", effect: "allow" }] }))
       .toMatchObject({ decision: "ask", trigger: "whoami" });
   });
   test("external_directory has its own decision over a rule allow", () => {
     const rules: ShellRule[] = [{ match: "cat *", effect: "allow" }];
     expect(evaluateShellPolicy("cat ../outside.txt", "/repo", { rules, externalDirectory: "deny" }))
-      .toMatchObject({ decision: "deny", origin: "external_directory" });
+      .toMatchObject({ decision: "ask", blocked: true, origin: "external_directory", code: "external_directory" });
     expect(evaluateShellPolicy("cat ../outside.txt", "/repo", { rules, externalDirectory: "ask" }))
       .toMatchObject({ decision: "ask", origin: "external_directory" });
     expect(evaluateShellPolicy("cat ./README.md", "/repo", { rules, externalDirectory: "deny" }).decision).toBe("allow");
   });
   test("a trailing ' *' also matches the bare prefix", () => {
     const rules: ShellRule[] = [{ match: "*", effect: "allow" }, { match: "git push *", effect: "deny" }];
-    expect(evaluateShellPolicy("git push", "/repo", { rules })).toMatchObject({ decision: "deny", origin: "rule" });
-    expect(evaluateShellPolicy("git push origin main", "/repo", { rules }).decision).toBe("deny");
+    expect(evaluateShellPolicy("git push", "/repo", { rules })).toMatchObject({ decision: "ask", blocked: true, origin: "rule" });
+    expect(evaluateShellPolicy("git push origin main", "/repo", { rules }).decision).toBe("ask");
     expect(evaluateShellPolicy("git status", "/repo", { rules }).decision).toBe("allow");
   });
   test("--flag= values, cd, .., ~ and absolute targets are external", () => {
@@ -111,17 +111,17 @@ describe("ordered rules and external_directory (#599)", () => {
     const policy = { rules, externalDirectory: "deny" as const };
     const repo = resolve(tmpdir(), "astro-policy-repo");
     const outside = resolve(tmpdir(), "astro-policy-outside", "notes.txt");
-    expect(evaluateShellPolicy(`cat --file=${outside}`, repo, policy)).toMatchObject({ decision: "deny", origin: "external_directory" });
-    expect(evaluateShellPolicy("tar --directory=../x", repo, policy).decision).toBe("deny");
-    expect(evaluateShellPolicy("git --git-dir=../.git log", repo, policy).decision).toBe("deny");
-    expect(evaluateShellPolicy("cd .. && cat x", repo, policy).decision).toBe("deny");
-    expect(evaluateShellPolicy("cat ..", repo, policy).decision).toBe("deny");
-    expect(evaluateShellPolicy("cat ~/notes.txt", repo, policy).decision).toBe("deny");
-    expect(evaluateShellPolicy(`cat ${outside}`, repo, policy).decision).toBe("deny");
+    expect(evaluateShellPolicy(`cat --file=${outside}`, repo, policy)).toMatchObject({ decision: "ask", blocked: true, origin: "external_directory" });
+    expect(evaluateShellPolicy("tar --directory=../x", repo, policy).decision).toBe("ask");
+    expect(evaluateShellPolicy("git --git-dir=../.git log", repo, policy).decision).toBe("ask");
+    expect(evaluateShellPolicy("cd .. && cat x", repo, policy).decision).toBe("ask");
+    expect(evaluateShellPolicy("cat ..", repo, policy).decision).toBe("ask");
+    expect(evaluateShellPolicy("cat ~/notes.txt", repo, policy).decision).toBe("ask");
+    expect(evaluateShellPolicy(`cat ${outside}`, repo, policy).decision).toBe("ask");
     expect(evaluateShellPolicy("cd sub && cat a.txt", repo, policy).decision).toBe("allow");
     if (process.platform === "win32") {
-      expect(evaluateShellPolicy("cat C:\\Windows\\win.ini", repo, policy).decision).toBe("deny");
-      expect(evaluateShellPolicy("cat ..\\..\\secret.txt", repo, policy).decision).toBe("deny");
+      expect(evaluateShellPolicy("cat C:\\Windows\\win.ini", repo, policy).decision).toBe("ask");
+      expect(evaluateShellPolicy("cat ..\\..\\secret.txt", repo, policy).decision).toBe("ask");
     }
   });
   test("symlink escapes are external and a symlinked project root stays inside", () => {
@@ -139,7 +139,7 @@ describe("ordered rules and external_directory (#599)", () => {
     writeFileSync(join(outside, "a.txt"), "x");
     symlinkSync(outside, join(real, "link"), process.platform === "win32" ? "junction" : "dir");
     expect(evaluateShellPolicy("cat link/a.txt", linkedProject, policy)).toMatchObject({
-      decision: "deny", origin: "external_directory",
+      decision: "ask", blocked: true, origin: "external_directory",
     });
   });
 });
@@ -193,31 +193,43 @@ describe("blocked commands become ask-with-reason (#714)", () => {
 });
 
 describe("shell rules at the gate (#599)", () => {
-  test("a deny rule survives bypass and a saved approval", async () => {
-    mock = installNoDockerSpawnMock();
+  test("a rule-denied command in bypass runs with the env confirmation (#714)", async () => {
+    mock = installNoDockerSpawnMock({ stdout: "ran\n" });
     const cwd = cwdOf();
     const deny = await hostTool("rules-bypass-deny", { rules: [{ match: "echo *", effect: "deny" }] });
+    // The block became an ask, so bypass (with the env confirmation) runs it without prompting.
     const bypass = await runWith(deny, cwd, "echo secret", {
       mode: "bypass", env: { ...process.env, [HOST_SHELL_BYPASS_CONFIRMATION_ENV]: "1" },
     });
-    expect(bypass.result.code).toBe("shell_rule_denied");
-    expect(mock.calls).toHaveLength(0);
-    const mod = await hostTool("rules-session-deny", {
+    expect(bypass.result.isError).toBeFalsy();
+    expect(bypass.requests).toHaveLength(0);
+    expect(mock.calls).toHaveLength(1);
+  });
+  test("a declined block denies without spawning and audits the reason, never the command", async () => {
+    mock = installNoDockerSpawnMock();
+    const cwd = cwdOf();
+    const mod = await hostTool("rules-session-ask", {
       rules: [{ match: "*", effect: "ask" }, { match: "echo secret *", effect: "deny" }],
     });
     const auditPath = join(cwd, ".astro", "audit.jsonl");
     const requests: unknown[] = [];
     const executor = new ToolExecutor({
       tools: [mod.runCommandTool], allow: ["run_command"], audit: new Auditor(auditPath), permissionMode: "ask",
-      approveTool: (request) => { requests.push(request); return "session"; },
+      approveTool: (request) => { requests.push(request); return requests.length === 1 ? "session" : false; },
     });
-    await executor.run(ctxOf(cwd), { id: "c1", name: "run_command", arguments: JSON.stringify({ command: "echo ok" }) });
-    const denied = await executor.run(ctxOf(cwd), {
+    const ok = await executor.run(ctxOf(cwd), { id: "c1", name: "run_command", arguments: JSON.stringify({ command: "echo ok" }) });
+    expect(ok.isError).toBeFalsy();
+    const blocked = await executor.run(ctxOf(cwd), {
       id: "c2", name: "run_command", arguments: JSON.stringify({ command: "echo secret x" }),
     });
-    expect(denied.code).toBe("shell_rule_denied");
-    expect(requests).toHaveLength(1);
-    expect(JSON.stringify(readFileSync(auditPath, "utf8"))).not.toContain("echo secret x");
+    expect(blocked.isError).toBe(true);
+    expect(requests).toHaveLength(2); // the block asked instead of denying (#714)
+    expect(mock.calls).toHaveLength(1); // only the approved first call ran
+    const events = readFileSync(auditPath, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    const decision = events.find((event: { tipo: string; payload?: { decision?: string } }) =>
+      event.tipo === "permission.decision" && event.payload?.decision === "deny");
+    expect(decision?.payload).toMatchObject({ origin: "rule", reason: "shell_rule_denied" });
+    expect(JSON.stringify(events)).not.toContain("echo secret x");
   });
   test("a compound command asks once and names the triggering part", async () => {
     mock = installNoDockerSpawnMock();
@@ -232,16 +244,21 @@ describe("shell rules at the gate (#599)", () => {
     expect(detail?.value).toContain("rm -rf build");
     expect(mock.calls).toHaveLength(0);
   });
-  test("unparsable is refused before execution; an allow rule skips the prompt", async () => {
+  test("unparsable asks with the scanner reason when declined; an allow rule skips the prompt", async () => {
     mock = installNoDockerSpawnMock({ stdout: "allowed\n" });
     const allowed = await runWith(await hostTool("rules-allow", { rules: [{ match: "echo *", effect: "allow" }] }), cwdOf(), "echo allowed");
     expect(allowed.result.isError).toBeFalsy();
     expect(allowed.requests).toHaveLength(0);
     const refused = await runWith(await hostTool("rules-unparsable", { rules: [{ match: "*", effect: "allow" }] }), cwdOf(), "echo $(pwd)", {
-      mode: "bypass", env: { ...process.env, [HOST_SHELL_BYPASS_CONFIRMATION_ENV]: "1" },
+      approve: () => false,
     });
-    expect(refused.result).toMatchObject({ code: SHELL_UNPARSABLE });
-    expect(refused.result.output).toMatch(/literal/i);
+    expect(refused.result.isError).toBe(true);
+    expect(refused.requests).toHaveLength(1); // the block asked instead of denying (#714)
+    expect(mock.calls).toHaveLength(1); // only the allowed command ran
+    const events = readFileSync(refused.auditPath, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    const decision = events.find((event: { tipo: string; payload?: { decision?: string } }) =>
+      event.tipo === "permission.decision" && event.payload?.decision === "deny");
+    expect(decision?.payload).toMatchObject({ origin: "unparsable", reason: SHELL_UNPARSABLE });
   });
   test("bypass only runs on the explicit confirmation and still asks nothing", async () => {
     mock = installNoDockerSpawnMock({ stdout: "bypass-ok\n" });
@@ -255,7 +272,7 @@ describe("shell rules at the gate (#599)", () => {
     expect(allowed.result.isError).toBeFalsy();
     expect(allowed.requests).toHaveLength(0);
   });
-  test("the gate refuses --flag= and cd escapes before any spawn", async () => {
+  test("the gate asks on --flag= and cd escapes before any spawn (#714)", async () => {
     mock = installNoDockerSpawnMock();
     const cwd = cwdOf();
     const outside = resolve(tmpdir(), "astro-gate-outside", "notes.txt");
@@ -263,13 +280,19 @@ describe("shell rules at the gate (#599)", () => {
       await hostTool("rules-gate-flag", { rules: [{ match: "*", effect: "allow" }], externalDirectory: "deny" }),
       cwd, `cat --file=${outside}`,
     );
-    expect(flag.result.code).toBe("external_directory");
+    expect(flag.result.isError).toBe(true);
+    expect(flag.requests).toHaveLength(1); // external_directory deny became an ask
     const cd = await runWith(
       await hostTool("rules-gate-cd", { rules: [{ match: "*", effect: "allow" }], externalDirectory: "deny" }),
       cwd, "cd .. && cat notes.txt",
     );
-    expect(cd.result.code).toBe("external_directory");
+    expect(cd.result.isError).toBe(true);
+    expect(cd.requests).toHaveLength(1);
     expect(mock.calls).toHaveLength(0);
+    const events = readFileSync(flag.auditPath, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    const decision = events.find((event: { tipo: string; payload?: { decision?: string } }) =>
+      event.tipo === "permission.decision" && event.payload?.decision === "deny");
+    expect(decision?.payload).toMatchObject({ origin: "external_directory", reason: "external_directory" });
   });
   test("a rule allow is audited with its origin", async () => {
     mock = installNoDockerSpawnMock({ stdout: "ok\n" });
