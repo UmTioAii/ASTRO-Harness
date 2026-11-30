@@ -144,6 +144,54 @@ describe("ordered rules and external_directory (#599)", () => {
   });
 });
 
+describe("blocked commands become ask-with-reason (#714)", () => {
+  test("a rule-denied part returns ask with blocked and the reason code", () => {
+    const rules: ShellRule[] = [{ match: "*", effect: "allow" }, { match: "git push *", effect: "deny" }];
+    expect(evaluateShellPolicy("git push origin main", "/repo", { rules })).toMatchObject({
+      decision: "ask", blocked: true, origin: "rule", trigger: "git push origin main", code: "shell_rule_denied",
+    });
+    expect(evaluateShellPolicy("echo ok && git push x", "/repo", {
+      rules: [{ match: "echo *", effect: "allow" }, { match: "git push *", effect: "deny" }],
+    })).toMatchObject({
+      decision: "ask", blocked: true, origin: "rule", trigger: "git push x", code: "shell_rule_denied",
+    });
+  });
+
+  test("an external_directory deny and an unparsable command return ask with blocked", () => {
+    const rules: ShellRule[] = [{ match: "cat *", effect: "allow" }];
+    expect(evaluateShellPolicy("cat ../outside.txt", "/repo", { rules, externalDirectory: "deny" })).toMatchObject({
+      decision: "ask", blocked: true, origin: "external_directory", trigger: "cat ../outside.txt", code: "external_directory",
+    });
+    expect(evaluateShellPolicy("echo $(pwd)", "/repo", { rules })).toMatchObject({
+      decision: "ask", blocked: true, origin: "unparsable", code: "shell_unparsable",
+    });
+  });
+
+  test("a saved allow approval is evaluated before the rules and lifts the deny", () => {
+    const rules: ShellRule[] = [{ match: "*", effect: "ask" }, { match: "git push *", effect: "deny" }];
+    expect(evaluateShellPolicy("git push origin main", "/repo", {
+      rules, approvals: [{ match: "git push *", effect: "allow" }],
+    })).toMatchObject({ decision: "allow", origin: "approval" });
+    // An approval that does not match the part does not lift the deny.
+    expect(evaluateShellPolicy("git push origin main", "/repo", {
+      rules, approvals: [{ match: "git status *", effect: "allow" }],
+    })).toMatchObject({ decision: "ask", blocked: true, origin: "rule", code: "shell_rule_denied" });
+    // A matching approval also lifts an external_directory deny.
+    expect(evaluateShellPolicy("cat ../outside.txt", "/repo", {
+      rules: [{ match: "cat *", effect: "allow" }],
+      externalDirectory: "deny",
+      approvals: [{ match: "cat *", effect: "allow" }],
+    }).decision).toBe("allow");
+  });
+
+  test("the run_command hint carries the block code and message on the ask", async () => {
+    const mod = await hostTool("hint-block-reason", { rules: [{ match: "git push *", effect: "deny" }] });
+    const hint = mod.runCommandTool.permissionHint?.({ command: "git push origin main" }, ctxOf(cwdOf()));
+    expect(hint).toMatchObject({ decision: "ask", origin: "rule", code: "shell_rule_denied" });
+    expect(hint?.message).toContain("shell_rule_denied");
+  });
+});
+
 describe("shell rules at the gate (#599)", () => {
   test("a deny rule survives bypass and a saved approval", async () => {
     mock = installNoDockerSpawnMock();
