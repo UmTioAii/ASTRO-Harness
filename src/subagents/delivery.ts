@@ -65,6 +65,7 @@ interface Entry {
   readonly record: MutableOutcomeRecord;
   readonly waiters: Set<Waiter>;
   settled: boolean;
+  sourceOutcome?: SubagentResult;
 }
 
 const key = (sessionID: string, generation: number): string => JSON.stringify([sessionID, generation]);
@@ -112,8 +113,7 @@ class Inbox implements ParentInbox {
   update(sessionID: string, generation: number, outcome: SubagentResult): boolean {
     const entry = this.#entry(sessionID, generation);
     if (entry === undefined || entry.settled) return false;
-    const published = publicOutcome(sessionID, generation, outcome);
-    entry.record.outcome = published;
+    const published = this.#publication(entry, outcome);
     // Close can publish a local cancelled result before the worker boundary.
     // It resolves local waiters but never creates an automatic inbox claim.
     if (SETTLED_STATUSES.has(published.status)) this.#publishLocal(entry, published);
@@ -125,11 +125,10 @@ class Inbox implements ParentInbox {
     if (entry === undefined) return { record: identifiedRecord(this.parentSessionID, sessionID, generation, outcome), deliver: false };
     if (entry.settled) return { record: entry.record, deliver: false };
 
-    const published = publicOutcome(sessionID, generation, outcome);
+    const published = this.#publication(entry, outcome);
     // Linearization point: result publication and claim selection complete before
     // the runtime performs resource cleanup, audit or any observer callback.
     entry.settled = true;
-    entry.record.outcome = published;
     if (entry.waiters.size > 0) {
       if (entry.record.state === "unclaimed" || entry.record.state === "wait-claimed") entry.record.state = "wait-claimed";
       this.#publish(entry, published);
@@ -143,8 +142,7 @@ class Inbox implements ParentInbox {
     const id = key(sessionID, generation);
     const entry = this.#entries.get(id);
     if (entry === undefined || entry.settled) return;
-    const published = publicOutcome(sessionID, generation, outcome);
-    entry.record.outcome = published;
+    const published = this.#publication(entry, outcome);
     this.#publish(entry, published);
     this.#ready.delete(entry.record);
     this.#entries.delete(id);
@@ -276,6 +274,14 @@ class Inbox implements ParentInbox {
       waiter.result = outcome;
       waiter.resolve(outcome);
     }
+  }
+
+  #publication(entry: Entry, outcome: SubagentResult): SubagentResult {
+    if (entry.sourceOutcome === outcome) return entry.record.outcome;
+    const published = publicOutcome(entry.record.sessionID, entry.record.generation, outcome);
+    entry.sourceOutcome = outcome;
+    entry.record.outcome = published;
+    return published;
   }
 
   #entry(sessionID: string, generation: number): Entry | undefined {
