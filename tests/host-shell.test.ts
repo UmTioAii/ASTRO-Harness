@@ -111,10 +111,14 @@ describe("config do shell: host é o default; o alias legado seleciona Docker (#
     expect(hostShellNotice(["run_command"], "disabled")).toBeUndefined();
   });
 
-  test("the example config documents the host default through shell.mode", () => {
+  test("the example config omits redundant defaults and host remains the runtime default", () => {
     const example = JSON.parse(readFileSync("astro.config.example.json", "utf8")) as Record<string, unknown>;
-    expect(example.version).toBe("2.0.0");
-    expect(example.shell).toEqual({ mode: "host" });
+    expect(example.version).toBe("2.2.0");
+    expect(example.shell).toBeUndefined();
+    expect(example.telemetry).toBeUndefined();
+    expect(example.cache).toBeUndefined();
+    expect(example.paths).toBeUndefined();
+    expect(resolveRunCommandMode(undefined)).toBe("host");
     expect(JSON.stringify(example)).not.toContain('"sandbox"');
     expect(() => validateConfig(structuredClone(example))).not.toThrow();
   });

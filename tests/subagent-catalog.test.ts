@@ -1,0 +1,256 @@
+/** Read-only subagent catalog, parent snapshots and governance boundaries (#716, Task 6 of #680). */
+import { describe, expect, test } from "bun:test";
+import { resolve } from "node:path";
+import { validateConfig, DEFAULT_AGENT_TOOLS, MAX_ACTIVE_AGENTS, type AstroConfig } from "../src/core/config";
+import { Registry, type AgentEntry } from "../src/core/registry";
+import { BUILTIN_TOOLS } from "../src/core/app";
+import { spawnConcurrencyCap } from "../src/concurrency";
+import { spawnLimitFromConfig } from "../src/spawn";
+import { requiredPermission } from "../src/permissions";
+import { isRunCommandSandboxEnabled } from "../src/tools/run-command";
+import { readFileTool } from "../src/tools/read-file";
+import { grepTool } from "../src/tools/grep";
+import { globTool } from "../src/tools/glob";
+import { listDirTool } from "../src/tools/list-dir";
+import { gitDiffTool, gitStatusTool } from "../src/tools/git";
+import { lspTool } from "../src/tools/lsp";
+import { writeFileTool } from "../src/tools/write-file";
+import { runCommandTool } from "../src/tools/run-command";
+import { createSubagentTool } from "../src/tools/subagent";
+import { createTaskTool } from "../src/tools/task";
+import { handoffTool } from "../src/tools/handoff";
+import type { Tool, ToolContext } from "../src/tools/types";
+import type { CompleteParentExecutionSnapshot, SubagentGenerationScope } from "../src/subagents/types";
+
+const CWD = "/workspace";
+const TRUSTED: readonly Tool[] = [readFileTool, grepTool, globTool, listDirTool, gitStatusTool, gitDiffTool, lspTool];
+
+function parent(over: Partial<CompleteParentExecutionSnapshot> = {}): CompleteParentExecutionSnapshot {
+  return {
+    run: "run-parent", agent: "parent", cwd: CWD,
+    model: "p/routed", profile: "effective-profile",
+    allow: ["read_file", "write_file", "grep", "glob", "list_dir", "git_status", "git_diff", "lsp", "run_command", "subagent", "web_fetch"],
+    ceiling: ["read_file", "grep", "glob", "list_dir", "git_status", "git_diff", "lsp", "write_file", "run_command"],
+    permission: "full", permissionMode: "bypass",
+    maxSteps: 50, maxTurns: 20, maxRoundsPerTurn: 8,
+    approvalTimeoutMs: 10_000, outputLimitTokens: 8_000,
+    budget: { limitUsd: 10, hardCeilingUsd: 12 },
+    protectedPaths: ["state"], secretEnvNames: ["PARENT_SECRET"],
+    allowCritical: ["/critical/shared", "/critical/parent"],
+    allowSensitive: ["sensitive/**"],
+    paths: { ledger: "state/ledger.jsonl", audit: "state/audit.jsonl" },
+    shell: {
+      mode: "host", sandbox: "docker",
+      rules: [{ match: "git *", effect: "allow" }],
+      approvals: [{ match: "npm *", effect: "deny" }],
+      externalDirectory: "deny",
+    },
+    ...over,
+  };
+}
+
+async function resolveAgent(name: string, options: {
+  parent?: CompleteParentExecutionSnapshot;
+  target?: AgentEntry;
+  tools?: readonly Tool[];
+  original?: SubagentGenerationScope;
+} = {}) {
+  const { resolveSubagentAgent } = await import("../src/subagents/catalog");
+  const parentSnapshot = options.parent ?? parent();
+  return resolveSubagentAgent(name, {
+    parent: parentSnapshot,
+    tools: options.tools ?? TRUSTED,
+    getAgent: (candidate) => candidate === name ? options.target : undefined,
+    ...(options.original === undefined ? {} : { original: options.original }),
+  });
+}
+
+function configWith(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    providers: { p: { kind: "openai-compat", baseUrl: "http://p", credentialRef: "PARENT_SECRET" } },
+    models: [
+      { provider: "p", id: "routed", tags: ["tools"], context: 8_192 },
+      { provider: "p", id: "target", tags: ["tools"], context: 8_192 },
+    ],
+    agent: { model: "p/routed", maxSteps: 50, tools: ["read_file"] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+    ...over,
+  };
+}
+
+describe("parent execution snapshot (#716)", () => {
+  test("capture deeply clones and freezes every scope field without secrets or runtime references", async () => {
+    const { captureParentExecutionSnapshot } = await import("../src/subagents/catalog");
+    const input = {
+      ...parent(),
+      env: { PARENT_SECRET: "SECRET_ENV_VALUE_CANARY" },
+      credentials: "CREDENTIAL_VALUE_CANARY",
+      prompt: "PROMPT_TEXT_CANARY",
+      signal: new AbortController().signal,
+      tools: TRUSTED,
+      provider: { mutable: true },
+    } as unknown as CompleteParentExecutionSnapshot;
+    const snapshot = captureParentExecutionSnapshot(input);
+    expect(snapshot).toMatchObject({
+      run: "run-parent", model: "p/routed", profile: "effective-profile",
+      permissionMode: "bypass", maxSteps: 50, maxTurns: 20, maxRoundsPerTurn: 8,
+      paths: {
+        ledger: resolve(CWD, "state/ledger.jsonl"),
+        audit: resolve(CWD, "state/audit.jsonl"),
+      },
+    });
+    expect(snapshot.protectedPaths).toEqual(expect.arrayContaining([
+      resolve(CWD, "state/ledger.jsonl"), resolve(CWD, "state/audit.jsonl"),
+    ]));
+    for (const key of ["env", "credentials", "prompt", "signal", "tools", "provider"]) expect(snapshot).not.toHaveProperty(key);
+    const serialized = JSON.stringify(snapshot);
+    expect(serialized).not.toContain("SECRET_ENV_VALUE_CANARY");
+    expect(serialized).not.toContain("CREDENTIAL_VALUE_CANARY");
+    expect(serialized).not.toContain("PROMPT_TEXT_CANARY");
+    expect(Object.isFrozen(snapshot)).toBe(true);
+    expect(Object.isFrozen(snapshot.allow)).toBe(true);
+    expect(Object.isFrozen(snapshot.budget)).toBe(true);
+    expect(Object.isFrozen(snapshot.paths)).toBe(true);
+    expect(Object.isFrozen(snapshot.shell)).toBe(true);
+    expect(Object.isFrozen(snapshot.shell.rules)).toBe(true);
+    expect(Object.isFrozen(snapshot.shell.rules[0])).toBe(true);
+    (input.allow as string[]).push("glob");
+    input.shell.rules[0]!.match = "changed";
+    expect(snapshot.allow).not.toContain("glob");
+    expect(snapshot.shell.rules[0]!.match).toBe("git *");
+  });
+
+  test("an incomplete parent snapshot fails closed instead of inheriting root defaults", async () => {
+    for (const over of [
+      { model: undefined }, { allow: undefined }, { ceiling: undefined },
+      { permissionMode: undefined }, { paths: undefined }, { shell: undefined },
+    ]) {
+      await expect(resolveAgent("general", { parent: parent(over as Partial<CompleteParentExecutionSnapshot>) }))
+        .rejects.toMatchObject({ code: "invalid_request" });
+    }
+  });
+});
+
+describe("catalog precedence and narrowing (#716)", () => {
+  test("virtual builtins inherit routed model/profile and explore is a strict read-only subset", async () => {
+    const general = await resolveAgent("general");
+    const explore = await resolveAgent("explore");
+    expect(general).toMatchObject({ model: "p/routed", profile: "effective-profile", permission: "read-only" });
+    expect(explore).toMatchObject({ model: "p/routed", profile: "effective-profile", permission: "read-only" });
+    expect(general.tools).toEqual(["read_file", "grep", "glob", "list_dir", "git_status", "git_diff", "lsp"]);
+    expect(explore.tools).toEqual(["read_file", "grep", "glob", "list_dir"]);
+    expect(explore.tools.every((tool) => general.tools.includes(tool))).toBe(true);
+    expect(explore.tools.length).toBeLessThan(general.tools.length);
+    expect(general.execution.permissionMode).toBe("ask");
+    expect(general.execution.shell).toEqual({ mode: "off", sandbox: false, rules: [], approvals: [] });
+    expect(general.execution).not.toHaveProperty("systemPrompt");
+    expect(Object.isFrozen(general)).toBe(true);
+    expect(Object.isFrozen(general.execution)).toBe(true);
+  });
+
+  test("configured same-name entries win only for subagent and unknown names fail closed", async () => {
+    const target: AgentEntry = { model: "p/target", maxSteps: 4, tools: [], permission: "full" };
+    const overridden = await resolveAgent("general", { target });
+    expect(overridden).toMatchObject({ model: "p/target", maxSteps: 4, tools: [], permission: "read-only" });
+    expect(overridden.execution.allow).toEqual([]);
+    await expect(resolveAgent("missing")).rejects.toMatchObject({ code: "unknown_agent" });
+  });
+
+  test("configured broader targets are narrowed across every ceiling, path and shell dimension", async () => {
+    const target = {
+      model: "p/target", profile: "target-profile", maxSteps: 500,
+      tools: ["read_file", "write_file", "run_command", "grep", "lsp", "subagent", "web_search"],
+      permission: "full", systemPrompt: "CONFIGURED_PROMPT_CANARY",
+      permissionMode: "bypass", maxTurns: 100, maxRoundsPerTurn: 40,
+      approvalTimeoutMs: 60_000, outputLimitTokens: 20_000,
+      budget: { limitUsd: 100, hardCeilingUsd: 120 },
+      protectedPaths: ["target-state"], secretEnvNames: ["TARGET_SECRET"],
+      allowCritical: ["/critical/shared", "/critical/target"],
+      allowSensitive: ["target-sensitive/**"],
+      paths: { ledger: "target-state/ledger", audit: "target-state/audit" },
+    } as AgentEntry;
+    const sandboxBefore = isRunCommandSandboxEnabled();
+    const resolved = await resolveAgent("custom", { target });
+    expect(resolved).toMatchObject({ model: "p/target", profile: "target-profile", permission: "read-only", maxSteps: 50 });
+    expect(resolved.tools).toEqual(["read_file", "grep", "lsp"]);
+    expect(resolved).not.toHaveProperty("systemPrompt");
+    expect(resolved.execution).toMatchObject({
+      cwd: CWD, permissionMode: "ask", maxSteps: 50, maxTurns: 20, maxRoundsPerTurn: 8,
+      approvalTimeoutMs: 10_000, outputLimitTokens: 8_000,
+      budget: { limitUsd: 10, hardCeilingUsd: 12 },
+      allowCritical: ["/critical/shared"],
+      allowSensitive: ["sensitive/**", "target-sensitive/**"],
+      shell: { mode: "off", sandbox: false, rules: [], approvals: [] },
+    });
+    expect(resolved.execution.protectedPaths).toEqual(expect.arrayContaining([
+      resolve(CWD, "state"), resolve(CWD, "target-state"),
+      resolve(CWD, "state/ledger.jsonl"), resolve(CWD, "state/audit.jsonl"),
+      resolve(CWD, "target-state/ledger"), resolve(CWD, "target-state/audit"),
+    ]));
+    expect(resolved.execution.secretEnvNames).toEqual(expect.arrayContaining(["PARENT_SECRET", "TARGET_SECRET"]));
+    expect(isRunCommandSandboxEnabled()).toBe(sandboxBefore);
+    expect(JSON.stringify(resolved)).not.toContain("CONFIGURED_PROMPT_CANARY");
+  });
+
+  test("later generations preserve original scope and subtract cumulative usage without resetting", async () => {
+    const initial = await resolveAgent("general");
+    const original: SubagentGenerationScope = {
+      snapshot: initial.execution,
+      usage: { steps: 45, turns: 19, rounds: 7, costUsd: 9.5 },
+    };
+    const current = parent({ model: "p/new", maxSteps: 100, maxTurns: 100, maxRoundsPerTurn: 100, budget: { limitUsd: 100, hardCeilingUsd: 100 } });
+    const next = await resolveAgent("general", { parent: current, original });
+    expect(next).toMatchObject({ model: "p/routed", profile: "effective-profile", maxSteps: 5 });
+    expect(next.execution).toMatchObject({ maxTurns: 1, maxRoundsPerTurn: 1, budget: { limitUsd: 0.5, hardCeilingUsd: 2.5 } });
+    expect(next.tools).toEqual(initial.tools);
+    const exhausted: SubagentGenerationScope = { snapshot: initial.execution, usage: { steps: 50, turns: 0, rounds: 0, costUsd: 0 } };
+    await expect(resolveAgent("general", { original: exhausted })).rejects.toMatchObject({ code: "spawn_limit_exceeded" });
+  });
+
+  test("only positively identified builtin manifests survive; divergence, duplication and unknown origins are removed", async () => {
+    const unknown = {
+      manifest: { ...readFileTool.manifest, name: "unknown_plugin", class: "read_common", sideEffects: "none" },
+      execute: readFileTool.execute,
+    } as Tool;
+    const divergent = { ...readFileTool, manifest: { ...readFileTool.manifest, timeoutMs: 1 } } as Tool;
+    const resolved = await resolveAgent("general", {
+      tools: [...TRUSTED, readFileTool, unknown, divergent, writeFileTool, runCommandTool],
+    });
+    expect(resolved.tools).not.toContain("read_file");
+    expect(resolved.tools).toEqual(["grep", "glob", "list_dir", "git_status", "git_diff", "lsp"]);
+    expect(resolved.tools).not.toEqual(expect.arrayContaining(["unknown_plugin", "write_file", "run_command", "subagent", "task", "spawn_agent", "handoff", "agent_message", "web_fetch", "web_search"]));
+  });
+});
+
+describe("catalog activation and account tiers (#716)", () => {
+  test("virtual agents and subagent stay invisible to Registry, task, handoff and default tools", async () => {
+    const config = validateConfig(configWith({ agent: { model: "p/routed", maxSteps: 50, tools: ["subagent"] } }));
+    const registry = new Registry(config);
+    expect(registry.getAgent("general")).toBeUndefined();
+    expect(registry.getAgent("explore")).toBeUndefined();
+    expect(registry.listAgentNames()).not.toContain("general");
+    expect(registry.listAgentNames()).not.toContain("explore");
+    expect(DEFAULT_AGENT_TOOLS).not.toContain("subagent");
+    expect(BUILTIN_TOOLS.map((tool) => tool.manifest.name)).not.toContain("subagent");
+    const task = createTaskTool({ knownAgents: () => registry.listAgentNames(), delegate: async () => "unused", audit: { append: () => {} } });
+    const ctx = { cwd: CWD, run: "r", agent: "parent" } as ToolContext;
+    const tasked = await task.execute({ agent: "general", prompt: "inspect" }, ctx);
+    expect(tasked.output).toContain("unknown_agent");
+    await expect(handoffTool.execute({ to: "general", task: "t", objective: "o", decisions: [], constraints: [], next_steps: [] }, { ...ctx, knownAgents: registry.listAgentNames() }))
+      .rejects.toMatchObject({ code: "handoff_target_not_found" });
+    const port = createSubagentTool({ runtime: { execute: async () => { throw new Error("unused"); } }, snapshot: () => parent() });
+    expect(port.manifest).toMatchObject({ permission: "write", sideEffects: "network" });
+    expect(requiredPermission(port.manifest)).toBe("execute");
+  });
+
+  test("default two, project tier three, physical eight and spawn.maxActive independence remain synthetic", () => {
+    const defaults = spawnConcurrencyCap(validateConfig(configWith()));
+    expect(defaults).toEqual({ cap: 2, source: "default" });
+    const config = validateConfig(configWith({ agents: { maxActive: 3 }, spawn: { maxActive: 7, maxConcurrent: 1 } }));
+    expect(config.maxActive).toBe(3);
+    expect(spawnConcurrencyCap(config)).toEqual({ cap: 3, source: "request" });
+    expect(spawnLimitFromConfig(config)).toBe(7);
+    expect(MAX_ACTIVE_AGENTS).toBe(8);
+    expect(spawnConcurrencyCap({ maxActive: 1_000 } as unknown as AstroConfig)).toEqual({ cap: 8, source: "request" });
+  });
+});
