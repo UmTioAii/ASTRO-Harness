@@ -178,7 +178,7 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
       ) : null}
       {view === "confirm" ? (
         <>
-          <Text color={colors.error}>bypass: tools executam sem aprovação humana. Confirmar?</Text>
+          <Text color={colors.error}>bypass: every command runs on the host with your authority, no per-command review. Confirm?</Text>
           <Text dimColor>c: confirmar e salvar · x/esc: cancelar</Text>
         </>
       ) : null}

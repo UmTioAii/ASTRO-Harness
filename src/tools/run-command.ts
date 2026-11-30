@@ -227,13 +227,6 @@ export function resolveRunCommandMode(configured: boolean | "auto" | "docker" | 
 }
 
 /**
- * Confirmação extra para o host em `bypass` (#474). Em `bypass` o gate não
- * pergunta nada; sem esta variável o host recusa, porque o comando rodaria sem
- * nenhuma revisão humana. O modelo nunca controla o ambiente do processo.
- */
-export const HOST_SHELL_BYPASS_CONFIRMATION_ENV = "ASTRO_HOST_SHELL_CONFIRM_BYPASS";
-
-/**
  * Shell ligado salvo opt-out explícito (`sandbox: false`, I-19). O default é
  * host com aprovação por comando (#599); `true`/`"docker"` exige Docker.
  */
@@ -646,11 +639,13 @@ function failureCode(message: string, code: string): ToolResult {
 }
 
 /**
- * Executa no host (#474) depois de: allowlist/ceiling (executor), gate de
- * permissão com o comando no prompt (executor) e hard-block de path (executor).
- * Piso próprio: em `bypass` exige confirmação explícita; env sanitizado;
- * saída redigida antes do truncamento. O que se perde em relação ao Docker está
- * no ADR-0031: rede do host, FS do host e processos já em execução.
+ * Runs on the host (#474) after: allowlist/ceiling (executor), permission gate
+ * with the command in the prompt (executor) and path hard-block tokens (tool
+ * hint, #714). Own floor: sanitized env; output redacted before truncation.
+ * In `bypass` the gate already decided — being in the mode is the approval, so
+ * no prompt and no env var (#714); the risk stays visible in the banner. What is
+ * lost compared to Docker is in ADR-0031: host network, host FS, running
+ * processes.
  */
 interface ProcessOutcome {
   output: string;
@@ -717,23 +712,14 @@ async function runOnHost(
   ctx: ToolContext,
   timeoutMs: number,
 ): Promise<ToolResult> {
-  const env = ctx.env ?? process.env;
   // Sem executor não houve allowlist/gate: o host só existe atrás do gate (#474).
+  // The mode comes from the EXECUTOR that authorized the call, never from global
+  // state (#474); in `bypass` the gate is a free pass, so no env confirmation (#714).
   const executorMode = ctx.executor?.permissionMode;
   if (ctx.executor === undefined || executorMode === undefined) {
     return failureCode(
       "host_shell_requires_gate: shell no host só executa via ToolExecutor com modo de permissão resolvido",
       "host_shell_requires_gate",
-    );
-  }
-  // `bypass` não abre prompt: sem a confirmação explícita o host recusa (fail-closed).
-  // O modo vem do EXECUTOR que autorizou a chamada, nunca de estado global (#474).
-  if (executorMode === "bypass" && env[HOST_SHELL_BYPASS_CONFIRMATION_ENV] !== "1") {
-    auditHostDecision(ctx, executorMode, "deny", "run_command", command, { reason: "bypass_confirmation_required" });
-    return failureCode(
-      `host_shell_confirmation_required: em modo bypass o shell no host exige confirmação explícita ` +
-        `(${HOST_SHELL_BYPASS_CONFIRMATION_ENV}=1); use o Docker ou o modo ask`,
-      "host_shell_confirmation_required",
     );
   }
 
@@ -828,7 +814,7 @@ function runCommandPolicyHint(input: unknown, ctx: ToolContext): ToolPermissionH
       decision: "ask",
       origin: "path_hard_blocked",
       code: PATH_HARD_BLOCKED,
-      message: `path_hard_blocked: the command could not be classified; ask before running (${PATH_HARD_BLOCKED})`,
+      message: `the command could not be classified; ask before running (${PATH_HARD_BLOCKED})`,
     };
   }
   if (blockedPath !== undefined) {
@@ -836,7 +822,7 @@ function runCommandPolicyHint(input: unknown, ctx: ToolContext): ToolPermissionH
       decision: "ask",
       origin: "path_hard_blocked",
       code: PATH_HARD_BLOCKED,
-      message: `path_hard_blocked: the command targets a hard-blocked path (${blockedPath}) (${PATH_HARD_BLOCKED})`,
+      message: `the command targets a hard-blocked path (${blockedPath}) (${PATH_HARD_BLOCKED})`,
     };
   }
   const policy = shellPolicyFor(command, ctx.cwd);
@@ -933,7 +919,7 @@ export const runCommandTool: Tool = {
     return shellDecisionAudit(commandOf(input), outcome);
   },
 
-  /** `always` (#599): a prefix rule in the project layer; deny rules still win. */
+  /** `always` (#599/#714): a prefix rule in the project layer; saved approvals are evaluated before the rules and lift a covered deny. */
   rememberApproval(input: unknown, ctx: ToolContext): ApprovalSave {
     if (commandMode !== "host") {
       return { ok: false, reason: "transport (always only saves a prefix rule on the host)" };
@@ -989,12 +975,14 @@ export const runCommandTool: Tool = {
       return { ...failure(error.message), code: error.code };
     }
 
-    // A deny rule or an unparsable command never reaches a transport, even on a
-    // direct call or in bypass (#599, I-01/I-11); the gate already refused it.
+    // Fail-closed on a direct call without the gate: a blocked command (rule
+    // deny, external directory, unparsable — #714) never reaches a transport
+    // (I-01/I-11). Behind the executor the decision was already made: prompt in
+    // ask/allow-edits, free pass in bypass.
     const policy = shellPolicyFor(command, ctx.cwd);
-    if (policy.decision === "deny") {
+    if (policy.blocked === true && ctx.executor === undefined) {
       return failureCode(
-        policy.message ?? "shell_denied: the command was refused before execution",
+        policy.message ?? "shell_blocked: the command was refused before execution",
         policy.code ?? "shell_rule_denied",
       );
     }
@@ -1352,17 +1340,7 @@ export function createRunTestsTool(deps: RunTestsDeps): Tool {
             "host_shell_requires_gate",
           );
         }
-        const env = ctx.env ?? process.env;
-        if (executorMode === "bypass" && env[HOST_SHELL_BYPASS_CONFIRMATION_ENV] !== "1") {
-          auditHostDecision(ctx, executorMode, "deny", "run_tests", argv.join(" "), {
-            reason: "bypass_confirmation_required",
-          });
-          return failureCode(
-            `host_shell_confirmation_required: em modo bypass run_tests no host exige confirmação explícita ` +
-              `(${HOST_SHELL_BYPASS_CONFIRMATION_ENV}=1)`,
-            "host_shell_confirmation_required",
-          );
-        }
+        // #714: in `bypass` the gate is a free pass — no prompt, no env var.
         if (filter !== undefined) {
           const blocked = filterOutsideProject(filter, ctx);
           if (blocked !== undefined) {

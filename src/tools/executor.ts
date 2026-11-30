@@ -28,7 +28,7 @@ import {
   type PermissionMode,
   type ToolPermissionRequest,
 } from "../permissions";
-import { AllowlistInvalidError, classifyPath, type PathClass } from "../path-class";
+import { ALLOW_INVALID, AllowlistInvalidError, classifyPath, type PathClass } from "../path-class";
 import { validateManifest } from "../sdk/tool";
 import { join, relative } from "node:path";
 import type { ToolCall, ToolDef } from "../providers/types";
@@ -453,15 +453,18 @@ export class ToolExecutor {
   }
 
   /**
-   * Gate por chamada depois do allowlist e do ceiling (PERM-01, I-01). `deny`
-   * bloqueia; `ask` consulta o aprovador injetado pela TUI/REPL/CLI.
-   * **Fail-closed**: sem aprovador, `ask` vira `deny` — a chamada nunca segue
-   * sem aprovação humana registrada. Aprovador que não pode perguntar (sem TTY,
-   * CLI não interativa, #262) lança `PermissionPendingError`: o gate audita
-   * `permission.pending` e relança, e o run para em ponto seguro (I-19).
-   * O piso fixo (`.astro/`/`protectedPaths`, redação, confinamento) é aplicado
-   * pelas próprias tools e não depende do modo; o hard-block de path (ADR-0027)
-   * roda antes da MATRIX e vale em todos os modos, `bypass` incluso.
+   * Per-call gate after the allowlist and the ceiling (PERM-01, I-01). `deny`
+   * blocks; `ask` consults the approver injected by the TUI/REPL/CLI.
+   * **Fail-closed**: without an approver, `ask` becomes `deny` — a call never
+   * proceeds without a recorded human approval. An approver that cannot ask
+   * (no TTY, non-interactive CLI, #262) throws `PermissionPendingError`: the
+   * gate audits `permission.pending` and rethrows, and the run stops at a safe
+   * point (I-19).
+   * The fixed floor (`.astro/`/`protectedPaths`, redaction, confinement) is
+   * applied by the tools themselves and does not depend on the mode; the path
+   * hard-block (ADR-0027) runs before the MATRIX in every mode, `bypass`
+   * included — except for `run_command`, whose path tokens are the tool's own
+   * ask hint (#714).
    */
   private async permissionGate(
     ctx: ToolContext,
@@ -470,24 +473,33 @@ export class ToolExecutor {
     input: unknown,
     gate: { notice?: string },
   ): Promise<ToolResult | undefined> {
-    // Hard-block de path (ADR-0027, #391 slice 1): precedência sobre a MATRIX —
-    // `hard-block` é deny em todos os modos, inclusive `bypass`.
+    // Path hard-block (ADR-0027, #391 slice 1): precedence over the MATRIX —
+    // `hard-block` is deny in every mode, `bypass` included. `run_command` is
+    // exempt here: its path tokens are classified by the tool hint (#714).
     const hardBlocked = this.hardBlockGate(ctx, call, input);
     if (hardBlocked !== undefined) return hardBlocked;
 
     const action = actionClassOf(tool, { name: call.name, input }, (path) =>
       classifyPath({ realPath: path, cwd: ctx.cwd, astroHome: resolveAstroHome(), protectedPaths: ctx.protectedPaths ?? [], artifactRoot: resolveArtifactRoot(), allowCritical: ctx.allowCritical ?? [], allowSensitive: ctx.allowSensitive ?? [] }));
     // Tool-owned policy (#599): ordered shell rules and the scanner decide before
-    // the matrix. `deny` is final in every mode; `ask` survives `ask`/`allow-edits`
-    // and `bypass` asks nothing, as before.
+    // the matrix. #714: in `bypass` a shell-class hint (`ask` from a block, or the
+    // legacy `deny` mapping) is a free pass — being in the mode is the approval.
+    // Final even in bypass: the consent deny (`shell_consent_declined`) and the
+    // typed `allow_invalid` deny (config error); they are not per-command blocks.
+    // File tools are untouched (their action is not `shell`).
     const hint = tool.permissionHint?.(input, ctx);
-    const decision: PermissionDecision = hint?.decision === "deny"
-      ? "deny"
-      : hint?.decision === "ask" && this.mode !== "bypass"
-        ? "ask"
-        : hint?.decision === "allow"
-          ? "allow"
-          : permissionDecision(this.mode, action);
+    const shellHintBypassed = this.mode === "bypass" && action === "shell" && hint !== undefined
+      && (hint.decision === "ask"
+        || hint.decision === "deny" && hint.origin !== "consent" && hint.code !== ALLOW_INVALID);
+    const decision: PermissionDecision = shellHintBypassed
+      ? "allow"
+      : hint?.decision === "deny"
+        ? "deny"
+        : hint?.decision === "ask" && this.mode !== "bypass"
+          ? "ask"
+          : hint?.decision === "allow"
+            ? "allow"
+            : permissionDecision(this.mode, action);
     let effective: PermissionDecision = decision;
     let rejectReason: string | undefined;
     let grant: "once" | "always" | undefined;
@@ -516,7 +528,8 @@ export class ToolExecutor {
         payload: { tool: call.name, stage: "gate", permissionMode: this.mode, ...record.payload },
       });
     };
-    const gateOrigin = hintDecisionOrigin(hint, this.mode);
+    // #714: a shell hint bypassed in `bypass` was decided by the mode, not by the hint.
+    const gateOrigin = shellHintBypassed ? "mode" : hintDecisionOrigin(hint, this.mode);
     decisionAudit(decision, gateOrigin, decision === "deny" && hint?.code !== undefined ? { reason: hint.code } : {});
     const grantKey = PermissionGrants.key(action, call.name);
     if (decision === "ask" && this.permissionGrants.has(grantKey) && !requiresPerCallApproval(action)) {
