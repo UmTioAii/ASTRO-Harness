@@ -44,7 +44,7 @@ const approvalsOf = (configPath: string): unknown => {
 };
 
 describe("approval vocabulary once/always/reject (#599)", () => {
-  test("toolChoice maps s/once, a/always and r/reject", () => {
+  test("toolChoice maps s/once, a/always and r/reject (file tools)", () => {
     expect(toolChoice("s")).toBe("once");
     expect(toolChoice("a")).toBe("always");
     expect(toolChoice("r")).toBe("reject");
@@ -54,20 +54,34 @@ describe("approval vocabulary once/always/reject (#599)", () => {
     expect(toolChoice("n")).toBe(false);
   });
 
-  test("both prompts name once/always/reject", () => {
-    const prompt = toolPrompt({ name: "run_command", action: "shell", mode: "ask" });
-    for (const choice of ["once", "always", "reject"]) expect(prompt).toContain(choice);
-    const perCall = toolPrompt({ name: "run_command", action: "shell", mode: "ask", perCall: true });
-    expect(perCall).toContain("[a]");
-    expect(perCall).toContain("reject");
+  test("toolChoice maps the shell prompt: a/s=once, p=always, anything else denies (#714)", () => {
+    expect(toolChoice("a", true, true)).toBe("once");
+    expect(toolChoice("s", true, true)).toBe("once");
+    expect(toolChoice("p", true, true)).toBe("always");
+    expect(toolChoice("d", true, true)).toBe(false);
+    expect(toolChoice("n", true, true)).toBe(false);
+    expect(toolChoice("r", true, true)).toBe(false); // not reject: nothing persisted
+    expect(toolChoice("S", true, true)).toBe("once"); // legacy spelling stays call-scoped
+    expect(toolChoice(null, true, true)).toBe(false); // fail-closed outside a/d/p (#546)
   });
 
-  test("the REPL accepts always for a per-call shell prompt", async () => {
-    const io = { read: async () => "a", write: () => {} };
-    const answer = await chatApprovers(io, true).approveTool!({
-      name: "run_command", action: "shell", mode: "ask", perCall: true,
-    });
-    expect(answer).toBe("always");
+  test("the shell prompt names allow once / deny once / always (project) (#714)", () => {
+    const prompt = toolPrompt({ name: "run_command", action: "shell", mode: "ask" });
+    expect(prompt).toContain("[a] allow once");
+    expect(prompt).toContain("[d] deny once");
+    expect(prompt).toContain("[p] always (project)");
+    expect(prompt).not.toContain("[s]");
+    expect(prompt).not.toContain("[r]");
+    const perCall = toolPrompt({ name: "run_command", action: "shell", mode: "ask", perCall: true });
+    expect(perCall).toContain("[p] always (project)");
+  });
+
+  test("the REPL maps p to always and a to once on a per-call shell prompt (#714)", async () => {
+    const req = { name: "run_command", action: "shell" as const, mode: "ask" as const, perCall: true };
+    const alwaysIo = { read: async () => "p", write: () => {} };
+    expect(await chatApprovers(alwaysIo, true).approveTool!(req)).toBe("always");
+    const onceIo = { read: async () => "a", write: () => {} };
+    expect(await chatApprovers(onceIo, true).approveTool!(req)).toBe("once");
   });
 });
 

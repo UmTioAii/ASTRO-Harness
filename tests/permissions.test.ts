@@ -1001,6 +1001,7 @@ describe("argumento material no pedido de aprovação (#536)", () => {
     expect(prompts[0]).toContain("rm -rf build");
     expect(prompts[0]).toContain("[REDACTED]");
     expect(prompts[0]).not.toContain(SYNTH);
-    expect(prompts[0]).toMatch(/\[s\].*\[a\].*\[r\]/);
+    // shell prompt: 3 options a/d/p, not the file-tool s/a/r (#714)
+    expect(prompts[0]).toMatch(/\[a\] allow once.*\[d\] deny once.*\[p\] always \(project\)/);
   });
 });
