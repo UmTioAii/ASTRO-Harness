@@ -166,6 +166,8 @@ export interface ApprovalDetail {
   value: string;
   /** Prefix rule an `always` decision would persist (#650); absent when it cannot save. */
   saves?: string;
+  /** Stable block code the prompt shows as `blocked:` (#714): e.g. `path_hard_blocked`; never the raw command. */
+  reason?: string;
 }
 
 /** Teto do valor de PATH exibido no prompt (#536); comando (`run_command`) nunca é elidido (#474). */
@@ -292,9 +294,14 @@ export function normalizeApprovalDetail(detail: ApprovalDetail): ApprovalDetail 
     ? detail.saves
     : undefined;
   const saves = safeSaves === undefined ? undefined : detailValue(safeSaves);
+  // Defence in depth (#714): the block reason is a stable code, never prose from the command.
+  const safeReason = detail.reason !== undefined && sanitizePromptText(detail.reason) === detail.reason
+    ? detail.reason
+    : undefined;
   return {
     kind: detail.kind,
     value: elideDetailValue(value, APPROVAL_DETAIL_MAX_CHARS),
+    ...(safeReason === undefined ? {} : { reason: safeReason }),
     ...(saves === undefined ? {} : { saves: elideDetailValue(saves, APPROVAL_DETAIL_MAX_CHARS) }),
   };
 }

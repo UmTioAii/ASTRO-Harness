@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync, type Dirent } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, parse, resolve, relative, isAbsolute, sep } from "node:path";
-import { createLexicalHardBlockPrefilter, createPathClassifier, type PathClassifier } from "../path-class";
-import { PATH_HARD_BLOCKED, resolveArtifactRoot, resolveAstroHome, setPerCallApproval, type ApprovalDetail, type PermissionMode } from "../permissions";
+import { AllowlistInvalidError, createLexicalHardBlockPrefilter, createPathClassifier, type PathClass, type PathClassifier } from "../path-class";
+import { PATH_HARD_BLOCKED, denyDisplayPath, pathCandidatesOf, resolveArtifactRoot, resolveAstroHome, setPerCallApproval, type ApprovalDetail, type PermissionMode } from "../permissions";
 import { redactSecrets } from "../sanitize-external";
 import { isSecretEnvName } from "../secrets";
 import { detectHostShells, hostShellArgv, selectHostShell } from "./host-shell";
@@ -774,12 +774,73 @@ const shellPolicyFor = (command: string, cwd: string): ShellPolicyResult =>
     externalDirectory: shellExternalDirectory,
   });
 
+/**
+ * First hard-blocked path token of the command, displayed like the old gate
+ * denial (#714). The executor's `hardBlockGate` skips `run_command`; this tool
+ * owns its tokens as an ask-with-reason. Fail-closed: a token that cannot be
+ * classified counts as hard-blocked (ADR-0027).
+ */
+function hardBlockedTokenOf(command: string, ctx: ToolContext): string | undefined {
+  const candidates = pathCandidatesOf({ name: "run_command", input: { command } });
+  if (candidates.length === 0) return undefined;
+  const classify = createPathClassifier({
+    cwd: ctx.cwd,
+    astroHome: resolveAstroHome(),
+    artifactRoot: resolveArtifactRoot(),
+    protectedPaths: ctx.protectedPaths ?? [],
+    allowCritical: ctx.allowCritical ?? [],
+    allowSensitive: ctx.allowSensitive ?? [],
+  });
+  for (const candidate of candidates) {
+    let pathClass: PathClass;
+    try {
+      pathClass = classify(candidate);
+    } catch {
+      pathClass = "hard-block"; // fail-closed (ADR-0027)
+    }
+    if (pathClass === "hard-block") return denyDisplayPath(ctx.cwd, candidate);
+  }
+  return undefined;
+}
+
 /** Policy before the permission matrix (#599); `default` keeps the matrix in charge. */
 function runCommandPolicyHint(input: unknown, ctx: ToolContext): ToolPermissionHint | undefined {
   if (shellConsent === "declined") return consentDenied();
   const command = commandOf(input);
-  const policy = command === undefined ? undefined : shellPolicyFor(command, ctx.cwd);
-  if (policy === undefined || policy.origin === "default") return undefined;
+  if (command === undefined) return undefined;
+  // #714: path tokens of the command move here from the executor's
+  // hardBlockGate (which skips run_command); a hard-block is an ask that
+  // carries its reason, so the prompt shows the full command + the block.
+  let blockedPath: string | undefined;
+  try {
+    blockedPath = hardBlockedTokenOf(command, ctx);
+  } catch (error) {
+    if (error instanceof AllowlistInvalidError) {
+      // Same typed denial the gate produced for a bad allowlist entry (I-03: entry only).
+      return {
+        decision: "deny",
+        code: error.code,
+        message: `entrada de allowlist inválida (${error.code}): ${error.entry}`,
+      };
+    }
+    // Fail-closed: a classifier error never lets the command run unreviewed.
+    return {
+      decision: "ask",
+      origin: "path_hard_blocked",
+      code: PATH_HARD_BLOCKED,
+      message: `path_hard_blocked: the command could not be classified; ask before running (${PATH_HARD_BLOCKED})`,
+    };
+  }
+  if (blockedPath !== undefined) {
+    return {
+      decision: "ask",
+      origin: "path_hard_blocked",
+      code: PATH_HARD_BLOCKED,
+      message: `path_hard_blocked: the command targets a hard-blocked path (${blockedPath}) (${PATH_HARD_BLOCKED})`,
+    };
+  }
+  const policy = shellPolicyFor(command, ctx.cwd);
+  if (policy.origin === "default") return undefined;
   if (policy.decision === "deny") {
     return {
       decision: "deny",
@@ -790,7 +851,7 @@ function runCommandPolicyHint(input: unknown, ctx: ToolContext): ToolPermissionH
   }
   // A block (#714) is an ask that carries its reason: the executor audits it
   // as `reason` and the prompt shows it.
-  if (policy.code !== undefined) {
+  if (policy.blocked === true) {
     return {
       decision: "ask",
       origin: policy.origin,
@@ -801,11 +862,21 @@ function runCommandPolicyHint(input: unknown, ctx: ToolContext): ToolPermissionH
   return { decision: policy.decision, origin: policy.origin };
 }
 
-/** Prompt detail: the whole command, plus the part that triggered a compound ask (#599). */
+/** Prompt detail: the whole command (never elided, #474), the block reason and the triggering part (#599, #714). */
 function runCommandDetail(input: unknown, ctx?: ToolContext): ApprovalDetail | undefined {
   const command = commandOf(input);
   if (command === undefined) return undefined;
   const policy = ctx === undefined ? undefined : shellPolicyFor(command, ctx.cwd);
+  // #714: the block reason rides in the detail so the prompt can show it next to the command.
+  let reason: string | undefined;
+  if (ctx !== undefined) {
+    try {
+      if (hardBlockedTokenOf(command, ctx) !== undefined) reason = PATH_HARD_BLOCKED;
+    } catch (error) {
+      if (!(error instanceof AllowlistInvalidError)) reason = PATH_HARD_BLOCKED; // fail-closed
+    }
+  }
+  if (reason === undefined && policy?.blocked === true) reason = policy.code;
   const part = policy?.trigger;
   // #650: name the prefix only when `persistShellApproval` would save it.
   const candidate = commandMode === "host" && policy !== undefined
@@ -820,7 +891,12 @@ function runCommandDetail(input: unknown, ctx?: ToolContext): ApprovalDetail | u
     ? candidate
     : undefined;
   const value = part !== undefined && part !== command.trim() ? `${command} (part: ${part})` : command;
-  return { kind: "command", value: redactSecrets(value), ...(saves === undefined ? {} : { saves }) };
+  return {
+    kind: "command",
+    value: redactSecrets(value),
+    ...(reason === undefined ? {} : { reason }),
+    ...(saves === undefined ? {} : { saves }),
+  };
 }
 
 /** Executa um comando de shell no diretório de trabalho, com timeout do manifesto. */

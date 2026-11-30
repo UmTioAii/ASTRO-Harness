@@ -711,8 +711,9 @@ describe("hard-block no gate de dispatch (ADR-0027, #391 slice 1)", () => {
     expect(asked).toBe(0); // precedência sobre o ask
   });
 
-  test("run_command com token hard-block é deny mesmo em bypass", async () => {
-    // opt-out do sandbox (#248): exercita o gate de dispatch, não o sandbox (slice 4)
+  test("run_command com token hard-block sai do gate: o hint da tool pergunta (#714)", async () => {
+    // opt-out do sandbox (#248): com o shell desligado a recusa vem do sandbox,
+    // não do hard-block — prova de que o gate de dispatch não barra mais o token.
     configureRunCommand({ sandbox: false });
     try {
       const { cwd, executor } = setup([runCommandTool], { mode: "bypass" });
@@ -721,7 +722,10 @@ describe("hard-block no gate de dispatch (ADR-0027, #391 slice 1)", () => {
         const result = await executor.run({ cwd, run: "r1", agent: "a", env: { ...process.env } },
           { id: "c1", name: "run_command", arguments: JSON.stringify({ command }) });
         expect(result.isError).toBe(true);
-        expect(result.output).toContain(HARD_BLOCKED);
+        // #714: o token hard-block não é mais deny final do gate em bypass; o hint
+        // da tool (ask/path_hard_blocked) é quem decide — aqui o shell desligado recusa.
+        expect(result.output).not.toContain(HARD_BLOCKED);
+        expect(result.output).toContain("sandbox_required_for_shell");
         expect(result.output).not.toContain(SYNTH);
       }
     } finally {

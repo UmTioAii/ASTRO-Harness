@@ -692,8 +692,12 @@ export class ToolExecutor {
    * de cada candidato do input via `classifyPath`; `hard-block` (imutável ou
    * configurável) é DENY antes da MATRIX em todos os modos, `bypass` incluso.
    * A negação cita path + classe, nunca conteúdo (I-03). `allowCritical` vem da flag de CLI (s5a) via `ctx.allowCritical`.
+   * #714: `run_command` é exceção — os path tokens do comando são do
+   * `permissionHint` da tool (ask com `path_hard_blocked`); aqui o gate fica
+   * final para todas as demais tools (file tools mantêm ADR-0027 imutável).
    */
   private hardBlockGate(ctx: ToolContext, call: ToolCall, input: unknown): ToolResult | undefined {
+    if (call.name === "run_command") return undefined;
     const candidates = pathCandidatesOf({ name: call.name, input });
     if (candidates.length === 0) return undefined;
     const astroHome = resolveAstroHome();

@@ -296,18 +296,27 @@ describe("run_command on the host by default, approved per command (#474, #599)"
     expect(allowed.output).toContain("bypass-ok");
   });
 
-  test("hard-block vence: comando que toca caminho protegido não chega ao host", async () => {
+  test("path token do comando vira ask no hint da tool (#714): negado só se a resposta negar", async () => {
     mock = installNoDockerSpawnMock();
     const mod = await isolatedRunCommand("host-hard-block");
     mod.configureRunCommand({ mode: "host" });
     const dir = cwd();
-    const { executor } = await hostExecutor(mod, { cwd: dir });
+    const { executor, requests, auditPath } = await hostExecutor(mod, { cwd: dir, approve: () => false });
     const result = await executor.run(ctxOf(dir), {
       id: "c1", name: "run_command", arguments: JSON.stringify({ command: "cat ~/.astro/vault.json" }),
     });
     expect(result.isError).toBe(true);
-    expect(result.code).toBe("path_hard_blocked");
+    // The executor gate no longer denies it: the tool hint asked and the answer denied.
+    expect(result.code).not.toBe("path_hard_blocked");
+    expect(requests).toHaveLength(1);
+    expect((requests[0] as { detail?: { value: string; reason?: string } }).detail).toMatchObject({
+      kind: "command", value: "cat ~/.astro/vault.json", reason: "path_hard_blocked",
+    });
     expect(mock.calls).toHaveLength(0);
+    const decision = auditEvents(auditPath).find((event) => event.tipo === "permission.decision");
+    expect(decision?.payload).toMatchObject({
+      name: "run_command", decision: "deny", origin: "path_hard_blocked", reason: "path_hard_blocked",
+    });
   });
 
   test("saída do host é redigida antes de voltar ao modelo", async () => {
@@ -605,7 +614,8 @@ describe("run_command path tokens live in the tool hint, not the executor gate (
     expect(denied.code).not.toBe("path_hard_blocked");
     expect(deniedHost.requests).toHaveLength(1);
     expect(mock.calls.filter((cmd) => cmd[0] !== "docker")).toHaveLength(1); // nothing new spawned
-    const decision = auditEvents(deniedHost.auditPath).find((event) => event.tipo === "permission.decision");
+    const decision = auditEvents(deniedHost.auditPath)
+      .find((event) => event.tipo === "permission.decision" && (event.payload as { decision?: string }).decision === "deny");
     expect(decision?.payload).toMatchObject({
       name: "run_command", decision: "deny", origin: "path_hard_blocked", reason: "path_hard_blocked",
     });
