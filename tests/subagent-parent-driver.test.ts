@@ -317,3 +317,162 @@ describe("ParentDriver wake audit and parent-turn failures (#709)", () => {
     expect(auditText).not.toContain(attempts[0]!);
   });
 });
+
+describe("ParentDriver review regressions (#709)", () => {
+  test("user failures reject with closed static errors without retaining provider or prompt canaries", async () => {
+    const secret = ["s", "k", "-"].join("") + "live-user-review-0123456789abcdef";
+    const canaries = ["PROMPT_FRAGMENT_CANARY", "PROVIDER_TEXT_CANARY", secret];
+    const original = Object.assign(new Error(canaries.join(" ")), {
+      code: "budget_exceeded",
+      prompt: canaries[0],
+      provider: canaries[1],
+    });
+    const { driver } = await makeDriver({
+      submitUser: (prompt) => {
+        if (prompt === "raw") throw original;
+        if (prompt === "abort") throw Object.assign(new Error(canaries.join(" ")), { name: "AbortError" });
+        throw { get code(): never { throw new Error(canaries.join(" ")); } };
+      },
+      submitSynthetic: () => {},
+    });
+    const settled = await Promise.allSettled([
+      driver.submitUser("raw"),
+      driver.submitUser("abort"),
+      driver.submitUser("hostile"),
+    ]);
+    const reasons = settled.map((row) => row.status === "rejected" ? row.reason : undefined);
+    expect(reasons.map((reason) => ({
+      name: (reason as { name?: unknown })?.name,
+      code: (reason as { code?: unknown })?.code,
+      message: (reason as { message?: unknown })?.message,
+    }))).toEqual([
+      { name: "ParentDriverError", code: "budget_exceeded", message: "parent turn failed: budget_exceeded" },
+      { name: "ParentDriverError", code: "aborted", message: "parent turn aborted" },
+      { name: "ParentDriverError", code: "failed", message: "parent turn failed" },
+    ]);
+    expect(reasons[0]).not.toBe(original);
+    expect(reasons[0]).not.toHaveProperty("cause");
+    expect(reasons[0]).not.toHaveProperty("prompt");
+    expect(reasons[0]).not.toHaveProperty("provider");
+    for (const reason of reasons) {
+      const properties = Object.getOwnPropertyNames(reason as object)
+        .map((name) => String((reason as Record<string, unknown>)[name])).join("\n");
+      const exposed = `${String(reason)}\n${JSON.stringify(reason)}\n${properties}`;
+      for (const canary of canaries) expect(exposed).not.toContain(canary);
+    }
+  });
+
+  test("a throwing wake-error accessor still produces a closed audit pair and no rejection", async () => {
+    const canary = "THROWING_WAKE_CODE_ACCESSOR_CANARY";
+    const audits: ParentWakeAuditEvent[] = [];
+    const { driver, inbox } = await makeDriver({
+      submitUser: () => {},
+      submitSynthetic: () => {
+        throw { get code(): never { throw new Error(canary); } };
+      },
+      audit: (event) => { audits.push(event); },
+    });
+    const notification = record(inbox, "child", 1);
+    driver.enqueue(notification.record);
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => { unhandled.push(reason); };
+    process.on("unhandledRejection", onUnhandled);
+    let caught: unknown;
+    try {
+      try { await driver.pump(); } catch (error) { caught = error; }
+      await flush();
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+    expect({
+      caught: caught === undefined ? undefined : String(caught),
+      unhandled: unhandled.map((reason) => String(reason)),
+      auditStatuses: audits.map((event) => event.status),
+      auditCode: audits.at(-1)?.code,
+      state: notification.record.state,
+    }).toEqual({
+      caught: undefined,
+      unhandled: [],
+      auditStatuses: ["started", "deferred"],
+      auditCode: "failed",
+      state: "deferred",
+    });
+  });
+
+  test("qualified wake-failed records precede continuously replenished overflow", async () => {
+    const batches: { sessionID: string; generation: number }[][] = [];
+    let emitOverflow = (): void => {};
+    const { driver, inbox } = await makeDriver({
+      submitUser: () => {},
+      submitSynthetic: (prompt) => {
+        batches.push(wakeIDs(prompt));
+        if (batches.length === 1) throw Object.assign(new Error("first wake failed"), { code: "failed" });
+        if (batches.length <= 4) emitOverflow();
+      },
+    });
+    const failed = record(inbox, "failed-first", 1);
+    driver.enqueue(failed.record);
+    await driver.pump();
+    for (let index = 0; index < 64; index += 1) {
+      const item = record(inbox, `passive-${index}`, 1);
+      if (item.deliver) driver.enqueue(item.record);
+    }
+    let next = 64;
+    emitOverflow = () => {
+      for (let index = 0; index < 32; index += 1) {
+        const item = record(inbox, `passive-${next}`, 1);
+        next += 1;
+        if (item.deliver) driver.enqueue(item.record);
+      }
+    };
+    driver.noteSubagentCall();
+    await driver.pump();
+    expect(batches.length).toBeGreaterThanOrEqual(3);
+    expect(batches[2]?.some((row) => row.sessionID === "failed-first")).toBe(true);
+    expect(failed.record.state).toBe("delivered");
+  });
+
+  test("foreign, stale, forged and delivered records cannot wake or duplicate delivery", async () => {
+    const prompts: string[] = [];
+    const { driver, inbox } = await makeDriver({
+      submitUser: () => {},
+      submitSynthetic: (prompt) => { prompts.push(prompt); },
+    });
+    const { createParentInbox } = await import("../src/subagents/delivery");
+    const foreign = record(await createParentInbox("foreign"), "foreign", 1).record;
+    const stale = record(await createParentInbox("parent"), "stale", 1).record;
+    const forgedSource = record(inbox, "forged", 1).record;
+    const forged = { ...forgedSource } as OutcomeRecord;
+    const delivered = record(inbox, "already-delivered", 1).record;
+    inbox.delivered(delivered);
+    const valid = record(inbox, "valid", 1).record;
+    for (const item of [foreign, stale, forged, delivered, valid, valid]) driver.enqueue(item);
+    await driver.pump();
+    expect(prompts).toHaveLength(1);
+    expect(wakeIDs(prompts[0]!)).toEqual([{ sessionID: "valid", generation: 1 }]);
+    expect(valid.state).toBe("delivered");
+    expect(foreign.state).toBe("inbox-claimed");
+    expect(stale.state).toBe("inbox-claimed");
+    expect(forgedSource.state).toBe("inbox-claimed");
+  });
+
+  test("a throwing audit callback preserves delivery and the sanitized audit content", async () => {
+    const canary = "AUDIT_CALLBACK_CANARY";
+    const audits: ParentWakeAuditEvent[] = [];
+    const { driver, inbox } = await makeDriver({
+      submitUser: () => {},
+      submitSynthetic: () => {},
+      audit: (event) => {
+        audits.push(event);
+        throw new Error(canary);
+      },
+    });
+    const notification = record(inbox, "child", 3);
+    driver.enqueue(notification.record);
+    await driver.pump();
+    expect(notification.record.state).toBe("delivered");
+    expect(audits.map((event) => event.status)).toEqual(["started", "delivered"]);
+    expect(audits[1]).toMatchObject({ outcomes: [{ sessionID: "child", generation: 3 }] });
+    expect(JSON.stringify(audits)).not.toContain(canary);
+  });
+});
