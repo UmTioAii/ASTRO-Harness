@@ -12,7 +12,7 @@ import {
 import { looksLikeSecret } from "../secrets";
 import { redactSecrets } from "../sanitize-external";
 import { join } from "node:path";
-import { profileFromEnv, referenceRuntimeFromEnvProfile } from "./profiles";
+import { loadProfileStore, profileStoreFromConfig, resolveEffectiveConfig } from "./profiles";
 
 export type ReferenceKind = "model" | "provider" | "credential" | "profile";
 export type ReferenceLayer = "project" | "global" | "store";
@@ -47,6 +47,9 @@ export interface ReferenceSourceSet {
     readonly envProvider?: string;
     readonly ignoreStoredSelection: boolean;
     readonly selectedModel?: string;
+    /** Effective root composition retained for unqualified delegation targets. */
+    readonly composedModel?: string;
+    readonly composedProvider?: string;
     /** Named execution target used at actual delegation; absent keeps startup entry semantics. */
     readonly selectedAgent?: string;
   };
@@ -141,36 +144,26 @@ export function readReferenceSources(options: ReadReferenceSourcesOptions): Refe
   const useGlobal = env.ASTRO_NO_GLOBAL_CONFIG !== "1" && options.noGlobalConfig !== true;
   const globalPath = globalConfigPath(env);
   const global = useGlobal && existsSync(globalPath) ? readLayer(globalPath, "global") : undefined;
-  let store: ReferenceSourceLayer | undefined;
-  if (useGlobal) {
-    if (global !== undefined) {
-      store = {
-        layer: "store",
-        source: global.source,
-        value: { activeProfileId: global.value.activeProfileId },
-        includeProviders: false,
-      };
-    } else {
-      const legacyPath = join(astroHomePath(env), "providers.json");
-      if (existsSync(legacyPath)) {
-        store = { layer: "store", source: legacyPath, value: loadConfigRaw(legacyPath), includeProviders: true };
-      }
-    }
-  }
+  const legacyPath = join(astroHomePath(env), "providers.json");
+  const hasLegacy = useGlobal && global === undefined && existsSync(legacyPath);
+  const store = global !== undefined
+    ? profileStoreFromConfig(global.source)
+    : hasLegacy ? loadProfileStore(legacyPath) : { version: 1 as const, profiles: [] };
+  const storeSource = global?.source ?? legacyPath;
   const ignoreStoredSelection = options.ignoreStoredSelection === true;
-  const envProfile = profileFromEnv(env);
-  return {
-    ...(project === undefined ? {} : { project }),
-    ...(global === undefined ? {} : { global }),
-    ...(store === undefined ? {} : { store }),
-    ...(envProfile === undefined ? {} : { runtime: referenceRuntimeFromEnvProfile(envProfile) }),
-    selection: {
-      ...(options.provider === undefined ? {} : { providerFlag: options.provider }),
-      ...(!ignoreStoredSelection && typeof env.ASTRO_PROVIDER === "string" ? { envProvider: env.ASTRO_PROVIDER } : {}),
-      ignoreStoredSelection,
-      ...(options.selectedModel === undefined ? {} : { selectedModel: options.selectedModel }),
-    },
-  };
+  const effective = resolveEffectiveConfig({
+    ...(project === undefined ? {} : { project: project.value }),
+    ...(global === undefined ? {} : { global: global.value }),
+    projectPath: options.configPath,
+    store,
+    storeSource,
+    ...(options.provider === undefined ? {} : { providerFlag: options.provider }),
+    ...(ignoreStoredSelection ? { ignoreStoredSelection: true } : {}),
+    ...(options.selectedModel === undefined ? {} : { selectedModel: options.selectedModel }),
+    deferReferenceErrors: true,
+    env,
+  });
+  return effective.references.sources;
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -232,10 +225,13 @@ export function inventoryReferences(sources: ReferenceSourceSet): ReferenceInven
   const selectedAgent = selection.selectedAgent === undefined ? agent : record(agents[selectedAgentName]) ?? {};
   const mainPoolName = typeof agent.profile === "string" ? agent.profile : undefined;
   const mainPool = mainPoolName === undefined ? undefined : record(pools[mainPoolName]);
-  const inheritedModel = typeof agent.model === "string"
-    ? agent.model
-    : typeof mainPool?.model === "string" ? mainPool.model : undefined;
   const profileName = typeof selectedAgent.profile === "string" ? selectedAgent.profile : undefined;
+  const hasExplicitTarget = selection.selectedAgent !== undefined
+    && (typeof selectedAgent.model === "string" || profileName !== undefined);
+  const inheritedModel = selection.selectedAgent !== undefined && !hasExplicitTarget && selection.composedModel !== undefined
+    ? selection.composedModel
+    : typeof agent.model === "string" ? agent.model
+    : typeof mainPool?.model === "string" ? mainPool.model : undefined;
   const selectedPool = profileName === undefined ? undefined : record(pools[profileName]);
   const declaredModel = typeof selectedAgent.model === "string"
     ? selectedAgent.model
@@ -248,7 +244,8 @@ export function inventoryReferences(sources: ReferenceSourceSet): ReferenceInven
     ? selection.providerFlag ?? selection.envProvider
       ?? (selection.ignoreStoredSelection || profileName !== undefined ? undefined : activeProfileId)
     : undefined;
-  const selectedProvider = override ?? projectProvider;
+  const selectedProvider = override
+    ?? (selection.selectedAgent !== undefined && !hasExplicitTarget ? selection.composedProvider ?? projectProvider : projectProvider);
   const currentId = declaredModel !== undefined && projectProvider !== undefined
     ? declaredModel.slice(projectProvider.length + 1)
     : undefined;

@@ -692,18 +692,36 @@ function frozenRuntimeWithForwarding(
   return { ...runtime, audit, ledger };
 }
 
+function legacyCredentialPointer(
+  references: Pick<ReferenceInventory, "sources">,
+  pointer: string,
+): string | undefined {
+  const parts = pointer.split("/");
+  if (parts[1] !== "providers" || parts.length !== 4) return undefined;
+  const provider = parts[2]!.replaceAll("~1", "/").replaceAll("~0", "~");
+  const profiles = references.sources.store?.value.profiles;
+  if (!Array.isArray(profiles)) return undefined;
+  const index = profiles.findIndex((profile) =>
+    typeof profile === "object" && profile !== null && (profile as { id?: unknown }).id === provider);
+  return index < 0 ? undefined : `/profiles/${index}/${parts[3]}`;
+}
+
 function referenceFailure(
   references: Pick<ReferenceInventory, "descriptors" | "sources">,
   input: { kind: ReferenceKind; pointer: string; displayRef: string | undefined; reason: ReferenceReason },
 ): BrokenReferenceError {
   const candidates = references.descriptors.filter((descriptor) => descriptor.executable && descriptor.kind === input.kind);
   const exact = candidates.find((descriptor) => descriptor.pointer === input.pointer
-    && (input.displayRef === undefined || descriptor.displayRef === input.displayRef));
+    && (input.kind === "credential" || input.displayRef === undefined || descriptor.displayRef === input.displayRef));
+  const identityPointer = input.kind === "credential" ? legacyCredentialPointer(references, input.pointer) : undefined;
+  const identity = identityPointer === undefined
+    ? undefined
+    : candidates.find((descriptor) => descriptor.pointer === identityPointer);
   const field = input.pointer.split("/").at(-1);
   const sameField = input.kind === "credential"
     ? candidates.filter((descriptor) => descriptor.pointer.endsWith(`/${field}`))
     : [];
-  const existing = exact
+  const existing = exact ?? identity
     ?? (sameField.length === 1 ? sameField[0] : sameField.find((descriptor) => descriptor.displayRef === input.displayRef));
   const source = existing?.source
     ?? references.sources.project?.source
@@ -955,7 +973,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     ? config.agents?.[config.agent.entryAgent ?? "planner"]
     : undefined;
   const credentialModel = entryAgent === undefined ? baseModel : registry.resolveModel(entryAgent);
-  const credentialProfile = entryAgent?.profile ?? baseProfile;
+  const credentialProfile = entryAgent === undefined ? baseProfile : entryAgent.profile;
   assertCredentialAvailable(effective, config, credentialModel, env, credentialProfile);
   const usedProvider = baseModel.provider;
   const usedIdentity = providerIdentity(config, usedProvider);

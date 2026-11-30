@@ -1113,6 +1113,8 @@ export function resolveEffectiveConfig(input: {
       ...(input.providerFlag === undefined ? {} : { providerFlag: input.providerFlag }),
       ...(input.ignoreStoredSelection === true || selector === undefined ? {} : { envProvider: selector }),
       ignoreStoredSelection: input.ignoreStoredSelection === true,
+      composedModel: modelRef,
+      composedProvider: activeProvider,
       ...(input.selectedModel === undefined ? {} : { selectedModel: input.selectedModel }),
     },
   };

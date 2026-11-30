@@ -492,8 +492,8 @@ test("keeps unselected env profiles out of direct and loaded inventories", async
   });
   const direct = inventoryReferences(readReferenceSources({ configPath, env, provider: "p" }));
   const loaded = loadEffectiveConfig(configPath, { env, provider: "p", deferReferenceErrors: true });
-  const directProvider = direct.descriptors.find((entry) => entry.pointer === "/models/1/provider");
-  const loadedProvider = loaded.references.descriptors.find((entry) => entry.pointer === "/models/1/provider");
+  const directProvider = direct.descriptors.find((entry) => entry.pointer === "/models/2/provider");
+  const loadedProvider = loaded.references.descriptors.find((entry) => entry.pointer === "/models/2/provider");
   expect(direct.selectedProvider).toBe(loaded.references.selectedProvider);
   expect(loaded.references.selectedProvider).toBe("p");
   expect(directProvider?.reason).toBe(loadedProvider?.reason);
