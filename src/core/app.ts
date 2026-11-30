@@ -86,6 +86,7 @@ import {
   BrokenReferenceError,
   inventoryReferences,
   type ReferenceDescriptor,
+  type ReferenceInventory,
   type ReferenceKind,
   type ReferenceReason,
 } from "../providers/references";
@@ -692,22 +693,28 @@ function frozenRuntimeWithForwarding(
 }
 
 function referenceFailure(
-  effective: EffectiveConfig,
+  references: Pick<ReferenceInventory, "descriptors" | "sources">,
   input: { kind: ReferenceKind; pointer: string; displayRef: string | undefined; reason: ReferenceReason },
 ): BrokenReferenceError {
-  const existing = effective.references.descriptors.find((descriptor) =>
-    descriptor.executable && descriptor.kind === input.kind && descriptor.pointer === input.pointer
+  const candidates = references.descriptors.filter((descriptor) => descriptor.executable && descriptor.kind === input.kind);
+  const exact = candidates.find((descriptor) => descriptor.pointer === input.pointer
     && (input.displayRef === undefined || descriptor.displayRef === input.displayRef));
+  const field = input.pointer.split("/").at(-1);
+  const sameField = input.kind === "credential"
+    ? candidates.filter((descriptor) => descriptor.pointer.endsWith(`/${field}`))
+    : [];
+  const existing = exact
+    ?? (sameField.length === 1 ? sameField[0] : sameField.find((descriptor) => descriptor.displayRef === input.displayRef));
   const source = existing?.source
-    ?? effective.references.sources.project?.source
-    ?? effective.references.sources.global?.source
-    ?? effective.references.sources.store?.source
+    ?? references.sources.project?.source
+    ?? references.sources.global?.source
+    ?? references.sources.store?.source
     ?? "astro.config.json";
   const descriptor: ReferenceDescriptor & { reason: ReferenceReason } = {
     kind: input.kind,
     layer: existing?.layer ?? "project",
     source,
-    pointer: input.pointer,
+    pointer: existing?.pointer ?? input.pointer,
     displayRef: existing?.displayRef ?? input.displayRef,
     executable: true,
     reason: input.reason,
@@ -722,8 +729,8 @@ function assertModelReference(
   pointer = "/agent/model",
 ): ModelEntry {
   const model = registry.get(ref);
-  if (model === undefined) throw referenceFailure(effective, { kind: "model", pointer, displayRef: ref, reason: "missing" });
-  if (model.status !== "active") throw referenceFailure(effective, { kind: "model", pointer, displayRef: ref, reason: "inactive" });
+  if (model === undefined) throw referenceFailure(effective.references, { kind: "model", pointer, displayRef: ref, reason: "missing" });
+  if (model.status !== "active") throw referenceFailure(effective.references, { kind: "model", pointer, displayRef: ref, reason: "inactive" });
   return model;
 }
 
@@ -733,6 +740,7 @@ function assertCredentialAvailable(
   model: ModelEntry,
   env: Record<string, string | undefined>,
   profileName: string | undefined,
+  references: Pick<ReferenceInventory, "descriptors" | "sources"> = effective.references,
 ): void {
   const provider = config.providers[model.provider];
   if (provider === undefined) return;
@@ -746,16 +754,16 @@ function assertCredentialAvailable(
     try {
       value = resolveCredentialValue(provider.credentialRef, env, new Vault(vaultPath(env)));
     } catch {
-      throw referenceFailure(effective, { kind: "credential", pointer, displayRef: provider.credentialRef, reason: "missing" });
+      throw referenceFailure(references, { kind: "credential", pointer, displayRef: provider.credentialRef, reason: "missing" });
     }
     if (value === undefined || value.length === 0) {
-      throw referenceFailure(effective, { kind: "credential", pointer, displayRef: provider.credentialRef, reason: "missing" });
+      throw referenceFailure(references, { kind: "credential", pointer, displayRef: provider.credentialRef, reason: "missing" });
     }
   }
   if (isCodexOAuth(provider)) {
     const credentialsPath = providerCredentialRefFor(provider);
     if (credentialsPath === undefined || !existsSync(credentialsPath)) {
-      throw referenceFailure(effective, {
+      throw referenceFailure(references, {
         kind: "credential",
         pointer: `/providers/${pointerName}/credentialsPath`,
         displayRef: credentialsPath,
@@ -943,7 +951,12 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
   if (model === undefined) model = assertModelReference(effective, registry, configuredModelRef);
   const baseModel = resumedModel ?? model;
   const baseProfile = resumedProfile ?? (opts.model === undefined ? config.agent.profile : undefined);
-  assertCredentialAvailable(effective, config, baseModel, env, baseProfile);
+  const entryAgent = opts.resume === undefined && multiAgentRun
+    ? config.agents?.[config.agent.entryAgent ?? "planner"]
+    : undefined;
+  const credentialModel = entryAgent === undefined ? baseModel : registry.resolveModel(entryAgent);
+  const credentialProfile = entryAgent?.profile ?? baseProfile;
+  assertCredentialAvailable(effective, config, credentialModel, env, credentialProfile);
   const usedProvider = baseModel.provider;
   const usedIdentity = providerIdentity(config, usedProvider);
   const { providerSource: usedSource, providerSelection: usedSelection } = providerIdentityFor(effective, usedProvider);
@@ -1020,20 +1033,24 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
   const pool = config.modelPool ?? {};
   if (Object.keys(pool).length > 0) {
     const profiles: ProfileChainEntry[] = Object.entries(pool).map(([name, profile]) => {
-      const profileModel = registry.resolveProfile(name);
-      const profileProvider = config.providers[profileModel.provider];
+      const providerName = profile.model.split("/")[0]!;
+      const profileProvider = config.providers[providerName];
       const credentialRef = profileProvider === undefined ? undefined : providerCredentialRefFor(profileProvider);
       let chain: Provider | undefined;
       return {
         name,
-        model: profileModel.id,
-        provider: profileModel.provider,
+        model: profile.model.slice(providerName.length + 1),
+        provider: providerName,
         fallback: profile.fallback ?? [],
         ...(credentialRef === undefined ? {} : { credentialRef }),
-        ...(profileProvider === undefined ? {} : { accountRef: providerAccountRefFor(profileModel.provider, profileProvider) }),
-        create: () => (chain ??= providerChain(
-          config, profileModel, env, loaded.providerFactories, audit, run, ledger, quotaLimits, name, approveSwap, () => activeAgent.name, priceOf,
-        )),
+        ...(profileProvider === undefined ? {} : { accountRef: providerAccountRefFor(providerName, profileProvider) }),
+        create: () => {
+          const profileModel = registry.resolveProfile(name);
+          chain ??= providerChain(
+            config, profileModel, env, loaded.providerFactories, audit, run, ledger, quotaLimits, name, approveSwap, () => activeAgent.name, priceOf,
+          );
+          return chain;
+        },
       };
     });
     // Sem defaultProfile: só `req.profile` roteia; agent nomeado sem profile
@@ -1102,6 +1119,13 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     effectiveProvider = withCache(effectiveProvider, scopeForRequest);
   }
 
+  let delegatedReferenceError: BrokenReferenceError | undefined;
+  const guardDelegatedReference = (provider: Provider): Provider => ({
+    complete: async (req, signal) => {
+      if (delegatedReferenceError !== undefined) throw delegatedReferenceError;
+      return provider.complete(req, signal);
+    },
+  });
   // Provider por modelo do agent (F-31d): o multi-agent troca de modelo e precisa
   // falar com o provider certo, não com o do modelo de entrada. Agents com
   // profile usam o wrapper da pool (roteia por `req.profile`).
@@ -1125,13 +1149,13 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
    */
   const providerFor = (m: ModelEntry, profile?: string, routing?: ModelRouting): Provider => {
     const base = providerForModel(m, profile);
-    if (routing === undefined || profile !== undefined) return base;
-    return createRoutedProvider({
+    if (routing === undefined || profile !== undefined) return guardDelegatedReference(base);
+    return guardDelegatedReference(createRoutedProvider({
       routing,
       fallback: m,
       resolve: (key) => registry.require(key),
       providerFor: (target) => providerForModel(target),
-    });
+    }));
   };
   /**
    * Provider escopado ao run do filho (A11): locks, fallback e move usam o
@@ -1257,6 +1281,27 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
   toolsByName.set("spawn_agent", createSpawnAgentTool(spawnDeps));
   // #602: the only door to the opt-in child-to-child bus; deny by default (I-01).
   toolsByName.set("agent_message", createAgentMessageTool({ bus: () => childBus }));
+  const inventoryForAgent = (agent: string): ReferenceInventory => inventoryReferences({
+    ...effective.references.sources,
+    selection: { ...effective.references.sources.selection, selectedAgent: agent },
+  });
+  const assertAgentReferences = (agent: string): ReferenceInventory => {
+    const inventory = inventoryForAgent(agent);
+    assertExecutableReferences(inventory);
+    return inventory;
+  };
+  const resolveAgentTarget = (agent: string) => {
+    try {
+      const inventory = assertAgentReferences(agent);
+      const target = registry.requireAgent(agent);
+      const targetModel = registry.resolveModel(target);
+      assertCredentialAvailable(effective, config, targetModel, env, target.profile, inventory);
+      return { target, targetModel };
+    } catch (error) {
+      if (error instanceof BrokenReferenceError) delegatedReferenceError = error;
+      throw error;
+    }
+  };
   // C4 (#58): delegação síncrona e isolada; o filho não herda mensagens do pai.
   const taskDeps: TaskToolDeps = {
     audit,
@@ -1267,16 +1312,14 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     activeAccounts: () => activeByAccount(ledger),
     activeCount: () => activeLocks(ledger).filter((lock) => lock.run === redactSecrets(run)).length,
     accountOf: (agent) => {
-      const target = registry.requireAgent(agent);
-      const targetModel = registry.resolveModel(target);
+      const { targetModel } = resolveAgentTarget(agent);
       const provider = config.providers[targetModel.provider];
       return provider === undefined
         ? `provider:${targetModel.provider}`
         : providerAccountRefFor(targetModel.provider, provider);
     },
     delegate: async ({ agent, prompt, fromAgent, step, maxSteps, signal, bus, callerAllow, callerPermission }) => {
-      const target = registry.requireAgent(agent);
-      const targetModel = registry.resolveModel(target);
+      const { target, targetModel } = resolveAgentTarget(agent);
       // A11: sem spawn.parallel o filho compartilha a conta já travada pelo
       // chamador; com a flag, o filho de outra conta adquire a sua (ADR-0037).
       const parentAccount = currentAccount() ?? providerAccountRefFor(model.provider, config.providers[model.provider]!);

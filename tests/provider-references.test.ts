@@ -350,7 +350,7 @@ test("matches ephemeral env metadata between direct sources and loader", async (
   config.models = [model("openai", "gpt-4o")];
   config.agent.model = "openai/gpt-4o";
   writeFileSync(configPath, JSON.stringify(config));
-  const secret = "sk-direct-reader-parity-canary";
+  const secret = "unit-test-direct-reader-parity-canary";
   const env = testEnv({
     ASTRO_HOME: home,
     ASTRO_PROVIDER: "openai",

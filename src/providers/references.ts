@@ -12,6 +12,7 @@ import {
 import { looksLikeSecret } from "../secrets";
 import { redactSecrets } from "../sanitize-external";
 import { join } from "node:path";
+import { profileFromEnv, referenceRuntimeFromEnvProfile } from "./profiles";
 
 export type ReferenceKind = "model" | "provider" | "credential" | "profile";
 export type ReferenceLayer = "project" | "global" | "store";
@@ -46,6 +47,8 @@ export interface ReferenceSourceSet {
     readonly envProvider?: string;
     readonly ignoreStoredSelection: boolean;
     readonly selectedModel?: string;
+    /** Named execution target used at actual delegation; absent keeps startup entry semantics. */
+    readonly selectedAgent?: string;
   };
 }
 
@@ -155,10 +158,12 @@ export function readReferenceSources(options: ReadReferenceSourcesOptions): Refe
     }
   }
   const ignoreStoredSelection = options.ignoreStoredSelection === true;
+  const envProfile = profileFromEnv(env);
   return {
     ...(project === undefined ? {} : { project }),
     ...(global === undefined ? {} : { global }),
     ...(store === undefined ? {} : { store }),
+    ...(envProfile === undefined ? {} : { runtime: referenceRuntimeFromEnvProfile(envProfile) }),
     selection: {
       ...(options.provider === undefined ? {} : { providerFlag: options.provider }),
       ...(!ignoreStoredSelection && typeof env.ASTRO_PROVIDER === "string" ? { envProvider: env.ASTRO_PROVIDER } : {}),
@@ -221,19 +226,28 @@ export function inventoryReferences(sources: ReferenceSourceSet): ReferenceInven
   const pools = record(merged.modelPool) ?? {};
   const agent = record(merged.agent) ?? {};
   const agents = record(merged.agents) ?? {};
-  const profileName = typeof agent.profile === "string" ? agent.profile : undefined;
-  const selectedPool = profileName === undefined ? undefined : record(pools[profileName]);
-  const declaredModel = typeof agent.model === "string"
+  const selection = sources.selection;
+  const selectedAgentName = selection.selectedAgent
+    ?? (typeof agent.entryAgent === "string" ? agent.entryAgent : "planner");
+  const selectedAgent = selection.selectedAgent === undefined ? agent : record(agents[selectedAgentName]) ?? {};
+  const mainPoolName = typeof agent.profile === "string" ? agent.profile : undefined;
+  const mainPool = mainPoolName === undefined ? undefined : record(pools[mainPoolName]);
+  const inheritedModel = typeof agent.model === "string"
     ? agent.model
-    : typeof selectedPool?.model === "string" ? selectedPool.model : undefined;
+    : typeof mainPool?.model === "string" ? mainPool.model : undefined;
+  const profileName = typeof selectedAgent.profile === "string" ? selectedAgent.profile : undefined;
+  const selectedPool = profileName === undefined ? undefined : record(pools[profileName]);
+  const declaredModel = typeof selectedAgent.model === "string"
+    ? selectedAgent.model
+    : typeof selectedPool?.model === "string" ? selectedPool.model : inheritedModel;
   const projectProvider = declaredModel === undefined ? undefined : providerOf(declaredModel, providers);
   const activeProfileId = typeof sources.store?.value.activeProfileId === "string"
     ? sources.store.value.activeProfileId
     : undefined;
-  const selection = sources.selection;
-  const override = selection.providerFlag
-    ?? selection.envProvider
-    ?? (selection.ignoreStoredSelection || profileName !== undefined ? undefined : activeProfileId);
+  const override = selection.selectedAgent === undefined
+    ? selection.providerFlag ?? selection.envProvider
+      ?? (selection.ignoreStoredSelection || profileName !== undefined ? undefined : activeProfileId)
+    : undefined;
   const selectedProvider = override ?? projectProvider;
   const currentId = declaredModel !== undefined && projectProvider !== undefined
     ? declaredModel.slice(projectProvider.length + 1)
@@ -244,12 +258,11 @@ export function inventoryReferences(sources: ReferenceSourceSet): ReferenceInven
     ?? active[0]
     ?? candidates.find((entry) => record(entry)?.id === currentId)
     ?? candidates[0];
-  const selectedModel = selection.selectedModel
+  const selectedModel = (selection.selectedAgent === undefined ? selection.selectedModel : undefined)
     ?? (profileName !== undefined || selectedProvider === projectProvider ? declaredModel : undefined)
     ?? (chosen === undefined && selectedProvider !== undefined ? `${selectedProvider}/${currentId ?? ""}` : modelKey(chosen));
 
-  const selectedAgentName = typeof agent.entryAgent === "string" ? agent.entryAgent : "planner";
-  const customModel = selection.selectedModel !== undefined;
+  const customModel = selection.selectedAgent === undefined && selection.selectedModel !== undefined;
   const selectedModels = new Set<string>(selectedModel === undefined ? [] : [selectedModel]);
   const selectedProfiles = new Set<string>();
   const addProfile = (name: string): void => {
@@ -262,11 +275,11 @@ export function inventoryReferences(sources: ReferenceSourceSet): ReferenceInven
     }
   };
   if (!customModel && profileName !== undefined) addProfile(profileName);
-  const selectedAgent = record(agents[selectedAgentName]);
-  if (!customModel && selectedAgent !== undefined) {
-    if (typeof selectedAgent.profile === "string") addProfile(selectedAgent.profile);
-    if (typeof selectedAgent.model === "string") selectedModels.add(selectedAgent.model);
-    const routing = record(selectedAgent.modelRouting);
+  const selectedNamedAgent = record(agents[selectedAgentName]);
+  if (!customModel && selectedNamedAgent !== undefined) {
+    if (typeof selectedNamedAgent.profile === "string") addProfile(selectedNamedAgent.profile);
+    if (typeof selectedNamedAgent.model === "string") selectedModels.add(selectedNamedAgent.model);
+    const routing = record(selectedNamedAgent.modelRouting);
     for (const key of ["cheapModel", "strongModel"] as const) {
       const ref = routing?.[key];
       if (typeof ref === "string") selectedModels.add(ref);
@@ -326,11 +339,11 @@ export function inventoryReferences(sources: ReferenceSourceSet): ReferenceInven
     const mainShadowed = layer.layer === "global" && (record(project?.agent)?.model !== undefined || record(project?.agent)?.profile !== undefined);
     if (typeof main?.model === "string") {
       push({ kind: "model", layer: layer.layer, source: layer.source, pointer: safePointer("agent", "model"), value: main.model,
-        executable: !mainShadowed && selectedModel === main.model, reason: modelReason(main.model) });
+        executable: !mainShadowed && selection.selectedAgent === undefined && selectedModel === main.model, reason: modelReason(main.model) });
     }
     if (typeof main?.profile === "string") {
       push({ kind: "profile", layer: layer.layer, source: layer.source, pointer: safePointer("agent", "profile"), value: main.profile,
-        executable: !mainShadowed && !customModel && selectedProfiles.has(main.profile), reason: profileReason(main.profile) });
+        executable: !mainShadowed && selection.selectedAgent === undefined && !customModel && selectedProfiles.has(main.profile), reason: profileReason(main.profile) });
     }
     const named = record(raw.agents) ?? {};
     for (const [name, value] of Object.entries(named)) {
@@ -394,8 +407,56 @@ export function inventoryReferences(sources: ReferenceSourceSet): ReferenceInven
       }
     }
   }
+  if (sources.store?.includeProviders === true) {
+    const store = sources.store;
+    if (Array.isArray(store.value.profiles)) {
+      store.value.profiles.forEach((value, profileIndex) => {
+        const profile = record(value);
+        if (typeof profile?.id !== "string") return;
+        const executable = selectedProviders.has(profile.id) && !providerShadowed(store, profile.id);
+        for (const field of ["credentialRef", "credentialsPath"] as const) {
+          const ref = profile[field];
+          if (typeof ref === "string") push({ kind: "credential", layer: "store", source: store.source,
+            pointer: safePointer("profiles", profileIndex, field), value: ref, executable });
+        }
+        if (Array.isArray(profile.fallback)) {
+          profile.fallback.forEach((target, index) => {
+            if (typeof target === "string") push({ kind: "provider", layer: "store", source: store.source,
+              pointer: safePointer("profiles", profileIndex, "fallback", index), value: target, executable, reason: providerReason(target) });
+          });
+        }
+      });
+    } else {
+      const rawProviders = record(store.value.providers) ?? {};
+      for (const [name, value] of Object.entries(rawProviders)) {
+        const provider = record(value);
+        const executable = selectedProviders.has(name) && !providerShadowed(store, name);
+        for (const field of ["credentialRef", "credentialsPath"] as const) {
+          const ref = provider?.[field];
+          if (typeof ref === "string") push({ kind: "credential", layer: "store", source: store.source,
+            pointer: safePointer("providers", name, field), value: ref, executable });
+        }
+        if (Array.isArray(provider?.fallback)) {
+          provider.fallback.forEach((target, index) => {
+            if (typeof target === "string") push({ kind: "provider", layer: "store", source: store.source,
+              pointer: safePointer("providers", name, "fallback", index), value: target, executable, reason: providerReason(target) });
+          });
+        }
+      }
+      if (Array.isArray(store.value.models)) {
+        store.value.models.forEach((value, index) => {
+          const entry = record(value);
+          if (typeof entry?.provider !== "string") return;
+          const key = modelKey(entry);
+          push({ kind: "provider", layer: "store", source: store.source, pointer: safePointer("models", index, "provider"),
+            value: entry.provider, executable: key !== undefined && selectedModels.has(key) && !modelShadowed(store, key),
+            reason: providerReason(entry.provider) });
+        });
+      }
+    }
+  }
   if (activeProfileId !== undefined && sources.store !== undefined) {
-    const executable = !selection.ignoreStoredSelection && profileName === undefined
+    const executable = selection.selectedAgent === undefined && !selection.ignoreStoredSelection && profileName === undefined
       && selection.providerFlag === undefined && selection.envProvider === undefined;
     push({ kind: "profile", layer: "store", source: sources.store.source, pointer: "/activeProfileId",
       value: activeProfileId, executable, reason: providerReason(activeProfileId) });

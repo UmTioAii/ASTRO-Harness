@@ -770,6 +770,16 @@ export function profileFromEnv(env: NodeJS.ProcessEnv): ProviderProfile | undefi
   return valid;
 }
 
+/** Shared non-secret metadata for reference inventories; credential values never enter this shape. */
+export function referenceRuntimeFromEnvProfile(profile: ProviderProfile): NonNullable<ReferenceSourceSet["runtime"]> {
+  return {
+    providers: { [profile.id]: profileToProvider(profile) },
+    models: profile.models.map((entry) => ({
+      provider: profile.id, id: entry.id, tags: entry.tags, context: entry.context,
+    })),
+  };
+}
+
 /** `ASTRO_PROVIDER` sem provider correspondente: erro tipado com os nomes conhecidos. */
 function unknownEnvProvider(requested: string, known: string[]): ProviderEnvError {
   const names = [...new Set(known)].sort();
@@ -1098,14 +1108,7 @@ export function resolveEffectiveConfig(input: {
       value: { ...input.store },
       includeProviders: input.global === undefined,
     },
-    ...(!envInjected || envProfile === undefined ? {} : {
-      runtime: {
-        providers: { [envProfile.id]: profileToProvider(envProfile) },
-        models: envProfile.models.map((entry) => ({
-          provider: envProfile.id, id: entry.id, tags: entry.tags, context: entry.context,
-        })),
-      },
-    }),
+    ...(!envInjected || envProfile === undefined ? {} : { runtime: referenceRuntimeFromEnvProfile(envProfile) }),
     selection: {
       ...(input.providerFlag === undefined ? {} : { providerFlag: input.providerFlag }),
       ...(input.ignoreStoredSelection === true || selector === undefined ? {} : { envProvider: selector }),
