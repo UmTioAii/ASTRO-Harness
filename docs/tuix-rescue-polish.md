@@ -13,7 +13,7 @@ Symbols: `src/tui/theme.ts` (new `providerTint`), `src/tui/model-picker.tsx`, `s
 | Item | Rule |
 |---|---|
 | Palette | derived from the provider id by default; overridable in `tui.json` through `loadTuiConfig` |
-| Reserved | no provider color equals `error`, `warning` or the bypass red |
+| Reserved | no provider color equals `error`, `warning` or the `bypass` token (F5) |
 | Contrast | asserted on the three themes |
 | Terminals | more than six providers need hex (truecolor); old conhost falls back to ANSI |
 

@@ -15,7 +15,7 @@ Symbols: `ttyTermsAsk` in `src/terms.ts`, `ttyShellConsentAsk` in `src/shell-con
 | New screen | `src/tui/consent-screen.tsx`, one screen for terms, shell consent and folder trust, with the logo (F6) |
 | Source | `TERMS_LINES` stays the single source of the terms text |
 | Gate order | terms accepted before the first write of anything (config, session, state, vault) — S1b §3 order applies: terms → profile → provider → model → key |
-| No TTY | identical behaviour: `TERMS_UNATTENDED_NOTICE`, no accept |
+| No TTY | identical behaviour: `TERMS_UNATTENDED_NOTICE` printed without any accept and nothing written; today that notice comes from the `astro chat` path, and F9 must render it from the Ink path too |
 | `/terms` | the TUI command uses the same screen |
 | Terms keys | only the empty line (Enter) accepts; space, any other answer and EOF decline and exit without writing config, session or state (`termsChoice`) |
 | Shell consent keys | only the empty line (Enter) accepts; anything else declines, writes nothing and leaves the shell off for the session (`shellConsentChoice`) |
