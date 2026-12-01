@@ -42,6 +42,7 @@ Objetivo: apontar o documento certo para cada tarefa.
 | `docs/superpowers/specs/2026-11-21-tuix-design.md` | S5/P2: timeline TUIX em fluxo contínuo | ~140 |
 | `docs/superpowers/specs/2026-12-01-tuix-question-design.md` | `question` tool + identidade visual da timeline TUIX (#739) | 105 |
 | `docs/superpowers/specs/2026-11-21-model-catalog.md` | S3/P3: fatos, ofertas e overrides de modelos | ~85 |
+| `docs/superpowers/specs/2026-12-01-model-cards-runtime-authority.md` | alpha.6: o card como fonte única do runtime e o fecho das 11 arestas quebradas/faltando (#766) | ~90 |
 | `docs/superpowers/specs/2026-11-21-agents-and-handoff.md` | S4/P4: agentes, concorrência e handoff | ~93 |
 | `docs/superpowers/specs/2026-11-25-subagents-design.md` | Read-only background subagent runtime, admission, lifecycle and parent delivery (#680) | ~113 |
 | `docs/superpowers/specs/2026-11-21-tools-contract.md` | S6/P5: contrato de saída das tools | ~44 |
