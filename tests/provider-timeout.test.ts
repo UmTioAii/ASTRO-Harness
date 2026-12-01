@@ -720,3 +720,54 @@ test("config rejeita timeout de provider acima do alcance de setTimeout", () => 
     providers: { p: { ...base.providers.p, chunkTimeoutMs: 2_147_483_648 } },
   })).toThrow(ConfigError);
 });
+
+test("networkCall: prazo acima de 2^31-1 ms é clampado e não dispara em ~1ms (#735)", async () => {
+  const net = networkCall(undefined, { headersMs: 2 ** 31, chunkMs: 2 ** 31 });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(net.timedOut()).toBe(false);
+  net.dispose();
+});
+
+test("openai-compat: corpo de erro 503 parado é network_timeout citando timeoutMs, não outage do status (#735)", async () => {
+  const p = new OpenAICompatProvider({
+    baseUrl: "http://127.0.0.1:9/v1",
+    apiKey: "k",
+    timeoutMs: 60,
+    chunkTimeoutMs: 2_000,
+    retry: { maxAttempts: 1 },
+    fetchFn: stalledBodyFetch(503, "text/plain"),
+  });
+
+  const error = (await p.complete(req).catch((e) => e)) as ProviderError;
+  expect(error).toBeInstanceOf(ProviderError);
+  expect(error.errClass).toBe("network_timeout");
+  expect(error.message).toContain("60ms");
+  expect(error.message).toContain("providers.<name>.timeoutMs");
+});
+
+test("openai-compat: abort do caller lendo o corpo de erro continua abort cru (#735)", async () => {
+  const controller = new AbortController();
+  const p = new OpenAICompatProvider({
+    baseUrl: "http://127.0.0.1:9/v1",
+    apiKey: "k",
+    timeoutMs: 5_000,
+    chunkTimeoutMs: 5_000,
+    retry: { maxAttempts: 1 },
+    fetchFn: async (_url: string, init?: RequestInit): Promise<Response> => {
+      const body = new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode("erro"));
+          // corpo nunca fecha; o caller cancela durante a leitura
+          setTimeout(() => controller.abort(new DOMException("cancelado", "AbortError")), 20);
+          init?.signal?.addEventListener("abort", () => {
+            try { c.error(init.signal?.reason); } catch { /* já encerrado */ }
+          }, { once: true });
+        },
+      });
+      return new Response(body, { status: 503, headers: { "content-type": "text/plain" } });
+    },
+  });
+
+  const error = await p.complete(req, controller.signal).catch((e) => e);
+  expect((error as Error).name).toBe("AbortError");
+});
