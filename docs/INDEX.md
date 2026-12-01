@@ -40,6 +40,7 @@ Objetivo: apontar o documento certo para cada tarefa.
 | `docs/superpowers/specs/2026-11-30-shell-blocked-commands-ask.md` | #714: mode matrix, 3-option prompt contract, bypass free pass, audit (ADR-0038) | ~66 |
 | `docs/superpowers/specs/2026-11-21-turn-events.md` | S5a/P1: eventos ao vivo do turno e canal de raciocínio | ~78 |
 | `docs/superpowers/specs/2026-11-21-tuix-design.md` | S5/P2: timeline TUIX em fluxo contínuo | ~140 |
+| `docs/superpowers/specs/2026-12-01-tuix-question-design.md` | `question` tool + identidade visual da timeline TUIX (#739) | 105 |
 | `docs/superpowers/specs/2026-11-21-model-catalog.md` | S3/P3: fatos, ofertas e overrides de modelos | ~85 |
 | `docs/superpowers/specs/2026-11-21-agents-and-handoff.md` | S4/P4: agentes, concorrência e handoff | ~93 |
 | `docs/superpowers/specs/2026-11-25-subagents-design.md` | Read-only background subagent runtime, admission, lifecycle and parent delivery (#680) | ~113 |
