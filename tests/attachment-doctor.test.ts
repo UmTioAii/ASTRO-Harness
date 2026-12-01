@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { collectFacts, doctorJson, exitCode, renderReport, runChecks } from "../src/doctor";
 import { ArtifactStore } from "../src/attachments/store";
 import { FAKE_PRIVATE_ACL } from "./setup";
+import { runningAsRoot } from "./helpers/posix";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -80,7 +81,8 @@ describe("doctor de anexos (#392)", () => {
     expect(check?.detail).toContain("diretório");
   });
 
-  test.skipIf(process.platform === "win32")("raiz sem busca/escrita vira fail", () => {
+  // Root ignores the mode, so `chmod 600` still reads and writes (#721).
+  test.skipIf(process.platform === "win32" || runningAsRoot())("raiz sem busca/escrita vira fail", () => {
     const { projectCwd, astroHome, root } = sandbox();
     chmodSync(root, 0o600);
     const report = runChecks(collectFacts(process.cwd(), { projectCwd, env: envFor(astroHome, root), checkPrivate: () => true }));
