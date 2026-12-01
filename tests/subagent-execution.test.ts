@@ -181,11 +181,15 @@ describe("generation resource ownership (#733)", () => {
       },
     });
     try {
+      // Bun.serve builds `req.url` from the client Host header, so the same
+      // server answers 500 on the `127.0.0.1` host and 200 on the `localhost`
+      // host; the backup provider dials the latter to reach the real fallback.
       const primary = `http://127.0.0.1:${server.port}/v1`;
+      const backup = `http://localhost:${server.port}/v1`;
       const cfg = config(cwd, {
         providers: {
           p: { kind: "openai-compat", baseUrl: primary, credentialRef: "SHARED", fallback: ["backup"], quotaDomain: "shared" },
-          backup: { kind: "openai-compat", baseUrl: primary, credentialRef: "BACKUP", quotaDomain: "shared" },
+          backup: { kind: "openai-compat", baseUrl: backup, credentialRef: "BACKUP", quotaDomain: "shared" },
         },
       });
       const registry = new Registry(cfg);
@@ -261,10 +265,10 @@ describe("generation resource ownership (#733)", () => {
 describe("factory/coordinator resume and current-parent revalidation (#733)", () => {
   test("resume transfers without mutation, failed admission retains it and current parent only narrows the original", async () => {
     const h = setup();
-    const seen: { resume?: OpenGenerationRequest["resume"]; snapshot: CompleteParentExecutionSnapshot }[] = [];
+    const seen: { resume?: OpenGenerationRequest["resume"]; snapshot: CompleteParentExecutionSnapshot; executionRunID: string }[] = [];
     const factory = await factoryFor(h, {
       beforeAcquire: (req: OpenGenerationRequest) => {
-        seen.push({ resume: req.resume, snapshot: req.snapshot as CompleteParentExecutionSnapshot });
+        seen.push({ resume: req.resume, snapshot: req.snapshot as CompleteParentExecutionSnapshot, executionRunID: req.executionRunID });
         if (seen.length === 2) throw new Error("ADMISSION_CANARY_NEVER_PUBLIC");
       },
       sessionRunner: (_opts: SessionOptions, task: string) => {
@@ -292,7 +296,8 @@ describe("factory/coordinator resume and current-parent revalidation (#733)", ()
     const completed = await parent.execute({ action: "wait", sessionID: created.sessionID!, generation: 2, timeoutMs: 100 }, { ...CONTEXT, cwd: h.cwd });
     expect(completed.status).toBe("completed");
     expect(seen[2]?.snapshot.model).toBe("p/new");
-    expect(seen[2]?.resume?.checkpoint).toMatchObject({ executionRunID: "execution-1" });
+    // The retained checkpoint carries the executionRunID of the generation that produced it.
+    expect(seen[2]?.resume?.checkpoint).toMatchObject({ executionRunID: seen[0]?.executionRunID });
     expect(seen[2]?.resume?.messages).toBe(seen[1]?.resume?.messages);
     expect(Object.isFrozen(seen[2]?.resume?.messages)).toBe(true);
 
