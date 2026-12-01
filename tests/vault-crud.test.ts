@@ -6,7 +6,7 @@ import { validateConfig } from "../src/core/config";
 import { runHealthCheck } from "../src/health";
 import { resolveEffectiveConfig } from "../src/providers/profiles";
 import { redactSecrets } from "../src/sanitize-external";
-import { Vault, type VaultBackend } from "../src/vault";
+import { loadVault, saveVault, Vault, VAULT_LEGACY_REVISION, type VaultBackend, type VaultStore } from "../src/vault";
 
 // Sentinelas construídos em runtime para não disparar o gate de segredos.
 const SENTINEL = ["sentinel", "-", "xyz"].join("");
@@ -76,6 +76,44 @@ describe("Vault CRUD + resolve (#311 B.1b)", () => {
     expect(() => v.create({ providerId: "p", label: "l", secret: "  " })).toThrow(/vazio/);
     expect(() => v.create({ providerId: "p", label: FAKE_SK, secret: "x" })).toThrow(/label/);
     expect(existsSync(path)).toBe(false); // nada gravado
+  });
+
+  test("opaque revision (PL-3, consumed by the PL-5 rollback): fresh on create/rotate, stable on activate, legacy marker until first rotation; DTO omits it", () => {
+    const { path } = tmpVault();
+    const v = new Vault(path, fakeBackend);
+    const created = v.create({ providerId: "p", label: "l", secret: "valor" });
+    const rev = v.read(created.id)?.revision;
+    expect(typeof rev).toBe("string");
+    expect(rev).not.toBe(VAULT_LEGACY_REVISION);
+    v.activate(created.id);
+    expect(v.read(created.id)?.revision).toBe(rev); // activation keeps the revision
+    v.rotate(created.id, "valor-novo");
+    const rotated = v.read(created.id)?.revision;
+    expect(typeof rotated).toBe("string");
+    expect(rotated).not.toBe(rev); // rotation issues a fresh opaque revision
+    expect("revision" in v.list()[0]).toBe(false); // public DTO omits secret and revision
+    expect("secret" in v.list()[0]).toBe(false);
+
+    // Legacy entry (no revision on disk) reads as the legacy marker until its first rotation.
+    const legacy: VaultStore = {
+      version: 1,
+      credentials: [{
+        id: "cred-legacy00000",
+        providerId: "p",
+        label: "leg",
+        scheme: "plain",
+        secret: Buffer.from("valor", "utf8").toString("base64"),
+        createdAt: "2026-01-01T00:00:00.000Z",
+        lastUsedAt: "2026-01-01T00:00:00.000Z",
+        active: true,
+      }],
+    };
+    saveVault(legacy, path);
+    expect(loadVault(path).credentials[0]?.revision).toBeUndefined(); // absent on disk
+    const v2 = new Vault(path, fakeBackend);
+    expect(v2.read("cred-legacy00000")?.revision).toBe(VAULT_LEGACY_REVISION);
+    v2.rotate("cred-legacy00000", "valor-novo");
+    expect(v2.read("cred-legacy00000")?.revision).not.toBe(VAULT_LEGACY_REVISION);
   });
 
   test("backend plain grava em claro no arquivo, mas redactSecrets cobre o formato do cofre", () => {

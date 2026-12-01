@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { FileLockError } from "../src/file-lock";
+import { createSecretHandlers } from "../src/tui/vault-secret";
 import { loadVault, Vault, type VaultBackend } from "../src/vault";
 
 const plainBackend: VaultBackend = { scheme: "plain", protect: (s) => s, unprotect: (s) => s };
@@ -98,4 +99,28 @@ new Vault(path, { scheme: "plain", protect: (s) => s, unprotect: (s) => s })
       rmSync(dir, { recursive: true, force: true });
     }
   }, { timeout: 20_000 });
+
+  test("a live lock blocks the whole PL-5 rollback mutation (#668): no delete, no reactivate", () => {
+    const { dir, path } = tmpVault();
+    const v = new Vault(path, plainBackend, { lockTimeoutMs: 50 });
+    const original = v.create({ providerId: "p", label: "original", secret: "valor-original" });
+    const handlers = createSecretHandlers(v);
+    const ref = handlers.saveSecret("p", "valor-novo");
+    const createdId = ref.slice("vault:".length);
+    const lockPath = `${path}.lock`;
+    writeFileSync(lockPath, String(process.pid), "utf8"); // live holder: this process
+    try {
+      try {
+        handlers.discardSecret(ref);
+      } catch {
+        // fail-closed may surface a typed error; either way nothing may mutate
+      }
+    } finally {
+      rmSync(lockPath, { force: true });
+    }
+    expect(v.read(createdId)).toBeDefined(); // no delete without the lock
+    expect(v.resolve("p")?.id).toBe(createdId); // no reactivate without the lock
+    expect(v.list().map((c) => c.id).sort()).toEqual([createdId, original.id].sort());
+    rmSync(dir, { recursive: true, force: true });
+  }, { timeout: 10_000 });
 });
