@@ -40,6 +40,8 @@ export interface SubagentCallContext {
   signal?: AbortSignal;
   /** Snapshot captured at create (spec §3); controls and follow-ups carry none. */
   snapshot?: ParentExecutionSnapshot;
+  /** Current parent snapshot (spec §3): only NEW generations revalidate against it; a running generation keeps its frozen scope. */
+  currentSnapshot?: ParentExecutionSnapshot;
 }
 
 /** Immutable parent state captured at create; a later generation never follows a reload. */
@@ -203,7 +205,8 @@ export const SUBAGENT_LIMITS = {
 type AnyRecord = Record<string, unknown>;
 
 const STATUS_SET: ReadonlySet<string> = new Set<string>([...ACTIVE_STATUSES, ...SETTLED_STATUSES]);
-const CODE_SET: ReadonlySet<string> = new Set<string>([
+/** Closed error codes, exported so the runtime can preserve a factory's typed code (spec §2). */
+export const CODE_SET: ReadonlySet<string> = new Set<string>([
   "invalid_request", "unknown_agent", "session_missing", "ownership_denied", "generation_stale",
   "child_failed", "child_settling", "child_queue_full", "spawn_limit_exceeded", "account_locked",
   "children_active", "foreground_timeout", "close_timeout",

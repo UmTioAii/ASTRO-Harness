@@ -241,8 +241,9 @@ describe("generation resource ownership (#733)", () => {
     const factory = await factoryFor(h, {
       sessionRunner: (opts: SessionOptions, task: string) => {
         const entry = { run: opts.run, agent: opts.agent, provider: "p", model: "routed", quotaDomain: "shared", tokensIn: 1, tokensOut: 1, seq: 7 };
-        opts.ledger.record(entry, { inputPerM: 1, outputPerM: 1 });
-        opts.ledger.record(entry, { inputPerM: 1, outputPerM: 1 });
+        const price = { inputPerM: 1, outputPerM: 1, fonte: "test", verificado: true };
+        opts.ledger.record(entry, price);
+        opts.ledger.record(entry, price);
         return final([{ role: "user", content: task }]);
       },
     });
