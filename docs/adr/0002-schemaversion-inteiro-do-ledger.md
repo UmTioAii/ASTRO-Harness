@@ -1,25 +1,25 @@
-# ADR-0002: schemaVersion inteiro do ledger
+# ADR-0002: integer schemaVersion for the ledger
 
-- Status: aceita
-- Data: 2026-10-24
+- Status: accepted
+- Date: 2026-10-24
 - Issue: #73
-- Decisões relacionadas: D-10
+- Related decisions: D-10
 
-## Contexto
+## Context
 
-O ledger JSONL é a fonte de retomada (#F-06, F-22) e idempotência (F-03). O formato ganha campos ao longo da Camada 0; sem versionamento, um leitor não distingue entrada antiga de nova. A config da CLI já tem `version` semver (`src/config.ts`), mas versiona arquivo de configuração, não dado persistido.
+The JSONL ledger is the source for resume (#F-06, F-22) and idempotency (F-03). The format gains fields over Layer 0; without versioning, a reader cannot tell an old entry from a new one. The CLI config already has a semver `version` (`src/config.ts`), but it versions a config file, not persisted data.
 
-## Decisão
+## Decision
 
-O ledger carrega `schemaVersion` inteiro monotônico a partir de 1 (`LEDGER_SCHEMA_VERSION`), gravado automaticamente em toda entrada; semver continua só na config. Mudança incompatível de formato incrementa o inteiro; entrada sem `schemaVersion` é lida como versão 0.
+The ledger carries a monotonic integer `schemaVersion` starting at 1 (`LEDGER_SCHEMA_VERSION`), written automatically on every entry; semver stays only in the config. An incompatible format change bumps the integer; an entry without `schemaVersion` is read as version 0.
 
-## Consequências
+## Consequences
 
-- Ganho: retomada e migração determinísticas; leitor detecta versão futura que não conhece.
-- Custo: todo leitor valida o campo antes de consumir o arquivo.
-- Invariantes afetadas: I-04 (ledger rastreável), I-19 (estado de execução como checkpoint).
+- Gain: deterministic resume and migration; a reader detects a future version it does not know.
+- Cost: every reader validates the field before consuming the file.
+- Invariants affected: I-04 (traceable ledger), I-19 (execution state as checkpoint).
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- Semver no ledger: dado persistido não tem API; o ponto é detectar incompatibilidade, não comunicar compatibilidade.
-- Um arquivo por versão: multiplica arquivos e complica a retomada de um run.
+- Semver in the ledger: persisted data has no API; the point is detecting incompatibility, not advertising compatibility.
+- One file per version: multiplies files and complicates resuming a run.
