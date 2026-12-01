@@ -530,7 +530,8 @@ export class ToolExecutor {
     };
     // #714: a shell hint bypassed in `bypass` was decided by the mode, not by the hint.
     const gateOrigin = shellHintBypassed ? "mode" : hintDecisionOrigin(hint, this.mode);
-    decisionAudit(decision, gateOrigin, decision === "deny" && hint?.code !== undefined ? { reason: hint.code } : {});
+    // #714: a block code rides every gate decision (ask, deny, bypassed allow), not only denies.
+    decisionAudit(decision, gateOrigin, hint?.code === undefined ? {} : { reason: hint.code });
     const grantKey = PermissionGrants.key(action, call.name);
     if (decision === "ask" && this.permissionGrants.has(grantKey) && !requiresPerCallApproval(action)) {
       // Grant de sessão ainda vale (PERM-05, #266): allow sem perguntar de novo.
@@ -571,7 +572,12 @@ export class ToolExecutor {
             run: ctx.run,
             agent: ctx.agent,
             tipo: "permission.decision",
-            payload: { name: call.name, action, mode: this.mode, decision: "deny" },
+            payload: {
+              name: call.name, action, mode: this.mode, decision: "deny",
+              // #714: a blocked command that times out keeps its block code and origin.
+              ...(hint === undefined ? {} : { origin: gateOrigin }),
+              ...(hint?.code === undefined ? {} : { reason: hint.code }),
+            },
           });
           this.auditRef.append({
             run: ctx.run,
@@ -646,7 +652,8 @@ export class ToolExecutor {
       decisionAudit(effective, "approval", {
         ...(grant === undefined ? {} : { grant }),
         ...(degraded ? { degraded: true } : {}),
-        ...(rejectReason === undefined ? {} : { reason: rejectReason }),
+        // #714: a lifted block keeps its block code on the approval decision.
+        ...(rejectReason !== undefined ? { reason: rejectReason } : hint?.code === undefined ? {} : { reason: hint.code }),
       });
     }
     if (decision !== "allow" || this.mode === "bypass" || hint?.origin !== undefined) {
