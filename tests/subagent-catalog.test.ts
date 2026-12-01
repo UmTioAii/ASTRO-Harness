@@ -165,6 +165,162 @@ describe("parent execution snapshot (#716)", () => {
     expect(snapshot.shell.rules[0]?.match).toBe("git *");
   });
 
+  test("stateful parent accessors are read once into closed structures without canaries", async () => {
+    const { captureParentExecutionSnapshot } = await import("../src/subagents/catalog");
+    const canary = "CANARY_STATEFUL_ACCESSOR";
+    const secret = { credential: canary };
+    let budgetReads = 0;
+    let ruleReads = 0;
+    let approvalReads = 0;
+    let arrayReads = 0;
+    const input = {
+      ...parent(),
+      allow: [{ toString: () => canary }],
+      budget: {
+        get limitUsd(): unknown { budgetReads += 1; return budgetReads === 1 ? 10 : secret; },
+        hardCeilingUsd: 12,
+      },
+      shell: {
+        mode: "host" as const,
+        sandbox: "docker" as const,
+        rules: [{
+          get match(): unknown { ruleReads += 1; return ruleReads === 1 ? "git *" : secret; },
+          effect: "allow" as const,
+        }],
+        approvals: [{
+          get match(): unknown { approvalReads += 1; return approvalReads === 1 ? "npm *" : secret; },
+          effect: "deny" as const,
+        }],
+      },
+    } as unknown as CompleteParentExecutionSnapshot;
+    Object.defineProperty(input.allow, "0", {
+      get(): unknown { arrayReads += 1; return arrayReads === 1 ? "read_file" : secret; },
+    });
+    const snapshot = captureParentExecutionSnapshot(input);
+    expect(snapshot.budget).toEqual({ limitUsd: 10, hardCeilingUsd: 12 });
+    expect(snapshot.allow).toEqual(["read_file"]);
+    expect(snapshot.shell.rules).toEqual([{ match: "git *", effect: "allow" }]);
+    expect(snapshot.shell.approvals).toEqual([{ match: "npm *", effect: "deny" }]);
+    expect([budgetReads, ruleReads, approvalReads, arrayReads]).toEqual([1, 1, 1, 1]);
+    expect(JSON.stringify(snapshot)).not.toContain(canary);
+    expect(Object.isFrozen(secret)).toBe(false);
+  });
+
+  test("stateful target model and routing accessors are normalized exactly once", async () => {
+    const canary = "CANARY_STATEFUL_TARGET";
+    const secret = { credential: canary };
+    let modelReads = 0;
+    let routeReads = 0;
+    const target = {
+      get model(): unknown { modelReads += 1; return modelReads === 1 ? "p/target" : secret; },
+      tools: ["read_file"],
+      modelRouting: {
+        get cheapModel(): unknown { routeReads += 1; return routeReads === 1 ? "p/routed" : secret; },
+        strongModel: "p/target",
+      },
+    } as AgentEntry;
+    const resolved = await resolveAgent("custom", { target });
+    expect(resolved.model).toBe("p/target");
+    expect(resolved.execution.model).toBe("p/target");
+    expect(resolved.modelRouting).toEqual({ cheapModel: "p/routed", strongModel: "p/target" });
+    expect([modelReads, routeReads]).toEqual([1, 1]);
+    expect(JSON.stringify(resolved)).not.toContain(canary);
+    expect(Object.isFrozen(secret)).toBe(false);
+  });
+
+  test("hostile accessors and revoked proxies become fixed invalid_request errors at every normalized position", async () => {
+    const { captureParentExecutionSnapshot } = await import("../src/subagents/catalog");
+    const canary = "CANARY_HOSTILE_ACCESSOR";
+    const expectInvalid = async (run: () => unknown | Promise<unknown>): Promise<void> => {
+      let error: unknown;
+      try { await run(); } catch (caught) { error = caught; }
+      expect(error).toMatchObject({ name: "SubagentCatalogError", code: "invalid_request", message: "incomplete or invalid subagent catalog scope" });
+      expect(String(error)).not.toContain(canary);
+    };
+    const proxied = new Proxy(parent(), {
+      get(target, property, receiver) {
+        if (property === "model") throw new TypeError(canary);
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    await expectInvalid(() => captureParentExecutionSnapshot(proxied));
+    const revoked = Proxy.revocable({ limitUsd: 10 }, {});
+    revoked.revoke();
+    await expectInvalid(() => captureParentExecutionSnapshot(parent({ budget: revoked.proxy } as unknown as Partial<CompleteParentExecutionSnapshot>)));
+    await expectInvalid(() => resolveAgent("custom", {
+      target: { model: "p/target", get paths(): unknown { throw new TypeError(canary); } } as AgentEntry,
+    }));
+
+    const fields = [
+      "run", "agent", "cwd", "model", "profile", "allow", "ceiling", "permission", "permissionMode",
+      "maxSteps", "maxTurns", "maxRoundsPerTurn", "approvalTimeoutMs", "outputLimitTokens", "budget",
+      "protectedPaths", "secretEnvNames", "allowCritical", "allowSensitive", "paths", "shell",
+    ] as const;
+    for (const field of fields) {
+      const input = parent();
+      Object.defineProperty(input, field, { get(): never { throw new TypeError(canary); } });
+      await expectInvalid(() => captureParentExecutionSnapshot(input));
+    }
+    for (const field of ["limitUsd", "hardCeilingUsd"] as const) {
+      const input = parent();
+      Object.defineProperty(input.budget, field, { get(): never { throw new TypeError(canary); } });
+      await expectInvalid(() => captureParentExecutionSnapshot(input));
+    }
+    for (const field of ["ledger", "audit"] as const) {
+      const input = parent();
+      Object.defineProperty(input.paths, field, { get(): never { throw new TypeError(canary); } });
+      await expectInvalid(() => captureParentExecutionSnapshot(input));
+    }
+    for (const field of ["mode", "sandbox", "rules", "approvals", "externalDirectory"] as const) {
+      const input = parent();
+      Object.defineProperty(input.shell, field, { get(): never { throw new TypeError(canary); } });
+      await expectInvalid(() => captureParentExecutionSnapshot(input));
+    }
+    for (const field of ["rules", "approvals"] as const) {
+      for (const member of ["match", "effect"] as const) {
+        const input = parent();
+        Object.defineProperty(input.shell[field][0], member, { get(): never { throw new TypeError(canary); } });
+        await expectInvalid(() => captureParentExecutionSnapshot(input));
+      }
+      Object.defineProperty(input.shell[field], "0", { get(): never { throw new TypeError(canary); } });
+      await expectInvalid(() => captureParentExecutionSnapshot(input));
+    }
+    for (const field of ["snapshot", "usage"] as const) {
+      const initial = await resolveAgent("general");
+      const original = { snapshot: initial.execution, usage: { steps: 0, turns: 0, rounds: 0, costUsd: 0 } };
+      Object.defineProperty(original, field, { get(): never { throw new TypeError(canary); } });
+      await expectInvalid(() => resolveAgent("general", { original }));
+    }
+    for (const field of ["steps", "turns", "rounds", "costUsd"] as const) {
+      const initial = await resolveAgent("general");
+      const original = { snapshot: initial.execution, usage: { steps: 0, turns: 0, rounds: 0, costUsd: 0 } };
+      Object.defineProperty(original.usage, field, { get(): never { throw new TypeError(canary); } });
+      await expectInvalid(() => resolveAgent("general", { original }));
+    }
+    const targetFields = [
+      "model", "profile", "maxSteps", "tools", "permission", "systemPrompt", "modelRouting", "permissionMode",
+      "maxTurns", "maxRoundsPerTurn", "approvalTimeoutMs", "outputLimitTokens", "budget", "protectedPaths",
+      "secretEnvNames", "allowCritical", "allowSensitive", "paths",
+    ] as const;
+    for (const field of targetFields) {
+      const target = { model: "p/target", tools: ["read_file"] };
+      Object.defineProperty(target, field, { get(): never { throw new TypeError(canary); } });
+      await expectInvalid(() => resolveAgent("custom", { target: target as AgentEntry }));
+    }
+    for (const field of ["cheapModel", "strongModel"] as const) {
+      const target = { model: "p/target", modelRouting: { cheapModel: "p/routed", strongModel: "p/target" } };
+      Object.defineProperty(target.modelRouting, field, { get(): never { throw new TypeError(canary); } });
+      await expectInvalid(() => resolveAgent("custom", { target: target as AgentEntry }));
+    }
+    for (const field of ["allow", "ceiling"] as const) {
+      const input = parent();
+      Object.defineProperty(input[field], "0", { get(): never { throw new TypeError(canary); } });
+      await expectInvalid(() => captureParentExecutionSnapshot(input));
+    }
+    const validProxy = new Proxy(parent(), { get: (target, property, receiver) => Reflect.get(target, property, receiver) });
+    expect(captureParentExecutionSnapshot(validProxy).model).toBe("p/routed");
+  });
+
   test("an incomplete parent snapshot fails closed instead of inheriting root defaults", async () => {
     for (const over of [
       { model: undefined }, { allow: undefined }, { ceiling: undefined },
