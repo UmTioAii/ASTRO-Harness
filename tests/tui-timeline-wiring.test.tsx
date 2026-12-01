@@ -183,6 +183,10 @@ test("live reasoning from the turn stream is revealed by ctrl+t and keeps its re
     },
   });
   const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-reasoning-"))} />);
+  // A tall terminal keeps the live timeline inside the live-area cap (#726).
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
   try {
     instance.stdin.write("inspect");
     instance.stdin.write("\r");
@@ -230,6 +234,10 @@ test("live tool transitions come from tool.start/tool.end and redact arguments (
     },
   });
   const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-timeline-wiring-"))} />);
+  // A tall terminal keeps the live timeline inside the live-area cap (#726).
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
   try {
     instance.stdin.write("inspect");
     instance.stdin.write("\r");
@@ -391,6 +399,10 @@ test("approval takes over the composer zone while the running timeline stays vis
   const instance = render(
     <TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-approval-zone-"))} approvals={bridge} />,
   );
+  // A tall terminal keeps the approval panel and the live timeline on screen together (#726).
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
   try {
     instance.stdin.write("run tests");
     instance.stdin.write("\r");
@@ -483,6 +495,10 @@ test("cancelling a turn marks running tool entries failed (#635)", async () => {
       onTimelineEntry={(entry) => { committed = entry; }}
     />,
   );
+  // A tall terminal keeps the running tool line inside the live-area cap (#726).
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
   try {
     instance.stdin.write("read");
     instance.stdin.write("\r");
@@ -529,6 +545,10 @@ test("the assistant final answer is sanitized before Markdown renders it (#653, 
     send: async () => resultOf(`chave: ${secret}\n    indented line`),
   });
   const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-answer-"))} />);
+  // A tall terminal keeps the live timeline inside the live-area cap (#726).
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
   try {
     instance.stdin.write("mostre a chave");
     instance.stdin.write("\r");
@@ -566,6 +586,10 @@ test("ctrl+o is append-only in <Static>: expanded history stays, the next live t
     },
   });
   const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-static-"))} />);
+  // A tall terminal keeps the live timeline inside the live-area cap (#726).
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
   try {
     instance.stdin.write("um");
     instance.stdin.write("\r");
