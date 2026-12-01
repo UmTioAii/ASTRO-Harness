@@ -19,6 +19,9 @@ export const DEFAULT_PROVIDER_TIMEOUT_MS = 300_000;
 /** Silêncio máximo entre chunks de um SSE, incluindo a espera pelo primeiro. */
 export const DEFAULT_CHUNK_TIMEOUT_MS = 900_000;
 
+/** Maior atraso que `setTimeout` honra; acima disso ele satura e dispara em ~1ms. */
+export const MAX_TIMEOUT_MS = 2_147_483_647;
+
 /** Espera mínima antes de retentar rede inalcançável (DNS/rota). */
 export const UNREACHABLE_BACKOFF_MS = 30_000;
 
@@ -100,7 +103,8 @@ export function networkCall(caller: AbortSignal | undefined, timeouts: NetworkTi
   const arm = (): ReturnType<typeof setTimeout> => {
     const armedPhase = phase;
     const armedGeneration = ++generation;
-    const ms = armedPhase === "headers" ? timeouts.headersMs : timeouts.chunkMs;
+    // Clamp: acima de 2^31-1 o setTimeout satura e dispararia em ~1ms (#735).
+    const ms = Math.min(armedPhase === "headers" ? timeouts.headersMs : timeouts.chunkMs, MAX_TIMEOUT_MS);
     return setTimeout(() => {
       // Callback enfileirado antes de `headers()`/`reset()`/`dispose()`: o prazo
       // já foi re-armado, então este disparo está morto.
@@ -122,7 +126,7 @@ export function networkCall(caller: AbortSignal | undefined, timeouts: NetworkTi
   // Teto total (#519): dispara uma vez, não é reiniciado por atividade.
   let totalTimer: ReturnType<typeof setTimeout> | undefined;
   if (timeouts.totalMs !== undefined) {
-    const totalMs = timeouts.totalMs;
+    const totalMs = Math.min(timeouts.totalMs, MAX_TIMEOUT_MS);
     totalTimer = setTimeout(() => {
       if (disposed || controller.signal.aborted) return;
       totalTimedOutFlag = true;

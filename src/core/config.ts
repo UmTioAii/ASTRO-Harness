@@ -9,6 +9,7 @@ import { PROTECTED_FORBIDDEN_ROOTS, DEFAULT_EFFORT_ESCALATION, MAX_AUTO_JUMP, MA
 import { DEFAULT_OUTPUT_LIMIT, type OutputLimitConfig } from "../output-limit";
 import { DEFAULT_COMPACTION_CONFIG, type CompactionConfig } from "../compaction/engine";
 import type { ModelRouting } from "../providers/model-routing";
+import { MAX_TIMEOUT_MS } from "../providers/network";
 import { DEFAULT_RUN_TESTS_TIMEOUT_MS, MAX_RUN_TESTS_TIMEOUT_MS, type RunTestsConfig } from "../tools/run-command";
 import { HOST_SHELLS, isHostShell } from "../tools/host-shell";
 import type { ShellExternalDirectory, ShellRule, ShellRuleEffect } from "../tools/shell-policy";
@@ -632,9 +633,6 @@ function expectPositiveInteger(value: unknown, field: string): number {
   }
   return value;
 }
-
-/** Maior atraso que `setTimeout` honra; acima disso ele satura e dispara em ~1ms. */
-const MAX_TIMEOUT_MS = 2_147_483_647;
 
 /** Timeout de provider: inteiro positivo e dentro do alcance de `setTimeout`. */
 function expectProviderTimeout(value: unknown, field: string): number {

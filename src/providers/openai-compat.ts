@@ -391,7 +391,14 @@ export class OpenAICompatProvider implements Provider {
         let text = "";
         try {
           text = await response.text();
-        } catch {
+        } catch (error) {
+          // Timeout próprio durante a leitura do corpo de erro vira network_timeout
+          // (como no codex); abort do caller segue cru; resto cai no status (#735).
+          const phase = net.ownTimeout(error) ?? net.timeoutPhase();
+          if (phase !== undefined) {
+            throw this.networkError(error, signal, net, "falha ao ler a resposta de erro do provider", response.status, true);
+          }
+          if (isAbortError(error, signal)) throw error;
           // corpo de erro ilegível: mensagem usa só o status
         }
         throw this.errorFromResponse(response, text);
