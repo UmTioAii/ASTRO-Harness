@@ -35,14 +35,21 @@ class ParkedSession implements ChatSession {
 }
 
 /**
- * Rows whose width is unambiguous: `displayWidth` counts the East-Asian-Ambiguous glyphs the
- * composer mark and the tool glyphs use as two columns, while Ink lays them out as one, so
- * those rows are excluded from this guard and tracked separately (#751).
+ * Width the terminal really uses: Ink lays the East-Asian-Ambiguous glyphs out as one
+ * column, while `displayWidth` counts them as two for the pure renderer's clipping. The
+ * guard must assert against the width the terminal draws, or every composer row reads one
+ * column over on paper (#751).
  */
 const AMBIGUOUS = /[·•…→▸▀▄█✓✔✗❯]/;
 
+function inkWidth(text: string): number {
+  let total = 0;
+  for (const char of text) total += AMBIGUOUS.test(char) ? 1 : displayWidth(char);
+  return total;
+}
+
 /** Rows of the committed scrollback plus the identity line: what `EntryLine` prints. */
-async function plainRows(width: number): Promise<string[]> {
+async function allRows(width: number): Promise<string[]> {
   const instance = render(<TuiApp session={new ParkedSession()} cwd="/tmp/astro" branch="main" />);
   Object.defineProperty(instance.stdout, "columns", { get: () => width, configurable: true });
   Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
@@ -50,18 +57,22 @@ async function plainRows(width: number): Promise<string[]> {
   try {
     await waitFor(() => (instance.lastFrame() ?? "").includes("enter envia"), "composer ready");
     await new Promise((resolve) => setTimeout(resolve, 120));
-    return (instance.lastFrame() ?? "").split("\n").filter((line) => !AMBIGUOUS.test(line));
+    return (instance.lastFrame() ?? "").split("\n");
   } finally {
     instance.unmount();
   }
 }
 
-test("no plain rendered line exceeds the terminal width (#751)", async () => {
+test("no rendered line exceeds the terminal width (#751)", async () => {
   for (const width of [40, 60, 80, 100, 120]) {
-    const rows = await plainRows(width);
+    const rows = await allRows(width);
     expect(rows.length, `rows at ${width}`).toBeGreaterThan(0);
-    for (const row of rows) {
-      expect(displayWidth(row), `@${width}: ${row}`).toBeLessThanOrEqual(width);
+    // The welcome line is `<Static>`: it is printed once, at the width the harness reports
+    // at mount (its default is 100), so at 40 it carries the pre-resize text. Every other
+    // row is drawn at the measured width.
+    const drawn = rows.filter((row) => !row.startsWith("astro"));
+    for (const row of drawn) {
+      expect(inkWidth(row), `@${width}: ${row}`).toBeLessThanOrEqual(width);
     }
   }
 }, 120_000);
