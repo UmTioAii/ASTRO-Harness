@@ -153,3 +153,60 @@ test("/provider add é recusado com --no-global-config e não grava arquivo", as
   const list = await chat(cwd, cfg, home, "/provider\n/exit\n", { ASTRO_NO_GLOBAL_CONFIG: "1" });
   expect(list.stdout).not.toContain("local (local)");
 });
+
+const addLocal = (cwd: string, cfg: string, home: string) =>
+  chat(cwd, cfg, home, "/provider add\ncustom\nLocal\nhttp://localhost:1/v1\nm1\n\nS\nn\n/exit\n");
+
+const auditTipos = (cwd: string) =>
+  readFileSync(join(cwd, ".astro", "audit.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => (JSON.parse(line) as { tipo: string }).tipo);
+
+test("/provider remove pede confirmação: n recusa sem remover e audita provider.remove.denied (#668)", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-provider-rmc-"));
+  const home = mkdtempSync(join(tmpdir(), "astro-provider-rmc-home-"));
+  const cfg = projectConfig(cwd);
+  await addLocal(cwd, cfg, home);
+  const denied = await chat(cwd, cfg, home, "/provider remove local\nn\n/exit\n");
+  expect(denied.exit).toBe(0);
+  expect(denied.stdout).not.toContain("removido: local"); // RED on HEAD: removal is unguarded, no confirmation
+  expect(profileStoreFromConfig(join(home, "config.json")).profiles.map((item) => item.id)).toContain("local");
+  const tipos = auditTipos(cwd);
+  expect(tipos).toContain("provider.remove.denied"); // RED on HEAD: no denial audit
+  expect(tipos).not.toContain("provider.remove.requested");
+});
+
+test("/provider remove confirmado remove e audita requested -> completed em ordem (#668)", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-provider-rmok-"));
+  const home = mkdtempSync(join(tmpdir(), "astro-provider-rmok-home-"));
+  const cfg = projectConfig(cwd);
+  await addLocal(cwd, cfg, home);
+  const ok = await chat(cwd, cfg, home, "/provider remove local\ns\n/exit\n");
+  expect(ok.exit).toBe(0);
+  expect(ok.stdout).toContain("removido: local");
+  expect(profileStoreFromConfig(join(home, "config.json")).profiles).toEqual([]);
+  const kinds = auditTipos(cwd).filter((tipo) => tipo.startsWith("provider.remove"));
+  expect(kinds).toEqual(["provider.remove.requested", "provider.remove.completed"]); // RED on HEAD: no removal audit
+});
+
+test("/provider remove com bloqueio de referência recusa e audita a recusa sem remover (#668)", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-provider-rmblock-"));
+  const home = mkdtempSync(join(tmpdir(), "astro-provider-rmblock-home-"));
+  const cfg = join(cwd, "astro.config.json");
+  writeFileSync(cfg, JSON.stringify({
+    providers: { p: { kind: "openai-compat", baseUrl: "http://127.0.0.1:1/v1", credentialRef: "KEY" } },
+    models: [{ provider: "p", id: "m1", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "g/m9", maxSteps: 2, tools: ["read_file"] }, // referencia o provider global do store
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+  writeFileSync(join(home, "config.json"), JSON.stringify({
+    providers: { g: { kind: "openai-compat", baseUrl: "http://127.0.0.1:3/v1", credentialRef: "GLOBAL_KEY" } },
+    models: [{ provider: "g", id: "m9", tags: ["writing-code"], context: 8192 }],
+  }));
+  const result = await chat(cwd, cfg, home, "/provider remove g\n/exit\n", { GLOBAL_KEY: "x", KEY: "x" });
+  expect(result.exit).toBe(0);
+  expect(result.stdout).not.toContain("removido: g");
+  expect(profileStoreFromConfig(join(home, "config.json")).profiles.map((item) => item.id)).toContain("g");
+  expect(auditTipos(cwd)).toContain("provider.remove.denied"); // RED on HEAD: blockers are not preflighted/audited
+});

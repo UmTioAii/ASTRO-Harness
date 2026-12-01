@@ -162,3 +162,46 @@ describe("fiação: health e profiles (#311 B.1b)", () => {
     expect(result.warnings.join(" ")).not.toContain(SENTINEL);
   });
 });
+
+describe("PL-5 credential removal compare-and-delete (#668)", () => {
+  type RemoveExpected = (id: string, expectedRevision: string) => boolean;
+  const removeExpectedOf = (v: Vault): RemoveExpected | undefined =>
+    (v as unknown as { removeExpected?: RemoveExpected }).removeExpected;
+
+  test("credential removal deletes only by exact id+expected revision", () => {
+    const { path } = tmpVault();
+    const v = new Vault(path, fakeBackend);
+    const created = v.create({ providerId: "p", label: "l", secret: SENTINEL });
+    const revision = v.read(created.id)!.revision!;
+    const removeExpected = removeExpectedOf(v);
+    expect(typeof removeExpected).toBe("function"); // RED on HEAD: the guarded primitive is absent
+    // stale revision after an external rotation: refused, and the new secret is preserved
+    v.rotate(created.id, `${SENTINEL}-rotated`);
+    expect(removeExpected!(created.id, revision)).toBe(false);
+    expect(v.read(created.id)?.value).toBe(`${SENTINEL}-rotated`);
+    // the exact current revision deletes
+    const current = v.read(created.id)!.revision!;
+    expect(removeExpected!(created.id, current)).toBe(true);
+    expect(v.read(created.id)).toBeUndefined();
+    // unknown id is a no-op, not an error
+    expect(removeExpected!("cred-00000000-0000-0000-0000-000000000000", current)).toBe(false);
+  });
+
+  test("compare-and-delete refusal carries no secret or revision (I-03)", () => {
+    const { path } = tmpVault();
+    const v = new Vault(path, fakeBackend);
+    const created = v.create({ providerId: "p", label: "l", secret: SENTINEL });
+    const revision = v.read(created.id)!.revision!;
+    const removeExpected = removeExpectedOf(v);
+    expect(typeof removeExpected).toBe("function"); // RED on HEAD
+    v.rotate(created.id, `${SENTINEL}-rotated`);
+    expect(removeExpected!(created.id, revision)).toBe(false);
+    const raw = readFileSync(path, "utf8");
+    expect(raw).toContain(created.id); // the id stays on disk by design
+    expect(redactSecrets(raw)).not.toContain(SENTINEL);
+    const pub = v.list()[0]!;
+    expect("secret" in pub).toBe(false);
+    expect("revision" in pub).toBe(false);
+    expect(JSON.stringify(pub)).not.toContain(revision);
+  });
+});

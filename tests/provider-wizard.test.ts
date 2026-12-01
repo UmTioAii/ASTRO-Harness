@@ -174,3 +174,29 @@ test("credentialRef vazio continua sem chave (#286)", async () => {
   const view = await runProviderWizard(io, manager, { mode: "add" });
   expect(view?.credentialRef).toBeUndefined();
 });
+
+test("add-failure compensation calls rollbackAddedProfile, not an interactive remove (#668)", () => {
+  const { manager } = setup();
+  const rolledBack: string[] = [];
+  const removed: string[] = [];
+  // The internal add-compensation entry point the GREEN step must route through.
+  Object.assign(manager, {
+    rollbackAddedProfile: (id: string) => { rolledBack.push(id); return true; },
+  });
+  manager.edit = () => { throw new Error("profile write failed"); };
+  manager.remove = (id: string) => { removed.push(id); };
+  const discarded: string[] = [];
+  const result = saveProviderProfile({
+    manager,
+    mode: "add",
+    draft,
+    secret: "sk-rollback-sentinel",
+    saveSecret: () => "vault:created",
+    discardSecret: (ref) => { discarded.push(ref); },
+  });
+  expect(result.saved).toBeUndefined();
+  expect(result.error).toContain("profile write failed");
+  expect(discarded).toEqual(["vault:created"]); // the vault credential is still discarded
+  expect(rolledBack).toEqual(["local"]); // RED on HEAD: compensation goes to manager.remove instead
+  expect(removed).toEqual([]); // no interactive/unguarded remove, no audit or confirmation prompt here
+});
