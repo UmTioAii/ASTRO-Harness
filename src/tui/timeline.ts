@@ -228,10 +228,11 @@ export interface TimelineZones {
 }
 
 /**
- * Lines the live-area cap must never clip (#726, I-11): a refused tool, an error, its hint
- * and a state notice carry the evidence that a dangerous call did not run.
+ * Lines the live-area cap must never clip (#726, I-11): a failed tool, an error, its hint and
+ * a state notice carry the evidence that a dangerous call did not run. A running tool line is
+ * not pinned: only the `✗` glyph proves the refusal.
  */
-const PINNED_LINE = /^\s*(✗|→|·|▸ [a-z_]+ .*: .*)/;
+const PINNED_LINE = /^\s*(✗|→|·)/;
 
 /**
  * Live-area cap (#726): the body keeps its last `maxRows` lines and carries one

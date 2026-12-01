@@ -100,11 +100,17 @@ export function capLiveLines(
   const kept: Array<{ index: number; line: string }> = [];
   const clipped: Array<{ index: number; line: string }> = [];
   lines.forEach((line, index) => (pinned(line) ? kept.push({ index, line }) : clipped.push({ index, line })));
-  // The pinned lines occupy their own rows and the marker one more: the rest holds the tail.
-  const room = Math.max(1, budget - kept.length - 1);
-  const tail = clipped.slice(-room);
-  const order = [...kept, ...tail].sort((left, right) => left.index - right.index);
-  const hidden = clipped.length - tail.length;
+  // The result never exceeds `budget`, marker included: pinned lines keep their priority but
+  // the tail shrinks, and when even that is not enough the oldest pinned lines are dropped
+  // (and counted in `hidden`) so the frame cannot outgrow the viewport.
+  const pinnedRoom = Math.max(0, budget - 1);
+  const pinnedKept = pinnedRoom === 0 ? [] : kept.slice(-pinnedRoom);
+  const pinnedDropped = kept.length - pinnedKept.length;
+  const room = Math.max(0, budget - pinnedKept.length - 1);
+  // `slice(-0)` would return the whole array: an empty room keeps no tail at all.
+  const tail = room === 0 ? [] : clipped.slice(-room);
+  const order = [...pinnedKept, ...tail].sort((left, right) => left.index - right.index);
+  const hidden = clipped.length - tail.length + pinnedDropped;
   return hidden === 0 ? order.map((item) => item.line) : [`… ${hidden} lines above`, ...order.map((item) => item.line)];
 }
 
