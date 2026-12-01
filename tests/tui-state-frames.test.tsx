@@ -5,6 +5,7 @@ import type { ChatSession } from "../src/chat/repl";
 import type { TurnEvent } from "../src/chat/turn-events";
 import { TuiApp } from "../src/tui/app";
 import { createApprovalBridge } from "../src/tui/approvals";
+import { displayWidth } from "../src/tui/timeline";
 import { TurnGate, waitFor } from "./helpers/wait";
 
 /** Pin the six TUIX states as real Ink frames at 120, 80 and 60 columns (#728). */
@@ -61,6 +62,16 @@ class StateSession implements ChatSession {
   }
 }
 
+/**
+ * True when the frame carries a line that spans the whole terminal: the composer border is
+ * drawn at exactly the measured width, so this is the readiness gate for every helper. A
+ * frame captured before the `resize` lands (ink-testing-library defaults to 100 columns)
+ * can never be pinned under a width label it does not have.
+ */
+function spansWidth(frame: string, width: number): boolean {
+  return frame.split("\n").some((line) => displayWidth(line) === width);
+}
+
 /** Renders the empty state: no turn has started, so only the identity zone exists. */
 async function emptyFrame(width: number): Promise<string> {
   // A fixed cwd: the frame prints it, and a random path would make the snapshot useless.
@@ -68,7 +79,7 @@ async function emptyFrame(width: number): Promise<string> {
   Object.defineProperty(instance.stdout, "columns", { get: () => width, configurable: true });
   instance.stdout.emit("resize");
   try {
-    await waitFor(() => (instance.lastFrame() ?? "").includes("enter envia"), "composer ready");
+    await waitFor(() => spansWidth(instance.lastFrame() ?? "", width), "frame at the requested width");
     return instance.lastFrame() ?? "";
   } finally {
     instance.unmount();
