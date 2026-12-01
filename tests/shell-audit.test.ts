@@ -310,3 +310,68 @@ describe("block reason and grant ride every decision of a lifted block (#714)", 
     expect(mock.calls).toHaveLength(0);
   });
 });
+
+describe("audit pins parked from #714 (#737)", () => {
+  const allEvents = (path: string): { tipo: string; payload: Record<string, unknown> }[] =>
+    readFileSync(path, "utf8").trim().split("\n")
+      .map((line) => JSON.parse(line) as { tipo: string; payload: Record<string, unknown> });
+
+  test("an approval timeout on a blocked command keeps origin and block code on permission.decision", async () => {
+    mock = installNoDockerSpawnMock();
+    const mod = await isolatedRunCommand("audit-timeout-origin");
+    mod.configureRunCommand({ mode: "host", rules: [{ match: "git push *", effect: "deny" }] });
+    const cwd = mkdtempSync(join(tmpdir(), "astro-shell-audit-"));
+    const auditPath = join(cwd, ".astro", "audit.jsonl");
+    const executor = new ToolExecutor({
+      tools: [mod.runCommandTool],
+      allow: ["run_command"],
+      audit: new Auditor(auditPath),
+      permissionMode: "ask",
+      approveTool: () => new Promise(() => {}), // never answers: the wait times out
+      approvalTimeoutMs: 20,
+    });
+    const result = await executor.run(
+      { cwd, run: "r1", agent: "coder", env: { ...process.env } },
+      { id: "c1", name: "run_command", arguments: JSON.stringify({ command: "git push CMDMARK_TIMEOUT" }) },
+    );
+    expect(result).toMatchObject({ isError: true, failure: "timeout" });
+    const decision = allEvents(auditPath).find((event) => event.tipo === "permission.decision");
+    expect(decision?.payload).toMatchObject({ decision: "deny", origin: "rule", reason: "shell_rule_denied" });
+    expect(auditText(auditPath)).not.toContain("CMDMARK_TIMEOUT");
+    expect(mock.calls).toHaveLength(0);
+  });
+
+  test("the gate host_shell.decision carries reason shell_unparsable for an unparsable command", async () => {
+    mock = installNoDockerSpawnMock();
+    const harness = await shellHarness(await isolatedRunCommand("audit-unparsable-reason"), {
+      rules: [{ match: "*", effect: "allow" }],
+      approve: () => false,
+    });
+    const result = await harness.run("echo $(CMDMARK_UNPARSABLE2)");
+    expect(result).toMatchObject({ isError: true, failure: "denied" });
+    const [ask, deny] = listShellDecisions(harness.auditPath);
+    expect(ask).toMatchObject({ stage: "gate", effect: "ask", origin: "unparsable", reason: "shell_unparsable" });
+    expect(deny).toMatchObject({ effect: "deny", origin: "approval", reason: "shell_unparsable" });
+    expect(auditText(harness.auditPath)).not.toContain("CMDMARK_UNPARSABLE2");
+    expect(mock.calls).toHaveLength(0);
+  });
+
+  test("a non-blocked ask carries no reason key on gate, approval or permission.decision records", async () => {
+    mock = installNoDockerSpawnMock({ stdout: "STDOUTMARK_PLAIN\n" });
+    const harness = await shellHarness(await isolatedRunCommand("audit-no-reason"), {
+      rules: [{ match: "*", effect: "ask" }],
+      approve: () => "once",
+    });
+    expect((await harness.run("echo CMDMARK_PLAIN")).isError).toBeFalsy();
+    const [ask, approved] = listShellDecisions(harness.auditPath);
+    expect(ask).toMatchObject({ stage: "gate", effect: "ask", origin: "rule" });
+    expect(ask).not.toHaveProperty("reason");
+    expect(approved).toMatchObject({ effect: "allow", origin: "approval", grant: "once" });
+    expect(approved).not.toHaveProperty("reason");
+    const decision = allEvents(harness.auditPath).find((event) => event.tipo === "permission.decision");
+    expect(decision?.payload).toMatchObject({ decision: "allow", origin: "rule", grant: "once" });
+    expect(decision?.payload).not.toHaveProperty("reason");
+    expect(auditText(harness.auditPath)).not.toContain("CMDMARK_PLAIN");
+    expect(auditText(harness.auditPath)).not.toContain("STDOUTMARK_PLAIN");
+  });
+});
