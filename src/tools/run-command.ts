@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync, type Dirent } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, parse, resolve, relative, isAbsolute, sep } from "node:path";
-import { AllowlistInvalidError, createLexicalHardBlockPrefilter, createPathClassifier, type PathClass, type PathClassifier } from "../path-class";
+import { AllowlistInvalidError, createLexicalHardBlockPrefilter, createPathClassifier, type PathClassifier } from "../path-class";
 import { PATH_HARD_BLOCKED, denyDisplayPath, pathCandidatesOf, resolveArtifactRoot, resolveAstroHome, setPerCallApproval, type ApprovalDetail, type PermissionMode } from "../permissions";
 import { redactSecrets } from "../sanitize-external";
 import { isSecretEnvName } from "../secrets";
 import { detectHostShells, hostShellArgv, selectHostShell } from "./host-shell";
 import { realpathPreservingDots, isWithin } from "./paths";
-import { evaluateShellPolicy, approvalPattern, shellCommandHash, EXTERNAL_DIRECTORY, type ShellExternalDirectory, type ShellPolicyResult, type ShellRule } from "./shell-policy";
+import { evaluateShellPolicy, approvalPattern, scanShellCommand, shellCommandHash, EXTERNAL_DIRECTORY, type ShellExternalDirectory, type ShellPolicyResult, type ShellRule } from "./shell-policy";
 import { approvalSaveProblem, persistShellApproval } from "./shell-approvals";
 import { ToolError, type ApprovalSave, type AuditLike, type Tool, type ToolContext, type ToolDecisionAudit, type ToolPermissionHint, type ToolResult } from "./types";
 
@@ -760,16 +760,9 @@ const shellPolicyFor = (command: string, cwd: string): ShellPolicyResult =>
     externalDirectory: shellExternalDirectory,
   });
 
-/**
- * First hard-blocked path token of the command, displayed like the old gate
- * denial (#714). The executor's `hardBlockGate` skips `run_command`; this tool
- * owns its tokens as an ask-with-reason. Fail-closed: a token that cannot be
- * classified counts as hard-blocked (ADR-0027).
- */
-function hardBlockedTokenOf(command: string, ctx: ToolContext): string | undefined {
-  const candidates = pathCandidatesOf({ name: "run_command", input: { command } });
-  if (candidates.length === 0) return undefined;
-  const classify = createPathClassifier({
+/** Path classifier of the call context (ADR-0027); an invalid allowlist entry throws `AllowlistInvalidError`. */
+const pathClassifierOf = (ctx: ToolContext): PathClassifier =>
+  createPathClassifier({
     cwd: ctx.cwd,
     astroHome: resolveAstroHome(),
     artifactRoot: resolveArtifactRoot(),
@@ -777,16 +770,68 @@ function hardBlockedTokenOf(command: string, ctx: ToolContext): string | undefin
     allowCritical: ctx.allowCritical ?? [],
     allowSensitive: ctx.allowSensitive ?? [],
   });
+
+/** Fail-closed: a token that cannot be classified counts as hard-blocked (ADR-0027). */
+const isHardBlocked = (classify: PathClassifier, candidate: string): boolean => {
+  try {
+    return classify(candidate) === "hard-block";
+  } catch {
+    return true;
+  }
+};
+
+/**
+ * First hard-blocked path token of the command, displayed like the old gate
+ * denial (#714). The executor's `hardBlockGate` skips `run_command`; this tool
+ * owns its tokens as an ask-with-reason.
+ */
+function hardBlockedTokenOf(command: string, ctx: ToolContext): string | undefined {
+  const candidates = pathCandidatesOf({ name: "run_command", input: { command } });
+  if (candidates.length === 0) return undefined;
+  const classify = pathClassifierOf(ctx);
   for (const candidate of candidates) {
-    let pathClass: PathClass;
-    try {
-      pathClass = classify(candidate);
-    } catch {
-      pathClass = "hard-block"; // fail-closed (ADR-0027)
-    }
-    if (pathClass === "hard-block") return denyDisplayPath(ctx.cwd, candidate);
+    if (isHardBlocked(classify, candidate)) return denyDisplayPath(ctx.cwd, candidate);
   }
   return undefined;
+}
+
+/**
+ * Subcommands of `command` that carry a hard-blocked path token (#714): the
+ * part the prompt names for a path-token block and the only prefix `always`
+ * may persist for it.
+ */
+function hardBlockedPartsOf(command: string, ctx: ToolContext): readonly string[] {
+  const scan = scanShellCommand(command);
+  if (!scan.ok) return [];
+  const classify = pathClassifierOf(ctx);
+  const blocked: string[] = [];
+  for (const part of scan.parts) {
+    const candidates = pathCandidatesOf({ name: "run_command", input: { command: part } });
+    if (candidates.some((candidate) => isHardBlocked(classify, candidate))) blocked.push(part);
+  }
+  return blocked;
+}
+
+/**
+ * The subcommand(s) whose prefix `always` may persist (#650/#714): the part
+ * carrying a hard-blocked path token first (the hint reports `path_hard_blocked`
+ * before any rule), then the trigger of a blocked rule `deny`, then the
+ * uncovered parts. More than one part refuses to save — a prefix for a part the
+ * user never saw would grant the wrong command.
+ */
+function approvalTriggerParts(command: string, policy: ShellPolicyResult, ctx: ToolContext): readonly string[] {
+  let blockedParts: readonly string[] = [];
+  try {
+    blockedParts = hardBlockedPartsOf(command, ctx);
+  } catch (error) {
+    // An invalid allowlist entry is a final deny, not a prompt: no path trigger.
+    if (!(error instanceof AllowlistInvalidError)) throw error;
+  }
+  if (blockedParts.length > 0) return blockedParts;
+  if (policy.blocked === true && policy.origin === "rule" && policy.trigger !== undefined) {
+    return [policy.trigger];
+  }
+  return policy.uncovered ?? [];
 }
 
 /** Policy before the permission matrix (#599); `default` keeps the matrix in charge. */
@@ -855,21 +900,29 @@ function runCommandDetail(input: unknown, ctx?: ToolContext): ApprovalDetail | u
   const policy = ctx === undefined ? undefined : shellPolicyFor(command, ctx.cwd);
   // #714: the block reason rides in the detail so the prompt can show it next to the command.
   let reason: string | undefined;
+  let blockedParts: readonly string[] = [];
   if (ctx !== undefined) {
     try {
-      if (hardBlockedTokenOf(command, ctx) !== undefined) reason = PATH_HARD_BLOCKED;
+      blockedParts = hardBlockedPartsOf(command, ctx);
+      if (blockedParts.length > 0) reason = PATH_HARD_BLOCKED;
     } catch (error) {
-      if (!(error instanceof AllowlistInvalidError)) reason = PATH_HARD_BLOCKED; // fail-closed
+      if (!(error instanceof AllowlistInvalidError)) {
+        reason = PATH_HARD_BLOCKED; // fail-closed
+        blockedParts = [command];
+      }
     }
   }
   if (reason === undefined && policy?.blocked === true) reason = policy.code;
-  const part = policy?.trigger;
-  // #650: name the prefix only when `persistShellApproval` would save it.
-  const candidate = commandMode === "host" && policy !== undefined
-    && policy.origin !== "unparsable" && policy.origin !== "external_directory"
-    && policy.uncovered?.length === 1
-    ? approvalPattern(policy.uncovered[0]!)
-    : undefined;
+  // The triggering part: the hard-blocked one for a path-token block, else the policy trigger.
+  const part = blockedParts.length === 1 ? blockedParts[0] : policy?.trigger;
+  // #650/#714: name the exact prefix `always` would save, only when
+  // `persistShellApproval` would persist it.
+  let candidate: string | undefined;
+  if (commandMode === "host" && policy !== undefined && ctx !== undefined
+    && policy.origin !== "unparsable" && policy.origin !== "external_directory") {
+    const parts = blockedParts.length > 0 ? blockedParts : approvalTriggerParts(command, policy, ctx);
+    if (parts.length === 1) candidate = approvalPattern(parts[0] as string);
+  }
   const configPath = ctx === undefined || projectConfigPath === undefined
     ? undefined
     : resolve(ctx.cwd, projectConfigPath);
@@ -927,13 +980,16 @@ export const runCommandTool: Tool = {
     const command = commandOf(input);
     if (command === undefined) return { ok: false, reason: "invalid_input (no command to derive a prefix from)" };
     const policy = shellPolicyFor(command, ctx.cwd);
-    // Save the subcommand that actually triggered the ask, and only when it is
-    // the single uncovered part: a prefix for a part the user never saw would
-    // grant the wrong command.
+    // `unparsable` and `external_directory` stay call-scoped: there is no single
+    // literal subcommand whose prefix could be saved (#714).
     if (policy.origin === "unparsable" || policy.origin === "external_directory") {
       return { ok: false, reason: `${policy.origin} (always cannot save this decision)` };
     }
-    const parts = policy.uncovered ?? [];
+    // Save the subcommand that actually triggered the ask (#714): the part
+    // carrying a hard-blocked path token, or the trigger of a blocked rule
+    // deny — and only when it is the single trigger: a prefix for a part the
+    // user never saw would grant the wrong command (#650).
+    const parts = approvalTriggerParts(command, policy, ctx);
     if (parts.length !== 1) {
       return {
         ok: false,
