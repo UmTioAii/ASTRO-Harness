@@ -545,10 +545,6 @@ test("the assistant final answer is sanitized before Markdown renders it (#653, 
     send: async () => resultOf(`chave: ${secret}\n    indented line`),
   });
   const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-answer-"))} />);
-  // A tall terminal keeps the live timeline inside the live-area cap (#726).
-  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
-  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
-  instance.stdout.emit("resize");
   try {
     instance.stdin.write("mostre a chave");
     instance.stdin.write("\r");
