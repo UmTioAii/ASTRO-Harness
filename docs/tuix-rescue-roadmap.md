@@ -91,5 +91,5 @@ D1 and D4 change `docs/superpowers/specs/2026-11-21-tuix-design.md`; the amendme
 
 - Specs: `docs/superpowers/specs/2026-11-21-tuix-design.md`, `docs/superpowers/specs/2026-11-21-setup-wizard.md`, `docs/superpowers/specs/2026-11-21-turn-events.md`
 - ADR-0035 (timeline contract), ADR-0001 (Ink/React exception), ADR-0019 (vault)
-- Docs: `docs/tui-layout.md`, `docs/tui-identity.md` (theme tokens and logo grid, F5/F6), `docs/invariants.md`, `docs/review-checklist.md`
+- Docs: `docs/tui-layout.md`, `docs/tui-identity.md` (theme tokens and logo grid, created in F5), `docs/invariants.md`, `docs/review-checklist.md`
 - Blocks: `tuix-rescue-foundation.md`, `tuix-rescue-timeline.md`, `tuix-rescue-identity.md`, `tuix-rescue-blocks.md`, `tuix-rescue-consents.md`, `tuix-rescue-polish.md`

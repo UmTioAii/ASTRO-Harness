@@ -20,8 +20,8 @@ predictable place. No step, round or tool counter in any state.
 2. **The conversation is text, not a box.** No border, no gutter, no right-aligned column.
    Selecting with the mouse and pasting into an issue must yield clean text.
    Exceção (D1, #719): blocos de execução — `run_command`, `write_file`, `edit` e o `!cmd` do
-   usuário — podem usar contêiner com borda, com comando e saída completos e limite de altura;
-   a mensagem do usuário segue sem caixa, com barra de acento na coluna 0.
+   usuário — podem usar contêiner com borda, com o comando completo e o corpo limitado por
+   altura e marcador de corte; a mensagem do usuário segue sem caixa, com barra de acento.
 3. **State lives in the footer.** Activity, composer and context line keep the same
    position on every frame, so the eye never searches.
 
