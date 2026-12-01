@@ -228,6 +228,33 @@ describe("parent execution snapshot (#716)", () => {
     expect(Object.isFrozen(secret)).toBe(false);
   });
 
+  test("all six optional target fields retain their first valid value with one read each", async () => {
+    const counts = { tools: 0, protectedPaths: 0, secretEnvNames: 0, allowCritical: 0, allowSensitive: 0, paths: 0 };
+    const target = {
+      model: "p/target",
+      get tools(): unknown { counts.tools += 1; return counts.tools === 1 ? ["read_file"] : ["read_file", "git_status"]; },
+      get protectedPaths(): unknown { counts.protectedPaths += 1; return counts.protectedPaths === 1 ? ["first-protected"] : ["SECOND_PROTECTED_CANARY"]; },
+      get secretEnvNames(): unknown { counts.secretEnvNames += 1; return counts.secretEnvNames === 1 ? ["FIRST_SECRET"] : ["SECOND_SECRET_CANARY"]; },
+      get allowCritical(): unknown { counts.allowCritical += 1; return counts.allowCritical === 1 ? ["/critical/shared"] : ["/critical/parent"]; },
+      get allowSensitive(): unknown { counts.allowSensitive += 1; return counts.allowSensitive === 1 ? ["first-sensitive/**"] : ["SECOND_SENSITIVE_CANARY"]; },
+      get paths(): unknown {
+        counts.paths += 1;
+        if (counts.paths > 1) throw new TypeError("SECOND_PATHS_CANARY");
+        return { ledger: "first-ledger", audit: "first-audit" };
+      },
+    } as AgentEntry;
+    const resolved = await resolveAgent("custom", { target });
+    expect(counts).toEqual({ tools: 1, protectedPaths: 1, secretEnvNames: 1, allowCritical: 1, allowSensitive: 1, paths: 1 });
+    expect(resolved.tools).toEqual(["read_file"]);
+    expect(resolved.execution.protectedPaths).toContain(resolve(CWD, "first-protected"));
+    expect(resolved.execution.protectedPaths).toContain(resolve(CWD, "first-ledger"));
+    expect(resolved.execution.protectedPaths).toContain(resolve(CWD, "first-audit"));
+    expect(resolved.execution.secretEnvNames).toContain("FIRST_SECRET");
+    expect(resolved.execution.allowCritical).toEqual(["/critical/shared"]);
+    expect(resolved.execution.allowSensitive).toContain("first-sensitive/**");
+    expect(JSON.stringify(resolved)).not.toContain("SECOND_");
+  });
+
   test("hostile accessors and revoked proxies become fixed invalid_request errors at every normalized position", async () => {
     const { captureParentExecutionSnapshot } = await import("../src/subagents/catalog");
     const canary = "CANARY_HOSTILE_ACCESSOR";
@@ -320,6 +347,47 @@ describe("parent execution snapshot (#716)", () => {
     }
     const validProxy = new Proxy(parent(), { get: (target, property, receiver) => Reflect.get(target, property, receiver) });
     expect(captureParentExecutionSnapshot(validProxy).model).toBe("p/routed");
+  });
+
+  test("only internally branded control-flow errors survive the public guard", async () => {
+    const { captureParentExecutionSnapshot, SubagentCatalogError } = await import("../src/subagents/catalog");
+    const canary = "CANARY_UNBRANDED_ERROR";
+    const spoofed = new Proxy({ code: "invalid_request", message: canary }, {
+      getPrototypeOf: () => SubagentCatalogError.prototype,
+    });
+    const spoofedParent = new Proxy(parent(), {
+      get(target, property, receiver) {
+        if (property === "model") throw spoofed;
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    let spoofedError: unknown;
+    try { captureParentExecutionSnapshot(spoofedParent); } catch (error) { spoofedError = error; }
+    expect(spoofedError).not.toBe(spoofed);
+    expect(spoofedError).toMatchObject({ name: "SubagentCatalogError", code: "invalid_request", message: "incomplete or invalid subagent catalog scope" });
+    expect(spoofedError).not.toHaveProperty("cause");
+    expect(String(spoofedError)).not.toContain(canary);
+
+    const external = new SubagentCatalogError("invalid_request", canary);
+    const externalParent = new Proxy(parent(), {
+      get(target, property, receiver) {
+        if (property === "model") throw external;
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    let externalError: unknown;
+    try { captureParentExecutionSnapshot(externalParent); } catch (error) { externalError = error; }
+    expect(externalError).not.toBe(external);
+    expect(externalError).toMatchObject({ name: "SubagentCatalogError", code: "invalid_request", message: "incomplete or invalid subagent catalog scope" });
+    expect(externalError).not.toHaveProperty("cause");
+    expect(String(externalError)).not.toContain(canary);
+
+    await expect(resolveAgent("missing")).rejects.toMatchObject({ code: "unknown_agent", message: "unknown subagent agent" });
+    await expect(resolveAgent("general", { parent: parent({ model: undefined } as Partial<CompleteParentExecutionSnapshot>) }))
+      .rejects.toMatchObject({ code: "invalid_request", message: "incomplete or invalid subagent catalog scope" });
+    const initial = await resolveAgent("general");
+    const original: SubagentGenerationScope = { snapshot: initial.execution, usage: { steps: 50, turns: 0, rounds: 0, costUsd: 0 } };
+    await expect(resolveAgent("general", { original })).rejects.toMatchObject({ code: "spawn_limit_exceeded", message: "cumulative subagent ceiling exhausted" });
   });
 
   test("an incomplete parent snapshot fails closed instead of inheriting root defaults", async () => {
