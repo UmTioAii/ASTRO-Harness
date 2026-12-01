@@ -144,18 +144,18 @@ export function useTuiKeys(options: TuiKeyOptions): void {
     }
     if (key.return) {
       // #741: Enter decides once. When the highlight offers a command the typed line is
-      // only a prefix of, the completion is applied and the line runs in the same press.
+      // only a prefix of, the completion is applied and the line is sent in the same
+      // press — a single mutation of the input, never an intermediate value.
       const suggestion = suggestions.length > 0 ? suggestions[selectedIndex] : undefined;
       if (suggestion !== undefined && enterAction(inputRef.current, suggestion) === "apply-completion") {
         const applied = applyCompletion(inputRef.current, suggestion);
-        setInput(() => applied);
         options.setSelected(0);
-        if (!streaming) {
-          submit(applied);
+        if (streaming) {
+          options.enqueue(applied);
+          setInput(() => "");
           return;
         }
-        options.enqueue(applied);
-        setInput(() => "");
+        submit(applied);
         return;
       }
       if (streaming) {
