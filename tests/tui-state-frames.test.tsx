@@ -152,7 +152,7 @@ test("empty frame at 120, 80 and 60 columns (#728)", async () => {
 
 test("thinking frame at 120, 80 and 60 columns (#728)", async () => {
   const frames = [];
-  for (const width of WIDTHS) frames.push(`### thinking @${width}\n${await liveFrame(width, "thinking", "pensando")}`);
+  for (const width of WIDTHS) frames.push(`### thinking @${width}\n${await liveFrame(width, "thinking", "thinking")}`);
   expect(frames.join("\n\n")).toMatchSnapshot("six states");
 }, 60_000);
 

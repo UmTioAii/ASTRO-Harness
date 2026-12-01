@@ -737,11 +737,19 @@ test("/model persiste o último modelo no estado do projeto em $ASTRO_HOME", asy
 });
 
 test("mostra deltas e substitui pela resposta final", async () => {
+  // The live answer arrives on the turn-event channel (#729), never on `onToken`.
   class Streamer extends FakeSession {
-    override async send(prompt: string, signal?: AbortSignal, onToken?: (text: string) => void): Promise<TurnResult> {
-      onToken?.("par");
+    override async send(
+      prompt: string,
+      signal?: AbortSignal,
+      _onToken?: (text: string) => void,
+      _attachments?: Parameters<ChatSession["send"]>[3],
+      turn?: SendTurnOptions,
+    ): Promise<TurnResult> {
+      const at = new Date().toISOString();
+      turn?.observer?.({ kind: "answer.delta", turnId: "t", text: "par", at });
       await new Promise((resolve) => setTimeout(resolve, 40));
-      onToken?.("cial");
+      turn?.observer?.({ kind: "answer.delta", turnId: "t", text: "cial", at });
       await new Promise((resolve) => setTimeout(resolve, 60));
       return super.send(prompt, signal);
     }
@@ -1711,10 +1719,12 @@ test("bloco thinking (stream) é visível durante o turno e recolhe com ctrl+t (
     override async send(
       prompt: string,
       signal?: AbortSignal,
-      onToken?: (text: string) => void,
+      _onToken?: (text: string) => void,
+      _attachments?: Parameters<ChatSession["send"]>[3],
+      turn?: SendTurnOptions,
     ): Promise<TurnResult> {
-      onToken?.("raciocínio parcial");
-      return super.send(prompt, signal); // parks on the gate (#628): the thinking block stays observable
+      turn?.observer?.({ kind: "reasoning.delta", turnId: "t", text: "raciocínio parcial\n", at: at() });
+      return super.send(prompt, signal); // parks on the gate (#628): the live turn stays observable
     }
   }
   const session = new Stream();
@@ -1725,10 +1735,11 @@ test("bloco thinking (stream) é visível durante o turno e recolhe com ctrl+t (
   try {
     instance.stdin.write("oi");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && frameHas(instance, "raciocínio parcial"), "thinking stream visible");
-    instance.stdin.write("\u0014"); // ctrl+t recolhe o bloco thinking
-    await waitFor(() => frameHas(instance, "recolhido"), "thinking block collapsed by ctrl+t");
+    await waitFor(() => gate.parked === 1 && frameHas(instance, "▸ reasoning"), "live reasoning as one collapsed line");
+    // Collapsed by default: the body is not on screen until the user asks for it.
     expect(instance.lastFrame()).not.toContain("raciocínio parcial");
+    instance.stdin.write("\u0014"); // ctrl+t revela o corpo do raciocínio
+    await waitFor(() => frameHas(instance, "raciocínio parcial"), "reasoning body revealed by ctrl+t");
     gate.release();
     await waitFor(() => frameHas(instance, "eco:oi"), "turn answered");
   } finally {
@@ -1889,7 +1900,7 @@ class ReasoningSession extends FakeSession {
   }
 }
 
-test("live reasoning deltas grow the thinking block while busy and the final block commits once (#679)", async () => {
+test("live reasoning deltas grow the timeline entry while busy and the final block commits once (#679)", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-reasoning-live-"));
   const session = new ReasoningSession();
   const park = new TurnGate();
@@ -1898,17 +1909,21 @@ test("live reasoning deltas grow the thinking block while busy and the final blo
   try {
     instance.stdin.write("olá");
     instance.stdin.write("\r");
-    await waitFor(() => park.parked === 1 && frameHas(instance, "▸ reasoning"), "live reasoning in the thinking block");
-    expect(instance.lastFrame()).toContain("parcial");
+    await waitFor(() => park.parked === 1 && frameHas(instance, "▸ reasoning"), "live reasoning in the timeline");
+    // Collapsed while busy: one header line, and the body only after ctrl+t.
+    expect(instance.lastFrame()).not.toContain("completo");
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    instance.stdin.write("\u0014");
+    await waitFor(() => frameHas(instance, "completo"), "reasoning body revealed by ctrl+t");
     park.release();
     await waitFor(() => frameHas(instance, "eco:olá"), "turn answered");
     const frame = instance.lastFrame() ?? "";
-    expect(frame).not.toContain("pensando…"); // busy block is gone after the turn
+    expect(frame).not.toContain("pensando…"); // no busy block survives the turn (#729)
     expect(frame).toContain("▸ reasoning"); // one collapsed entry in the committed timeline
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("verbosity minimal renders only the thinking word while busy and no reasoning/tool lines (#679)", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-verbosity-minimal-"));

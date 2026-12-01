@@ -46,10 +46,8 @@ exports[`thinking frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### thinking @120
 astro · /help para comandos · /exit para sair
   > oi
+  ▸ thinking · 0ms
 
-╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ pensando…                                                                                                            │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   ❯                                                                                                                  │
@@ -60,10 +58,8 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 ### thinking @80
 astro · /help para comandos · /exit para sair
 > oi
+▸ thinking · 0ms
 
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ pensando…                                                                    │
-╰──────────────────────────────────────────────────────────────────────────────╯
 
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
@@ -74,10 +70,8 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 ### thinking @60
 astro · /help para comandos · /exit para sair
   > oi
+  ▸ thinking
 
-╭──────────────────────────────────────────────────────────╮
-│ pensando…                                                │
-╰──────────────────────────────────────────────────────────╯
 
 ╭──────────────────────────────────────────────────────────╮
 │   ❯                                                      │
@@ -93,11 +87,8 @@ exports[`streaming frame at 120, 80 and 60 columns (#728): six states 1`] = `
 astro · /help para comandos · /exit para sair
   > oi
   The ledger grew because every tool call appends a record.
+  ▸ responding
 
-╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ pensando…                                                                                                            │
-│ The ledger grew because every tool call appends a record.                                                            │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   ❯                                                                                                                  │
@@ -109,11 +100,8 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 astro · /help para comandos · /exit para sair
 > oi
 The ledger grew because every tool call appends a record.
+▸ responding
 
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ pensando…                                                                    │
-│ The ledger grew because every tool call appends a record.                    │
-╰──────────────────────────────────────────────────────────────────────────────╯
 
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
@@ -125,12 +113,8 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 astro · /help para comandos · /exit para sair
   > oi
   The ledger grew because every tool call appends a record.
+  ▸ responding
 
-╭──────────────────────────────────────────────────────────╮
-│ pensando…                                                │
-│ The ledger grew because every tool call appends a        │
-│ record.                                                  │
-╰──────────────────────────────────────────────────────────╯
 
 ╭──────────────────────────────────────────────────────────╮
 │   ❯                                                      │
@@ -224,10 +208,8 @@ exports[`approval frame at 120, 80 and 60 columns (#728): six states 1`] = `
 astro · /help para comandos · /exit para sair
   > run tests
   ▸ command: bun test
+  ▸ responding
 
-╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ pensando…                                                                                                            │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ tool "run_command" (action shell, mode ask). [a] allow once, [d] deny once, [p] always (project):                    │
@@ -239,10 +221,8 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 astro · /help para comandos · /exit para sair
 > run tests
 ▸ command: bun test
+▸ responding
 
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ pensando…                                                                    │
-╰──────────────────────────────────────────────────────────────────────────────╯
 
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ tool "run_command" (action shell, mode ask). [a] allow once, [d] deny once,  │
@@ -255,10 +235,8 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 astro · /help para comandos · /exit para sair
   > run tests
   ▸ command: bun test
+  ▸ responding
 
-╭──────────────────────────────────────────────────────────╮
-│ pensando…                                                │
-╰──────────────────────────────────────────────────────────╯
 
 ╭──────────────────────────────────────────────────────────╮
 │ tool "run_command" (action shell, mode ask). [a] allow   │
