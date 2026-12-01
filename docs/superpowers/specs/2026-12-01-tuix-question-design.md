@@ -26,35 +26,35 @@ question({ questions: [{ question, header, options: [{label, description}], mult
 | `multiple` | optional; turns the field into a multi-select |
 | `answers` | one array of chosen labels per question; empty = unanswered |
 
-The free-text slot is **ours**: the panel always appends `N+1 · outra…`, and the tool description forbids the model from creating a free-form option. A recommended option goes first with `(Recommended)` appended to its label.
+The free-text slot is **ours**: the panel always appends `N+1 · other…`, and the tool description forbids the model from creating a free-form option. A recommended option goes first with `(Recommended)` appended to its label.
 
 ## 3. Events and store
 
-`TurnEvent` gains `{ kind: "question"; turnId; id; header; question; options; multiple }` and `{ kind: "question.end"; turnId; id; answer }`. `TimelineTurnStore` maps `question` to an entry with **priority 0** (pinned): a pending question is never clipped by the live-area cap, exactly like a failed tool or an error (I-11). `question.end` stores the chosen labels on the entry, so the committed turn shows what was asked and what was answered.
+`TurnEvent` gains `{ kind: "question"; turnId; id; header; question; options; multiple }` and `{ kind: "question.end"; turnId; id; answer }`. `TimelineTurnStore` maps `question` to an entry with **priority 0** (pinned): a pending question is never clipped by the live-area cap, exactly like a failed tool or an error (ADR-0035, #726). `question.end` stores the chosen labels on the entry, so the committed turn shows what was asked and what was answered.
 
 ## 4. Result text (pure)
 
 ```
-User has answered your questions: "Posso usar o Docker?"="sim, use Docker (Recommended)",
-"Qual runtime?"="Unanswered". You can now continue with the user's answers in mind.
+User has answered your questions: "Use Docker?"="yes, use Docker (Recommended)",
+"Which runtime?"="Unanswered". You can now continue with the user's answers in mind.
 ```
 
-Unanswered is explicit. The function is pure and unit-tested; no answer reaches a log, audit or ledger (I-03).
+Unanswered is explicit. The function is pure and unit-tested; no answer reaches a log, audit or ledger (I-03). The user prompt is never persisted, only `taskHash` — the free-text answer follows the same rule: as tool output it takes the standard sanitized output path (model context/artifact) and is never written to a log, audit or ledger.
 
 ## 5. Panel
 
 The panel is the **first dynamic block**: above the live timeline, below the committed `<Static>`. Its height is priced through `estimateRows` (`4 + wrapped rows of question and description`), so the live body shrinks and nothing above reflows (ADR-0035).
 
 ```
-╭─ Pergunta ────────────────────────────────────────────╮
-│ Posso usar o Docker para rodar os testes?            │
-│ O build leva 4 min no host; em Docker leva 40 s.     │
-│                                                    │
-│   ❯ 1 · sim, use Docker (Recommended)              │
-│     2 · não, fique no host                         │
-│     3 · me mostre os dois tempos primeiro          │
-│     4 · outra… (digite e Enter)                    │
-╰──────────────────────────────────────────────────────╯
+╭─ Question ───────────────────────────────────────────╮
+│ Use Docker to run the tests?                         │
+│ Build takes 4 min on the host; in Docker, 40 s.     │
+│                                                      │
+│   ❯ 1 · yes, use Docker (Recommended)                │
+│     2 · no, stay on the host                         │
+│     3 · show me both timings first                   │
+│     4 · other… (type and Enter)                      │
+╰────────────────────────────────────────────────────────╯
 ```
 
 | Key | Action |
@@ -64,6 +64,8 @@ The panel is the **first dynamic block**: above the live timeline, below the com
 | `1`..`N+1` | jump straight to that option |
 | space | toggle in multi-select |
 | esc | dismiss: `{ choice: [], text: "" }`, turn continues |
+
+Option indices `1..N+1` are enumerated choices, not progress counters: the counter rule (ADR-0035, alpha.5 §4) forbids step/round/tool counters in rendered output, and an option list is none of those. Key handling is mode-scoped: while the panel is open it owns `esc` (dismiss); in the composer, `esc` still cancels the turn.
 
 Mouse selection is optional and only if Ink mouse tracking is enabled at `render`; keys are the guaranteed contract.
 
@@ -81,7 +83,7 @@ This amends the TUIX spec §2.2 exception: a bordered container is allowed for e
 
 ## 7. Invariants
 
-I-01: `question` is in the default tool allowlist (D-07) and a permission action `question` gates its execution, like every tool. I-03: every dynamic string crosses `sanitizePromptText` before width measurement. I-08: the answer is tool output, audited with no content. I-11: a pending question and a refusal are pinned. I-19: a dismissal is a graceful stop with a classified `question_dismissed` result, never a crash.
+I-01: `question` is in the default tool allowlist (D-07) and a permission action `question` gates its execution, like every tool. I-03/I-04: every dynamic string crosses `sanitizePromptText` before width measurement, and the answer is tool output, audited as a sanitized event with no content. ADR-0035/#726: a pending question and a refusal are pinned, never clipped by the live-area cap. I-19: a dismissal is a graceful stop with a classified `question_dismissed` result, never a crash.
 
 ## 8. Out of scope
 
