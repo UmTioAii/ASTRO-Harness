@@ -771,3 +771,33 @@ test("openai-compat: abort do caller lendo o corpo de erro continua abort cru (#
   const error = await p.complete(req, controller.signal).catch((e) => e);
   expect((error as Error).name).toBe("AbortError");
 });
+
+test("networkCall: teto total acima de 2^31-1 ms também é clampado (#735)", async () => {
+  const net = networkCall(undefined, { headersMs: 60_000, chunkMs: 60_000, totalMs: 2 ** 31 });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(net.totalTimedOut()).toBe(false);
+  net.dispose();
+});
+
+test("openai-compat: corpo de erro ilegível por falha de rede cai na classificação por status (#735)", async () => {
+  const p = new OpenAICompatProvider({
+    baseUrl: "http://127.0.0.1:9/v1",
+    apiKey: "k",
+    timeoutMs: 5_000,
+    chunkTimeoutMs: 5_000,
+    retry: { maxAttempts: 1 },
+    fetchFn: async (): Promise<Response> => {
+      const body = new ReadableStream({
+        start(c) {
+          c.error(new TypeError("read ECONNRESET"));
+        },
+      });
+      return new Response(body, { status: 503, headers: { "content-type": "text/plain" } });
+    },
+  });
+
+  const error = (await p.complete(req).catch((e) => e)) as ProviderError;
+  expect(error).toBeInstanceOf(ProviderError);
+  expect(error.errClass).toBe("outage");
+  expect(error.status).toBe(503);
+});
