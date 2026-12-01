@@ -458,10 +458,27 @@ export class CodexOAuthProvider implements Provider {
         } catch (error) {
           throw this.networkError(error, signal, net, "falha de rede ao chamar o provider Codex");
         }
-        // Cabeçalhos chegaram: a partir daqui o silêncio medido é entre chunks.
-        net.headers();
-
         let text: string;
+        if (response.ok) {
+          // Sucesso no Codex é sempre SSE: só agora o silêncio medido é entre
+          // chunks. Resposta de erro continua sob `timeoutMs` (#717).
+          net.headers();
+          try {
+            text = await this.readBody(response, net);
+          } catch (error) {
+            throw this.networkError(
+              error,
+              signal,
+              net,
+              "falha ao ler a resposta do provider Codex",
+              response.status,
+            );
+          }
+          const parsed = { ...parseSse(text, (value) => this.redact(value, tokens), this.reasoningDeclared), call };
+          this.onAttempt?.({ attempt: 1, durationMs: Date.now() - attemptStartedAt, outcome: "ok" });
+          return parsed;
+        }
+
         try {
           text = await this.readBody(response, net);
         } catch (error) {
@@ -471,16 +488,10 @@ export class CodexOAuthProvider implements Provider {
             net,
             "falha ao ler a resposta do provider Codex",
             response.status,
+            true,
           );
         }
-
-        if (!response.ok) {
-          throw this.errorFromResponse(response.status, text, tokens);
-        }
-
-        const parsed = { ...parseSse(text, (value) => this.redact(value, tokens), this.reasoningDeclared), call };
-        this.onAttempt?.({ attempt: 1, durationMs: Date.now() - attemptStartedAt, outcome: "ok" });
-        return parsed;
+        throw this.errorFromResponse(response.status, text, tokens);
       } finally {
         net.dispose();
       }
@@ -527,6 +538,7 @@ export class CodexOAuthProvider implements Provider {
     net: NetworkCall,
     label: string,
     status?: number,
+    headersArrived = false,
   ): unknown {
     const own = net.ownTimeout(error);
     if (own === undefined && isAbortError(error, caller)) return error;
@@ -543,7 +555,9 @@ export class CodexOAuthProvider implements Provider {
       const limit = phase === "total"
         ? `stream durou mais de ${this.streamTimeoutMs}ms (timeout total do stream)`
         : phase === "headers"
-          ? `sem resposta em ${this.timeoutMs}ms (timeout de cabeçalhos)`
+          ? headersArrived
+            ? `resposta incompleta em ${this.timeoutMs}ms (timeout total da chamada)`
+            : `sem resposta em ${this.timeoutMs}ms (timeout de cabeçalhos)`
           : `parado por ${this.chunkTimeoutMs}ms (timeout de inatividade)`;
       const hint = phase === "total"
         ? `ajuste providers.${name}.streamTimeoutMs`

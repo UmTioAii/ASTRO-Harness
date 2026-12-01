@@ -1,4 +1,4 @@
-import { isAbortError } from "../abort";
+import { isAbortError, throwIfAborted } from "../abort";
 import { applyCallToBody, type AppliedCallProfile, type CallConfig } from "../call-profile";
 import { DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_PROVIDER_TIMEOUT_MS, UNREACHABLE_BACKOFF_MS, networkCall, unreachableCode, type NetworkCall } from "./network";
 import { RETRYABLE_CLASSES } from "./policy";
@@ -352,6 +352,9 @@ export class OpenAICompatProvider implements Provider {
         }
 
         await this.sleepFn(delayMs);
+        // O backoff não é abortável: sem esta checagem o cancelamento só seria
+        // visto na próxima tentativa, até 10s depois (#717 review).
+        throwIfAborted(signal);
       }
     }
   }
@@ -359,14 +362,16 @@ export class OpenAICompatProvider implements Provider {
   private async request(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
     const { body, call } = this.bodyFor(req);
     // Timeout próprio por tentativa: um servidor pendurado não segura o run (I-09).
-    // `headersMs` cobre a espera pela resposta; depois de `headers()` cada chunk
-    // reinicia `chunkMs` (#475) e o teto opcional `streamTimeoutMs` nunca reinicia (#519).
+    // `headersMs` cobre conexão, request, cabeçalhos e a resposta inteira quando não
+    // há streaming; com SSE, `headers()` troca a fase depois dos cabeçalhos e cada
+    // chunk reinicia `chunkMs` (#475). O teto opcional `streamTimeoutMs` nunca reinicia (#519).
     const wantsStream = req.onToken !== undefined || req.onReasoningDelta !== undefined;
     const net = networkCall(signal, {
       headersMs: this.timeoutMs,
       chunkMs: this.chunkTimeoutMs,
       ...(wantsStream && this.streamTimeoutMs !== undefined ? { totalMs: this.streamTimeoutMs } : {}),
     });
+    let headersArrived = false;
     try {
       let response: Response;
       try {
@@ -380,8 +385,7 @@ export class OpenAICompatProvider implements Provider {
       } catch (error) {
         throw this.networkError(error, signal, net, "falha de rede ao chamar o provider");
       }
-      // Cabeçalhos chegaram: a partir daqui o silêncio medido é entre chunks.
-      net.headers();
+      headersArrived = true;
 
       if (!response.ok) {
         let text = "";
@@ -395,6 +399,9 @@ export class OpenAICompatProvider implements Provider {
 
       const sse = (response.headers.get("content-type") ?? "").toLowerCase().includes("text/event-stream");
       if (wantsStream && sse) {
+        // Só aqui o silêncio medido passa a ser entre chunks: sem SSE a resposta
+        // inteira continua sob `timeoutMs`, como antes (#717).
+        net.headers();
         try {
           const streamed = await this.streamResponse(req, response, req.onToken, net);
           return { ...streamed, call };
@@ -409,7 +416,7 @@ export class OpenAICompatProvider implements Provider {
       try {
         text = await response.text();
       } catch (error) {
-        throw this.networkError(error, signal, net, "falha ao ler a resposta do provider", response.status);
+        throw this.networkError(error, signal, net, "falha ao ler a resposta do provider", response.status, headersArrived);
       }
 
       return { ...parseCompletion(text, this.reasoningDeclared), call };
@@ -429,6 +436,7 @@ export class OpenAICompatProvider implements Provider {
     net: NetworkCall,
     label: string,
     status?: number,
+    headersArrived = false,
   ): unknown {
     const own = net.ownTimeout(error);
     // O timer próprio disparou com esse erro: é network_timeout mesmo se o caller
@@ -447,7 +455,9 @@ export class OpenAICompatProvider implements Provider {
       const limit = phase === "total"
         ? `stream durou mais de ${this.streamTimeoutMs}ms (timeout total do stream)`
         : phase === "headers"
-          ? `sem resposta em ${this.timeoutMs}ms (timeout de cabeçalhos)`
+          ? headersArrived
+            ? `resposta incompleta em ${this.timeoutMs}ms (timeout total da chamada)`
+            : `sem resposta em ${this.timeoutMs}ms (timeout de cabeçalhos)`
           : `parado por ${this.chunkTimeoutMs}ms (timeout de inatividade)`;
       const hint = phase === "total"
         ? `ajuste providers.${name}.streamTimeoutMs`

@@ -594,3 +594,56 @@ test("openai-compat: observer reporta timeout com a fase de cabeçalhos", async 
   expect(events).toHaveLength(1);
   expect(events[0]).toMatchObject({ outcome: "error", errorClass: "network_timeout", phase: "headers" });
 });
+
+/** Corpo que entrega o primeiro byte e depois fica pendurado, sem fechar. */
+const stalledBodyFetch = (status: number, contentType: string) =>
+  async (_url: string, init?: RequestInit): Promise<Response> => {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(status === 200 ? "{" : "erro"));
+        init?.signal?.addEventListener("abort", () => {
+          try {
+            controller.error(init.signal?.reason ?? new DOMException("Abortado", "AbortError"));
+          } catch {
+            // corpo já encerrado
+          }
+        }, { once: true });
+      },
+    });
+    return new Response(body, { status, headers: { "content-type": contentType } });
+  };
+
+test("openai-compat: corpo sem streaming parado é cortado por timeoutMs, não por chunkTimeoutMs", async () => {
+  const p = new OpenAICompatProvider({
+    baseUrl: "http://127.0.0.1:9/v1",
+    apiKey: "k",
+    timeoutMs: 60,
+    chunkTimeoutMs: 2_000,
+    retry: { maxAttempts: 1 },
+    fetchFn: stalledBodyFetch(200, "application/json"),
+  });
+
+  const error = (await p.complete(req).catch((e) => e)) as ProviderError;
+  expect(error).toBeInstanceOf(ProviderError);
+  expect(error.errClass).toBe("network_timeout");
+  expect(error.message).toContain("60ms");
+  expect(error.message).toContain("providers.<name>.timeoutMs");
+  expect(error.message).not.toContain("chunkTimeoutMs");
+});
+
+test("codex-oauth: corpo de erro parado também respeita timeoutMs", async () => {
+  const p = new CodexOAuthProvider({
+    credentialsPath: authPath(4102444800),
+    timeoutMs: 60,
+    chunkTimeoutMs: 2_000,
+    providerName: "codex",
+    fetchFn: stalledBodyFetch(503, "text/plain"),
+  });
+
+  const error = (await p.complete(req).catch((e) => e)) as ProviderError;
+  expect(error).toBeInstanceOf(ProviderError);
+  expect(error.errClass).toBe("network_timeout");
+  expect(error.message).toContain("60ms");
+  expect(error.message).toContain("providers.codex.timeoutMs");
+  expect(error.message).not.toContain("chunkTimeoutMs");
+});
