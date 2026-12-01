@@ -50,6 +50,7 @@ Objetivo: apontar o documento certo para cada tarefa.
 | `docs/provider-cards.md` | Ao mover/editar model cards, adicionar um provider ou ler o contrato do card (#553) | ~45 |
 | `docs/doctor.md` | Ao usar ou alterar `astro doctor`: checks, `--online` e formato `doctor/v1` (#61) | ~90 |
 | `docs/tui-layout.md` | Ao mudar header, footer, erro, aviso ou progresso da TUI (#480) | ~116 |
+| `docs/tuix-rescue-roadmap.md` | Rescue phases F0-F13 for the TUIX visual layer: decisions D1-D6 and the corrected issue map (#719) | 95 |
 | `docs/skills.md` | Ao criar, instalar, revisar ou invocar uma skill (`/<nome>`) | ~100 |
 | `docs/ci.md` | Ao mexer em workflow, investigar falha de CI ou decidir merge | ~35 |
 | `docs/eval.md` | Ao rodar `eval`/`bench`, ler success rate, filtro de provider/modelo ou agendamento de CI (`#59`) | ~70 |
