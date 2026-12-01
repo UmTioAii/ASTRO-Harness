@@ -55,26 +55,24 @@ describe("completions do editor (T2, #63)", () => {
   });
 });
 
-describe("enterAction — semântica do Enter com o menu aberto (#471, #560)", () => {
+describe("enterAction - semântica do Enter com o menu aberto (#741, #560)", () => {
   test("máquina de estado pura: prefixo aplica, exato roda, argumento roda", () => {
-    // prefixo do comando destacado: 1º Enter aplica a completion, 2º roda
+    // prefixo do comando destacado: uma pressão aplica e envia (#741)
     expect(enterAction("/re", "/resume")).toBe("apply-completion");
     expect(enterAction("/mo", "/model")).toBe("apply-completion");
-    // linha já igual ao destacado: 1º Enter roda direto
+    // linha já igual ao destacado: a pressão roda direto
     expect(enterAction("/resume", "/resume")).toBe("run");
-    // linha com argumento após o comando: Enter submete normal
+    // linha com argumento após o comando: a pressão submete normal
     expect(enterAction("/model p/m1", undefined)).toBe("run");
     // sem menu aberto: run
     expect(enterAction("texto qualquer", undefined)).toBe("run");
     expect(enterAction("/re", undefined)).toBe("run");
-    // completion de @arquivo está fora de escopo (#471): Enter submete
+    // completion de @arquivo está fora de escopo (#741): a pressão submete
     expect(enterAction("leia @app", "@src/app.ts")).toBe("run");
   });
 
-  test("prefixo nunca executa sem o 2º Enter confirmando (#471)", () => {
-    // depois de aplicar, a linha fica exata e só então o próximo Enter roda
+  test("depois de aplicar, a linha é exata e a mesma pressão já a envia (#741)", () => {
     const applied = applyCompletion("/re", "/resume");
-    expect(enterAction("/re", "/resume")).toBe("apply-completion");
     expect(enterAction(applied, "/resume")).toBe("run");
   });
 });

@@ -13,10 +13,12 @@ export interface TimelineZoneProps {
   width: number;
   zone: TimelineZoneName;
   dimColor?: boolean;
+  /** Rows available to this zone; the live body is clipped above it (#726). */
+  maxLiveRows?: number;
 }
 
 /** One zone, used by `app.tsx` to place identity, timeline, composer and status. */
-export function TimelineZone({ view, width, zone, dimColor }: TimelineZoneProps): ReactElement {
-  const zoneLines = renderTimelineZones(view, width)[zone];
+export function TimelineZone({ view, width, zone, dimColor, maxLiveRows }: TimelineZoneProps): ReactElement {
+  const zoneLines = renderTimelineZones(view, width, maxLiveRows)[zone];
   return <Text dimColor={dimColor}>{zoneLines.join("\n")}</Text>;
 }

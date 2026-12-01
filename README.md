@@ -4,17 +4,30 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@umtioai/astro-harness"><img src="https://img.shields.io/npm/v/@umtioai/astro-harness" alt="npm"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="license"></a>
-  <a href="https://github.com/UmTioAii/ASTRO-Harness/actions/workflows/ci.yml"><img src="https://github.com/UmTioAii/ASTRO-Harness/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+  <a href="https://github.com/UmTioAii/ASTRO-Harness/actions/workflows/ci.yml"><img src="https://github.com/UmTioAii/ASTRO-Harness/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
 </p>
 
-<p align="center"><bold>ASTRO</bold></p>
+<p align="center">ASTRO</p>
 
 ASTRO is a local, terminal-first harness for AI coding agents. It is built around one question: **after the agent acts, can you say what it did, what it cost, and who allowed it?**
 
 Every request becomes a session that plans, reads, writes, and runs code inside a declared scope. Model calls are metered in an append-only ledger. Tool calls pass an allowlist, a permission gate, and path confinement. Every decision lands in a sanitized audit log. It runs on your machine, against the providers you choose, with no hosted service, no account, and no telemetry by default.
 
 > **Status: alpha.** Interfaces can still change. The current plan is in [`docs/alpha.5-roadmap.md`](docs/alpha.5-roadmap.md). Known limitations are listed [below](#current-limitations).
+
+## Quick start
+
+```bash
+npm install -g @umtioai/astro-harness@alpha
+astro
+```
+
+The first `astro` opens the setup wizard (see [Install and first run](#install-and-first-run)). After setup, run one task and exit:
+
+```bash
+astro run "explain the retry path in src/api.ts"
+```
 
 ## Feature highlights
 
@@ -34,32 +47,54 @@ Every request becomes a session that plans, reads, writes, and runs code inside 
 
 ## Install and first run
 
-Requirements: Node.js 18 or newer. The pinned Bun runtime ships with the package, so a global Bun install is not required.
+**Requirements:** Node.js 18 or newer. The pinned Bun runtime ships with the package, so a global Bun install is not required.
+
+**Platforms:** Windows, macOS, and Linux.
 
 ```bash
 npm install -g @umtioai/astro-harness@alpha
 astro
 ```
 
-In a terminal, the first `astro` asks these questions, in order:
+The first time you run `astro` in a terminal, the setup wizard starts automatically. It asks these questions, in order:
 
 1. **Terms.** Five lines, accepted once per version with an empty answer. The acceptance is stored in `$ASTRO_HOME/state.json`. Any other answer, including EOF, declines and exits without writing.
 2. **Shell-risk consent.** Three lines about running commands on your machine. `Enter` accepts and records the consent. **Any other answer, `y` included, declines**, and the shell (`run_command`) stays off for that session.
 3. **Setup.** The wizard asks for the preset (`default` or `control`) and walks the provider screen. The key goes to the local vault at `~/.astro/vault.json` (DPAPI on Windows, file mode `0600` elsewhere). The configuration stores only `vault:<credentialId>`. **The key never reaches the project, the ledger, or the audit log.**
 
-The wizard asks once per layer (global and project) and never overwrites an existing configuration file. Without a terminal it asks nothing and writes nothing. `astro setup --yes` accepts the defaults.
+The wizard asks once per layer (global and project) and never overwrites an existing configuration file. Without a terminal, it asks nothing and writes nothing.
 
-Then ask something in the TUI, or run one task and exit:
+To run the setup again later, use:
 
 ```bash
-astro run "explain the retry path in src/api.ts"
+astro setup --yes
 ```
 
-Useful entry points: `astro --help` prints the full command reference, `astro --version` prints the version, and `astro chat` is the line-based session for terminals that cannot host the full-screen TUI. Set `ASTRO_BUN_PATH=/path/to/bun` to use another Bun binary. This is required with `--omit=optional` or `--ignore-scripts`.
+`astro setup --yes` creates the missing configuration layer and accepts the defaults. Use it only when you want to run setup again.
+
+Useful entry points:
+- `astro --help` prints the full command reference.
+- `astro --version` prints the version.
+- `astro chat` starts the line-based session, for terminals that cannot host the full-screen TUI.
+- `ASTRO_BUN_PATH` selects another Bun binary. This is required with `--omit=optional` or `--ignore-scripts`.
+
+**Windows (PowerShell):**
+
+```powershell
+$env:ASTRO_BUN_PATH = "C:\path\to\bun.exe"
+astro
+```
+
+**Linux and macOS (Bash, Zsh):**
+
+```bash
+export ASTRO_BUN_PATH=/path/to/bun
+astro
+```
 
 ### Start a provider without the wizard
 
-A complete environment set (key plus model) becomes an ephemeral provider, used only by that invocation and never written to disk:
+A complete environment set (key plus model) becomes an ephemeral provider. It is used only by that invocation and is never written to disk.
 
 **Windows (PowerShell):**
 
@@ -88,7 +123,7 @@ export NVIDIA_BASE_URL="https://integrate.api.nvidia.com/v1"   # optional, this 
 astro
 ```
 
-Variáveis definidas no PowerShell ou no cmd valem só para a janela atual. Para persistir no Windows, use `setx NAME "value"` (a nova janela precisa ser aberta depois).
+Variables set with `$env:` or `set` last only for the current window. To persist them on Windows, use `setx NAME "value"` and open a new window.
 
 `OPENAI_*`, `NVIDIA_*`, and `OPENROUTER_*` are the supported sets. `ASTRO_PROVIDER` selects one by name. Without it, exactly one complete set is used, and two or more is a typed ambiguity error. A partial set never selects anything. An `http://` base URL requires `ASTRO_ALLOW_INSECURE_BASE_URL=1` (development only).
 
@@ -96,6 +131,20 @@ Variáveis definidas no PowerShell ou no cmd valem só para a janela atual. Para
 |---|---|
 | `openai-compat` | `credentialRef` naming an environment variable or `vault:<id>`. Optional for local servers such as Ollama and LM Studio. |
 | `codex-oauth` | `~/.codex/auth.json`, or the `credentialsPath` you declare. |
+
+### Uninstall
+
+```bash
+npm uninstall -g @umtioai/astro-harness
+```
+
+Removing the package does not remove your local data. To delete the vault, sessions, and global configuration as well, remove `$ASTRO_HOME` (default `~/.astro`).
+
+**Windows (PowerShell):** `Remove-Item -Recurse -Force $HOME\.astro`
+
+**Linux and macOS:** `rm -rf ~/.astro`
+
+Deleting `$ASTRO_HOME` also deletes stored credentials. Each project's `.astro/` folder is separate and is not removed by this command.
 
 ## Concepts in one minute
 
@@ -111,12 +160,15 @@ Variáveis definidas no PowerShell ou no cmd valem só para a janela atual. Para
 
 All commands run as `astro <command>`. From a clone, `bun src/cli.ts <command>` is equivalent.
 
+<details>
+<summary><strong>Full command reference</strong></summary>
+
 | Command | What it does |
 |---|---|
 | `astro` | Opens the TUI. Without a TTY, prints the command reference. |
 | `astro run "<prompt>"` | Runs a task end to end. Prints the answer and a summary (model, tokens, cost, ledger and audit paths). |
 | `astro chat` | Line-based interactive session. Works with piped stdin. |
-| `astro setup [--yes]` | Creates the missing configuration layer with the first-run wizard. |
+| `astro setup [--yes]` | Creates the missing configuration layer. Runs automatically on the first `astro`. `--yes` accepts the defaults. |
 | `astro replay <run-id> --task "<prompt>"` | Re-runs a task and compares it with the original record. Exits with 1 on divergence. |
 | `astro resume <run-id> --task "<prompt>"` | Resumes an interrupted run from its recorded agent. |
 | `astro continue <run-id> [--task ...]` | Starts a new run from a saved checkpoint, optionally with another agent. |
@@ -138,9 +190,14 @@ All commands run as `astro <command>`. From a clone, `bun src/cli.ts <command>` 
 
 Common flags: `--config <path>`, `--cwd <dir>`, `--provider <name>`, `--permission-mode <ask|allow-edits|bypass>`, `--no-global-config`, `--allow-critical <path>`, and `--allow-sensitive <glob>` (the last two require `--i-understand`, and only work in run, chat, and TUI). Run `astro --help` for the full list.
 
+</details>
+
 ## Inside the session (TUI and `astro chat`)
 
 Both interfaces share the same slash commands. `/help` lists them live.
+
+<details>
+<summary><strong>Full slash command reference</strong></summary>
 
 | Command | Action |
 |---|---|
@@ -157,7 +214,18 @@ Both interfaces share the same slash commands. `/help` lists them live.
 | `/attach <path> [ini:fim]`, `/paste`, `/detach [n\|all]` | Attachments: file, clipboard, detach. |
 | `/init`, `/clear` (`/new`), `/exit` (`/quit`, `/q`) | Creates `AGENTS.md`, clears context, quits. |
 
-**Keybindings in the TUI:** `enter` sends (queues during a turn), `shift+enter` adds a newline, `tab` completes a command or `@file`, `ctrl+o` expands tool output, `ctrl+t` reveals reasoning, and `ctrl+c` or `ctrl+d` cancels the turn, then exits. The `ctrl+x` leader key opens: `c` clear, `n` new conversation, `m` models, `l` sessions, `t` theme, `e` or `q` exit. During an approval, `enter` submits and `tab` opens the diff when the call carries a patch. Full layout: [`docs/tui-layout.md`](docs/tui-layout.md).
+</details>
+
+**Keybindings in the TUI:**
+- `enter` sends the message. During a turn, it queues the message.
+- `shift+enter` adds a newline.
+- `tab` completes a command or `@file`. During an approval, it opens the diff when the call carries a patch.
+- `ctrl+o` expands tool output.
+- `ctrl+t` reveals reasoning.
+- `ctrl+c` or `ctrl+d` cancels the turn, then exits.
+- `ctrl+x` is the leader key: `c` clear, `n` new conversation, `m` models, `l` sessions, `t` theme, `e` or `q` exit.
+
+Full layout: [`docs/tui-layout.md`](docs/tui-layout.md).
 
 ## Configuration
 
@@ -201,6 +269,8 @@ A full example with three providers is in [`astro.config.example.json`](astro.co
 ### Editing live with `/config`
 
 Inside a session, `/config <key> <value>` validates and atomically persists the change, using the same rules as editing the file by hand. Editable keys: `preset`, `run.maxTurns`, `run.maxRoundsPerTurn`, `budget.scope`, `budget.limitUsd`, `budget.warnAt`, `budget.onExceed`, `budget.hardCeilingUsd`, `team.projectBudgetUsd`, `team.sessionBudgetUsd`, `team.weekBudgetUsd`, `permissions.mode`, `shell.default`, `tui.verbosity`, and `tui.streamThrottleMs`.
+
+In the `default` preset, `run.maxRoundsPerTurn`, `team.sessionBudgetUsd`, and `team.weekBudgetUsd` are read-only. Switch to `control` to edit them.
 
 ### Presets: `default` vs. `control`
 
@@ -304,6 +374,18 @@ When `webSearch` is configured (`provider`: `exa`, `brave`, `google`, or `custom
 
 ## How a run works
 
+```mermaid
+flowchart LR
+  A[Request] --> B[Turn]
+  B --> C{Model call}
+  C -->|tool requested| D[Allowlist]
+  D --> E[Permission gate]
+  E --> F[Path confinement]
+  F --> G[Tool runs]
+  G --> C
+  C -->|final answer| H[Ledger and audit]
+```
+
 1. **Configuration is resolved.** Code defaults, then the global layer, then the project, then flags. Each layer can only narrow the one before it.
 2. **Each turn** sends the conversation to the model and runs the requested tools in order, through the allowlist, the permission gate, and path confinement. A round is one provider call plus its tools.
 3. **Every call is recorded.** Each one appends to the ledger (agent, provider, model, tokens, cost) and to the audit log (sanitized decisions and events). The prompt itself is never persisted. Only its hash is.
@@ -342,6 +424,7 @@ Report security issues privately through the repository's security advisories, n
 | `sandbox_required_for_shell` | The shell tool is off (`shell.mode: "off"`, or legacy `sandbox: false`). Set `shell.mode: "host"` for host execution with approvals. |
 | Run stops with `permission.pending` | Non-interactive `ask` cannot approve. Re-run in a TTY, use `--permission-mode`, or set `permissions.mode`. |
 | `account_locked` or stuck runs | `astro locks` shows live executions per account. `astro locks release <run> [--force]` frees them. |
+| Setup did not run, or you want it again | Run `astro setup --yes` to create the missing configuration layer. |
 | Anything unclear | `astro doctor`. Add `--json` for machines, `--online` for network checks, or `--fix` for safe repairs. |
 
 ## Current limitations

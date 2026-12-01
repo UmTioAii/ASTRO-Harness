@@ -922,7 +922,8 @@ function runCommandDetail(input: unknown, ctx?: ToolContext): ApprovalDetail | u
   if (commandMode === "host" && policy !== undefined && ctx !== undefined
     && policy.origin !== "unparsable" && policy.origin !== "external_directory") {
     const parts = blockedParts.length > 0 ? blockedParts : approvalTriggerParts(command, policy, ctx);
-    if (parts.length === 1) candidate = approvalPattern(parts[0] as string);
+    const [first] = parts;
+    if (parts.length === 1) candidate = approvalPattern(first);
   }
   const configPath = ctx === undefined || projectConfigPath === undefined
     ? undefined
@@ -999,7 +1000,8 @@ export const runCommandTool: Tool = {
           : "multiple_parts (always saves one subcommand; approve once and run it again)",
       };
     }
-    const pattern = approvalPattern(parts[0] as string);
+    const [first] = parts;
+    const pattern = approvalPattern(first);
     if (pattern === undefined) {
       return {
         ok: false,

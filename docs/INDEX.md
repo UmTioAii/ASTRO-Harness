@@ -55,6 +55,12 @@ Objetivo: apontar o documento certo para cada tarefa.
 | `docs/doctor.md` | Ao usar ou alterar `astro doctor`: checks, `--online` e formato `doctor/v1` (#61) | ~90 |
 | `docs/tui-layout.md` | Ao mudar header, footer, erro, aviso ou progresso da TUI (#480) | ~116 |
 | `docs/tuix-rescue-roadmap.md` | Rescue phases F0-F13 for the TUIX visual layer: decisions D1-D6 and the corrected issue map (#719) | 95 |
+| `docs/tuix-rescue-foundation.md` | F0 decisions/contract and F1 TUI test network of the rescue roadmap (#719) | 39 |
+| `docs/tuix-rescue-timeline.md` | F2 live area cap, F3 single source, F4 stream/commit rendering (#719) | 67 |
+| `docs/tuix-rescue-identity.md` | F5 theme tokens and F6 five-row logo lockup (#719) | 52 |
+| `docs/tuix-rescue-blocks.md` | F7 tool and command containers, F8 user messages and reasoning (#719) | 47 |
+| `docs/tuix-rescue-consents.md` | F9 consent screen and F10 Ink setup (S1b) (#719) | 64 |
+| `docs/tuix-rescue-polish.md` | F11 provider colors, F12 footer, F13 closing checklist (#719) | 63 |
 | `docs/skills.md` | Ao criar, instalar, revisar ou invocar uma skill (`/<nome>`) | ~100 |
 | `docs/ci.md` | Ao mexer em workflow, investigar falha de CI ou decidir merge | ~35 |
 | `docs/eval.md` | Ao rodar `eval`/`bench`, ler success rate, filtro de provider/modelo ou agendamento de CI (`#59`) | ~70 |

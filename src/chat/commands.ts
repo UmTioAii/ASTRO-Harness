@@ -70,7 +70,7 @@ export const HELP_TEXT = [
   "  /clear | /new   limpa o histórico (mantém o system)",
   "  /exit | /quit | /q  encerra a sessão",
   "Atalhos da TUI:",
-  "  enter           envia; durante o turno enfileira; com completion aberta, aplica primeiro",
+  "  enter           decide uma vez: envia, ou aplica a completion e envia; no turno, enfileira",
   "  shift+enter     nova linha (kitty CSI 13;2u; linefeed legado também)",
   "  tab             completa comando ou @arquivo; ↑/↓ escolhem a sugestão; backspace apaga",
   "  ctrl+c ctrl+d   cancela o turno e encerra (de novo: encerra sem esperar)",

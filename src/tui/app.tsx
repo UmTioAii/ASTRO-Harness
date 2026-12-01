@@ -20,9 +20,10 @@ import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, toastLine, type To
 import { STREAM_THROTTLE_MS } from "./stream";
 import { budgetSegment } from "../chat/usage";
 import { HISTORY_LIMIT, visibleWindow } from "./history";
+import { COMPOSER_ROWS, THINKING_BOX_BODY_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS, approvalRows, capLiveLines, estimateRows, liveAreaBudget, wrapToRows } from "./viewport";
 import { renderTimelineZones, type TimelineView } from "./timeline";
 import { TimelineZone } from "./timeline-zones";
-import { EntryLine, messageOf, statusOf, type Status } from "./entries";
+import { EntryLine, entryTextOf, messageOf, statusOf, type Status } from "./entries";
 import { renderScreen } from "./screens";
 import { useTurn } from "./turn";
 import { useTuiKeys } from "./keys";
@@ -55,7 +56,7 @@ export interface TuiAppProps {
 const WELCOME = "astro · /help para comandos · /exit para sair";
 
 export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, manager, onExit, toastTtlMs = TOAST_TTL_MS, streamThrottleMs = STREAM_THROTTLE_MS, historyLimit = HISTORY_LIMIT, saveSecret, discardSecret, onTimelineEntry }: TuiAppProps): ReactElement {
-  const { columns } = useWindowSize();
+  const { columns, rows } = useWindowSize();
   const width = columns !== undefined && columns > 0 ? columns : 80;
   const [entries, setEntries] = useState<Entry[]>([{ kind: "info", text: WELCOME }]);
   /** Session state appears once per session (#480): only marked entries dedupe. */
@@ -326,8 +327,39 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   const liveView = turn.liveTimeline?.view({ kind: "done" }, timelineStatus, timelineExpanded);
   const liveViewWithVerbosity = liveView === undefined ? undefined : { ...liveView, verbosity };
   const showThinkingBody = verbosity !== "minimal" && !turn.thinkingCollapsed;
+  /** The thinking box is live too (#726): its body counts rows, not newlines, and stays inside its budget. */
+  const clippedBlock = (text: string): string => {
+    const rows: string[] = [];
+    for (const line of sanitizeBlockText(text).split("\n")) rows.push(...wrapToRows(line, width - 4));
+    return capLiveLines(rows, THINKING_BOX_BODY_ROWS).join("\n");
+  };
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";
   const inputLines = input.split("\n");
+  // Live-area cap (#726): the body never grows past the rows left after the chrome this
+  // component really draws. Each term is priced in rows, not in entries: the composer grows
+  // with the input, the completions and an approval, the status line wraps on a long path, the
+  // committed `<Static>` scrollback is measured as the rows it draws, and the thinking box is
+  // drawn on every busy turn whether or not its body shows.
+  const statusText = [
+    footerModel(status.model),
+    footerBase({ place, tokensIn: status.tokensIn, tokensOut: status.tokensOut, costUsd: status.costUsd }),
+    ...(budget === undefined ? [] : [budgetSegment(budget)]),
+    `modo: ${mode}`,
+  ].join(" · ");
+  // Each committed entry text, as `EntryLine` prints it: the model counts the rows those lines
+  // occupy, not the number of entries (a timeline entry is a whole turn).
+  const staticText = entries.map((entry) => entryTextOf(entry, timelineExpanded, verbosity));
+  const liveRows = liveAreaBudget(rows, {
+    composerLines: question === undefined
+      ? COMPOSER_ROWS + Math.max(0, inputLines.length - 1) + suggestions.length
+      : approvalRows(question.text, width, question.diff !== undefined),
+    statusLines: estimateRows(statusText, width),
+    toastLines: toasts.reduce((total, toast) => total + estimateRows(toastLine(toast), width), 0),
+    extraLines: staticText.reduce((total, text) => total + estimateRows(text, width), 0)
+      + (turn.queued > 0 ? 1 : 0)
+      + (turn.busy ? (showThinkingBody ? THINKING_BOX_ROWS : THINKING_BOX_COLLAPSED_ROWS) : 0)
+      + (hiddenEntries > 0 ? 1 : 0),
+  });
   return (
     <Box flexDirection="column">
       {turn.liveTimeline === undefined && entries.every((entry) => entry.kind === "info")
@@ -337,7 +369,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
       <Static items={entries}>
         {(entry, index) => <EntryLine key={index} entry={entry} colors={colors} expanded={timelineExpanded} verbosity={verbosity} />}
       </Static>
-      {liveViewWithVerbosity === undefined ? null : <TimelineZone view={liveViewWithVerbosity} width={width} zone="timeline" />}
+      {liveViewWithVerbosity === undefined ? null : <TimelineZone view={liveViewWithVerbosity} width={width} zone="timeline" maxLiveRows={liveRows} />}
       {turn.busy ? (
         // Thinking block (#560): label with the live answer/reasoning streams, collapsible with ctrl+t
         <Box flexDirection="column" borderStyle="round" borderColor={colors.warning} paddingX={1}>
@@ -348,8 +380,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
           </Text>
           {showThinkingBody ? (
             <Box flexDirection="column">
-              {turn.reasoningPartial === undefined ? null : <Text>{sanitizeBlockText(turn.reasoningPartial)}</Text>}
-              {turn.partial === undefined ? null : <Text>{sanitizeBlockText(turn.partial)}</Text>}
+              {turn.reasoningPartial === undefined ? null : <Text>{clippedBlock(turn.reasoningPartial)}</Text>}
+              {turn.partial === undefined ? null : <Text>{clippedBlock(turn.partial)}</Text>}
             </Box>
           ) : null}
         </Box>
