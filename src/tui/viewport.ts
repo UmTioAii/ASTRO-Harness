@@ -1,5 +1,21 @@
 /** Janelas de rolagem da TUI (#64): listas longas cabem na altura do terminal. */
 
+/** East Asian wide/emoji, and the East-Asian-Ambiguous glyphs this renderer emits, take two columns. */
+const WIDE = /[\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]|[\u{1f300}-\u{1f64f}\u{1f680}-\u{1f6ff}\u{1f900}-\u{1f9ff}]/u;
+const AMBIGUOUS = /[·•…→▸▀▄█✓✔✗❯]/;
+
+/** Columns a character occupies: the row model must measure columns, not UTF-16 units. */
+export function cellWidth(char: string): number {
+  return WIDE.test(char) || AMBIGUOUS.test(char) ? 2 : 1;
+}
+
+/** Display width in terminal columns (#726). */
+export function displayWidth(text: string): number {
+  let total = 0;
+  for (const char of text) total += cellWidth(char);
+  return total;
+}
+
 export interface Window {
   readonly start: number;
   readonly end: number;
@@ -77,7 +93,9 @@ export function liveAreaBudget(rows: number | undefined, chrome: LiveChrome): nu
   const fallback = 24;
   const total = rows !== undefined && rows > 0 ? rows : fallback;
   const reserve = chrome.composerLines + chrome.statusLines + chrome.toastLines + chrome.extraLines;
-  return Math.max(3, total - reserve);
+  // No floor: when the priced chrome alone fills the terminal the live area is empty, and the
+  // caller drops the live zone instead of drawing a frame taller than the viewport (#726).
+  return Math.max(0, total - reserve);
 }
 
 /** A frame taller than the viewport makes Ink clear the screen. */
@@ -112,43 +130,51 @@ export function frameRows(parts: ReadonlyArray<readonly string[] | number | stri
 
 /**
  * Clips a live body to `maxRows`: the last lines survive and one marker reports how many
- * are above them. `pinned` is an index-aware predicate the caller derives from the entry
- * that produced the line (never from the rendered glyphs, which model text can imitate):
- * a refused tool, an error, its hint and a security notice must stay visible even when the
- * reasoning stream is long (#726, I-11). The result never exceeds `maxRows`, marker
- * included: pinned lines keep priority, the tail shrinks, and the oldest pinned lines are
- * dropped (and counted in the marker) when even that is not enough.
+ * are above them. `priority` is an index-aware mapping the caller derives from the entry that
+ * produced the line (never from the rendered glyphs, which model text can imitate): `0` is a
+ * line that must survive first — a failed tool naming the refused command, an error — and `1`
+ * is its supporting body or hint (#726, I-11). Lines are kept by priority and then by
+ * recency, so on a short live area the refusal survives its own body. The result never exceeds
+ * `maxRows`, marker included; when even the pinned lines do not fit, the lowest priority and
+ * oldest are dropped and counted in the marker.
  */
 export function capLiveLines(
   lines: readonly string[],
   maxRows: number,
-  pinned?: (line: string, index: number) => boolean,
+  priority?: (line: string, index: number) => number,
 ): readonly string[] {
   if (!Number.isFinite(maxRows)) return lines;
   const budget = Math.max(2, Math.floor(maxRows));
   if (lines.length <= budget) return lines;
-  if (pinned === undefined) {
+  if (priority === undefined) {
     const hidden = lines.length - budget + 1;
     return [`… ${hidden} lines above`, ...lines.slice(-(budget - 1))];
   }
-  const kept: Array<{ index: number; line: string }> = [];
-  const clipped: Array<{ index: number; line: string }> = [];
-  lines.forEach((line, index) => (pinned(line, index) ? kept.push({ index, line }) : clipped.push({ index, line })));
+  const pinned: Array<{ index: number; line: string; rank: number }> = [];
+  const plain: Array<{ index: number; line: string }> = [];
+  lines.forEach((line, index) => {
+    const rank = priority(line, index);
+    if (rank >= 0) pinned.push({ index, line, rank });
+    else plain.push({ index, line });
+  });
+  // Rank first, then recency: the refusal outlives its own body.
+  const ranked = [...pinned].sort((left, right) => left.rank - right.rank || right.index - left.index);
   const pinnedRoom = Math.max(0, budget - 1);
-  const pinnedKept = pinnedRoom === 0 ? [] : kept.slice(-pinnedRoom);
-  const pinnedDropped = kept.length - pinnedKept.length;
+  const pinnedKept = pinnedRoom === 0 ? [] : ranked.slice(0, pinnedRoom);
+  const pinnedDropped = pinned.length - pinnedKept.length;
   const room = Math.max(0, budget - pinnedKept.length - 1);
   // `slice(-0)` would return the whole array: an empty room keeps no tail at all.
-  const tail = room === 0 ? [] : clipped.slice(-room);
+  const tail = room === 0 ? [] : plain.slice(-room);
   const order = [...pinnedKept, ...tail].sort((left, right) => left.index - right.index);
-  const hidden = clipped.length - tail.length + pinnedDropped;
+  const hidden = plain.length - tail.length + pinnedDropped;
   return hidden === 0 ? order.map((item) => item.line) : [`… ${hidden} lines above`, ...order.map((item) => item.line)];
 }
 
 /**
  * Wraps one logical line into the rows a bordered box will really draw for it, so a cap
  * counts rows and not newlines. Breaks at the last space that fits and hard-splits a word
- * longer than the box, preserving every other character (indentation included). A box with
+ * longer than the box, preserving every other character (indentation included), and measures
+ * in display columns, so a CJK line is priced as the two columns it occupies. A box with
  * `paddingX={1}` and borders loses 4 columns.
  */
 export function wrapToRows(line: string, maxWidth: number): readonly string[] {
@@ -156,17 +182,21 @@ export function wrapToRows(line: string, maxWidth: number): readonly string[] {
   if (line === "") return [""];
   const rows: string[] = [];
   let start = 0;
-  while (line.length - start > width) {
+  while (displayWidth(line.slice(start)) > width) {
+    // The furthest prefix that still fits, then the last space inside it as the break.
+    let end = start;
+    let used = 0;
     let breakAt = -1;
-    for (let index = start + width; index > start; index -= 1) {
-      if (line[index] === " ") {
-        breakAt = index;
-        break;
-      }
+    while (end < line.length) {
+      const step = cellWidth(line[end]!);
+      if (used + step > width) break;
+      if (line[end] === " ") breakAt = end;
+      used += step;
+      end += 1;
     }
-    const end = breakAt === -1 ? start + width : breakAt;
-    rows.push(line.slice(start, end));
-    start = breakAt === -1 ? end : breakAt + 1;
+    const cut = breakAt === -1 ? end : breakAt;
+    rows.push(line.slice(start, cut));
+    start = breakAt === -1 ? cut : breakAt + 1;
   }
   rows.push(line.slice(start));
   return rows;

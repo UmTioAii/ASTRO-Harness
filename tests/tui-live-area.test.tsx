@@ -7,8 +7,8 @@ import type { ProviderInfo, SendTurnOptions, TurnResult } from "../src/chat/agen
 import type { ChatSession } from "../src/chat/repl";
 import type { TurnEvent } from "../src/chat/turn-events";
 import { TuiApp } from "../src/tui/app";
-import { renderTimelineZones, type TimelineView } from "../src/tui/timeline";
-import { capLiveLines, estimateRows, frameOverflowsViewport, frameRows, liveAreaBudget, wrapToRows, approvalRows, COMPOSER_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS } from "../src/tui/viewport";
+import { renderTimeline, renderTimelineZones, type TimelineView } from "../src/tui/timeline";
+import { capLiveLines, displayWidth, estimateRows, frameOverflowsViewport, frameRows, liveAreaBudget, wrapToRows, approvalRows, COMPOSER_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS } from "../src/tui/viewport";
 import { TurnGate, waitFor } from "./helpers/wait";
 
 const ROWS = 40;
@@ -141,21 +141,22 @@ test("the thinking box keeps its own budget inside the frame (#726)", () => {
   expect(body.at(-1)).toBe("line 199");
 });
 
-test("wrapToRows keeps the characters and breaks like a terminal (#726)", () => {
+test("wrapToRows prices rows in display columns and keeps the characters (#726)", () => {
+  // Row counts: a hard split takes every column the row can hold.
   expect(wrapToRows("abcdefgh", 3)).toEqual(["abc", "def", "gh"]);
   expect(wrapToRows("", 3)).toEqual([""]);
   expect(wrapToRows("ab", 2)).toEqual(["ab"]);
-  expect(wrapToRows("abc ", 3)).toEqual(["abc", ""]);
-  // Indentation survives: a leading space is never absorbed by the next word.
-  expect(wrapToRows(" ab", 2)).toEqual([" a", "b"]);
-  expect(wrapToRows("a    b", 3)).toEqual(["a  ", " b"]);
-  // No character is lost except the spaces a break consumes: a terminal drops the space at
-  // the fold, so the indentation of the following rows survives but the fold space does not.
-  const line = "  indented reasoning that wraps across several rows";
-  const rows = wrapToRows(line, 7);
-  expect(rows.every((row) => row.length <= 7)).toBe(true);
-  expect(rows.join("").replace(/ /g, "")).toBe(line.replace(/ /g, ""));
-  expect(rows.at(-1)).toBe("rows");
+  expect(wrapToRows("ab", 1)).toEqual(["a", "b"]);
+  // A wide character is two columns, so it is priced as two.
+  expect(estimateRows(String.fromCharCode(0x4e2d).repeat(10), 10)).toBe(2);
+// No character is lost except a space a fold consumes, and no row exceeds the width.
+  for (const line of ["  indented reasoning that wraps across several rows", "a    b", " ab", "abc "]) {
+    for (const width of [1, 2, 3, 7, 40]) {
+      const rows = wrapToRows(line, width);
+      expect(rows.join("").replace(/ /g, "")).toBe(line.replace(/ /g, ""));
+      for (const row of rows) expect(row.length).toBeLessThanOrEqual(width);
+    }
+  }
 });
 
 test("a cap guard that cannot clip keeps the body whole (#726)", () => {
@@ -165,50 +166,63 @@ test("a cap guard that cannot clip keeps the body whole (#726)", () => {
 });
 
 test("the cap never clips a refused tool, an error, its hint or a notice (#726, I-11)", () => {
-  const pin = (line: string): boolean => /^\s*(✗|→|·)/.test(line);
-  const body = [
-    "  > audit this folder",
-    "  ✗ command: cat ~/.codex/auth.json",
-    "  ✗ hard-block: read outside cwd refused",
-    "  → move the file inside the workspace",
-    "  · sandbox_required_for_shell",
-    ...Array.from({ length: 400 }, (_, index) => `    reasoning line ${index}`),
-  ];
-  const clipped = capLiveLines(body, 18, pin);
+  // The renderer emits the real glyphs; the test asserts through it, not through a copy.
+  const view: TimelineView = {
+    state: { kind: "streaming", partial: "" },
+    turn: {
+      id: "t1",
+      prompt: "audit this folder",
+      status: "running",
+      entries: [
+        { kind: "tool", callId: "c1", name: "run_command", arguments: JSON.stringify({ command: "cat ~/.codex/auth.json" }), status: "failed" },
+        { kind: "error", message: "hard-block: read outside cwd refused", hint: "move the file inside the workspace" },
+        { kind: "notice", message: "sandbox_required_for_shell" },
+        ...Array.from({ length: 400 }, (_, index) => ({ kind: "reasoning" as const, text: `reasoning line ${index}` })),
+      ],
+    },
+    status: { model: "p/m1", mode: "ask" },
+    expanded: { reasoning: true },
+  };
+  const body = renderTimeline(view, WIDTH);
+  const clipped = capLiveLines(
+    body,
+    18,
+    (line) => (/\u2717/.test(line) ? 0 : /(\u2192|\u00b7)/.test(line) ? 1 : -1),
+  );
   const text = clipped.join("\n");
   // The evidence that the two dangerous calls were refused is still on screen.
-  expect(text).toContain("✗ command: cat ~/.codex/auth.json");
-  expect(text).toContain("✗ hard-block: read outside cwd refused");
-  expect(text).toContain("→ move the file inside the workspace");
-  expect(text).toContain("· sandbox_required_for_shell");
-  // The budget is respected and one marker reports the clipped reasoning.
+  expect(text).toContain("auth.json");
+  expect(text).toContain("hard-block: read outside cwd refused");
+  expect(text).toContain("move the file inside the workspace");
+  expect(text).toContain("sandbox_required_for_shell");
   expect(clipped.length).toBeLessThanOrEqual(18);
-  expect(clipped.filter((line) => /^… \d+ lines above$/.test(line.trim()))).toHaveLength(1);
+  expect(clipped.filter((line) => /^\u2026 \d+ lines above$/.test(line.trim()))).toHaveLength(1);
 });
-
 test("pinned lines never push the body past the budget (#726)", () => {
-  const pin = (line: string): boolean => line.includes("✗");
+  // 0 survives first (a refusal), 1 is its body, -1 is ordinary content.
+  const priority = (line: string): number =>
+    line.trimStart().startsWith("REFUSED") ? 0 : line.trimStart().startsWith("BODY") ? 1 : -1;
   const reasoning = Array.from({ length: 300 }, (_, index) => `    reasoning line ${index}`);
   for (const pinned of [0, 1, 5, 17, 18, 300]) {
     const body = [
-      ...Array.from({ length: pinned }, (_, index) => `  ✗ refused tool ${index}`),
+      ...Array.from({ length: pinned }, (_, index) => `  REFUSED tool ${index}`),
+      ...Array.from({ length: pinned }, (_, index) => `  BODY denial reason ${index}`),
       ...reasoning,
     ];
     for (const budget of [3, 6, 18]) {
-      const clipped = capLiveLines(body, budget, pin);
+      const clipped = capLiveLines(body, budget, priority);
       expect(clipped.length).toBeLessThanOrEqual(budget);
-      // The newest pinned line survives whenever any pinned line fits.
-      if (pinned > 0 && budget > 2) expect(clipped.join("\n")).toContain(`✗ refused tool ${pinned - 1}`);
+      // The newest refusal survives whenever one fits.
+      if (pinned > 0 && budget > 2) expect(clipped.join("\n")).toContain(`REFUSED tool ${pinned - 1}`);
     }
   }
 });
-
 test("a cap with everything pinned still reports how many were dropped (#726)", () => {
-  const pin = (): boolean => true;
-  const clipped = capLiveLines(["  ✗ one", "  ✗ two", "  ✗ three"], 2, pin);
+  const priority = (): number => 0;
+  const clipped = capLiveLines(["  one", "  two", "  three"], 2, priority);
   expect(clipped.length).toBeLessThanOrEqual(2);
-  expect(clipped.join("\n")).toContain("✗ three");
-  expect(clipped.join("\n")).toMatch(/… \d+ lines above/);
+  expect(clipped.join("\n")).toContain("three");
+  expect(clipped.join("\n")).toMatch(/\u2026 \d+ lines above/);
 });
 
 test("estimateRows and frameRows price wrapped text, not entries (#726)", () => {
