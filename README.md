@@ -130,18 +130,20 @@ Tool output is bounded: `outputLimit` defaults to `{ "maxTokens": 8000, "shareOf
 |---|---|
 | `ask` (default) | Common reads are allowed; critical reads, edits, critical writes, deletes and shell calls ask. |
 | `allow-edits` | Edits run without asking; critical reads, critical writes, deletes and shell calls still ask. |
-| `bypass` | Everything runs without asking, except what the hard block refuses. Entering requires `/mode bypass confirm` (and `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1` for the shell), is audited, and stays visible in the interface. Switching provider or credential still asks in every mode. |
+| `bypass` | Everything runs without asking, except the immutable file hard block; on the host shell even a blocked command is a free pass — being in the mode is the approval — behind a visible risk warning that every command runs on the host without per-command review. Entering requires `/mode bypass confirm`, is audited, and stays visible in the interface. Switching provider or credential still asks in every mode. |
 
-When a call asks, the prompt offers four answers:
+When a file-tool call asks, the prompt offers four answers:
 
 | Answer | Effect |
 |---|---|
 | `s` (once) | Approve this call once. |
-| `a` (always) | Approve from now on: a session grant, or a prefix rule saved in `shell.approvals` in the project layer, even when the action asks per call. |
+| `a` (always) | Approve from now on: a session grant, even when the action asks per call. |
 | `r` (reject) | Deny this call and revoke the pending session grants. |
 | `n` (deny) | Deny this call. |
 
-Anything else denies: an empty answer, EOF or an unrecognized key is a denial, not an approval. `S` is the legacy synonym for `always`, limited to the current call when the action asks per call. A configured shell `deny` still wins over an `always` grant.
+A shell call asks with three answers: `[a] allow once`, `[d] deny once`, `[p] always (project)` — and shows `blocked: <code>` naming the block reason when the command was blocked (ADR-0038). `p` saves a command-prefix rule in `shell.approvals` in the project layer; the prompt names the exact pattern that would be saved before you answer.
+
+Anything else denies: an empty answer, EOF or an unrecognized key is a denial, not an approval. `S` is the legacy synonym for `always` on file tools, limited to the current call when the action asks per call. A saved `always` approval is evaluated per part before `shell.rules` and lifts a covered `deny` (ADR-0038); a `deny` not covered by a saved approval surfaces as a prompt in `ask`/`allow-edits` and as a free pass in `bypass`.
 
 The fixed floor is enforced in every mode, including `bypass`: `.astro/` and configured `protectedPaths` cannot be written, critical paths (`.env*`, secrets, tokens, keys, the vault) are blocked or gated, file paths stay inside the working directory, secrets are redacted before any log or prompt, and the child environment is stripped of secret names. `shell.mode: "off"` turns the shell tool off; the legacy `tools.run_command.sandbox: true`/`"docker"` still requires Docker and never falls back to the host (ADR-0034). In a non-interactive context, `ask` records `permission.pending` and the run stops at a safe point.
 
@@ -154,7 +156,6 @@ The fixed floor is enforced in every mode, including `bypass`: `.astro/` and con
 | `ASTRO_PROVIDER` | No | Selects the environment set (or a configured provider) by name; unknown is a typed error. |
 | `ASTRO_ALLOW_INSECURE_BASE_URL` | No | `1` confirms an `http://` base URL from the environment (development only). |
 | `ASTRO_PERMISSION_MODE` | No | Permission mode for the invocation; the flag wins over the environment and the configuration. |
-| `ASTRO_HOST_SHELL_CONFIRM_BYPASS` | No | `1` is required in `bypass` for `run_command`, `run_tests` and the `!cmd` channel. |
 | `ASTRO_HOME` | No | State directory; default `~/.astro`. |
 | `ASTRO_NO_GLOBAL_CONFIG` | No | Ignore the global configuration layer. |
 | `ASTRO_BUN_PATH` | No | Bun binary to use instead of the bundled one. |

@@ -108,8 +108,9 @@ export interface ToolExecutorLike {
   /** Auditoria da sessão, para tools de composição logarem eventos próprios. */
   audit: AuditLike;
   /**
-   * Modo de permissão resolvido do executor (#474). O host lê daqui - nunca de
-   * estado global - para decidir a confirmação extra de `bypass`.
+   * Resolved permission mode of the executor (#474). The host reads it from here
+   * — never from global state — to know whether the gate already decided (#714:
+   * in `bypass` the shell-class hints are a free pass, no extra confirmation).
    */
   readonly permissionMode?: PermissionMode;
 }
@@ -147,8 +148,12 @@ export interface TruncationInfo {
 
 /**
  * Decision the tool owns before the permission matrix (#599): ordered shell
- * rules and the compound scanner run here, so an explicit `deny` survives every
- * mode and saved approval. The executor still applies the path hard-block first.
+ * rules and the compound scanner run here. Blocked shell commands arrive as
+ * `ask` carrying a `code` (#714); the only final `deny` hints are the consent
+ * deny and `allow_invalid`. In `bypass` a shell-class hint (`ask`/`deny`) is
+ * a free pass (#714) — except the consent deny and `allow_invalid`, which stay
+ * final in every mode. The executor still applies the path hard-block first
+ * (skipped for `run_command`, whose path tokens are this hint, #714).
  */
 export interface ToolPermissionHint {
   decision: "allow" | "ask" | "deny";
@@ -156,8 +161,8 @@ export interface ToolPermissionHint {
   code?: string;
   /** Sanitized message for a deny; never the raw command. */
   message?: string;
-  /** Policy origin for the audit record (#599 review). */
-  origin?: "rule" | "external_directory" | "unparsable" | "approval" | "consent";
+  /** Policy origin for the audit record (#599 review); `path_hard_blocked` is the run_command path-token block (#714). */
+  origin?: "rule" | "external_directory" | "unparsable" | "approval" | "consent" | "path_hard_blocked";
 }
 
 /** Sanitized record of a tool-owned decision (#599); shell decisions hash the command. */

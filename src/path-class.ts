@@ -28,9 +28,12 @@ export interface ClassifyPathInput {
   allowSensitive?: readonly string[];
 }
 
+/** Código estável da entrada de allowlist inválida (#714: cita só a entrada, sem conteúdo). */
+export const ALLOW_INVALID = "allow_invalid";
+
 /** Entrada de allowlist inválida (formato, glob, diretório, limite, tier imutável). */
 export class AllowlistInvalidError extends Error {
-  readonly code = "allow_invalid";
+  readonly code = ALLOW_INVALID;
   constructor(readonly entry: string, message: string) {
     super(message);
     this.name = "AllowlistInvalidError";

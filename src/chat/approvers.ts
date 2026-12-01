@@ -32,15 +32,26 @@ export function budgetPrompt(status: BudgetStatus): string {
 }
 
 /**
- * Prompt de aprovação de tool/file (PERM-04, #265): três opções na mesma linha.
- * `s` vale para esta chamada; `a` (ou `S`, por compatibilidade) grava um grant
- * na sessão — no shell do host vira uma regra de prefixo salva no projeto
- * (#599). O argumento material (`request.detail`, #536) entra entre parênteses:
- * sem ele o prompt é exatamente o antigo. Quando a ação exige aprovação por
- * chamada (#474, shell no host), `always` não é oferecido: o host pergunta a
- * cada execução, então a opção seria ignorada.
+ * Tool/file approval prompt (PERM-04, #265): the options sit on one line.
+ * Shell actions (#714) get a 3-option prompt — `[a] allow once, [d] deny once,
+ * [p] always (project)` — and render the block code as `blocked: <code>` when
+ * `detail.reason` is present; file tools keep the 4-option `s/a/r/n` shape.
+ * The material argument (`request.detail`, #536) goes in parentheses; without
+ * it the prompt is exactly the plain form. When the action requires per-call
+ * approval (#474, host shell), the prompt names the prefix rule `p` would
+ * persist (#650).
  */
 export function toolPrompt(request: ToolPermissionRequest): string {
+  if (request.action === "shell") {
+    const detail = request.detail === undefined
+      ? ""
+      : `, ${request.detail.kind === "command" ? "command" : "path"} \`${request.detail.value}\``;
+    const reason = request.detail?.reason === undefined ? "" : `, blocked: ${request.detail.reason}`;
+    const saves = request.detail?.saves === undefined || request.perCall !== true
+      ? ""
+      : `, p saves \`${request.detail.saves}\``;
+    return `tool "${request.name}" (action ${request.action}, mode ${request.mode}${detail}${reason}${saves}). [a] allow once, [d] deny once, [p] always (project): `;
+  }
   const detail = request.detail === undefined
     ? ""
     : `, ${request.detail.kind === "command" ? "comando" : "caminho"} \`${request.detail.value}\``;
@@ -54,16 +65,22 @@ export function toolPrompt(request: ToolPermissionRequest): string {
 }
 
 /**
- * Mapeia a resposta do prompt de tool (PERM-04, #265, #599). `s`/`once` aprova
- * uma vez; `a`/`always` aprova sempre (regra salva no shell, grant na sessão);
- * `S` é o sinônimo legado, mas em `perCall` fica limitado à chamada — só
- * `always` pode gravar a camada de projeto; `r`/`reject` nega e cancela as
- * aprovações pendentes da sessão. Qualquer outra resposta nega (fail-closed,
- * #546).
+ * Maps the tool prompt answer (PERM-04, #265, #599, #714). File tools:
+ * `s`/`once` approves once; `a`/`always` approves always (saved shell prefix
+ * rule, session grant); `S` is the legacy spelling but stays call-scoped in
+ * `perCall`; `r`/`reject` denies and cancels the session's pending approvals.
+ * Shell prompts (`shell = true`) offer only `a`/`s` (once), `d`/`n` (deny this
+ * call, nothing persisted) and `p` (`always`, project layer). Any other
+ * answer denies (fail-closed, #546).
  */
-export function toolChoice(answer: string | null, perCall = false): PermissionApproval {
+export function toolChoice(answer: string | null, perCall = false, shell = false): PermissionApproval {
   const raw = (answer ?? "").trim();
   const word = raw.toLowerCase();
+  if (shell) {
+    if (word === "a" || word === "s") return "once";
+    if (word === "p") return "always";
+    return false;
+  }
   if (word === "a" || word === "always") return "always";
   if (raw === "S") return perCall ? true : "always";
   if (raw === "s" || word === "once") return "once";
@@ -98,7 +115,7 @@ export function chatApprovers(
         // `write` do node-io já fecha a linha: só o break inicial separa do prompt.
         io.write(`\n${notice}`);
       }
-      return toolChoice(answer, request.perCall === true);
+      return toolChoice(answer, request.perCall === true, request.action === "shell");
     },
     trustAsk: async (cwd) => trustChoice(await ask(trustPrompt(cwd))),
   };

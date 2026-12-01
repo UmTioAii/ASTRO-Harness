@@ -445,6 +445,18 @@ export function runChecks(facts: DoctorFacts): DoctorReport {
   const disk = diskCheck(facts.disk);
   if (disk !== undefined) checks.push(disk);
 
+  // #714: the bypass env gate is gone. A leftover value is flagged as obsolete;
+  // only the variable name is reported, never its value (I-03).
+  const bypassEnv = facts.env["ASTRO_HOST_SHELL_CONFIRM_BYPASS"];
+  if (bypassEnv !== undefined && bypassEnv.length > 0) {
+    checks.push({
+      name: "env:ASTRO_HOST_SHELL_CONFIRM_BYPASS",
+      level: "warn",
+      label: "obsolete env var",
+      detail: "ASTRO_HOST_SHELL_CONFIRM_BYPASS is obsolete and has no effect: bypass is a free pass with the visible risk warning (#714). Unset it.",
+    });
+  }
+
   return { checks: checks.map(sanitizeCheck) };
 }
 

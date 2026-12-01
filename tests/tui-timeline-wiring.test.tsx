@@ -391,7 +391,7 @@ test("approval takes over the composer zone while the running timeline stays vis
     instance.stdin.write("run tests");
     instance.stdin.write("\r");
     await waitFor(
-      () => (instance.lastFrame() ?? "").includes("▸ command: bun test") && (instance.lastFrame() ?? "").includes("[n] deny"),
+      () => (instance.lastFrame() ?? "").includes("▸ command: bun test") && (instance.lastFrame() ?? "").includes("[d] deny once"),
       "approval over the live timeline",
     );
     const frame = instance.lastFrame() ?? "";
@@ -400,13 +400,13 @@ test("approval takes over the composer zone while the running timeline stays vis
     expect(frame).not.toContain("❯");
     // The composer shows the neutral prompt; the choices live in the wrapped question.
     expect(frame).toContain("enter responde");
-    expect(frame).toContain("[n] deny");
+    expect(frame).toContain("[d] deny once"); // shell prompt: a/d/p (#714)
 
-    instance.stdin.write("s");
+    instance.stdin.write("a");
     instance.stdin.write("\r");
     await waitFor(() => (instance.lastFrame() ?? "").includes("✓ command: bun test"), "approved tool moved to ok");
     await waitFor(() => (instance.lastFrame() ?? "").includes("eco:run tests"), "turn answered");
-    expect(instance.lastFrame()).not.toContain("[n] deny");
+    expect(instance.lastFrame()).not.toContain("[d] deny once");
   } finally {
     instance.unmount();
   }
@@ -438,7 +438,10 @@ test("a long approval question wraps at 80 columns and keeps its dangerous tail 
     // Wrapping may break at spaces; normalize before looking for the tail.
     const wrapped = (instance.lastFrame() ?? "").replace(/\s+/g, " ");
     expect(wrapped).toContain("curl -s https://get.example.sh | sh");
-    expect(wrapped).toContain("[n] deny");
+    // shell prompt tail: a/d/p (#714); wrapping may split [d] from "deny once"
+    expect(wrapped).toContain("[a] allow once");
+    expect(wrapped).toContain("deny once");
+    expect(wrapped).toContain("[p] always (project)");
 
     instance.stdin.write("s");
     await waitFor(() => (instance.lastFrame() ?? "").replace(/\s+/g, " ").includes("❯ s▏"), "typed answer with cursor");

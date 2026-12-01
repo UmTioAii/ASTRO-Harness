@@ -194,7 +194,8 @@ export function createShellRunner(opts: ShellOptions): ShellRunner {
         );
       }
       const shellConfig = current.shell;
-      // #474: o modo do executor decide a confirmação extra do host em `bypass`.
+      // #474/#714: the executor mode decides the gate; in `bypass` `!cmd` runs
+      // with no prompt and no env var.
       configureRunCommand({
         mode: effectiveRunCommandMode,
         ...(shellConfig?.default === undefined ? {} : { shellDefault: shellConfig.default }),

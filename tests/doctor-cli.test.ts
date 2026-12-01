@@ -30,12 +30,17 @@ function configWithCredential(): string {
   });
 }
 
-async function run(args: string[], cwd: string, env: Record<string, string> = {}) {
+async function run(args: string[], cwd: string, env: Record<string, string | undefined> = {}) {
+  // `undefined` in `env` explicitly unsets a variable inherited from process.env.
+  const childEnv: Record<string, string> = {};
+  for (const [key, value] of Object.entries({ ...process.env, SENTINEL_KEY: SENTINEL, ...env })) {
+    if (value !== undefined) childEnv[key] = value;
+  }
   const proc = Bun.spawn([process.execPath, entry, ...args], {
     cwd,
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, SENTINEL_KEY: SENTINEL, ...env },
+    env: childEnv,
   });
   const out = await new Response(proc.stdout).text();
   const err = await new Response(proc.stderr).text();
@@ -255,5 +260,42 @@ describe("astro doctor CLI (#61)", () => {
     expect(check?.level).toBe("fail");
     expect(check?.detail).toContain(realpathSync.native(invalid));
     expect(code).toBe(1);
+  });
+
+  test("--json flags ASTRO_HOST_SHELL_CONFIRM_BYPASS as obsolete when set, without echoing its value (#714)", async () => {
+    const dir = sandbox();
+    const { out, code } = await run(["doctor", "--json"], dir, {
+      ASTRO_HOME: join(sandbox(), "home"),
+      ASTRO_HOST_SHELL_CONFIRM_BYPASS: SENTINEL,
+    });
+    expect(code).toBe(0); // warn only: an obsolete env var does not fail the doctor
+    const parsed = JSON.parse(out) as {
+      checks: Array<{ name: string; status: string; message: string }>;
+    };
+    const check = parsed.checks.find((item) => item.name === "env:ASTRO_HOST_SHELL_CONFIRM_BYPASS");
+    expect(check?.status).toBe("warn");
+    expect(check?.message).toContain("ASTRO_HOST_SHELL_CONFIRM_BYPASS");
+    expect(check?.message.toLowerCase()).toContain("obsolete");
+    expect(out).not.toContain(SENTINEL); // the value is never echoed (I-03)
+  });
+
+  test("human output renders the obsolete env line when the var is set (#714)", async () => {
+    const dir = sandbox();
+    const { out } = await run(["doctor"], dir, {
+      ASTRO_HOME: join(sandbox(), "home"),
+      ASTRO_HOST_SHELL_CONFIRM_BYPASS: "1",
+    });
+    expect(out).toContain("[warn]");
+    expect(out).toContain("ASTRO_HOST_SHELL_CONFIRM_BYPASS");
+  });
+
+  test("doctor stays silent about ASTRO_HOST_SHELL_CONFIRM_BYPASS when unset (#714)", async () => {
+    const dir = sandbox();
+    const env = { ASTRO_HOME: join(sandbox(), "home"), ASTRO_HOST_SHELL_CONFIRM_BYPASS: undefined };
+    const json = await run(["doctor", "--json"], dir, env);
+    const parsed = JSON.parse(json.out) as { checks: Array<{ name: string }> };
+    expect(parsed.checks.some((item) => item.name === "env:ASTRO_HOST_SHELL_CONFIRM_BYPASS")).toBe(false);
+    const human = await run(["doctor"], dir, env);
+    expect(human.out).not.toContain("ASTRO_HOST_SHELL_CONFIRM_BYPASS");
   });
 });

@@ -41,6 +41,16 @@ export function modeColor(mode: string | undefined, colors: ThemeColors): string
   return mode === "bypass" ? colors.error : undefined;
 }
 
+/**
+ * Persistent bypass banner (#270, #714): names the host risk in English and is
+ * rendered in the alert colour via `modeColor`. Absent for every other mode.
+ */
+export function modeBanner(mode: string | undefined): string | undefined {
+  return mode === "bypass"
+    ? "bypass active: every command runs on the host with your authority, no per-command review"
+    : undefined;
+}
+
 /** Budget segment colour (#480): ceiling in error, warning in yellow. */
 export function budgetColor(
   budget: { warning: boolean; exhausted: boolean; ceilingHit: boolean },

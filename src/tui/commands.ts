@@ -118,7 +118,7 @@ export async function runCommand(
         return { entries: [{ kind: "error", text: `modo inválido: ${action.mode} (use ${PERMISSION_MODES.join(", ")})` }] };
       }
       if (action.kind === "needs-confirm") {
-        return { entries: [{ kind: "error", text: "modo bypass não ativado: tools executariam sem aprovação — confirme com /mode bypass confirm" }] };
+        return { entries: [{ kind: "error", text: "bypass not enabled: every command would run on the host with your authority and no per-command review — confirm with /mode bypass confirm" }] };
       }
       if (action.kind === "unsupported" || session.setPermissionMode === undefined) {
         return { entries: [{ kind: "error", text: "esta sessão não aceita trocar o modo de permissão" }] };

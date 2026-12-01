@@ -118,6 +118,42 @@ describe("ponte de aprovação da TUI (T2, #63)", () => {
     expect(await moveDecision).toBe(false); // 'n' continua negando
   });
 
+  test("approveTool de shell publica as 3 opções com blocked: e mapeia a/d/p (#714)", async () => {
+    const req = {
+      name: "run_command", action: "shell" as const, mode: "ask" as const, perCall: true,
+      detail: { kind: "command" as const, value: "git push origin main", reason: "shell_rule_denied" },
+    };
+    const bridge = createApprovalBridge();
+    const decision = bridge.approveTool(req);
+    const text = bridge.current()?.text ?? "";
+    expect(text).toBe(toolPrompt(req));
+    expect(text).toContain("command `git push origin main`");
+    expect(text).toContain("blocked: shell_rule_denied");
+    expect(text).toContain("[a] allow once, [d] deny once, [p] always (project)");
+    expect(text).not.toContain("[s]");
+    expect(text).not.toContain("[r]");
+    bridge.answer("p");
+    expect(await decision).toBe("always");
+
+    const denied = createApprovalBridge();
+    const dDeny = denied.approveTool(req);
+    denied.answer("d");
+    expect(await dDeny).toBe(false);
+
+    const once = createApprovalBridge();
+    const dOnce = once.approveTool(req);
+    once.answer("a");
+    expect(await dOnce).toBe("once");
+
+    // anything outside a/d/p fails closed, including the file-tool r (#546)
+    for (const answer of ["r", "y", ""]) {
+      const odd = createApprovalBridge();
+      const dOdd = odd.approveTool(req);
+      odd.answer(answer);
+      expect(await dOdd).toBe(false);
+    }
+  });
+
   test("askText publica a pergunta crua na TUI e resolve com a resposta (#267)", async () => {
     const bridge = createApprovalBridge();
     const seen: Array<string | undefined> = [];

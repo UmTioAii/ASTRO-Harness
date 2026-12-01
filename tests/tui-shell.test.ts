@@ -305,7 +305,13 @@ describe("!cmd reload fails closed when the config cannot be re-read (#650)", ()
     write({ rules: [{ match: "*", effect: "ask" }, { match: "echo *", effect: "deny" }] });
     const narrowed = await shell.run("echo ok");
     expect(narrowed.isError).toBe(true);
-    expect(narrowed.output).toContain("shell_rule_denied");
+    // #714: the deny became an ask and, with no approver, it fails closed; the
+    // block reason rides the audit, never the command.
+    expect(narrowed.output).not.toContain("ran");
+    const narrowedEvents = readFileSync(join(cwd, ".astro/audit.jsonl"), "utf8")
+      .trim().split("\n").map((line) => JSON.parse(line) as { tipo: string; payload: Record<string, unknown> });
+    expect(narrowedEvents.some((event) => event.tipo === "permission.decision"
+      && event.payload.decision === "deny" && event.payload.reason === "shell_rule_denied")).toBe(true);
     writeFileSync(configPath, "{ broken");
     const corrupted = await shell.run("echo ok");
     expect(corrupted.isError).toBe(true);
@@ -449,7 +455,7 @@ describe("!cmd fail-closed reload (#650)", () => {
     writeMode("bypass");
     const shell = createShellRunner({
       configPath, cwd,
-      env: { ...process.env, ASTRO_HOST_SHELL_CONFIRM_BYPASS: "1" },
+      env: process.env,
     });
     const first = await shell.run("echo ok");
     expect(first.isError).toBe(false);
@@ -558,7 +564,7 @@ describe("!cmd fail-closed reload (#650)", () => {
     let mode: "ask" | "bypass" = "ask";
     const shell = createShellRunner({
       configPath, cwd,
-      env: { ...process.env, ASTRO_HOST_SHELL_CONFIRM_BYPASS: "1" },
+      env: process.env,
       permissionMode: () => mode,
       approveTool: () => true,
     });
@@ -605,5 +611,40 @@ describe("!cmd fail-closed reload (#650)", () => {
     // A valid file that appears later is picked up without a restart.
     writeFileSync(configPath, valid);
     expect((await shell.run("echo ok")).isError).toBe(false);
+  });
+});
+
+describe("!cmd in bypass runs free: no prompt, no env var (#714)", () => {
+  test("a bypass session runs !cmd without an approver and without ASTRO_HOST_SHELL_CONFIRM_BYPASS", async () => {
+    mock.restore();
+    mock = installNoDockerSpawnMock({ stdout: "bang-bypass\n" });
+    const { cwd, configPath } = config(["run_command"], "KEY", false, false);
+    const shell = createShellRunner({
+      configPath, cwd, env: process.env,
+      permissionMode: () => "bypass",
+      // No approveTool on purpose: bypass must not ask at all.
+    });
+    const result = await shell.run("echo bang-bypass");
+    expect(result.isError).toBe(false);
+    expect(result.output).toContain("bang-bypass");
+    expect(mock.calls.filter((cmd) => cmd[0] !== "docker")).toHaveLength(1);
+    const events = readFileSync(join(cwd, ".astro", "audit.jsonl"), "utf8")
+      .trim().split("\n").map((line) => JSON.parse(line) as { tipo: string; payload: Record<string, unknown> });
+    const decision = events.find((event) => event.tipo === "permission.decision");
+    expect(decision?.payload).toMatchObject({ name: "run_command", decision: "allow", mode: "bypass" });
+    expect(JSON.stringify(events)).not.toContain("bang-bypass");
+  });
+
+  test("the same runner in ask still prompts per command without an approver it denies (fail-closed)", async () => {
+    mock.restore();
+    mock = installNoDockerSpawnMock({ stdout: "bang-ask\n" });
+    const { cwd, configPath } = config(["run_command"], "KEY", false, false);
+    const shell = createShellRunner({
+      configPath, cwd, env: process.env,
+      permissionMode: () => "ask",
+    });
+    const result = await shell.run("echo bang-ask");
+    expect(result.isError).toBe(true);
+    expect(mock.calls).toHaveLength(0);
   });
 });

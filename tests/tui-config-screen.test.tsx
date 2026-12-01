@@ -113,7 +113,7 @@ test("bypass pede confirmação: x cancela sem salvar, c salva (#273)", async ()
     instance.stdin.write("\u001b[A"); // allow-edits -> bypass
     await waitFor(() => instance.lastFrame()?.includes("→ bypass") === true);
     instance.stdin.write("\r"); // bypass -> tela de confirmação
-    await waitFor(() => instance.lastFrame()?.includes("sem aprovação humana") === true);
+    await waitFor(() => instance.lastFrame()?.includes("no per-command review") === true);
     expect(saved).toEqual([]);
     instance.stdin.write("x"); // cancela: volta ao main sem salvar
     await waitFor(() => (instance.lastFrame() ?? "").includes("↑/↓") === false);
@@ -127,7 +127,7 @@ test("bypass pede confirmação: x cancela sem salvar, c salva (#273)", async ()
     instance.stdin.write("\u001b[A");
     await waitFor(() => instance.lastFrame()?.includes("→ bypass") === true);
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("sem aprovação humana") === true);
+    await waitFor(() => instance.lastFrame()?.includes("no per-command review") === true);
     instance.stdin.write("c"); // confirma
     await waitFor(() => saved.length === 1);
     expect(saved).toEqual(["bypass"]);

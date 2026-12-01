@@ -2,6 +2,7 @@
 
 - Status: accepted; date 2026-11-23; issue #599
 - Supersedes ADR-0031; related: D-11, I-03, I-11, I-19, ADR-0001, ADR-0027, ADR-0033
+- Superseded by ADR-0038 (#714) in the deny-final clause ("An explicit `deny` cannot be lifted...") and the `ASTRO_HOST_SHELL_CONFIRM_BYPASS` env-gate clause: host-shell blocks ask in `ask`/`allow-edits` and `bypass` is a free pass.
 
 ## Context
 

@@ -1370,8 +1370,8 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
     config.permissions.mode,
   );
   taskPermissionMode = permissionMode;
-  // #474: o host depende do modo resolvido (bypass exige confirmação extra);
-  // `sandbox: true` continua sem tocar no caminho Docker.
+  // #474/#714: the host follows the resolved mode; in `bypass` the gate is a
+  // free pass (no env confirmation). `sandbox: true` still keeps the Docker path.
   configureRunCommand({
     mode: runCommandMode,
     ...(config.shell?.default === undefined ? {} : { shellDefault: config.shell.default }),
@@ -1380,12 +1380,12 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
     configPath: opts.configPath,
     ...(config.shell?.externalDirectory === undefined ? {} : { externalDirectory: config.shell.externalDirectory }),
   });
-  // `bypass` é perigoso: avisa uma vez e deixa a ativação no audit sanitizado (I-04, #268).
+  // `bypass` is dangerous: warn once and leave the activation in the sanitized audit (I-04, #268).
   audit.append({ run, agent: AGENT_NAME, tipo: "mode.changed", payload: { mode: permissionMode } });
   if (permissionMode === "bypass") {
     console.warn(
-      "aviso: modo de permissão bypass — tools executam sem aprovação; " +
-      "escrita em .astro/protectedPaths, redação e confinamento no cwd continuam valendo",
+      "warning: permission mode bypass — every command runs on the host with your authority and no per-command review; " +
+      "writes to .astro/protectedPaths, redaction and cwd confinement still apply",
     );
   }
 
