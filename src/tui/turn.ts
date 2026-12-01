@@ -65,7 +65,6 @@ export interface TuiTurnOptions {
 export interface TuiTurn {
   busy: boolean;
   queued: number;
-  thinkingCollapsed: boolean;
   toolsExpanded: boolean;
   reasoningExpanded: boolean;
   /** Live turn of the running prompt; history entries keep completed turns. */
@@ -87,8 +86,6 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
   /** Messages typed during the turn (#560): sent when it ends. */
   const queueRef = useRef<string[]>([]);
   const [queued, setQueued] = useState(0);
-  /** Thinking block collapsed with ctrl+t during the stream (#560). */
-  const [thinkingCollapsed, setThinkingCollapsed] = useState(false);
   /** Tool output is collapsed by default (ADR-0035); ctrl+o reveals it. */
   const [toolsExpanded, setToolsExpanded] = useState(false);
   /** Reasoning is collapsed by default (ADR-0035); ctrl+t reveals it when emitted. */
@@ -116,9 +113,8 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
     setToolsExpanded((current) => !current);
   };
 
-  /** ctrl+t collapses the thinking block and toggles the reasoning body (#600). */
+  /** ctrl+t reveals the reasoning body in the timeline; no box is left to collapse (#729). */
   const toggleThinking = (): void => {
-    setThinkingCollapsed((current) => !current);
     setReasoningExpanded((current) => !current);
   };
 
@@ -452,7 +448,6 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
   return {
     busy,
     queued,
-    thinkingCollapsed,
     toolsExpanded,
     reasoningExpanded,
     liveTimeline: liveTimeline.current,

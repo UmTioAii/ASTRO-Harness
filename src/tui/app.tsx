@@ -278,6 +278,14 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   // sit below `const turn` and above the `screenView` return: above it, `turn` does not exist
   // yet, and below it the hook order breaks whenever a modal renders first.
   const [clockTick, setClockTick] = useState(0);
+  const [pricedTurn, setPricedTurn] = useState<typeof turn.liveTimeline>(undefined);
+  // A new turn is a new price. Adjusting the state during render, not inside an effect, is
+  // what keeps the *first* frame of the turn correct: an effect runs after that frame has
+  // already committed, so the user would see one flash of the previous turn's seconds.
+  if (turn.busy && turn.liveTimeline !== undefined && pricedTurn !== turn.liveTimeline) {
+    setPricedTurn(turn.liveTimeline);
+    setClockTick(0);
+  }
   useEffect(() => {
     if (!turn.busy) return;
     const id = setInterval(() => setClockTick((tick) => tick + 1), 1000);

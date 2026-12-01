@@ -71,7 +71,7 @@ class QuietSession extends StreamSession {
     void turn;
     if (this.park !== undefined) await this.park.enter();
     return {
-      final: "eco:oi", model: this.model, steps: 1, tokensIn: 10, tokensOut: 5, costUsd: 0.001,
+      final: `eco:${prompt}`, model: this.model, steps: 1, tokensIn: 10, tokensOut: 5, costUsd: 0.001,
       totalTokensIn: 10, totalTokensOut: 5, totalCostUsd: 0.001,
       contextTokens: 10, contextLimit: 100, contextRatio: 0.1, warning: false, trimmed: false,
     };
@@ -167,6 +167,34 @@ test("the activity zone is exactly one line (#729)", async () => {
   }
 }, 30_000);
 
+test("the elapsed price resets on the next turn, on the same session (#729)", async () => {
+  // One app instance, two turns: a per-render counter would carry the first turn's
+  // seconds into the second turn's first frame.
+  const session = new QuietSession();
+  const gate = new TurnGate();
+  session.park = gate;
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-two-turns-"));
+  const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
+  await waitFor(() => (instance.lastFrame() ?? "").includes("enter envia"), "composer ready");
+  const frame = (): string => instance.lastFrame() ?? "";
+  try {
+    instance.stdin.write("um");
+    instance.stdin.write("\r");
+    await waitFor(() => gate.parked === 1, "first turn parked");
+    await waitFor(() => /\u25b8 thinking \u00b7 1s/.test(frame()), "first turn priced", 5000);
+    gate.release();
+    await waitFor(() => frame().includes("eco:um"), "first turn answered");
+
+    instance.stdin.write("dois");
+    instance.stdin.write("\r");
+    await waitFor(() => gate.parked === 1, "second turn parked");
+    // The second turn's first frame prices nothing, and never inherits "\u00b7 1s" or more.
+    expect(frame()).not.toMatch(/\u25b8 thinking \u00b7 [1-9]\d*s/);
+    await waitFor(() => /\u25b8 thinking \u00b7 1s/.test(frame()), "second turn priced from zero", 5000);
+  } finally {
+    instance.unmount();
+  }
+}, 30_000);
 test("ctrl+t keeps the streamed answer visible (#729)", async () => {
   const live = await park();
   try {

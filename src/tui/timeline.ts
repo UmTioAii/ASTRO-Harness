@@ -214,7 +214,9 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
     }
     if (view.state.kind === "thinking") add(`▸ thinking${time(view.state.elapsedMs)}`);
     if (view.state.kind === "streaming") {
-      // One activity line, then the live answer that the store already holds (#729).
+      // One activity line. The live answer itself arrives as a turn entry above this line,
+      // because the app streams `partial: ""` and lets the store hold the text (#729);
+      // `partial` is only non-empty for direct renderer calls.
       add("▸ responding");
       for (const line of answerLines(view.state.partial)) addBlock(line);
     }
