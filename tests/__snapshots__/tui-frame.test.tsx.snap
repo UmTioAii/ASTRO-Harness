@@ -1,28 +1,37 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`empty frame at 80 columns is pinned across the extraction (#595) 1`] = `
-"astro · /help para comandos · /exit para sair
-                    █▀▀█ █▀▀ ▀█▀ █▀▀█ █▀▀█
-                    █▄▄█ ▀▀█  █  █▄▄▀ █  █
-                    ▀  ▀ ▀▀▀  ▀  ▀  ▀ ▀▀▀▀
+exports[`frame empty at 120 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
 
+exports[`frame empty at 80 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
 
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ ❯                                                                            │
-╰──────────────────────────────────────────────────────────────────────────────╯
-  enter envia · shift+enter nova linha
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask"
-`;
+exports[`frame empty at 60 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
 
-exports[`completed turn frame at 80 columns is pinned across the extraction (#595) 1`] = `
-"astro · /help para comandos · /exit para sair
-> oi
+exports[`frame thinking at 120 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
 
-eco:oi
+exports[`frame thinking at 80 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
 
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ ❯                                                                            │
-╰──────────────────────────────────────────────────────────────────────────────╯
-  enter envia · shift+enter nova linha
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask"
-`;
+exports[`frame thinking at 60 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+
+exports[`frame streaming at 120 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+
+exports[`frame streaming at 80 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+
+exports[`frame streaming at 60 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+
+exports[`frame approval at 120 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+
+exports[`frame approval at 80 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+
+exports[`frame approval at 60 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+
+exports[`frame error at 120 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+
+exports[`frame error at 80 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+
+exports[`frame error at 60 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+
+exports[`frame done at 120 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+
+exports[`frame done at 80 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+
+exports[`frame done at 60 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
