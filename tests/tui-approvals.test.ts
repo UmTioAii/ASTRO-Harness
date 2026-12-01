@@ -16,7 +16,7 @@ describe("ponte de aprovação da TUI (T2, #63)", () => {
     const seen: Array<string | undefined> = [];
     bridge.subscribe((question) => seen.push(question?.text));
     const decision = bridge.approveSwap(swap);
-    expect(seen.at(-1)).toContain("aprovar? [s/N]");
+    expect(seen.at(-1)).toContain("approve? [s/N]");
     expect(bridge.current()?.text).toContain("a/m1 -> b/m2");
     bridge.answer("s");
     expect(await decision).toBe(true);
