@@ -15,7 +15,7 @@ Symbols: the tool case of the entry renderer in `src/tui/timeline.ts`, the shell
 | Container | `run_command`, `write_file`, `edit` and user `!cmd` render inside a border; read tools stay one line |
 | Header | `$ command` in full, wrapped, never clipped; status and duration at the end |
 | Body | height-capped with one `… N lines above` marker; `ctrl+o` expands the whole body |
-| Redaction | block content crosses `sanitizeBlockText` before measurement, per ADR-0035 (I-03) |
+| Redaction | the header stays in the one-line pipeline (`sanitizePromptText`) and the body crosses `sanitizeBlockText`, per ADR-0035 (I-03) |
 
 Split: two PRs, first the tool container, then the `!cmd` shell entry and the expansion key.
 

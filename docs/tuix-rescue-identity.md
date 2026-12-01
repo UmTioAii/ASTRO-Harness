@@ -12,7 +12,7 @@ Symbols: `ThemeColors`, `getThemeColors` in `src/tui/theme.ts`; call sites in `s
 
 | Item | Rule |
 |---|---|
-| Token set | `text`, `muted`, `surface`, `border`, `accent`, `success`, `warning`, `error`, `userBar`, `toolBar`, `reasoning` |
+| Token set | `text`, `muted`, `surface`, `border`, `accent`, `success`, `warning`, `error`, `bypass`, `userBar`, `toolBar`, `reasoning`; `bypass` is the red of bypass mode and is reserved, so no provider tint may take it (F11) |
 | Hard-coded colors | removed from `src/tui/markdown.tsx` and `src/tui/diff-viewer.tsx`; only `src/tui/theme.ts` may name a raw color |
 | Themes | light and contrast gain the full token set |
 | Contrast | minimum contrast asserted on all three themes |
