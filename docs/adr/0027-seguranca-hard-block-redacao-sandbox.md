@@ -4,6 +4,7 @@
 - Data: 2026-11-05
 - Issue: #384
 - Decisões relacionadas: ADR-0019, ADR-0023, ADR-0026, ADR-0031, I-01, I-03, I-11
+- Superseded by ADR-0038 (#714) in the command path-token clause only: hard-block path tokens inside a `run_command` command are an askable prompt in `ask`/`allow-edits` (a free pass in `bypass`); the immutable hard-block for file tools stays final in all modes.
 - Emenda: `tools.run_command.sandbox: "auto"` (#474, ADR-0031) é o default - Docker quando disponível, senão host com aprovação por comando; `true`/`"docker"` força Docker e `false` continua desligando.
 
 ## Contexto

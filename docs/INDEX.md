@@ -22,19 +22,22 @@ Objetivo: apontar o documento certo para cada tarefa.
 | `docs/adr/0029-config-global-home.md` | Configuração global, precedência e migração de `$ASTRO_HOME` (#401) | S1 |
 | `docs/adr/0030-presets-simple-control-e-nome-de-profile.md` | Presets Simple/Control e a fronteira entre `profile` e `preset` (#478) | ~45 |
 | `docs/adr/0031-shell-no-host-com-aprovacao-por-comando.md` | `auto` como default do shell: Docker quando disponível, host com aprovação como fallback, e o que se perde sem Docker (#474); **superseded by ADR-0034** | ~35 |
-| `docs/adr/0034-host-shell-default-consent-audit.md` | Host shell as the default path: ordered rules, scanner, approvals, risk consent and hashed audit (#599) | ~60 |
+| `docs/adr/0034-host-shell-default-consent-audit.md` | Host shell as the default path: ordered rules, scanner, approvals, risk consent and hashed audit (#599); deny-final and env-gate clauses **superseded by ADR-0038** (#714) | ~60 |
+| `docs/adr/0038-blocked-shell-commands-ask.md` | Blocked shell commands ask in `ask`/`allow-edits`; `bypass` free pass; `always` prefix rules, layer fallback and audit (#714) | ~50 |
 | `docs/adr/0033-turn-round-limits-and-profiles.md` | Turn/round limits, schema 2 aliases and Default/Control precedence (#594) | ~30 |
 | `docs/adr/0035-tui-timeline.md` | Timeline contract shared by the pure renderer and turn events: entries, ordering, labels, redaction, width bands (#595) | ~45 |
 | `docs/adr/0036-agents-handoff-and-resume-levels.md` | Agents, child handoff and the L1/L2/L3 resume levels (#602) | ~45 |
 | `docs/adr/0037-per-account-concurrency-and-bounded-agents.md` | Per-account concurrency, bounded spawn and shared-account budget (#602) | ~45 |
 | `docs/superpowers/plans/` | Ao executar uma frente do planejamento; roadmap de issues abertas em `2026-11-01-roadmap-execucao-issues-abertas.md` | 1 por frente |
 | `docs/superpowers/plans/2026-11-26-subagents.md` | Background subagents implementation: two phases, twelve TDD tasks and real dev-path acceptance (#680) | ~150 |
+| `docs/superpowers/plans/2026-11-30-shell-blocked-commands-ask.md` | #714 implementation plan: Tasks 1-9, TDD RED/GREEN per task | ~136 |
 | `docs/superpowers/specs/` | Antes de implementar uma frente aprovada; anexos em `2026-11-08-anexos-attachments-design.md` (#392) | 1 por frente |
 | `docs/alpha.5-roadmap.md` | **Roadmap atual**: ordem, dependências e decisões do pacote alpha.5 | ~290, exceção temporária registrada no próprio roadmap |
 | `docs/alpha.6-provider-lifecycle.md` | Provider, model and credential lifecycle: what alpha.6 adopts, rejects and still has to decide (#668) | ~58 |
 | `docs/superpowers/specs/2026-11-21-limits-and-profiles.md` | S1/P0: limites, schema 2.0.0 e perfis Default/Control | ~127 |
 | `docs/superpowers/specs/2026-11-21-setup-wizard.md` | S1b/P0: setup da primeira execução por camada (#611) | ~78 |
-| `docs/superpowers/specs/2026-11-21-host-shell.md` | S2/P0.5: shell no host, scanner e aprovações | ~124 |
+| `docs/superpowers/specs/2026-11-21-host-shell.md` | S2/P0.5: shell no host, scanner e aprovações; env-gate clause superseded by ADR-0038 (#714) | ~124 |
+| `docs/superpowers/specs/2026-11-30-shell-blocked-commands-ask.md` | #714: mode matrix, 3-option prompt contract, bypass free pass, audit (ADR-0038) | ~66 |
 | `docs/superpowers/specs/2026-11-21-turn-events.md` | S5a/P1: eventos ao vivo do turno e canal de raciocínio | ~78 |
 | `docs/superpowers/specs/2026-11-21-tuix-design.md` | S5/P2: timeline TUIX em fluxo contínuo | ~140 |
 | `docs/superpowers/specs/2026-11-21-model-catalog.md` | S3/P3: fatos, ofertas e overrides de modelos | ~85 |
