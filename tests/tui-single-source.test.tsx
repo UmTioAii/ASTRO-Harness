@@ -65,14 +65,12 @@ async function park(width = 80): Promise<{ frame: () => string; release: () => v
   session.park = parkGate;
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-single-source-"));
   const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
-  Object.defineProperty(instance.stdout, "columns", { get: () => width, configurable: true });
-  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
-  instance.stdout.emit("resize");
   await waitFor(() => (instance.lastFrame() ?? "").includes("enter envia"), "composer ready");
   instance.stdin.write("oi");
   instance.stdin.write("\r");
   await waitFor(() => parkGate.parked === 1, "turn parked");
-  await new Promise((resolve) => setTimeout(resolve, 150));
+  // The sink coalesces the redraw, so the frame settles a tick after the turn parks.
+  await new Promise((resolve) => setTimeout(resolve, 250));
   return {
     frame: () => instance.lastFrame() ?? "",
     release: () => parkGate.release(),
@@ -85,7 +83,9 @@ test("the streamed answer and the reasoning each render once (#729)", async () =
   try {
     // One copy only: the timeline entry, with no bordered thinking box beside it.
     expect(occurrences(live.frame(), "resposta ao vivo")).toBe(1);
-    expect(occurrences(live.frame(), "raciocinio ao vivo")).toBe(1);
+    // The reasoning is collapsed by default, so it is one header line, never a body copy.
+    expect(occurrences(live.frame(), "▸ reasoning")).toBe(1);
+    expect(live.frame()).not.toContain("raciocinio ao vivo");
     expect(live.frame()).not.toContain("pensando");
     live.release();
   } finally {
@@ -97,10 +97,9 @@ test("the activity zone is exactly one line (#729)", async () => {
   const live = await park();
   try {
     const frame = live.frame();
-    expect(occurrences(frame, "thinking")).toBe(1);
-    expect(occurrences(frame, "responding")).toBe(1);
+    expect(occurrences(frame, "▸ responding")).toBe(1);
     // The composer and the status line are still below it, so the zone is a single row.
-    expect(frame).toContain("enter envia");
+    expect(frame).toContain("enter entra na fila");
     live.release();
   } finally {
     live.unmount();

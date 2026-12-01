@@ -213,7 +213,11 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
       for (const item of view.turn.entries) entry(item);
     }
     if (view.state.kind === "thinking") add(`▸ thinking${time(view.state.elapsedMs)}`);
-    if (view.state.kind === "streaming") for (const line of answerLines(view.state.partial)) addBlock(line);
+    if (view.state.kind === "streaming") {
+      // One activity line, then the live answer that the store already holds (#729).
+      add("▸ responding");
+      for (const line of answerLines(view.state.partial)) addBlock(line);
+    }
     if (view.state.kind === "error") {
       // Same contract as an error entry: a refusal and its hint are pinned.
       add(`✗ ${view.state.message}`, 0);

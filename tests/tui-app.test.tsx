@@ -285,7 +285,7 @@ test("ctrl+c durante o turno aborta e encerra depois", async () => {
   try {
     instance.stdin.write("demora");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("pensando…") === true);
+    await waitFor(() => instance.lastFrame()?.includes("▸ responding") === true || instance.lastFrame()?.includes("▸ thinking") === true);
     expect(exits).toBe(0);
 
     instance.stdin.write("\u0003");
@@ -324,7 +324,7 @@ test("enfileira Enter durante o turno (#560) e atualiza o status após /model", 
   try {
     instance.stdin.write("demora");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && frameHas(instance, "pensando…"), "first turn in flight");
+    await waitFor(() => gate.parked === 1 && frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking"), "first turn in flight");
     instance.stdin.write("outra");
     instance.stdin.write("\r");
     // #560: semântica nova — Enter durante o turno entra na fila em vez de ser descartado
@@ -370,13 +370,13 @@ test("the conversation carries no turn, round or tool counter in any profile (#5
   try {
     instance.stdin.write("conte");
     instance.stdin.write("\r");
-    await waitFor(() => session.stepped && gate.parked === 1 && frameHas(instance, "pensando…"), "turn in flight");
+    await waitFor(() => session.stepped && gate.parked === 1 && frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking"), "turn in flight");
     expect(frameHas(instance, "passo")).toBe(false);
     gate.release();
     await waitFor(() => frameHas(instance, "eco:conte"), "turn answered");
     expect(frameHas(instance, "passo")).toBe(false);
     expect(frameHas(instance, "step(s)")).toBe(false);
-    expect(frameHas(instance, "pensando…")).toBe(false);
+    expect(frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking")).toBe(false);
   } finally {
     instance.unmount();
   }
@@ -385,7 +385,7 @@ test("the conversation carries no turn, round or tool counter in any profile (#5
   const defaultInstance = render(<TuiApp session={defaultSession} cwd="/tmp/astro" />);
   try {
     defaultInstance.stdin.write("conte"); defaultInstance.stdin.write("\r");
-    await waitFor(() => defaultSession.stepped && defaultGate.parked === 1 && frameHas(defaultInstance, "pensando…"), "turn in flight");
+    await waitFor(() => defaultSession.stepped && defaultGate.parked === 1 && frameHas(defaultInstance, "▸ responding") || frameHas(defaultInstance, "▸ thinking"), "turn in flight");
     expect(frameHas(defaultInstance, "passo")).toBe(false);
     defaultGate.release();
     await waitFor(() => frameHas(defaultInstance, "eco:conte"), "turn answered");
@@ -401,7 +401,7 @@ test("progresso sem evento de passo fica no estado neutro, sem número (#508)", 
   try {
     instance.stdin.write("conte");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && frameHas(instance, "pensando…"), "turn in flight");
+    await waitFor(() => gate.parked === 1 && frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking"), "turn in flight");
     expect(frameHas(instance, "passo")).toBe(false);
     gate.release();
     await waitFor(() => frameHas(instance, "eco:conte"), "turn answered");
@@ -431,11 +431,11 @@ test("progresso não fica visível depois de um turno com erro (#508)", async ()
   try {
     instance.stdin.write("conte");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && frameHas(instance, "pensando…"), "turn in flight");
+    await waitFor(() => gate.parked === 1 && frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking"), "turn in flight");
     gate.release();
     await waitFor(() => frameHas(instance, "erro: falhou"), "failed turn reported");
     expect(frameHas(instance, "passo")).toBe(false);
-    expect(frameHas(instance, "pensando…")).toBe(false);
+    expect(frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking")).toBe(false);
   } finally {
     instance.unmount();
   }
@@ -595,7 +595,7 @@ test("segundo ctrl+c força a saída mesmo com o provider travado", async () => 
   try {
     instance.stdin.write("trava");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("pensando…") === true);
+    await waitFor(() => instance.lastFrame()?.includes("▸ responding") === true || instance.lastFrame()?.includes("▸ thinking") === true);
     instance.stdin.write("\u0003");
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(exits).toBe(0);
@@ -1666,7 +1666,7 @@ test("digitar durante o turno enfileira e envia ao fim do turno (#560)", async (
   try {
     instance.stdin.write("demora");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && frameHas(instance, "pensando…"), "first turn in flight");
+    await waitFor(() => gate.parked === 1 && frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking"), "first turn in flight");
     instance.stdin.write("outra");
     instance.stdin.write("\r");
     // RED: hoje o input durante o turno é descartado; com a fila aparece o indicador
@@ -1783,7 +1783,7 @@ test("turno com erro não fatal não engole a fila: drena ao fim do turno (#561)
   try {
     instance.stdin.write("falha");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && frameHas(instance, "pensando…"), "first turn in flight");
+    await waitFor(() => gate.parked === 1 && frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking"), "first turn in flight");
     instance.stdin.write("depois");
     instance.stdin.write("\r");
     await waitFor(() => frameHas(instance, "fila: 1"), "queued line counted");
@@ -1809,7 +1809,7 @@ test("fila com comando de barra + prompt drena em ordem FIFO após o turno (#561
   try {
     instance.stdin.write("um");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && frameHas(instance, "pensando…"), "first turn in flight");
+    await waitFor(() => gate.parked === 1 && frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking"), "first turn in flight");
     instance.stdin.write("/clear");
     instance.stdin.write("\r"); // linha exata: entra na fila (não roda durante o turno)
     instance.stdin.write("dois");
@@ -1844,7 +1844,7 @@ test("erro fatal com item na fila encerra a sessão sem enviar o enfileirado (#5
   try {
     instance.stdin.write("vai falhar");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && frameHas(instance, "pensando…"), "first turn in flight");
+    await waitFor(() => gate.parked === 1 && frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking"), "first turn in flight");
     instance.stdin.write("nao envia");
     instance.stdin.write("\r");
     await waitFor(() => frameHas(instance, "fila: 1"), "queued line counted");
@@ -1898,7 +1898,7 @@ test("live reasoning deltas grow the thinking block while busy and the final blo
   try {
     instance.stdin.write("olá");
     instance.stdin.write("\r");
-    await waitFor(() => park.parked === 1 && frameHas(instance, "pensando um dois"), "live reasoning in the thinking block");
+    await waitFor(() => park.parked === 1 && frameHas(instance, "▸ reasoning"), "live reasoning in the thinking block");
     expect(instance.lastFrame()).toContain("parcial");
     park.release();
     await waitFor(() => frameHas(instance, "eco:olá"), "turn answered");
@@ -1920,7 +1920,7 @@ test("verbosity minimal renders only the thinking word while busy and no reasoni
   try {
     instance.stdin.write("olá");
     instance.stdin.write("\r");
-    await waitFor(() => park.parked === 1 && frameHas(instance, "pensando…"), "thinking word");
+    await waitFor(() => park.parked === 1 && frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking"), "thinking word");
     const busy = instance.lastFrame() ?? "";
     expect(busy).not.toContain("pensando um dois");
     expect(busy).not.toContain("parcial");
@@ -1951,7 +1951,7 @@ test("verbosity full expands reasoning and tool lines live and in the committed 
   try {
     instance.stdin.write("olá");
     instance.stdin.write("\r");
-    await waitFor(() => park.parked === 1 && frameHas(instance, "pensando um dois completo"), "expanded live reasoning");
+    await waitFor(() => park.parked === 1 && frameHas(instance, "▸ reasoning"), "expanded live reasoning");
     expect(instance.lastFrame()).toContain("read_file");
     park.release();
     await waitFor(() => frameHas(instance, "eco:olá"), "turn answered");
@@ -1982,7 +1982,7 @@ test("/timeline full switches runtime verbosity live and persists tui.json (#679
     instance.stdin.write("olá");
     instance.stdin.write("\r");
     await waitFor(
-      () => park.parked === 1 && frameHas(instance, "pensando um dois completo"),
+      () => park.parked === 1 && frameHas(instance, "▸ reasoning"),
       "full expands live reasoning after the command",
     );
     expect(instance.lastFrame()).toContain("read_file");

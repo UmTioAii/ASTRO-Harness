@@ -20,8 +20,8 @@ import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, toastLine, type To
 import { STREAM_THROTTLE_MS } from "./stream";
 import { budgetSegment } from "../chat/usage";
 import { HISTORY_LIMIT, visibleWindow } from "./history";
-import { COMPOSER_ROWS, THINKING_BOX_BODY_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS, approvalRows, capLiveLines, estimateRows, liveAreaBudget, wrapToRows } from "./viewport";
-import { renderTimelineZones, type TimelineView } from "./timeline";
+import { COMPOSER_ROWS, approvalRows, estimateRows, liveAreaBudget } from "./viewport";
+import { renderTimelineZones, type TimelineState, type TimelineView } from "./timeline";
 import { TimelineZone } from "./timeline-zones";
 import { EntryLine, entryTextOf, messageOf, statusOf, type Status } from "./entries";
 import { renderScreen } from "./screens";
@@ -324,15 +324,15 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   // Four TUIX zones (#635): the components only render `renderTimelineZones` lines.
   const timelineStatus = { model: status.model, mode, costUsd: status.costUsd };
   const timelineExpanded: TimelineView["expanded"] = { tools: turn.toolsExpanded, reasoning: turn.reasoningExpanded };
-  const liveView = turn.liveTimeline?.view({ kind: "done" }, timelineStatus, timelineExpanded);
+  // Zone 2 is one line (#729): `▸ thinking` before the turn produces content, `▸ responding`
+  // while the answer streams. Both live in the timeline, never in a separate box.
+  const liveState: TimelineState = !turn.busy
+    ? { kind: "done" }
+    : turn.liveTimeline !== undefined && turn.liveTimeline.turn.entries.length > 0
+      ? { kind: "streaming", partial: "" }
+      : { kind: "thinking", elapsedMs: 0 };
+  const liveView = turn.liveTimeline?.view(liveState, timelineStatus, timelineExpanded);
   const liveViewWithVerbosity = liveView === undefined ? undefined : { ...liveView, verbosity };
-  const showThinkingBody = verbosity !== "minimal" && !turn.thinkingCollapsed;
-  /** The thinking box is live too (#726): its body counts rows, not newlines, and stays inside its budget. */
-  const clippedBlock = (text: string): string => {
-    const rows: string[] = [];
-    for (const line of sanitizeBlockText(text).split("\n")) rows.push(...wrapToRows(line, width - 4));
-    return capLiveLines(rows, THINKING_BOX_BODY_ROWS).join("\n");
-  };
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";
   const inputLines = input.split("\n");
   // Live-area cap (#726): the body never grows past the rows left after the chrome this
@@ -357,7 +357,6 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
     toastLines: toasts.reduce((total, toast) => total + estimateRows(toastLine(toast), width), 0),
     extraLines: staticText.reduce((total, text) => total + estimateRows(text, width), 0)
       + (turn.queued > 0 ? 1 : 0)
-      + (turn.busy ? (showThinkingBody ? THINKING_BOX_ROWS : THINKING_BOX_COLLAPSED_ROWS) : 0)
       + (hiddenEntries > 0 ? 1 : 0),
   });
   return (
@@ -370,22 +369,6 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
         {(entry, index) => <EntryLine key={index} entry={entry} colors={colors} expanded={timelineExpanded} verbosity={verbosity} />}
       </Static>
       {liveViewWithVerbosity === undefined ? null : <TimelineZone view={liveViewWithVerbosity} width={width} zone="timeline" maxLiveRows={liveRows} />}
-      {turn.busy ? (
-        // Thinking block (#560): label with the live answer/reasoning streams, collapsible with ctrl+t
-        <Box flexDirection="column" borderStyle="round" borderColor={colors.warning} paddingX={1}>
-          <Text color={colors.warning}>
-            {turn.thinkingCollapsed
-              ? "pensando… recolhido (ctrl+t mostra)"
-              : "pensando…"}
-          </Text>
-          {showThinkingBody ? (
-            <Box flexDirection="column">
-              {turn.reasoningPartial === undefined ? null : <Text>{clippedBlock(turn.reasoningPartial)}</Text>}
-              {turn.partial === undefined ? null : <Text>{clippedBlock(turn.partial)}</Text>}
-            </Box>
-          ) : null}
-        </Box>
-      ) : null}
       {toasts.map((toast) => (
         <Text key={toast.id} color={toast.kind === "error" ? colors.error : toast.kind === "warning" ? colors.warning : colors.accent}>
           {toastLine(toast)}
