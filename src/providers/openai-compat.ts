@@ -27,9 +27,9 @@ interface OpenAICompatProviderOptions {
   headers?: Record<string, string>;
   retry?: RetryOptions;
   fetchFn?: FetchLike;
-  /** Espera por conexão + cabeçalhos + primeiro byte; default `DEFAULT_PROVIDER_TIMEOUT_MS`. */
+  /** Conexão, request e cabeçalhos; sem streaming, o corpo inteiro. Default `DEFAULT_PROVIDER_TIMEOUT_MS`. */
   timeoutMs?: number;
-  /** Silêncio máximo entre chunks; default `DEFAULT_CHUNK_TIMEOUT_MS`. */
+  /** Silêncio máximo entre chunks SSE, incluindo o primeiro. Default `DEFAULT_CHUNK_TIMEOUT_MS`. */
   chunkTimeoutMs?: number;
   /** Teto total opcional de uma chamada com streaming; sem default = sem teto (#519). */
   streamTimeoutMs?: number;
@@ -438,18 +438,17 @@ export class OpenAICompatProvider implements Provider {
     status?: number,
     headersArrived = false,
   ): unknown {
-    const own = net.ownTimeout(error);
-    // O timer próprio disparou com esse erro: é network_timeout mesmo se o caller
-    // também tiver abortado na mesma janela (#519).
-    if (own === undefined && isAbortError(error, caller)) return error;
-    if (own === undefined && isRedirectRefusal(error)) {
+    // O timer próprio que disparou vence sobre o abort do caller: um AbortError
+    // embrulhado pelo runtime não pode virar cancelamento (#519, review B).
+    const phase = net.ownTimeout(error) ?? net.timeoutPhase();
+    if (phase === undefined && isAbortError(error, caller)) return error;
+    if (phase === undefined && isRedirectRefusal(error)) {
       return new ProviderError(
         "invalid_request",
         `${label}: redirect recusado; configure uma URL final (sem redirect) em baseUrl`,
         status,
       );
     }
-    const phase = own ?? net.timeoutPhase();
     if (phase !== undefined) {
       const name = this.providerName ?? "<name>";
       const limit = phase === "total"

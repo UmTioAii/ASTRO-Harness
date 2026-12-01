@@ -2,7 +2,7 @@ import { isAbortError, throwIfAborted } from "../abort";
 import { applyCallToBody, type AppliedCallProfile, type CallConfig } from "../call-profile";
 import type { CodexTokens } from "./codex-auth";
 import { readCodexAuth, refreshCodexTokens } from "./codex-auth";
-import { DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_PROVIDER_TIMEOUT_MS, UNREACHABLE_BACKOFF_MS, networkCall, unreachableCode, type NetworkCall } from "./network";
+import { DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_PROVIDER_TIMEOUT_MS, networkCall, unreachableCode, type NetworkCall } from "./network";
 import { isRedirectRefusal } from "../url-safety";
 import type {
   ChatMessage,
@@ -21,9 +21,9 @@ interface CodexOAuthProviderOptions {
   baseUrl?: string;
   headers?: Record<string, string>;
   fetchFn?: FetchLike;
-  /** Espera por conexão + cabeçalhos + primeiro byte; default `DEFAULT_PROVIDER_TIMEOUT_MS`. */
+  /** Conexão, request e cabeçalhos de resposta de erro; default `DEFAULT_PROVIDER_TIMEOUT_MS`. */
   timeoutMs?: number;
-  /** Silêncio máximo entre chunks; default `DEFAULT_CHUNK_TIMEOUT_MS`. */
+  /** Silêncio máximo entre chunks SSE, incluindo o primeiro; default `DEFAULT_CHUNK_TIMEOUT_MS`. */
   chunkTimeoutMs?: number;
   /** Teto total opcional do stream (o Codex sempre transmite SSE); sem default = sem teto (#519). */
   streamTimeoutMs?: number;
@@ -540,16 +540,17 @@ export class CodexOAuthProvider implements Provider {
     status?: number,
     headersArrived = false,
   ): unknown {
-    const own = net.ownTimeout(error);
-    if (own === undefined && isAbortError(error, caller)) return error;
-    if (own === undefined && isRedirectRefusal(error)) {
+    // O timer próprio que disparou vence sobre o abort do caller: um AbortError
+    // embrulhado pelo runtime não pode virar cancelamento (#519, review B).
+    const phase = net.ownTimeout(error) ?? net.timeoutPhase();
+    if (phase === undefined && isAbortError(error, caller)) return error;
+    if (phase === undefined && isRedirectRefusal(error)) {
       return new ProviderError(
         "invalid_request",
         `${label}: redirect recusado; configure uma URL final (sem redirect) em baseUrl`,
         status,
       );
     }
-    const phase = own ?? net.timeoutPhase();
     if (phase !== undefined) {
       const name = this.providerName ?? "<name>";
       const limit = phase === "total"
@@ -570,13 +571,13 @@ export class CodexOAuthProvider implements Provider {
     }
     const unreachable = unreachableCode(error);
     if (unreachable !== undefined) {
-      const networkFailure = new ProviderError(
+      // Sem retry interno neste adapter, o piso de 30s não tem onde ser aplicado:
+      // o C6 decide a espera com `retryBackoffMs`. O class como `outage` é o que importa.
+      return new ProviderError(
         "outage",
         `${label}: rede inalcançável (${unreachable}); verifique DNS e conectividade`,
         status,
       );
-      networkFailure.retryFloorMs = UNREACHABLE_BACKOFF_MS;
-      return networkFailure;
     }
     return new ProviderError("outage", label, status);
   }

@@ -5,17 +5,18 @@
  * como cota dura.
  *
  * O prazo tem duas fases (#475, #519): `headersMs` cobre conexão, request e
- * cabeçalhos; depois de `headers()` cada chunk recebe `chunkMs`. Separar as
- * fases evita que uma fila de prefill longa e uma resposta longa usem o mesmo
- * número. `totalMs` é o teto opcional que nunca reinicia.
+ * cabeçalhos — e, sem streaming, o corpo inteiro; quando a resposta é SSE,
+ * `headers()` troca a fase e cada chunk, inclusive o primeiro, recebe `chunkMs`.
+ * Separar as fases evita que uma fila de prefill longa e uma resposta longa
+ * usem o mesmo número. `totalMs` é o teto opcional que nunca reinicia.
  */
 
 import type { TimeoutPhase } from "./types";
 
-/** Espera máxima por conexão + cabeçalhos + primeiro byte. */
+/** Espera máxima por conexão, request e cabeçalhos; sem streaming, o corpo inteiro. */
 export const DEFAULT_PROVIDER_TIMEOUT_MS = 300_000;
 
-/** Silêncio máximo entre chunks depois que os cabeçalhos chegaram. */
+/** Silêncio máximo entre chunks de um SSE, incluindo a espera pelo primeiro. */
 export const DEFAULT_CHUNK_TIMEOUT_MS = 900_000;
 
 /** Espera mínima antes de retentar rede inalcançável (DNS/rota). */
@@ -38,9 +39,9 @@ export function unreachableCode(error: unknown): string | undefined {
 }
 
 export interface NetworkTimeouts {
-  /** Conexão + request + cabeçalhos (e primeiro byte). */
+  /** Conexão + request + cabeçalhos; sem streaming, também o corpo inteiro. */
   headersMs: number;
-  /** Silêncio máximo entre chunks depois dos cabeçalhos. */
+  /** Silêncio máximo entre chunks SSE, incluindo o primeiro. */
   chunkMs: number;
   /** Teto total opcional; nunca reinicia. */
   totalMs?: number;
@@ -85,6 +86,10 @@ export function networkCall(caller: AbortSignal | undefined, timeouts: NetworkTi
   let totalTimedOutFlag = false;
   let disposed = false;
   let phase: "headers" | "chunk" = "headers";
+  /** Fase do timer que de fato disparou; `headers()`/`reset()` não a reescrevem. */
+  let firedPhase: "headers" | "chunk" | undefined;
+  /** Invalida callbacks já enfileirados quando o prazo é re-armado (§ race). */
+  let generation = 0;
   let idleReason: unknown;
   let totalReason: unknown;
 
@@ -93,13 +98,19 @@ export function networkCall(caller: AbortSignal | undefined, timeouts: NetworkTi
   else caller?.addEventListener("abort", onCallerAbort, { once: true });
 
   const arm = (): ReturnType<typeof setTimeout> => {
-    const ms = phase === "headers" ? timeouts.headersMs : timeouts.chunkMs;
+    const armedPhase = phase;
+    const armedGeneration = ++generation;
+    const ms = armedPhase === "headers" ? timeouts.headersMs : timeouts.chunkMs;
     return setTimeout(() => {
+      // Callback enfileirado antes de `headers()`/`reset()`/`dispose()`: o prazo
+      // já foi re-armado, então este disparo está morto.
+      if (armedGeneration !== generation) return;
       // Caller já cancelou: o abort dele é o desfecho, não um timeout nosso.
       if (controller.signal.aborted) return;
       timedOut = true;
+      firedPhase = armedPhase;
       idleReason = new DOMException(
-        phase === "headers" ? `timeout de cabeçalhos após ${ms}ms` : `timeout de inatividade após ${ms}ms`,
+        armedPhase === "headers" ? `timeout de cabeçalhos após ${ms}ms` : `timeout de inatividade após ${ms}ms`,
         "TimeoutError",
       );
       controller.abort(idleReason);
@@ -113,7 +124,7 @@ export function networkCall(caller: AbortSignal | undefined, timeouts: NetworkTi
   if (timeouts.totalMs !== undefined) {
     const totalMs = timeouts.totalMs;
     totalTimer = setTimeout(() => {
-      if (controller.signal.aborted) return;
+      if (disposed || controller.signal.aborted) return;
       totalTimedOutFlag = true;
       totalReason = new DOMException(`timeout total após ${totalMs}ms`, "TimeoutError");
       controller.abort(totalReason);
@@ -128,11 +139,11 @@ export function networkCall(caller: AbortSignal | undefined, timeouts: NetworkTi
     totalTimedOut: () => totalTimedOutFlag,
     ownTimeout: (error) =>
       timedOut && error === idleReason
-        ? phase
+        ? firedPhase
         : totalTimedOutFlag && error === totalReason
           ? "total"
           : undefined,
-    timeoutPhase: () => (totalTimedOutFlag ? "total" : timedOut ? phase : undefined),
+    timeoutPhase: () => (totalTimedOutFlag ? "total" : timedOut ? firedPhase : undefined),
     headers: () => {
       if (stopped() || phase === "chunk") return;
       phase = "chunk";
@@ -146,6 +157,7 @@ export function networkCall(caller: AbortSignal | undefined, timeouts: NetworkTi
     },
     dispose: () => {
       disposed = true;
+      generation++;
       clearTimeout(timer);
       if (totalTimer !== undefined) clearTimeout(totalTimer);
       caller?.removeEventListener("abort", onCallerAbort);

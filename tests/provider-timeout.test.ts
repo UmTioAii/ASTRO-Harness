@@ -647,3 +647,76 @@ test("codex-oauth: corpo de erro parado também respeita timeoutMs", async () =>
   expect(error.message).toContain("providers.codex.timeoutMs");
   expect(error.message).not.toContain("chunkTimeoutMs");
 });
+
+test("openai-compat: DNS inalcançável é outage com piso de 30s, não backoff curto", async () => {
+  const sleeps: number[] = [];
+  let calls = 0;
+  const p = new OpenAICompatProvider({
+    baseUrl: "http://nao-existe.invalid/v1",
+    apiKey: "k",
+    timeoutMs: 5_000,
+    retry: { maxAttempts: 2 },
+    sleepFn: async (ms) => { sleeps.push(ms); },
+    fetchFn: async () => {
+      calls += 1;
+      throw new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } });
+    },
+  });
+
+  const error = (await p.complete(req).catch((e) => e)) as ProviderError;
+  expect(error).toBeInstanceOf(ProviderError);
+  expect(error.errClass).toBe("outage");
+  expect(error.message).toContain("ENOTFOUND");
+  expect(error.retryExhausted).toBe(true);
+  expect(calls).toBe(2);
+  expect(sleeps).toHaveLength(1);
+  expect(sleeps[0]).toBeGreaterThanOrEqual(30_000);
+});
+
+test("openai-compat: outage comum mantém o backoff curto, sem o piso de DNS", async () => {
+  const sleeps: number[] = [];
+  const p = new OpenAICompatProvider({
+    baseUrl: "http://127.0.0.1:9/v1",
+    apiKey: "k",
+    timeoutMs: 5_000,
+    retry: { maxAttempts: 2 },
+    sleepFn: async (ms) => { sleeps.push(ms); },
+    fetchFn: async () => { throw new TypeError("fetch failed"); },
+  });
+
+  await p.complete(req).catch(() => {});
+  expect(sleeps).toHaveLength(1);
+  expect(sleeps[0]).toBeLessThan(30_000);
+});
+
+test("openai-compat: AbortError embrulhado pelo runtime não esconde o timeout próprio", async () => {
+  const p = new OpenAICompatProvider({
+    baseUrl: "http://127.0.0.1:9/v1",
+    apiKey: "k",
+    timeoutMs: 20,
+    retry: { maxAttempts: 1 },
+    // O runtime rejeita com um AbortError novo em vez de `signal.reason`.
+    fetchFn: (_url, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+    }),
+  });
+
+  const error = (await p.complete(req).catch((e) => e)) as ProviderError;
+  expect(error).toBeInstanceOf(ProviderError);
+  expect(error.errClass).toBe("network_timeout");
+  expect(error.phase).toBe("headers");
+});
+
+test("config rejeita timeout de provider acima do alcance de setTimeout", () => {
+  const base = {
+    providers: { p: { kind: "openai-compat", baseUrl: "https://p.example/v1", credentialRef: "KEY" } },
+    models: [{ provider: "p", id: "m1", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "p/m1", maxSteps: 2, tools: ["read_file"] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  };
+
+  expect(() => validateConfig({
+    ...structuredClone(base),
+    providers: { p: { ...base.providers.p, chunkTimeoutMs: 2_147_483_648 } },
+  })).toThrow(ConfigError);
+});
