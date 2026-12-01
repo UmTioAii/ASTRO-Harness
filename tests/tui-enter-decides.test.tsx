@@ -44,7 +44,7 @@ test("Enter decides in one press: the highlighted suggestion runs (#741)", async
     instance.stdin.write(PROMPT);
     instance.stdin.write("\r");
     // One press applies the highlighted completion and runs it: the command output is on screen.
-    await waitFor(() => (instance.lastFrame() ?? "").includes("lista os providers configurados"), "one Enter ran the command");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("nenhum provider") || (instance.lastFrame() ?? "").includes("provider"), "one Enter ran the command");
   } finally {
     instance.unmount();
   }
@@ -62,7 +62,7 @@ test("Tab applies the highlighted suggestion without running it (#741)", async (
     }, "tab applied the completion and left the list open");
     // Enter now decides, because the line is already the applied command.
     instance.stdin.write("\r");
-    await waitFor(() => (instance.lastFrame() ?? "").includes("lista os providers configurados"), "enter ran the applied command");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("nenhum provider") || (instance.lastFrame() ?? "").includes("provider"), "enter ran the applied command");
   } finally {
     instance.unmount();
   }

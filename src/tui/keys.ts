@@ -48,8 +48,8 @@ export function useTuiKeys(options: TuiKeyOptions): void {
   const leader = useRef(false);
 
   /** Enter in the editor: clear the line and send; during a turn it joins the queue (#560). */
-  const submit = (): void => {
-    const text = inputRef.current.trim();
+  const submit = (line?: string): void => {
+    const text = (line ?? inputRef.current).trim();
     if (text === "") return;
     setInput(() => "");
     void options.dispatch(text);
@@ -143,11 +143,19 @@ export function useTuiKeys(options: TuiKeyOptions): void {
       return;
     }
     if (key.return) {
+      // #741: Enter decides once. When the highlight offers a command the typed line is
+      // only a prefix of, the completion is applied and the line runs in the same press.
       const suggestion = suggestions.length > 0 ? suggestions[selectedIndex] : undefined;
       if (suggestion !== undefined && enterAction(inputRef.current, suggestion) === "apply-completion") {
-        // #471: the first Enter applies the completion; the next confirms and runs
-        setInput(() => applyCompletion(inputRef.current, suggestion));
+        const applied = applyCompletion(inputRef.current, suggestion);
+        setInput(() => applied);
         options.setSelected(0);
+        if (!streaming) {
+          submit(applied);
+          return;
+        }
+        options.enqueue(applied);
+        setInput(() => "");
         return;
       }
       if (streaming) {

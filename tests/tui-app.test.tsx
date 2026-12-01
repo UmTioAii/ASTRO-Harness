@@ -1736,23 +1736,19 @@ test("bloco thinking (stream) é visível durante o turno e recolhe com ctrl+t (
   }
 }, 20_000); // deterministic waits; the budget only bounds a regression fail (#628)
 
-test("Enter aplica a completion e o próximo Enter roda; linha exata roda no 1º (#471, #560)", async () => {
+test("Enter decides once: applies the highlighted completion and runs it (#741, #560)", async () => {
   const session = new FakeSession();
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-enter-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     instance.stdin.write("/re");
     await waitFor(() => instance.lastFrame()?.includes("/resume") === true);
-    instance.stdin.write("\r"); // 1º Enter: aplica "/resume" na linha, não roda
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    const frame1 = instance.lastFrame() ?? "";
-    expect(frame1).toContain("/resume");
-    expect(frame1).not.toContain("desconhecido"); // RED: hoje o 1º Enter já submete "/re"
-    instance.stdin.write("\r"); // 2º Enter: roda o comando completado
+    // One press applies the completion and runs it: no second Enter (#741).
+    instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("sem persistência configurada") === true);
 
     instance.stdin.write("/clear");
-    instance.stdin.write("\r"); // linha já exata: 1º Enter roda direto
+    instance.stdin.write("\r"); // exact line: the first Enter runs it
     await waitFor(() => instance.lastFrame()?.includes("contexto limpo") === true);
     expect(session.cleared).toBe(1);
   } finally {
