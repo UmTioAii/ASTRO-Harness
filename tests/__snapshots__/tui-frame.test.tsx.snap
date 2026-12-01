@@ -1,37 +1,266 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`frame empty at 120 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+exports[`frame empty at 120 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+                                █▀▀█ █▀▀ ▀█▀ █▀▀█ █▀▀█
+                                █▄▄█ ▀▀█  █  █▄▄▀ █  █
+                                ▀  ▀ ▀▀▀  ▀  ▀  ▀ ▀▀▀▀
 
-exports[`frame empty at 80 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
 
-exports[`frame empty at 60 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   ❯                                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  enter envia · shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask"
+`;
 
-exports[`frame thinking at 120 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+exports[`frame empty at 80 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+                    █▀▀█ █▀▀ ▀█▀ █▀▀█ █▀▀█
+                    █▄▄█ ▀▀█  █  █▄▄▀ █  █
+                    ▀  ▀ ▀▀▀  ▀  ▀  ▀ ▀▀▀▀
 
-exports[`frame thinking at 80 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
 
-exports[`frame thinking at 60 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ ❯                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter envia · shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask"
+`;
 
-exports[`frame streaming at 120 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+exports[`frame empty at 60 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+           █▀▀█ █▀▀ ▀█▀ █▀▀█ █▀▀█
+           █▄▄█ ▀▀█  █  █▄▄▀ █  █
+           ▀  ▀ ▀▀▀  ▀  ▀  ▀ ▀▀▀▀
 
-exports[`frame streaming at 80 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
 
-exports[`frame streaming at 60 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+╭──────────────────────────────────────────────────────────╮
+│   ❯                                                      │
+╰──────────────────────────────────────────────────────────╯
+  enter envia · shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 ·
+modo: ask"
+`;
 
-exports[`frame approval at 120 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+exports[`frame thinking at 120 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+  > oi
 
-exports[`frame approval at 80 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ pensando…                                                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
-exports[`frame approval at 60 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   ❯                                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  enter entra na fila · ctrl+t recolhe pensamento · shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask"
+`;
 
-exports[`frame error at 120 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+exports[`frame thinking at 80 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+> oi
 
-exports[`frame error at 80 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ pensando…                                                                    │
+╰──────────────────────────────────────────────────────────────────────────────╯
 
-exports[`frame error at 60 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ ❯                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter entra na fila · ctrl+t recolhe pensamento · shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask"
+`;
 
-exports[`frame done at 120 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+exports[`frame thinking at 60 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+  > oi
 
-exports[`frame done at 80 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+╭──────────────────────────────────────────────────────────╮
+│ pensando…                                                │
+╰──────────────────────────────────────────────────────────╯
 
-exports[`frame done at 60 columns is pinned (#728) 1`] = `"RED-PLACEHOLDER"`;
+╭──────────────────────────────────────────────────────────╮
+│   ❯                                                      │
+╰──────────────────────────────────────────────────────────╯
+  enter entra na fila · ctrl+t recolhe pensamento ·
+shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 ·
+modo: ask"
+`;
+
+exports[`frame streaming at 120 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+  > oi
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ pensando…                                                                                                            │
+│ resposta parcial do modelo                                                                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   ❯                                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  enter entra na fila · ctrl+t recolhe pensamento · shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask"
+`;
+
+exports[`frame streaming at 80 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+> oi
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ pensando…                                                                    │
+│ resposta parcial do modelo                                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ ❯                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter entra na fila · ctrl+t recolhe pensamento · shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask"
+`;
+
+exports[`frame streaming at 60 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+  > oi
+
+╭──────────────────────────────────────────────────────────╮
+│ pensando…                                                │
+│ resposta parcial do modelo                               │
+╰──────────────────────────────────────────────────────────╯
+
+╭──────────────────────────────────────────────────────────╮
+│   ❯                                                      │
+╰──────────────────────────────────────────────────────────╯
+  enter entra na fila · ctrl+t recolhe pensamento ·
+shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 ·
+modo: ask"
+`;
+
+exports[`frame approval at 120 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+                                █▀▀█ █▀▀ ▀█▀ █▀▀█ █▀▀█
+                                █▄▄█ ▀▀█  █  █▄▄▀ █  █
+                                ▀  ▀ ▀▀▀  ▀  ▀  ▀ ▀▀▀▀
+
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ tool "edit" (action edit, mode ask). [s] once, [a] always, [r] reject, [n] deny:  · tab ver diff                     │
+│ enter responde · ctrl+c cancela                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask"
+`;
+
+exports[`frame approval at 80 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+                    █▀▀█ █▀▀ ▀█▀ █▀▀█ █▀▀█
+                    █▄▄█ ▀▀█  █  █▄▄▀ █  █
+                    ▀  ▀ ▀▀▀  ▀  ▀  ▀ ▀▀▀▀
+
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ tool "edit" (action edit, mode ask). [s] once, [a] always, [r] reject, [n]   │
+│ deny:  · tab ver diff                                                        │
+│ enter responde · ctrl+c cancela                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask"
+`;
+
+exports[`frame approval at 60 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+           █▀▀█ █▀▀ ▀█▀ █▀▀█ █▀▀█
+           █▄▄█ ▀▀█  █  █▄▄▀ █  █
+           ▀  ▀ ▀▀▀  ▀  ▀  ▀ ▀▀▀▀
+
+
+╭──────────────────────────────────────────────────────────╮
+│ tool "edit" (action edit, mode ask). [s] once, [a]       │
+│ always, [r] reject, [n] deny:  · tab ver diff            │
+│ enter responde · ctrl+c cancela                          │
+╰──────────────────────────────────────────────────────────╯
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 ·
+modo: ask"
+`;
+
+exports[`frame error at 120 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+  > oi
+
+erro: boom
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   ❯                                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  enter envia · shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask"
+`;
+
+exports[`frame error at 80 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+> oi
+
+erro: boom
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ ❯                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter envia · shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask"
+`;
+
+exports[`frame error at 60 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+  > oi
+
+erro: boom
+
+╭──────────────────────────────────────────────────────────╮
+│   ❯                                                      │
+╰──────────────────────────────────────────────────────────╯
+  enter envia · shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 ·
+modo: ask"
+`;
+
+exports[`frame done at 120 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+  > oi
+
+eco:oi
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   ❯                                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  enter envia · shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask"
+`;
+
+exports[`frame done at 80 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+> oi
+
+eco:oi
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ ❯                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter envia · shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask"
+`;
+
+exports[`frame done at 60 columns is pinned (#728) 1`] = `
+"astro · /help para comandos · /exit para sair
+  > oi
+
+eco:oi
+
+╭──────────────────────────────────────────────────────────╮
+│   ❯                                                      │
+╰──────────────────────────────────────────────────────────╯
+  enter envia · shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 ·
+modo: ask"
+`;

@@ -105,7 +105,42 @@ function renderResized(element: ReactElement, width: number): Harness {
   const instance = render(element);
   Object.defineProperty(instance.stdout, "columns", { get: () => width, configurable: true });
   instance.stdout.emit("resize");
-  return instance;
+  return {
+    stdin: instance.stdin,
+    lastFrame: () => instance.lastFrame() ?? "",
+    unmount: () => instance.unmount(),
+  };
+}
+
+/** Minimal stdout/stdin doubles for a fresh-width render (mirrors ink-testing-library). */
+class TestStdout extends EventEmitter {
+  constructor(readonly columns: number, readonly rows = 50, readonly frames: string[] = []) {
+    super();
+  }
+  write(frame: string): void {
+    this.frames.push(frame);
+  }
+}
+
+class TestStdin extends EventEmitter {
+  isTTY = true;
+  data: string | null = null;
+  setEncoding(): void {}
+  setRawMode(): void {}
+  resume(): void {}
+  pause(): void {}
+  ref(): void {}
+  unref(): void {}
+  write(data: string): void {
+    this.data = data;
+    this.emit("readable");
+    this.emit("data", data);
+  }
+  read(): string | null {
+    const d = this.data;
+    this.data = null;
+    return d;
+  }
 }
 
 /**
@@ -114,34 +149,8 @@ function renderResized(element: ReactElement, width: number): Harness {
  * the 100-column default (Ink never re-renders Static on resize).
  */
 function renderFresh(element: ReactElement, width: number): Harness {
-  const frames: string[] = [];
-  const stdout = Object.assign(new EventEmitter(), {
-    columns: width,
-    rows: 50,
-    write: (frame: string) => {
-      frames.push(frame);
-    },
-  });
-  const stdin = Object.assign(new EventEmitter(), {
-    isTTY: true,
-    data: null as string | null,
-    setEncoding() {},
-    setRawMode() {},
-    resume() {},
-    pause() {},
-    ref() {},
-    unref() {},
-    write(data: string) {
-      this.data = data;
-      this.emit("readable");
-      this.emit("data", data);
-    },
-    read() {
-      const d = this.data;
-      this.data = null;
-      return d;
-    },
-  });
+  const stdout = new TestStdout(width);
+  const stdin = new TestStdin();
   const instance = inkRender(element, {
     stdout: stdout as unknown as NodeJS.WriteStream,
     stdin: stdin as unknown as NodeJS.ReadStream,
@@ -151,7 +160,7 @@ function renderFresh(element: ReactElement, width: number): Harness {
   });
   return {
     stdin,
-    lastFrame: () => frames[frames.length - 1] ?? "",
+    lastFrame: () => stdout.frames[stdout.frames.length - 1] ?? "",
     unmount: () => instance.unmount(),
   };
 }
