@@ -872,6 +872,7 @@ function runCommandPolicyHint(input: unknown, ctx: ToolContext): ToolPermissionH
   }
   const policy = shellPolicyFor(command, ctx.cwd);
   if (policy.origin === "default") return undefined;
+  // Dead at HEAD: evaluateShellPolicy no longer returns "deny" (#714); blocks are the ask-with-reason below.
   if (policy.decision === "deny") {
     return {
       decision: "deny",
