@@ -753,3 +753,148 @@ test("modelFactFor reads the active model card from the composed catalog (#625)"
   expect(modelFactFor("demo/meta/llama-3.3-70b-instruct", [entry])).toBeUndefined();
   expect(modelFactFor("unknown/gpt-5.5", [entry])).toBeUndefined();
 });
+
+// PL-6 (#668): doctor surfaces stale references through the stable `provider.references` check.
+// 32+ hex chars and control characters are suppressed by `safeReferenceDisplay` (Task 2).
+const OPAQUE_REF = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4";
+const CONTROL_REF = `ghost${String.fromCharCode(7)}ctl`;
+const STALE_SENTINEL = "sentinel-stale-ref-do-not-print";
+
+function staleProjectConfig(): string {
+  return JSON.stringify({
+    providers: { p: { kind: "openai-compat", baseUrl: "https://proj.example/v1", credentialRef: "STALE_UNIT_KEY" } },
+    models: [{ provider: "p", id: "m1", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "p/ghost", maxSteps: 2, tools: ["read_file"] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  });
+}
+
+function staleGlobalConfig(): string {
+  return JSON.stringify({
+    providers: { g: { kind: "openai-compat", baseUrl: "https://global.example/v1", credentialRef: "STALE_GLOBAL_KEY" } },
+    models: [{ provider: "g", id: "gm", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "g/ghost" },
+    modelPool: { spare: { model: OPAQUE_REF, fallback: [CONTROL_REF] } },
+  });
+}
+
+function pooledProjectConfig(): string {
+  return JSON.stringify({
+    providers: { p: { kind: "openai-compat", baseUrl: "https://proj.example/v1", credentialRef: "STALE_UNIT_KEY" } },
+    models: [{ provider: "p", id: "m1", tags: ["writing-code"], context: 8192 }],
+    modelPool: { main: { model: "p/m1" } },
+    agent: { profile: "main", maxSteps: 2, tools: ["read_file"] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  });
+}
+
+function legacyStore(activeProfileId: string): string {
+  return JSON.stringify({
+    version: 1,
+    activeProfileId,
+    profiles: [{
+      id: "p", name: "P", kind: "openai-compat", baseUrl: "https://store.example/v1",
+      credentialRef: "STALE_STORE_KEY", models: [{ id: "m1", tags: ["writing-code"], context: 8192 }],
+    }],
+  });
+}
+
+test("doctor reports safe stale references", () => {
+  // Readable project + global layers: executable stale ref fails, inert one is named too.
+  const home = sandbox();
+  const projectCwd = sandbox();
+  const configPath = join(projectCwd, "astro.config.json");
+  const globalPath = join(home, "config.json");
+  writeFileSync(configPath, staleProjectConfig(), "utf8");
+  writeFileSync(globalPath, staleGlobalConfig(), "utf8");
+  const env = { ...process.env, ASTRO_HOME: home, STALE_UNIT_KEY: STALE_SENTINEL, STALE_GLOBAL_KEY: STALE_SENTINEL };
+  const report = runChecks(collectFacts(process.cwd(), { projectCwd, env, checkPrivate: () => true }));
+
+  const check = report.checks.find((item) => item.name === "provider.references");
+  expect(check).toBeDefined();
+  expect(check?.level).toBe("fail"); // executable stale ref `p/ghost` at the project layer
+  expect(check?.detail).toContain("p/ghost");
+  expect(check?.detail).toContain("g/ghost"); // inert stale ref from the readable global layer
+  expect(check?.detail).toContain(configPath);
+  expect(check?.detail).toContain(globalPath);
+  expect(exitCode(report)).toBe(1);
+
+  const json = doctorJson(report).checks.find((item) => item.name === "provider.references");
+  expect(json?.status).toBe("error"); // public contract maps fail -> error
+  expect(json?.level).toBe("fail"); // deprecated alias stays `fail`
+  expect(json?.message).toContain("p/ghost");
+
+  // Exact canaries (opaque hex, control char, env value) never reach text or `doctor/v1` JSON.
+  const text = lines(report);
+  expect(text).toContain("p/ghost");
+  for (const output of [text, JSON.stringify(doctorJson(report))]) {
+    expect(output).not.toContain(OPAQUE_REF);
+    expect(output).not.toContain(CONTROL_REF);
+    expect(output).not.toContain(STALE_SENTINEL);
+  }
+
+  // Readable store layer: inert stale stored selection warns and does not change the exit code.
+  const storeHome = sandbox();
+  const storeProject = sandbox();
+  const storeConfigPath = join(storeProject, "astro.config.json");
+  const storePath = join(storeHome, "providers.json");
+  writeFileSync(storeConfigPath, pooledProjectConfig(), "utf8");
+  writeFileSync(storePath, legacyStore("ghost"), "utf8");
+  const storeEnv = { ...process.env, ASTRO_HOME: storeHome, STALE_UNIT_KEY: STALE_SENTINEL };
+  const storeReport = runChecks(collectFacts(process.cwd(), { projectCwd: storeProject, env: storeEnv, checkPrivate: () => true }));
+
+  const storeCheck = storeReport.checks.find((item) => item.name === "provider.references");
+  expect(storeCheck).toBeDefined();
+  expect(storeCheck?.level).toBe("warn");
+  expect(storeCheck?.detail).toContain("ghost");
+  expect(storeCheck?.detail).toContain(storePath);
+  expect(exitCode(storeReport)).toBe(0);
+  const storeJson = doctorJson(storeReport).checks.find((item) => item.name === "provider.references");
+  expect(storeJson?.status).toBe("warn");
+  expect(storeJson?.level).toBe("warn");
+  expect(JSON.stringify(doctorJson(storeReport))).not.toContain(STALE_SENTINEL);
+});
+
+test("doctor preserves partial and unreadable inventory", () => {
+  // Malformed global layer: its existing error is retained and the parseable
+  // project layer is still inventoried (never treated as empty/absent).
+  const home = sandbox();
+  const projectCwd = sandbox();
+  const configPath = join(projectCwd, "astro.config.json");
+  const globalPath = join(home, "config.json");
+  writeFileSync(configPath, staleProjectConfig(), "utf8");
+  writeFileSync(globalPath, "{not json", "utf8");
+  const env = { ...process.env, ASTRO_HOME: home, STALE_UNIT_KEY: STALE_SENTINEL };
+  const report = runChecks(collectFacts(process.cwd(), { projectCwd, env, checkPrivate: () => true }));
+
+  const globalCheck = report.checks.find((item) => item.name === "configGlobal");
+  expect(globalCheck?.level).toBe("fail"); // existing error for the malformed layer
+  const check = report.checks.find((item) => item.name === "provider.references");
+  expect(check).toBeDefined();
+  expect(check?.level).toBe("fail");
+  expect(check?.detail).toContain("p/ghost");
+  expect(check?.detail).toContain(configPath);
+  expect(exitCode(report)).toBe(1);
+
+  // Unavailable project layer: absence alone is not an error, and the readable
+  // global layer is still inventoried.
+  const home2 = sandbox();
+  const projectCwd2 = sandbox();
+  const globalPath2 = join(home2, "config.json");
+  writeFileSync(globalPath2, JSON.stringify({
+    providers: { g: { kind: "openai-compat", baseUrl: "https://global.example/v1", credentialRef: "STALE_GLOBAL_KEY" } },
+    models: [{ provider: "g", id: "gm", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "g/ghost" },
+  }), "utf8");
+  const env2 = { ...process.env, ASTRO_HOME: home2, STALE_GLOBAL_KEY: STALE_SENTINEL };
+  const facts2 = collectFacts(process.cwd(), { projectCwd: projectCwd2, env: env2, checkPrivate: () => true });
+  expect(facts2.config.present).toBe(false);
+  const report2 = runChecks(facts2);
+  expect(report2.checks.find((item) => item.name === "configGlobal")?.level).toBe("ok");
+  const check2 = report2.checks.find((item) => item.name === "provider.references");
+  expect(check2).toBeDefined();
+  expect(check2?.level).toBe("fail");
+  expect(check2?.detail).toContain("g/ghost");
+  expect(check2?.detail).toContain(globalPath2);
+  expect(JSON.stringify(doctorJson(report2))).not.toContain(STALE_SENTINEL);
+});
