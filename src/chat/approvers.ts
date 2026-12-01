@@ -22,13 +22,13 @@ export function swapPrompt(request: SwapRequest): string {
   const to = `${request.to.provider}/${request.to.model ?? "?"}`;
   const cost = request.costDeltaUsd === undefined || request.costDeltaUsd === null
     ? ""
-    : `; custo delta US$${request.costDeltaUsd.toFixed(2)}/1M`;
-  return `troca ${from} -> ${to} (${request.reason}${cost}). aprovar? [s/N] `;
+    : `; cost delta US$${request.costDeltaUsd.toFixed(2)}/1M`;
+  return `swap ${from} -> ${to} (${request.reason}${cost}). approve? [s/N] `;
 }
 
 export function budgetPrompt(status: BudgetStatus): string {
-  const limit = status.limitUsd === null ? "sem limite" : `US$ ${status.limitUsd}`;
-  return `budget esgotado (${status.estimate} / ${limit}). [c] continuar, [l] baixar, [p] parar: `;
+  const limit = status.limitUsd === null ? "no limit" : `US$ ${status.limitUsd}`;
+  return `budget exhausted (${status.estimate} / ${limit}). [c] continue, [l] lower, [p] stop: `;
 }
 
 /**
@@ -54,14 +54,14 @@ export function toolPrompt(request: ToolPermissionRequest): string {
   }
   const detail = request.detail === undefined
     ? ""
-    : `, ${request.detail.kind === "command" ? "comando" : "caminho"} \`${request.detail.value}\``;
+    : `, ${request.detail.kind === "command" ? "command" : "path"} \`${request.detail.value}\``;
   const saves = request.detail?.saves === undefined || request.perCall !== true
     ? ""
     : `, always saves \`${request.detail.saves}\``;
   const choices = request.perCall === true && request.detail?.saves !== undefined
     ? "[s] once, [a] always (saves a prefix rule), [r] reject, [n] deny"
     : "[s] once, [a] always, [r] reject, [n] deny";
-  return `tool "${request.name}" (ação ${request.action}, modo ${request.mode}${detail}${saves}). ${choices}: `;
+  return `tool "${request.name}" (action ${request.action}, mode ${request.mode}${detail}${saves}). ${choices}: `;
 }
 
 /**
@@ -97,22 +97,22 @@ export function chatApprovers(
   return {
     approveSwap: async (request) => isYes(await ask(swapPrompt(request))),
     onBudgetExceeded: async (status) => budgetChoice(await ask(budgetPrompt(status))),
-    // #526: a aprovação de tool é a única espera cancelável (timeout/abort do gate).
+    // #526: tool approval is the only cancelable wait (gate timeout/abort).
     approveTool: async (request, wait) => {
       const prompt = toolPrompt(request);
-      // Com `readCancelable` a espera sai da fila no abort/timeout. IOs antigos,
-      // sem o método, mantêm a leitura simples: não há como remover o waiter,
-      // então uma linha tardia pode ser perdida — só o node-io real cancela.
+      // With `readCancelable` the wait leaves the queue on abort/timeout. Older
+      // IOs, without the method, keep the plain read: there is no way to remove
+      // the waiter, so a late line can be lost — only the real node-io cancels.
       const answer = io.readCancelable !== undefined
         ? await io.readCancelable(prompt, wait?.signal)
         : await ask(prompt);
-      // #526: a pergunta saiu da fila sem resposta. Fecha a linha do prompt (o
-      // texto seguinte não cola nela) e nomeia o limite quando houve timeout.
+      // #526: the question left the queue without an answer. Close the prompt
+      // line (the next text does not stick to it) and name the limit on timeout.
       if (answer === null && io.readCancelable !== undefined) {
         const notice = wait?.timedOut === true && wait.timeoutMs !== undefined
-          ? `aprovação de "${request.name}" expirada após ${wait.timeoutMs}ms`
-          : `aprovação de "${request.name}" cancelada sem resposta`;
-        // `write` do node-io já fecha a linha: só o break inicial separa do prompt.
+          ? `approval of "${request.name}" timed out after ${wait.timeoutMs}ms`
+          : `approval of "${request.name}" cancelled without an answer`;
+        // The node-io `write` already closes the line: only the leading break separates it from the prompt.
         io.write(`\n${notice}`);
       }
       return toolChoice(answer, request.perCall === true, request.action === "shell");
