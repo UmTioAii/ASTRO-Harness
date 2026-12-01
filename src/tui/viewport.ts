@@ -32,21 +32,24 @@ export function listRows(rows: number | undefined, chrome: number, options: RowO
   return Math.max(min, Math.min(cap, total - chrome));
 }
 
-/** Chrome a aplicação desenha ao redor da área viva: composer, status, toasts e fila. */
+/** Chrome the app draws around the live area: composer, status line, toasts and queue. */
 export interface LiveChrome {
-  /** 1 linha; 2 enquanto uma aprovação toma a zona do composer. */
+  /** 1 line; 2 while an approval owns the composer. */
   readonly composerLines: number;
-  /** A linha dim de status, sempre a última. */
+  /** The dim status line, always last. */
   readonly statusLines: number;
-  /** Toasts visíveis no frame. */
+  /** Toasts visible in the frame. */
   readonly toastLines: number;
-  /** Aviso de fila e outras linhas eventuais fora do composer. */
+  /** Queue notice and any other occasional line outside the composer. */
   readonly extraLines: number;
 }
 
+/** Rows the collapsed thinking box can take while a turn is live: border, label, body, border. */
+export const THINKING_BOX_ROWS = 9;
+
 /**
- * Altura disponível para a área viva (#726): sem esse limite a timeline cresce
- * além da altura do terminal e o Ink limpa a tela inteira em cada frame.
+ * Rows available for the live area (#726): without this bound the timeline grows past the
+ * terminal height and Ink clears the whole screen on every frame.
  */
 export function liveAreaBudget(rows: number | undefined, chrome: LiveChrome): number {
   const fallback = 24;
@@ -55,8 +58,19 @@ export function liveAreaBudget(rows: number | undefined, chrome: LiveChrome): nu
   return Math.max(3, total - reserve);
 }
 
-/** Um frame mais alto que a viewport faz o Ink redesenhar a tela inteira. */
+/** A frame taller than the viewport makes Ink clear the screen. */
 export function frameOverflowsViewport(lines: readonly string[], rows: number | undefined): boolean {
   const total = rows !== undefined && rows > 0 ? rows : 24;
   return lines.length > total;
+}
+
+/**
+ * Clips a live body to `maxRows`: the last lines survive and one marker reports how many
+ * are above them. Keeps at least the marker plus one line, so the result never grows.
+ */
+export function capLiveLines(lines: readonly string[], maxRows: number): readonly string[] {
+  const budget = Math.max(2, Math.floor(maxRows));
+  if (lines.length <= budget) return lines;
+  const hidden = lines.length - budget + 1;
+  return [`… ${hidden} lines above`, ...lines.slice(-(budget - 1))];
 }

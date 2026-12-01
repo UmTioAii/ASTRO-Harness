@@ -20,7 +20,7 @@ import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, toastLine, type To
 import { STREAM_THROTTLE_MS } from "./stream";
 import { budgetSegment } from "../chat/usage";
 import { HISTORY_LIMIT, visibleWindow } from "./history";
-import { liveAreaBudget } from "./viewport";
+import { liveAreaBudget, capLiveLines, THINKING_BOX_ROWS } from "./viewport";
 import { renderTimelineZones, type TimelineView } from "./timeline";
 import { TimelineZone } from "./timeline-zones";
 import { EntryLine, messageOf, statusOf, type Status } from "./entries";
@@ -326,15 +326,18 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   const timelineExpanded: TimelineView["expanded"] = { tools: turn.toolsExpanded, reasoning: turn.reasoningExpanded };
   const liveView = turn.liveTimeline?.view({ kind: "done" }, timelineStatus, timelineExpanded);
   const liveViewWithVerbosity = liveView === undefined ? undefined : { ...liveView, verbosity };
+  const showThinkingBody = verbosity !== "minimal" && !turn.thinkingCollapsed;
   // Live-area cap (#726): the body never grows past the rows left after the chrome
   // this component draws around it, so Ink never clears the whole frame.
   const liveRows = liveAreaBudget(rows, {
     composerLines: question === undefined ? 1 : 2,
     statusLines: 1,
     toastLines: toasts.length,
-    extraLines: turn.queued > 0 ? 1 : 0,
+    extraLines: (turn.queued > 0 ? 1 : 0) + (turn.busy && showThinkingBody ? THINKING_BOX_ROWS : 0),
   });
-  const showThinkingBody = verbosity !== "minimal" && !turn.thinkingCollapsed;
+  /** The thinking box is live too (#726): its body keeps `THINKING_BOX_ROWS - 3` lines. */
+  const clippedBlock = (text: string): string =>
+    capLiveLines(sanitizeBlockText(text).split("\n"), THINKING_BOX_ROWS - 3).join("\n");
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";
   const inputLines = input.split("\n");
   return (
@@ -357,8 +360,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
           </Text>
           {showThinkingBody ? (
             <Box flexDirection="column">
-              {turn.reasoningPartial === undefined ? null : <Text>{sanitizeBlockText(turn.reasoningPartial)}</Text>}
-              {turn.partial === undefined ? null : <Text>{sanitizeBlockText(turn.partial)}</Text>}
+              {turn.reasoningPartial === undefined ? null : <Text>{clippedBlock(turn.reasoningPartial)}</Text>}
+              {turn.partial === undefined ? null : <Text>{clippedBlock(turn.partial)}</Text>}
             </Box>
           ) : null}
         </Box>

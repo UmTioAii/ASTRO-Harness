@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderTimelineZones, type TimelineView } from "../src/tui/timeline";
-import { frameOverflowsViewport, liveAreaBudget } from "../src/tui/viewport";
+import { capLiveLines, frameOverflowsViewport, liveAreaBudget, THINKING_BOX_ROWS } from "../src/tui/viewport";
 
 const ROWS = 40;
 const WIDTH = 80;
@@ -31,9 +31,11 @@ test("300 reasoning lines keep the live area inside the budget, with one marker 
   const budget = liveAreaBudget(ROWS, { composerLines: 1, statusLines: 1, toastLines: 0, extraLines: 0 });
   const zones = renderTimelineZones(reasoningView(300), WIDTH, budget);
   expect(zones.timeline.length).toBeLessThanOrEqual(budget);
-  const markers = zones.timeline.filter((line) => line.includes("lines above"));
+  const markers = zones.timeline.filter((line) => /^… \d+ lines above$/.test(line.trim()));
   expect(markers).toHaveLength(1);
-  expect(markers[0]).toMatch(/… 2\d\d lines above/);
+  // 300 reasoning lines plus the prompt, the blank line and the header row are the body.
+  expect(markers[0]).toMatch(/^… \d+ lines above$/);
+  expect(Number(/(\d+)/.exec(markers[0] ?? "")?.[1] ?? 0)).toBeGreaterThan(250);
   // The tail survives: the newest lines are the ones the user reads.
   const tail = zones.timeline.filter((line) => line.trim() !== "");
   expect(tail.at(-1)).toContain("reasoning line 299");
@@ -41,8 +43,17 @@ test("300 reasoning lines keep the live area inside the budget, with one marker 
 
 test("a body already inside the budget is rendered whole, without a marker (#726)", () => {
   const zones = renderTimelineZones(reasoningView(5), WIDTH, ROWS - 2);
-  expect(zones.timeline.some((line) => line.includes("lines above"))).toBe(false);
+  expect(zones.timeline.some((line) => /^… \d+ lines above$/.test(line.trim()))).toBe(false);
   expect(zones.timeline.length).toBeGreaterThan(5);
+});
+
+test("the thinking box keeps its own budget inside the frame (#726)", () => {
+  // The box is live chrome too: border, label, body and border stay inside the budget.
+  expect(THINKING_BOX_ROWS).toBe(9);
+  const body = capLiveLines(Array.from({ length: 200 }, (_, index) => `line ${index}`), THINKING_BOX_ROWS - 3);
+  expect(body).toHaveLength(THINKING_BOX_ROWS - 3);
+  expect(body[0]).toContain("lines above");
+  expect(body.at(-1)).toBe("line 199");
 });
 
 test("a 300-delta stream never produces a frame taller than the viewport (#726)", () => {

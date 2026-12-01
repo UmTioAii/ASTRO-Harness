@@ -4,6 +4,7 @@
  * Contract: docs/adr/0035-tui-timeline.md.
  */
 import { sanitizeBlockLine, sanitizeBlockText, sanitizePromptText, stripAnsi } from "../sanitize-external";
+import { capLiveLines } from "./viewport";
 
 export type TimelineToolStatus = "running" | "ok" | "failed";
 export type TimelineTurnStatus = "running" | "done" | "failed" | "cancelled";
@@ -232,10 +233,7 @@ export interface TimelineZones {
  * not touched: the cap only applies to the live zones.
  */
 function capLiveBody(body: readonly string[], maxRows: number | undefined): readonly string[] {
-  if (maxRows === undefined || body.length <= maxRows) return body;
-  const hidden = body.length - maxRows + 1;
-  const marker = `… ${hidden} lines above`;
-  return [marker, ...body.slice(-(maxRows - 1))];
+  return maxRows === undefined ? body : capLiveLines(body, maxRows);
 }
 
 export function renderTimelineZones(view: TimelineView, width: number, maxLiveRows?: number): TimelineZones {
