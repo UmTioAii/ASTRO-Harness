@@ -27,6 +27,8 @@ OpenCode guarda credenciais em SQLite 0600 sem cifra; OpenClaude cifra no SO (DP
 
 **Export (#668, PL-8).** Credentials are never exported through a common API, diagnostics or `config push`: only the `credentialRef` / `credentialId` may leave the vault. Any export of a value is an explicit, separate, consented and audited operation; without one, the value stays in the vault.
 
+**Rollback (#668, PL-5).** Add/import rollback is compare-and-delete under the vault lock (`<vault.json>.lock`), in one atomic mutation: the transaction-created credential is removed only if its ID, opaque `revision` and active state are unchanged, and the previous active credential is restored only if its ID/`revision` match and it is still inactive. Any mismatch throws a typed `vault_rollback_conflict` and mutates nothing; unknown, foreign or pre-existing refs passed to `discardSecret` are ignored, and the transaction is forgotten after its first completed discard, so a repeated discard is a no-op. Vault I/O or lock failures during rollback stay non-throwing at the handler boundary (pinned #352 behavior). No backup, hash or secret persistence is created; errors, logs and public DTOs never carry the secret or the revision (the vault file itself keeps `revision` by design).
+
 ## Consequências
 
 - Ganho: a TUI aceita chave digitada; N contas do mesmo provider destravam `maxActive`; rotação sem editar config.

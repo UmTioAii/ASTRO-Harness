@@ -39,6 +39,27 @@ export type VaultPublic = Omit<VaultCredential, "secret" | "revision">;
 /** Revision marker for legacy entries persisted before PL-3; changes on first rotation. */
 export const VAULT_LEGACY_REVISION = "legacy";
 
+/**
+ * Typed conflict when a rollback's expected vault state changed externally (PL-5, #668).
+ * The message is static: it never carries a secret, ID or revision (I-03).
+ */
+export class VaultRollbackConflictError extends Error {
+  readonly code = "vault_rollback_conflict";
+  constructor() {
+    super("vault rollback conflict: the credential state changed since the transaction");
+    this.name = "VaultRollbackConflictError";
+  }
+}
+
+/** Exact state a transaction captured at create time, consumed by `Vault.rollbackCreated`. */
+export interface VaultRollbackState {
+  providerId: string;
+  /** Transaction-created credential: deleted only if ID, opaque revision and active state match. */
+  created: { id: string; revision: string };
+  /** Previous active credential at transaction time: restored only if ID/revision match and it is still inactive. */
+  previous?: { id: string; revision: string };
+}
+
 export interface VaultStore {
   version: 1;
   credentials: VaultCredential[];
@@ -367,6 +388,56 @@ export class Vault {
       if (next.length === store.credentials.length) return false;
       saveVault({ version: 1, credentials: next }, this.path);
       return true;
+    });
+  }
+
+  /**
+   * Atomic compare-and-delete rollback of a transaction-created credential (PL-5, #668).
+   * Under the vault lock, in one mutation: the created credential is removed only if its
+   * ID, opaque revision and active state still match `state`; the previous active
+   * credential is restored only if its ID/revision match and it is still inactive.
+   * Any mismatch throws `VaultRollbackConflictError` and mutates nothing, so an external
+   * rotation/activation never loses or reactivates another credential. No secret or
+   * revision enters the error (I-03); the vault file keeps `revision` by design.
+   */
+  rollbackCreated(state: VaultRollbackState): void {
+    this.#write(() => {
+      const store = this.#load();
+      // Legacy entries have no revision on disk; normalize like `#entry` does.
+      const revisionOf = (c: VaultCredential | undefined): string | undefined =>
+        c === undefined ? undefined : c.revision ?? VAULT_LEGACY_REVISION;
+      const created = store.credentials.find((c) => c.id === state.created.id);
+      if (
+        created === undefined
+        || created.providerId !== state.providerId
+        || revisionOf(created) !== state.created.revision
+        || created.active !== true
+      ) {
+        throw new VaultRollbackConflictError();
+      }
+      if (state.previous === undefined) {
+        // No active credential existed at transaction time: nothing else may be active now.
+        if (store.credentials.some((c) => c.providerId === state.providerId && c.id !== created.id && c.active)) {
+          throw new VaultRollbackConflictError();
+        }
+      } else {
+        const previous = store.credentials.find((c) => c.id === state.previous!.id);
+        if (
+          previous === undefined
+          || previous.providerId !== state.providerId
+          || revisionOf(previous) !== state.previous!.revision
+          || previous.active !== false
+        ) {
+          throw new VaultRollbackConflictError();
+        }
+      }
+      store.credentials = store.credentials.filter((c) => c.id !== created.id);
+      if (state.previous !== undefined) {
+        for (const c of store.credentials) {
+          if (c.providerId === state.providerId) c.active = c.id === state.previous!.id;
+        }
+      }
+      saveVault(store, this.path);
     });
   }
 
