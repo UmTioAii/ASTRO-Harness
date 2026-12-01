@@ -365,7 +365,7 @@ export class OpenAICompatProvider implements Provider {
     // `headersMs` cobre conexão, request, cabeçalhos e a resposta inteira quando não
     // há streaming; com SSE, `headers()` troca a fase depois dos cabeçalhos e cada
     // chunk reinicia `chunkMs` (#475). O teto opcional `streamTimeoutMs` nunca reinicia (#519).
-    const wantsStream = req.onToken !== undefined || req.onReasoningDelta !== undefined;
+    const wantsStream = req.onToken !== undefined || req.onReasoningDelta !== undefined || req.onAnswerDelta !== undefined;
     const net = networkCall(signal, {
       headersMs: this.timeoutMs,
       chunkMs: this.chunkTimeoutMs,
@@ -391,7 +391,14 @@ export class OpenAICompatProvider implements Provider {
         let text = "";
         try {
           text = await response.text();
-        } catch {
+        } catch (error) {
+          // Timeout próprio durante a leitura do corpo de erro vira network_timeout
+          // (como no codex); abort do caller segue cru; resto cai no status (#735).
+          const phase = net.ownTimeout(error) ?? net.timeoutPhase();
+          if (phase !== undefined) {
+            throw this.networkError(error, signal, net, "falha ao ler a resposta de erro do provider", response.status, true);
+          }
+          if (isAbortError(error, signal)) throw error;
           // corpo de erro ilegível: mensagem usa só o status
         }
         throw this.errorFromResponse(response, text);
@@ -548,6 +555,9 @@ export class OpenAICompatProvider implements Provider {
           content += delta.content;
           streamStarted.add(req);
           onToken?.(delta.content);
+          // Live answer channel (#729): same chunk, second consumer. Neither call sees the
+          // other's state, and the turn stream sanitizes before it emits.
+          req.onAnswerDelta?.(delta.content);
         }
         for (const call of delta?.tool_calls ?? []) {
           // Prioriza o id; sem id, index; sem ambos, ordem de chegada (ou a única call aberta).
@@ -623,7 +633,7 @@ export class OpenAICompatProvider implements Provider {
         },
       }));
     }
-    if (req.onToken !== undefined || req.onReasoningDelta !== undefined) {
+    if (req.onToken !== undefined || req.onReasoningDelta !== undefined || req.onAnswerDelta !== undefined) {
       body.stream = true;
       body.stream_options = { include_usage: true };
     }

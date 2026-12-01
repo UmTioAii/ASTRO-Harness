@@ -635,6 +635,9 @@ export async function runSession(
           ...(opts.onToken === undefined ? {} : { onToken: opts.onToken }),
           // Live reasoning channel (#679): deltas go to the turn stream, never to onToken.
           onReasoningDelta: (delta) => turnEvents.reasoningDelta(delta),
+          // Live answer channel (#729): the same chunk that reaches `onToken` reaches the
+          // turn stream, so the streaming answer has exactly one renderer.
+          onAnswerDelta: (delta) => turnEvents.answerDelta(delta),
         }, opts.signal),
         summarize: (input, signal) => {
           const compactionConfig = opts.compaction ?? DEFAULT_COMPACTION_CONFIG;
@@ -1514,6 +1517,8 @@ export async function runMultiAgentSession(
           ...(opts.onToken === undefined ? {} : { onToken: opts.onToken }),
           // Live reasoning channel (#679): deltas go to the turn stream, never to onToken.
           onReasoningDelta: (delta) => turnEvents.reasoningDelta(delta),
+          // Live answer channel (#729): one renderer for the streaming answer.
+          onAnswerDelta: (delta) => turnEvents.answerDelta(delta),
         }, opts.signal),
         summarize: (input, signal) => {
           const compactionConfig = opts.compaction ?? DEFAULT_COMPACTION_CONFIG;

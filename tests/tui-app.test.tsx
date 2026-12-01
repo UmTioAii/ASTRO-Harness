@@ -499,11 +499,11 @@ test("pergunta de aprovação aparece no painel e libera o turno", async () => {
     const decision = bridge.approveSwap({
       run: "r", from: { provider: "a", model: "m1" }, to: { provider: "b", model: "m2" }, reason: "fallback",
     });
-    await waitFor(() => instance.lastFrame()?.includes("aprovar? [s/N]") === true);
+    await waitFor(() => instance.lastFrame()?.includes("approve? [s/N]") === true);
     instance.stdin.write("s");
     instance.stdin.write("\r");
     expect(await decision).toBe(true);
-    expect(instance.lastFrame()?.includes("aprovar? [s/N]")).toBe(false);
+    expect(instance.lastFrame()?.includes("approve? [s/N]")).toBe(false);
   } finally {
     instance.unmount();
   }

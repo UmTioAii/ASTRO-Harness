@@ -121,7 +121,7 @@ describe("approveTool no REPL (PERM-04, #265)", () => {
     expect(await chatApprovers(expiring, true).approveTool!(req, wait)).toBe(false);
     const printed = writes.join("");
     expect(printed).toContain('"write_file"');
-    expect(printed).toContain("expirada após 1234ms");
+    expect(printed).toContain("timed out after 1234ms");
     expect(printed.startsWith("\n")).toBe(true);
   });
 
@@ -134,8 +134,8 @@ describe("approveTool no REPL (PERM-04, #265)", () => {
     };
     expect(await chatApprovers(cancelling, true).approveTool!(req, { signal: new AbortController().signal })).toBe(false);
     const printed = writes.join("");
-    expect(printed).toContain("cancelada sem resposta");
-    expect(printed).not.toContain("expirada");
+    expect(printed).toContain("cancelled without an answer");
+    expect(printed).not.toContain("timed out");
   });
 });
 
@@ -173,7 +173,7 @@ describe("prompt de tool com o argumento material (#536)", () => {
       name: "write_file", action: "edit", mode: "ask",
       detail: { kind: "path", value: "src/a.ts" },
     });
-    expect(write).toContain("caminho");
+    expect(write).toContain("path");
     expect(write).toContain("src/a.ts");
 
     const move = toolPrompt({
@@ -187,7 +187,7 @@ describe("prompt de tool com o argumento material (#536)", () => {
     const request = { name: "write_file", action: "edit" as const, mode: "ask" as const };
     const prompt = toolPrompt(request);
     expect(prompt).toBe(
-      'tool "write_file" (ação edit, modo ask). [s] once, [a] always, [r] reject, [n] deny: ',
+      'tool "write_file" (action edit, mode ask). [s] once, [a] always, [r] reject, [n] deny: ',
     );
   });
 
