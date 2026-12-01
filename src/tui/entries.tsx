@@ -7,6 +7,8 @@ import type { Entry } from "./commands";
 import { Markdown } from "./markdown";
 import type { ThemeColors } from "./theme";
 import type { TimelineView } from "./timeline";
+import { estimateRows } from "./viewport";
+import { renderTimelineZones } from "./timeline";
 import { TimelineZone } from "./timeline-zones";
 
 export interface Status {
@@ -28,6 +30,51 @@ export function statusOf(snapshot: SessionSnapshot): Status {
 /** Error text always leaves through the redactor (I-03). */
 export function messageOf(error: unknown): string {
   return redactSecrets(error instanceof Error ? error.message : String(error));
+}
+
+/**
+ * Text an entry draws in `<Static>` (#726): the live-area budget prices the rows of the
+ * committed scrollback, so it needs the same strings `EntryLine` prints. A timeline entry is
+ * a whole turn, so its text is the timeline zone the pure renderer emits for it — the zone
+ * `EntryLine` mounts, without the composer and status lines.
+ */
+export function entryTextOf(
+  entry: Entry,
+  expanded?: TimelineView["expanded"],
+  verbosity?: TimelineView["verbosity"],
+  width = 80,
+): string {
+  if (entry.kind === "timeline" && entry.timeline !== undefined) {
+    const view = {
+      state: { kind: "done" as const },
+      status: { model: "", mode: "" },
+      turn: entry.timeline,
+      ...(entry.results === undefined ? {} : { results: entry.results }),
+      ...(expanded === undefined ? {} : { expanded }),
+      ...(verbosity === undefined ? {} : { verbosity }),
+    };
+    return renderTimelineZones(view, width).timeline.join("\n");
+  }
+  if (entry.kind === "user") return `> ${entry.text}`;
+  if (entry.kind === "assistant") return entry.text;
+  if (entry.kind === "error") return entry.text;
+  if (entry.kind === "shell") {
+    const meta = entry.shell;
+    // The shell block is a bordered box: header, output and its two borders.
+    return ["", `$ ${meta?.command ?? entry.text}`, entry.text, ...(meta === undefined ? [] : [`cwd: ${meta.cwd} · exit: ${meta.exitLabel}`]), ""].join("\n");
+  }
+  if (entry.kind === "info") return entry.text;
+  return "";
+}
+
+/**
+ * Rows an entry draws in `<Static>` (#726): bordered content (the shell block, a fenced code
+ * block inside markdown) is measured at `width - 4`, the content width of a box with
+ * `borderStyle` and `paddingX={1}`, exactly as the app prices its own boxes.
+ */
+export function entryRows(entry: Entry, width: number, expanded?: TimelineView["expanded"], verbosity?: TimelineView["verbosity"]): number {
+  const bordered = entry.kind === "shell" || entry.kind === "assistant";
+  return estimateRows(entryTextOf(entry, expanded, verbosity, width), bordered ? width - 4 : width);
 }
 
 export function EntryLine({

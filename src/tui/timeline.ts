@@ -4,6 +4,7 @@
  * Contract: docs/adr/0035-tui-timeline.md.
  */
 import { sanitizeBlockLine, sanitizeBlockText, sanitizePromptText, stripAnsi } from "../sanitize-external";
+import { capLiveLines } from "./viewport";
 
 export type TimelineToolStatus = "running" | "ok" | "failed";
 export type TimelineTurnStatus = "running" | "done" | "failed" | "cancelled";
@@ -133,16 +134,31 @@ function answerLines(markdown: string): string[] {
 
 const GLYPH: Record<TimelineToolStatus, string> = { running: "▸", ok: "✓", failed: "✗" };
 const LOGO = ["█▀▀█ █▀▀ ▀█▀ █▀▀█ █▀▀█", "█▄▄█ ▀▀█  █  █▄▄▀ █  █", "▀  ▀ ▀▀▀  ▀  ▀  ▀ ▀▀▀▀"];
+/** Rendered body plus the structural pin flags the live-area cap needs (#726). */
+interface RenderedTimeline {
+  readonly lines: readonly string[];
+  readonly priorities: readonly number[];
+}
+
+/** `renderTimeline` keeps its public shape; the flags stay internal to the cap. */
 export function renderTimeline(view: TimelineView, width: number): string[] {
+  return [...renderTimelineWithFlags(view, width).lines];
+}
+
+function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTimeline {
   const layout = timelineLayout(width);
   const verbosity = view.verbosity ?? "standard";
   const lines: string[] = [];
-  const add = (text: string): void => {
-    lines.push(`${layout.indent}${clipLine(inline(text), layout.contentWidth)}`);
+  /** Priorities parallel to lines (#726): 0 survives first (a refusal, an error), 1 is its body or hint. */
+  const priorities: number[] = [];
+  const push = (text: string, priority = -1): void => {
+    lines.push(text);
+    priorities.push(priority);
+  };
+  const add = (text: string, priority = -1): void => { push(`${layout.indent}${clipLine(inline(text), layout.contentWidth)}`, priority);
   };
   /** Sanitizes per line, then indents, so block indentation and relative indent survive. */
-  const addBlock = (text: string, pad = ""): void => {
-    lines.push(`${layout.indent}${pad}${clipLine(sanitizeBlockLine(text), layout.contentWidth - pad.length)}`);
+  const addBlock = (text: string, pad = "", priority = -1): void => { push(`${layout.indent}${pad}${clipLine(sanitizeBlockLine(text), layout.contentWidth - pad.length)}`, priority);
   };
   const time = (ms: number | undefined): string =>
     layout.durations && ms !== undefined ? ` · ${formatDuration(ms)}` : "";
@@ -163,10 +179,12 @@ export function renderTimeline(view: TimelineView, width: number): string[] {
       case "tool": {
         // minimal: skip tool entries entirely
         if (verbosity === "minimal") return;
-        add(`${GLYPH[item.status]} ${toolLabel(item.name, item.arguments)}${time(item.durationMs)}`);
+        // A failed tool is evidence that a dangerous call did not run: it is pinned.
+        add(`${GLYPH[item.status]} ${toolLabel(item.name, item.arguments)}${time(item.durationMs)}`, item.status === "failed" ? 0 : -1);
         const body = view.results !== undefined && Object.hasOwn(view.results, item.callId) ? view.results[item.callId] : undefined;
         if (toolsExpanded && body !== undefined) {
-          for (const line of body.replace(/\r/g, "").split("\n")) addBlock(line, "  ");
+          // The refusal reason lives in the body: a failed tool's body is pinned too.
+          for (const line of body.replace(/\r/g, "").split("\n")) addBlock(line, "  ", item.status === "failed" ? 1 : -1);
         }
         return;
       }
@@ -174,11 +192,11 @@ export function renderTimeline(view: TimelineView, width: number): string[] {
         for (const line of answerLines(item.markdown)) addBlock(line);
         return;
       case "error":
-        add(`✗ ${item.message}`);
-        if (item.hint !== undefined) add(`→ ${item.hint}`);
+        add(`✗ ${item.message}`, 0);
+        if (item.hint !== undefined) add(`→ ${item.hint}`, 1);
         return;
       case "notice":
-        add(`· ${item.message}`);
+        add(`· ${item.message}`, 1);
         return;
     }
   };
@@ -187,8 +205,8 @@ export function renderTimeline(view: TimelineView, width: number): string[] {
     const logo = layout.blockLogo && layout.contentWidth >= displayWidth(LOGO[0]!) ? LOGO : ["ASTRO"];
     // One pad from the widest line: the block stays centered and aligned in both width models.
     const pad = Math.max(0, Math.floor((layout.contentWidth - Math.max(...logo.map(displayWidth))) / 2));
-    for (const line of logo) lines.push(`${layout.indent}${" ".repeat(pad)}${clipLine(line, layout.contentWidth - pad)}`);
-    lines.push("");
+    for (const line of logo) push(`${layout.indent}${" ".repeat(pad)}${clipLine(line, layout.contentWidth - pad)}`);
+    push("");
   } else {
     if (view.turn !== undefined) {
       add(`> ${view.turn.prompt}`);
@@ -197,10 +215,11 @@ export function renderTimeline(view: TimelineView, width: number): string[] {
     if (view.state.kind === "thinking") add(`▸ thinking${time(view.state.elapsedMs)}`);
     if (view.state.kind === "streaming") for (const line of answerLines(view.state.partial)) addBlock(line);
     if (view.state.kind === "error") {
-      add(`✗ ${view.state.message}`);
-      if (view.state.hint !== undefined) add(`→ ${view.state.hint}`);
+      // Same contract as an error entry: a refusal and its hint are pinned.
+      add(`✗ ${view.state.message}`, 0);
+      if (view.state.hint !== undefined) add(`→ ${view.state.hint}`, 1);
     }
-    lines.push("");
+    push("");
   }
 
   if (view.state.kind === "approval") {
@@ -215,7 +234,7 @@ export function renderTimeline(view: TimelineView, width: number): string[] {
     parts.push(`US$ ${view.status.costUsd.toFixed(6)}`);
   }
   add(parts.join(" · "));
-  return lines;
+  return { lines, priorities };
 }
 
 /** The four TUIX zones (#635), split from the rendered frame so Ink only joins strings. */
@@ -226,16 +245,36 @@ export interface TimelineZones {
   readonly status: readonly string[];
 }
 
-export function renderTimelineZones(view: TimelineView, width: number): TimelineZones {
-  const lines = renderTimeline(view, width);
+/**
+ * Live-area cap (#726): the body keeps its last `maxRows` lines and carries one marker with
+ * how many lines are above, but a line with priority 0 - a failed tool naming the refused
+ * command, an error - survives before its own body or hint (priority 1). The committed
+ * `<Static>` scrollback is not touched: the cap only applies to the live zones. The priorities
+ * come from the entry that produced the line, never from its text.
+ */
+const NO_PRIORITY = -1;
+
+function capLiveBody(
+  body: readonly string[],
+  priorities: readonly number[],
+  maxRows: number | undefined,
+): readonly string[] {
+  return maxRows === undefined ? body : capLiveLines(body, maxRows, (_line, index) => priorities[index] ?? NO_PRIORITY);
+}
+
+export function renderTimelineZones(view: TimelineView, width: number, maxLiveRows?: number): TimelineZones {
+  const rendered = renderTimelineWithFlags(view, width);
   // Status is always last; composer is one line, two while an approval owns it.
   const composerLength = view.state.kind === "approval" ? 2 : 1;
-  const boundary = lines.length - 1 - composerLength;
-  const body = lines.slice(0, boundary);
+  const boundary = rendered.lines.length - 1 - composerLength;
+  const body = rendered.lines.slice(0, boundary);
+  const priorities = rendered.priorities.slice(0, boundary);
+  // Only the live timeline is clipped: the empty-state identity keeps its full wordmark.
+  const liveBody = view.state.kind === "empty" ? body : capLiveBody(body, priorities, maxLiveRows);
   return {
     identity: view.state.kind === "empty" ? body : [],
-    timeline: view.state.kind === "empty" ? [] : body,
-    composer: lines.slice(boundary, boundary + composerLength),
-    status: lines.slice(boundary + composerLength),
+    timeline: view.state.kind === "empty" ? [] : liveBody,
+    composer: rendered.lines.slice(boundary, boundary + composerLength),
+    status: rendered.lines.slice(boundary + composerLength),
   };
 }
