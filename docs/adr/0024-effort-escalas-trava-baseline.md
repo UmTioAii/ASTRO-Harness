@@ -1,37 +1,37 @@
-# ADR-0024: effort — duas escalas, trava de salto e baseline
+# ADR-0024: effort — two scales, jump lock and baseline
 
-- Status: aceita
-- Data: 2026-11-05
+- Status: accepted
+- Date: 2026-11-05
 - Issue: #378
-- Decisões relacionadas: ADR-0012, ADR-0023, I-01, I-03, I-17
+- Related decisions: ADR-0012, ADR-0023, I-01, I-03, I-17
 
-## Contexto
+## Context
 
-O ADR-0012 fixa `lvl` 0–4 e o map por provider; o plano v3.0 pedia escala de exibição, máximos por modelo (3/4/5), trava de salto, baseline imutável e herança de subagente. Esta fatia implementa a escala 0..4 (N=5 fica futura), a trava e a herança; o texto de reasoning continua fora do ledger (I-03) e o modelo continua sem escolher o próprio esforço (I-01). O ADR amenda E4 do ADR-0012 (salto automático); thinking/forbidden/`param.stripped` permanecem.
+ADR-0012 fixes `lvl` 0–4 and the per-provider map; the v3.0 plan asked for a display scale, per-model maxima (3/4/5), a jump lock, an immutable baseline and subagent inheritance. This slice implements the 0..4 scale (N=5 stays future), the lock and the inheritance; reasoning text stays out of the ledger (I-03) and the model still does not choose its own effort (I-01). This ADR amends E4 of ADR-0012 (automatic jump); thinking/forbidden/`param.stripped` remain.
 
-## Decisão
+## Decision
 
-**Duas escalas.** A exibição usa `low|medium|high|max|ultra`; a API/ledger usa `lvl` 0..4. Mapa: low=0, medium=1, high=2, max=3, ultra=4. `models[].call.effort` declara só `param` e `map` (0..4); `call.effort.max` e `ultra+` (N=5) ficam para uma fatia futura. O TUI mostra só os labels disponíveis.
+**Two scales.** Display uses `low|medium|high|max|ultra`; the API/ledger uses `lvl` 0..4. Map: low=0, medium=1, high=2, max=3, ultra=4. `models[].call.effort` declares only `param` and `map` (0..4); `call.effort.max` and `ultra+` (N=5) wait for a future slice. The TUI shows only the available labels.
 
-**Baseline.** `sessionBaseline` = effort aprovado no início (`/effort`, `ASTRO_EFFORT` ou default do config); imutável durante a sessão; o `usage` grava o `lvl` inicial e cada `effort.jump` repete o baseline. Pai herda o baseline; não define o do subagente.
+**Baseline.** `sessionBaseline` = effort approved at session start (`/effort`, `ASTRO_EFFORT` or the config default); immutable for the session; `usage` records the initial `lvl` and every `effort.jump` repeats the baseline. The parent inherits the baseline; it does not set the subagent's.
 
-**Trava de salto.** `effort.auto` (default `false`) liga a escalada automática no sinal de não-progresso do loop guard (L6); desligada, o run nunca sobe sozinho. `effort.autoJumpMax` (default 1, máximo 2): delta máximo de cada decisão; `effort.maxCumulativeJump` (default 3, faixa 0..4): teto acumulado acima do `sessionBaseline`. Salto acima do teto `lvl` 4, do `autoJumpMax` ou do acumulado é negado e cai na pausa normal de não-progresso; a negação marca o segmento, então o mesmo segmento não tenta de novo (sem loop apertado). Descer continua livre e a aprovação humana (D-25) segue para o que não é automático, nunca tool model-facing.
+**Jump lock.** `effort.auto` (default `false`) enables automatic escalation on the loop-guard's no-progress signal (L6); when off, the run never climbs on its own. `effort.autoJumpMax` (default 1, max 2): maximum delta per decision; `effort.maxCumulativeJump` (default 3, range 0..4): cumulative ceiling above the `sessionBaseline`. A jump above the `lvl` 4 ceiling, `autoJumpMax` or the cumulative cap is denied and falls through to the normal no-progress pause; the denial marks the segment, so the same segment does not try again (no tight loop). Descending stays free and human approval (D-25) still applies to whatever is not automatic, never a tool model-facing channel.
 
-**Subagente.** O subagente herda `effort.*` do pai, mas mantém lock e caps próprios: baseline, corrente e acumulado são por agente (chave run+agente), e um salto de um agente nunca muda o nível de outro. Não há aprovação de salto nesta fatia: negado o salto, o decider de não-progresso decide continuar ou parar.
+**Subagent.** The subagent inherits the parent's `effort.*` but keeps its own lock and caps: baseline, current and cumulative are per agent (key run+agent), and one agent's jump never changes another's level. There is no jump approval in this slice: when the jump is denied, the no-progress decider decides whether to continue or stop.
 
-**Billing.** O budget continua checado antes de cada chamada (I-17); o salto em si não reserva custo novo. O ledger `effort.jump` registra `{from,to,delta,baseline,cumulative,allowed,reason,segment}` por run+agente, sem prompt (I-03); `segment` é só o hash do loop guard. O audit segue com os eventos do run (`loop.no_progress`) e o `usage` com `lvl`/`effort`/`thinking` (ADR-0012).
+**Billing.** Budget is still checked before every call (I-17); the jump itself reserves no new cost. The ledger `effort.jump` records `{from,to,delta,baseline,cumulative,allowed,reason,segment}` per run+agent, without prompt (I-03); `segment` is only the loop-guard hash. Audit follows with the run's events (`loop.no_progress`) and `usage` with `lvl`/`effort`/`thinking` (ADR-0012).
 
-**Limites.** Effort não troca modelo/provider/credencial (I-08/ADR-0009); thinking/forbidden continuam no ADR-0012. O modelo nunca recebe um canal para escolher `lvl` (I-01).
+**Limits.** Effort never swaps model/provider/credential (I-08/ADR-0009); thinking/forbidden stay in ADR-0012. The model never gets a channel to choose `lvl` (I-01).
 
-## Consequências
+## Consequences
 
-- Ganho: escala previsível, saltos auditáveis e custo controlado antes da chamada.
-- Custo: `effort.auto`/`autoJumpMax`/`maxCumulativeJump` no config; `effort.jump` no ledger; TUI mostra labels.
-- Invariantes afetadas: I-01 (modelo não escolhe), I-03 (reasoning não persiste), I-17 (billing antes do salto).
+- Gain: predictable scale, auditable jumps and cost controlled before the call.
+- Cost: `effort.auto`/`autoJumpMax`/`maxCumulativeJump` in the config; `effort.jump` in the ledger; the TUI shows labels.
+- Invariants affected: I-01 (the model does not choose), I-03 (reasoning does not persist), I-17 (billing before the jump).
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- Uma escala só (labels no ledger): mistura UI e contrato; o ledger mantém `lvl`.
-- Salto livre: ignora custo e anti-staircase.
-- Modelo escolher effort: viola I-01.
-- Baseline recalculado por turno: perde a referência de sessão/replay.
+- One scale only (labels in the ledger): mixes UI and contract; the ledger keeps `lvl`.
+- Free jump: ignores cost and the anti-staircase rule.
+- The model choosing effort: violates I-01.
+- Baseline recalculated per turn: loses the session/replay reference.
