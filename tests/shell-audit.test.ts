@@ -193,3 +193,120 @@ describe("host_shell.decision audit (#599, D-11, I-03)", () => {
     expect(mock.calls).toHaveLength(0);
   });
 });
+
+describe("block reason and grant ride every decision of a lifted block (#714)", () => {
+  const allEvents = (path: string): { tipo: string; payload: Record<string, unknown> }[] =>
+    readFileSync(path, "utf8").trim().split("\n")
+      .map((line) => JSON.parse(line) as { tipo: string; payload: Record<string, unknown> });
+
+  test("a lifted rule-denied block: ask carries the reason, always grants always, saved fires", async () => {
+    mock = installNoDockerSpawnMock({ stdout: "STDOUTMARK_LIFT\n" });
+    const configDir = mkdtempSync(join(tmpdir(), "astro-shell-audit-cfg-"));
+    const configPath = join(configDir, "astro.config.json");
+    writeFileSync(configPath, "{}\n");
+    const harness = await shellHarness(await isolatedRunCommand("audit-lifted-always"), {
+      rules: [{ match: "git push *", effect: "deny" }],
+      configPath,
+      approve: () => "always",
+    });
+    const result = await harness.run("git push CMDMARK_LIFT");
+    expect(result.isError).toBeFalsy();
+    expect(harness.requests).toHaveLength(1);
+    const [ask, approved] = listShellDecisions(harness.auditPath);
+    // Gate ask and approval allow both carry the block code, never the command.
+    expect(ask).toMatchObject({ effect: "ask", origin: "rule", reason: "shell_rule_denied" });
+    expect(approved).toMatchObject({ effect: "allow", origin: "approval", grant: "always", reason: "shell_rule_denied" });
+    expect(hashOf(ask)).toBe(hashOf(approved));
+    const events = allEvents(harness.auditPath);
+    expect(events.find((event) => event.tipo === "permission.decision")?.payload)
+      .toMatchObject({ decision: "allow", origin: "rule", grant: "always", reason: "shell_rule_denied" });
+    // The lifted block still fires the persistence event, pattern only.
+    expect(events.find((event) => event.tipo === "shell.approval.saved")?.payload)
+      .toEqual({ pattern: "git push *", origin: "approval" });
+    expect(auditText(harness.auditPath)).not.toContain("CMDMARK_LIFT");
+    expect(auditText(harness.auditPath)).not.toContain("STDOUTMARK_LIFT");
+  });
+
+  test("a declined lifted block keeps the block code on the ask and the deny", async () => {
+    mock = installNoDockerSpawnMock();
+    const harness = await shellHarness(await isolatedRunCommand("audit-lifted-decline"), {
+      rules: [{ match: "git push *", effect: "deny" }],
+      approve: () => false,
+    });
+    const result = await harness.run("git push CMDMARK_DECLINE");
+    expect(result).toMatchObject({ isError: true, failure: "denied" });
+    expect(harness.requests).toHaveLength(1);
+    const [ask, deny] = listShellDecisions(harness.auditPath);
+    expect(ask).toMatchObject({ effect: "ask", origin: "rule", reason: "shell_rule_denied" });
+    expect(deny).toMatchObject({ effect: "deny", origin: "approval", reason: "shell_rule_denied" });
+    expect(hashOf(deny)).toBe(hashOf(ask));
+    const events = allEvents(harness.auditPath);
+    expect(events.find((event) => event.tipo === "permission.decision")?.payload)
+      .toMatchObject({ decision: "deny", origin: "rule", reason: "shell_rule_denied" });
+    expect(auditText(harness.auditPath)).not.toContain("CMDMARK_DECLINE");
+    expect(mock.calls).toHaveLength(0);
+  });
+
+  test("bypass free pass stamps origin mode plus the block reason on the shell decision", async () => {
+    mock = installNoDockerSpawnMock({ stdout: "STDOUTMARK_BYP2\n" });
+    const harness = await shellHarness(await isolatedRunCommand("audit-bypass-reason"), {
+      rules: [{ match: "echo *", effect: "deny" }],
+      mode: "bypass",
+    });
+    const result = await harness.run("echo CMDMARK_BYP2");
+    expect(result.isError).toBeFalsy();
+    expect(harness.requests).toHaveLength(0);
+    expect(listShellDecisions(harness.auditPath)[0]).toMatchObject({
+      effect: "allow", origin: "mode", permissionMode: "bypass", reason: "shell_rule_denied",
+    });
+    const events = allEvents(harness.auditPath);
+    expect(events.find((event) => event.tipo === "permission.decision")?.payload)
+      .toMatchObject({ decision: "allow", mode: "bypass", origin: "mode", reason: "shell_rule_denied" });
+    expect(auditText(harness.auditPath)).not.toContain("CMDMARK_BYP2");
+    expect(auditText(harness.auditPath)).not.toContain("STDOUTMARK_BYP2");
+  });
+
+  test("a lifted external_directory block degrades always to once with its reason", async () => {
+    mock = installNoDockerSpawnMock({ stdout: "STDOUTMARK_EXT2\n" });
+    const harness = await shellHarness(await isolatedRunCommand("audit-lifted-ext"), {
+      rules: [{ match: "*", effect: "allow" }],
+      externalDirectory: "deny",
+      approve: () => "always",
+    });
+    const result = await harness.run("cat ../CMDMARK_EXT2.txt");
+    expect(result.isError).toBeFalsy();
+    const [ask, approved] = listShellDecisions(harness.auditPath);
+    expect(ask).toMatchObject({ effect: "ask", origin: "external_directory", reason: "external_directory" });
+    expect(approved).toMatchObject({
+      effect: "allow", origin: "approval", grant: "once", degraded: true, reason: "external_directory",
+    });
+    const events = allEvents(harness.auditPath);
+    expect(events.find((event) => event.tipo === "shell.approval.degraded")?.payload)
+      .toMatchObject({ name: "run_command", reason: expect.stringContaining("external_directory") });
+    expect(events.find((event) => event.tipo === "permission.decision")?.payload)
+      .toMatchObject({ decision: "allow", origin: "external_directory", grant: "once", reason: "external_directory" });
+    expect(auditText(harness.auditPath)).not.toContain("CMDMARK_EXT2");
+    expect(auditText(harness.auditPath)).not.toContain("STDOUTMARK_EXT2");
+  });
+
+  test("a path-token block asks and denies with path_hard_blocked on both shell records", async () => {
+    mock = installNoDockerSpawnMock();
+    const harness = await shellHarness(await isolatedRunCommand("audit-lifted-path"), {
+      rules: [{ match: "*", effect: "allow" }],
+      approve: () => false,
+    });
+    writeFileSync(join(harness.cwd, ".env"), "SECRET=1\n");
+    const result = await harness.run("cat .env");
+    expect(result.isError).toBe(true);
+    expect(result.code).not.toBe("path_hard_blocked"); // the tool hint asked; the answer denied
+    expect(harness.requests).toHaveLength(1);
+    const [ask, deny] = listShellDecisions(harness.auditPath);
+    expect(ask).toMatchObject({ effect: "ask", origin: "path_hard_blocked", reason: "path_hard_blocked" });
+    expect(deny).toMatchObject({ effect: "deny", origin: "approval", reason: "path_hard_blocked" });
+    const events = allEvents(harness.auditPath);
+    expect(events.find((event) => event.tipo === "permission.decision")?.payload)
+      .toMatchObject({ decision: "deny", origin: "path_hard_blocked", reason: "path_hard_blocked" });
+    expect(auditText(harness.auditPath)).not.toContain("cat .env");
+    expect(mock.calls).toHaveLength(0);
+  });
+});
