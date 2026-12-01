@@ -8,6 +8,7 @@ import { accountRefOf } from "../src/agent-lock";
 import type { ModelConfig, ModelStatus } from "../src/core/config";
 import type { PermissionMode } from "../src/permissions";
 import { isKnownTag } from "../src/tags";
+import { runningAsRoot } from "./helpers/posix";
 
 const valid = {
   providers: { openai: { kind: "openai-compat", baseUrl: "https://api.openai.com/v1", credentialRef: "OPENAI_API_KEY" } },
@@ -452,7 +453,8 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
   });
 
   // Permissão só dá para expressar fora do Windows (ACL não mapeia para EACCES).
-  const itPosix = process.platform === "win32" ? test.skip : test;
+  // Root também ignora o modo do arquivo: em uid 0 o chmod 000 não nega nada (#721).
+  const itPosix = process.platform === "win32" || runningAsRoot() ? test.skip : test;
 
   itPosix("EACCES na leitura: nomeia caminho e operação negada", () => {
     const dir = mkdtempSync(join(tmpdir(), "astro-config-470-"));

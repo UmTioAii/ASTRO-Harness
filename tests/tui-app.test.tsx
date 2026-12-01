@@ -105,6 +105,11 @@ function frameHas(instance: ReturnType<typeof render>, text: string): boolean {
   return (instance.lastFrame() ?? "").replace(/\s+/g, " ").includes(text);
 }
 
+/** The frame as it stands when a wait fails (#721): the failure message carries it. */
+function lastFrameOf(instance: ReturnType<typeof render>): string {
+  return (instance.lastFrame() ?? "").replace(/\s+/g, " ").trim();
+}
+
 test("o banner saiu: a identidade vem da zona vazia da timeline (#595)", async () => {
   const session = new FakeSession();
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-identity-"));
@@ -133,12 +138,14 @@ class BypassSession extends FakeSession {
   }
 }
 
+// The timeout matches the `waitFor` default: a slower runner stretches the wait
+// instead of killing the test before the frame arrives (#721).
 test("footer mostra o modo de permissão ativo; bypass aparece só no footer (#270, #480)", async () => {
   const session = new BypassSession();
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-mode-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
-    await waitFor(() => frameHas(instance, "modo: bypass"));
+    await waitFor(() => frameHas(instance, "modo: bypass"), "modo: bypass", 15_000, () => lastFrameOf(instance));
     const frame = (instance.lastFrame() ?? "").replace(/\s+/g, " ");
     expect(frame).toContain("modo: bypass");
     // o header não repete o modo (#480)
@@ -147,7 +154,7 @@ test("footer mostra o modo de permissão ativo; bypass aparece só no footer (#2
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("sessão sem permissionMode cai no default ask no footer (#270)", async () => {
   const session = new FakeSession();
@@ -949,11 +956,11 @@ test("footer mostra segmento de budget quando a sessão expõe budgetStatus (#63
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-budget-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
-    await waitFor(() => frameHas(instance, "budget: 20% · US$ 1.000000/US$ 5.000000"));
+    await waitFor(() => frameHas(instance, "budget: 20% · US$ 1.000000/US$ 5.000000"), "budget segment", 15_000, () => lastFrameOf(instance));
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("footer sem budgetStatus não mostra segmento de budget (#63)", async () => {
   const session = new FakeSession();
