@@ -120,6 +120,51 @@ describe("parent execution snapshot (#716)", () => {
     expect(snapshot.shell.rules[0]!.match).toBe("git *");
   });
 
+  test("nested budget and shell data are closed, reference-independent and do not freeze caller objects", async () => {
+    const { captureParentExecutionSnapshot } = await import("../src/subagents/catalog");
+    const credentials = { credential: "CANARY_NESTED_CREDENTIAL" };
+    const callerOwned = { nested: "before" };
+    const metadata = new Map<string, string>([["state", "before"]]);
+    const signal = new AbortController().signal;
+    const input = {
+      ...parent(),
+      budget: { limitUsd: 10, hardCeilingUsd: 12, credentials, callerOwned },
+      shell: {
+        mode: "host" as const,
+        sandbox: "docker" as const,
+        rules: [{ match: "git *", effect: "allow" as const, prompt: "CANARY_NESTED_RULE_PROMPT", signal, metadata, callerOwned }],
+        approvals: [{ match: "npm *", effect: "deny" as const, prompt: "CANARY_NESTED_APPROVAL_PROMPT", signal, metadata, callerOwned }],
+      },
+    } as unknown as CompleteParentExecutionSnapshot;
+    const snapshot = captureParentExecutionSnapshot(input);
+    expect(snapshot.budget).toEqual({ limitUsd: 10, hardCeilingUsd: 12 });
+    expect(snapshot.shell.rules).toEqual([{ match: "git *", effect: "allow" }]);
+    expect(snapshot.shell.approvals).toEqual([{ match: "npm *", effect: "deny" }]);
+    expect(snapshot.budget).not.toHaveProperty("credentials");
+    expect(snapshot.budget).not.toHaveProperty("callerOwned");
+    for (const rule of [snapshot.shell.rules[0]!, snapshot.shell.approvals[0]!]) {
+      expect(rule).not.toHaveProperty("prompt");
+      expect(rule).not.toHaveProperty("signal");
+      expect(rule).not.toHaveProperty("metadata");
+      expect(rule).not.toHaveProperty("callerOwned");
+    }
+    expect(Object.isFrozen(credentials)).toBe(false);
+    expect(Object.isFrozen(callerOwned)).toBe(false);
+    expect(Object.isFrozen(input.budget)).toBe(false);
+    expect(Object.isFrozen(input.shell.rules[0])).toBe(false);
+    expect(Object.isFrozen(input.shell.approvals[0])).toBe(false);
+    credentials.credential = "after";
+    callerOwned.nested = "after";
+    metadata.set("state", "after");
+    const serialized = JSON.stringify(snapshot);
+    expect(serialized).not.toContain("CANARY_NESTED_CREDENTIAL");
+    expect(serialized).not.toContain("CANARY_NESTED_RULE_PROMPT");
+    expect(serialized).not.toContain("CANARY_NESTED_APPROVAL_PROMPT");
+    expect(serialized).not.toContain("after");
+    expect(snapshot.budget?.limitUsd).toBe(10);
+    expect(snapshot.shell.rules[0]?.match).toBe("git *");
+  });
+
   test("an incomplete parent snapshot fails closed instead of inheriting root defaults", async () => {
     for (const over of [
       { model: undefined }, { allow: undefined }, { ceiling: undefined },
@@ -131,6 +176,37 @@ describe("parent execution snapshot (#716)", () => {
     await expect(resolveAgent("custom", {
       target: { model: "p/target", outputLimitTokens: -1 } as AgentEntry,
     })).rejects.toMatchObject({ code: "invalid_request" });
+  });
+
+  test("null, arrays and primitives in object positions fail with invalid_request, never raw TypeError", async () => {
+    const { captureParentExecutionSnapshot } = await import("../src/subagents/catalog");
+    const expectInvalid = async (run: () => unknown | Promise<unknown>): Promise<void> => {
+      let error: unknown;
+      try { await run(); } catch (caught) { error = caught; }
+      expect(error).toMatchObject({ name: "SubagentCatalogError", code: "invalid_request" });
+    };
+    await expectInvalid(() => captureParentExecutionSnapshot(null as unknown as CompleteParentExecutionSnapshot));
+    for (const budget of [null, [], 1]) {
+      await expectInvalid(() => captureParentExecutionSnapshot(parent({ budget } as unknown as Partial<CompleteParentExecutionSnapshot>)));
+    }
+    const initial = await resolveAgent("general");
+    for (const original of [
+      null,
+      [],
+      { snapshot: initial.execution, usage: null },
+      { snapshot: initial.execution, usage: [] },
+      { snapshot: initial.execution, usage: 1 },
+    ]) {
+      await expectInvalid(() => resolveAgent("general", { original: original as unknown as SubagentGenerationScope }));
+    }
+    for (const target of [
+      null,
+      { model: "p/target", paths: null },
+      { model: "p/target", paths: [] },
+      { model: "p/target", paths: 1 },
+    ]) {
+      await expectInvalid(() => resolveAgent("custom", { target: target as AgentEntry }));
+    }
   });
 });
 
@@ -164,6 +240,7 @@ describe("catalog precedence and narrowing (#716)", () => {
       model: "p/target", profile: "target-profile", maxSteps: 500,
       tools: ["read_file", "write_file", "run_command", "grep", "lsp", "subagent", "web_search"],
       permission: "full", systemPrompt: "CONFIGURED_PROMPT_CANARY",
+      modelRouting: { cheapModel: "p/routed", strongModel: "p/target" },
       permissionMode: "bypass", maxTurns: 100, maxRoundsPerTurn: 40,
       approvalTimeoutMs: 60_000, outputLimitTokens: 20_000,
       budget: { limitUsd: 100, hardCeilingUsd: 120 },
@@ -176,7 +253,14 @@ describe("catalog precedence and narrowing (#716)", () => {
     const resolved = await resolveAgent("custom", { target });
     expect(resolved).toMatchObject({ model: "p/target", profile: "target-profile", permission: "read-only", maxSteps: 50 });
     expect(resolved.tools).toEqual(["read_file", "grep", "lsp"]);
-    expect(resolved).not.toHaveProperty("systemPrompt");
+    expect(resolved).toMatchObject({
+      systemPrompt: "CONFIGURED_PROMPT_CANARY",
+      modelRouting: { cheapModel: "p/routed", strongModel: "p/target" },
+    });
+    expect(resolved.modelRouting).not.toBe(target.modelRouting);
+    expect(Object.isFrozen(resolved.modelRouting)).toBe(true);
+    expect(resolved.execution).not.toHaveProperty("systemPrompt");
+    expect(resolved.execution).not.toHaveProperty("modelRouting");
     expect(resolved.execution).toMatchObject({
       cwd: CWD, permissionMode: "ask", maxSteps: 50, maxTurns: 20, maxRoundsPerTurn: 8,
       approvalTimeoutMs: 10_000, outputLimitTokens: 8_000,
@@ -192,7 +276,7 @@ describe("catalog precedence and narrowing (#716)", () => {
     ]));
     expect(resolved.execution.secretEnvNames).toEqual(expect.arrayContaining(["PARENT_SECRET", "TARGET_SECRET"]));
     expect(isRunCommandSandboxEnabled()).toBe(sandboxBefore);
-    expect(JSON.stringify(resolved)).not.toContain("CONFIGURED_PROMPT_CANARY");
+    expect(JSON.stringify(resolved.execution)).not.toContain("CONFIGURED_PROMPT_CANARY");
   });
 
   test("later generations preserve original scope and subtract cumulative usage without resetting", async () => {
