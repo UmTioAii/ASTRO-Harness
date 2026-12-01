@@ -228,12 +228,18 @@ export interface TimelineZones {
 }
 
 /**
+ * Lines the live-area cap must never clip (#726, I-11): a refused tool, an error, its hint
+ * and a state notice carry the evidence that a dangerous call did not run.
+ */
+const PINNED_LINE = /^\s*(✗|→|·|▸ [a-z_]+ .*: .*)/;
+
+/**
  * Live-area cap (#726): the body keeps its last `maxRows` lines and carries one
- * marker with how many lines are above. The committed `<Static>` scrollback is
- * not touched: the cap only applies to the live zones.
+ * marker with how many lines are above, but a pinned line always survives. The committed
+ * `<Static>` scrollback is not touched: the cap only applies to the live zones.
  */
 function capLiveBody(body: readonly string[], maxRows: number | undefined): readonly string[] {
-  return maxRows === undefined ? body : capLiveLines(body, maxRows);
+  return maxRows === undefined ? body : capLiveLines(body, maxRows, (line) => PINNED_LINE.test(line));
 }
 
 export function renderTimelineZones(view: TimelineView, width: number, maxLiveRows?: number): TimelineZones {

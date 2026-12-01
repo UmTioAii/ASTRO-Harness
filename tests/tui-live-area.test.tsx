@@ -8,7 +8,7 @@ import type { ChatSession } from "../src/chat/repl";
 import type { TurnEvent } from "../src/chat/turn-events";
 import { TuiApp } from "../src/tui/app";
 import { renderTimelineZones, type TimelineView } from "../src/tui/timeline";
-import { capLiveLines, frameOverflowsViewport, liveAreaBudget, wrapToRows, COMPOSER_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS } from "../src/tui/viewport";
+import { capLiveLines, frameOverflowsViewport, liveAreaBudget, wrapToRows, APPROVAL_TAKEOVER_ROWS, COMPOSER_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS } from "../src/tui/viewport";
 import { TurnGate, waitFor } from "./helpers/wait";
 
 const ROWS = 40;
@@ -157,6 +157,42 @@ test("a cap guard that cannot clip keeps the body whole (#726)", () => {
   const lines = ["a", "b", "c"];
   expect(capLiveLines(lines, Number.NaN)).toEqual(lines);
   expect(capLiveLines(lines, 1)).toHaveLength(2);
+});
+
+test("the cap never clips a refused tool, an error, its hint or a notice (#726, I-11)", () => {
+  const body = [
+    "  > audit this folder",
+    "  ✗ command: cat ~/.codex/auth.json",
+    "  ✗ hard-block: read outside cwd refused",
+    "  → move the file inside the workspace",
+    "  · sandbox_required_for_shell",
+    ...Array.from({ length: 400 }, (_, index) => `    reasoning line ${index}`),
+  ];
+  const clipped = capLiveLines(body, 18, (line) => /^\s*(✗|→|·)/.test(line));
+  const text = clipped.join("\n");
+  // The evidence that the two dangerous calls were refused is still on screen.
+  expect(text).toContain("✗ command: cat ~/.codex/auth.json");
+  expect(text).toContain("✗ hard-block: read outside cwd refused");
+  expect(text).toContain("→ move the file inside the workspace");
+  expect(text).toContain("· sandbox_required_for_shell");
+  // The budget is respected and one marker reports the clipped reasoning.
+  expect(clipped.length).toBeLessThanOrEqual(18);
+  expect(clipped.filter((line) => /^… \d+ lines above$/.test(line.trim()))).toHaveLength(1);
+});
+
+test("the approval takeover is reserved so the question cannot scroll away (#726)", () => {
+  expect(APPROVAL_TAKEOVER_ROWS).toBeGreaterThan(COMPOSER_ROWS);
+  const budget = liveAreaBudget(ROWS, { composerLines: APPROVAL_TAKEOVER_ROWS, statusLines: 1, toastLines: 0, extraLines: 0 });
+  const view: TimelineView = {
+    ...reasoningView(300),
+    state: { kind: "approval", question: "allow run_command: rm -rf build?" },
+  };
+  const zones = renderTimelineZones(view, WIDTH, budget);
+  const frame = [...zones.timeline, ...zones.composer, ...zones.status];
+  expect(frameOverflowsViewport(frame, ROWS)).toBe(false);
+  // The composer keeps its two lines (question and answer hint) after the cap.
+  expect(zones.composer).toHaveLength(2);
+  expect(zones.composer.join("\n")).toContain("allow run_command");
 });
 
 test("a 300-delta stream never produces a frame taller than the viewport (#726)", () => {

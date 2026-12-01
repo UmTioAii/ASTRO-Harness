@@ -48,6 +48,12 @@ export interface LiveChrome {
 export const THINKING_BOX_ROWS = 15;
 /** Rows the box still costs when its body is collapsed: two borders and the label. */
 export const THINKING_BOX_COLLAPSED_ROWS = 3;
+/**
+ * Rows an approval takes over the composer with: the box chrome plus the question, which
+ * wraps in Ink, plus its answer line. `liveAreaBudget` adds this when an approval owns the
+ * composer, so a long question cannot push the answer line below the fold.
+ */
+export const APPROVAL_TAKEOVER_ROWS = 8;
 
 /**
  * Rows the composer really occupies: `marginTop`, the two box borders, the input row and the
@@ -75,14 +81,31 @@ export function frameOverflowsViewport(lines: readonly string[], rows: number | 
 
 /**
  * Clips a live body to `maxRows`: the last lines survive and one marker reports how many
- * are above them. Keeps at least the marker plus one line, so the result never grows.
+ * are above them. Lines matching `pinned` are never clipped: an error, its hint and a
+ * security notice must stay visible even when the reasoning stream is long (#726, I-11).
+ * Keeps at least the marker plus one line, so the result never grows.
  */
-export function capLiveLines(lines: readonly string[], maxRows: number): readonly string[] {
+export function capLiveLines(
+  lines: readonly string[],
+  maxRows: number,
+  pinned?: (line: string) => boolean,
+): readonly string[] {
   if (!Number.isFinite(maxRows)) return lines;
   const budget = Math.max(2, Math.floor(maxRows));
   if (lines.length <= budget) return lines;
-  const hidden = lines.length - budget + 1;
-  return [`… ${hidden} lines above`, ...lines.slice(-(budget - 1))];
+  if (pinned === undefined) {
+    const hidden = lines.length - budget + 1;
+    return [`… ${hidden} lines above`, ...lines.slice(-(budget - 1))];
+  }
+  const kept: Array<{ index: number; line: string }> = [];
+  const clipped: Array<{ index: number; line: string }> = [];
+  lines.forEach((line, index) => (pinned(line) ? kept.push({ index, line }) : clipped.push({ index, line })));
+  // The pinned lines occupy their own rows and the marker one more: the rest holds the tail.
+  const room = Math.max(1, budget - kept.length - 1);
+  const tail = clipped.slice(-room);
+  const order = [...kept, ...tail].sort((left, right) => left.index - right.index);
+  const hidden = clipped.length - tail.length;
+  return hidden === 0 ? order.map((item) => item.line) : [`… ${hidden} lines above`, ...order.map((item) => item.line)];
 }
 
 /**
