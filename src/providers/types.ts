@@ -108,10 +108,33 @@ export type ErrorClass =
   | "network_timeout"
   | "invalid_request";
 
+/** Fase de timeout de uma chamada de provider (#475/#519). */
+export type TimeoutPhase = "headers" | "chunk" | "total";
+
+/** Resultado observável de uma tentativa de provider (audit `provider.attempt`). */
+export interface ProviderAttempt {
+  attempt: number;
+  durationMs: number;
+  outcome: "ok" | "error";
+  errorClass?: ErrorClass;
+  phase?: TimeoutPhase;
+}
+
+export type ProviderAttemptObserver = (event: ProviderAttempt) => void;
+
 /** Erro classificado de provider; `status` é o HTTP status quando há resposta. */
 export class ProviderError extends Error {
   errClass: ErrorClass;
   status?: number;
+  /** Fase que estourou quando `errClass` é `network_timeout`. */
+  phase?: TimeoutPhase;
+  /**
+   * O provider já esgotou as tentativas internas para esta classe. O fallback
+   * não repete a chamada: sem isso, 3 tentativas internas viram 9 chamadas.
+   */
+  retryExhausted = false;
+  /** Piso de espera antes de retentar (ex.: rede inalcançável); em ms. */
+  retryFloorMs?: number;
 
   constructor(errClass: ErrorClass, message: string, status?: number) {
     super(message);

@@ -39,8 +39,10 @@ interface ProviderConfigBase {
   maxRetries?: number;
   /** Base do backoff linear entre retries em ms (C6). Default 1000. */
   retryBackoffMs?: number;
-  /** Timeout de rede por tentativa em ms; default 120000 (I-09). */
+  /** Espera por conexão + cabeçalhos + primeiro byte em ms; default 300000 (I-09). */
   timeoutMs?: number;
+  /** Silêncio máximo entre chunks do stream em ms; default 900000 (#475). */
+  chunkTimeoutMs?: number;
   /** Teto total opcional de uma chamada com streaming em ms; ausente = sem teto (#519). */
   streamTimeoutMs?: number;
 }
@@ -716,6 +718,7 @@ function validateProvider(name: string, value: unknown): ProviderConfig {
     ...(raw.maxRetries === undefined ? {} : { maxRetries: expectNonNegativeInteger(raw.maxRetries, `${field}.maxRetries`) }),
     ...(raw.retryBackoffMs === undefined ? {} : { retryBackoffMs: expectPositiveInteger(raw.retryBackoffMs, `${field}.retryBackoffMs`) }),
     ...(raw.timeoutMs === undefined ? {} : { timeoutMs: expectPositiveInteger(raw.timeoutMs, `${field}.timeoutMs`) }),
+    ...(raw.chunkTimeoutMs === undefined ? {} : { chunkTimeoutMs: expectPositiveInteger(raw.chunkTimeoutMs, `${field}.chunkTimeoutMs`) }),
     ...(raw.streamTimeoutMs === undefined ? {} : { streamTimeoutMs: expectPositiveInteger(raw.streamTimeoutMs, `${field}.streamTimeoutMs`) }),
   };
 
@@ -2111,7 +2114,7 @@ const PRICE_KEYS: readonly string[] = ["inputPerM", "outputPerM", "fonte", "veri
 const QUOTA_KEYS: readonly string[] = ["dailyTokens", "monthlyCostUsd"];
 const PROVIDER_COMMON_KEYS: readonly string[] = [
   "kind", "name", "quotaDomain", "headers", "priority", "fallback",
-  "maxRetries", "retryBackoffMs", "timeoutMs", "streamTimeoutMs",
+  "maxRetries", "retryBackoffMs", "timeoutMs", "chunkTimeoutMs", "streamTimeoutMs",
 ];
 const OPENAI_PROVIDER_KEYS: readonly string[] = [...PROVIDER_COMMON_KEYS, "baseUrl", "credentialRef"];
 const CODEX_PROVIDER_KEYS: readonly string[] = [...PROVIDER_COMMON_KEYS, "credentialsPath", "baseUrl"];

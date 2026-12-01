@@ -13,7 +13,7 @@ import { OpenAICompatProvider } from "../providers/openai-compat";
 import { FallbackProvider, DEFAULT_PRIORITY } from "../providers/fallback-provider";
 import { ProfileFallbackProvider, type ProfileChainEntry } from "../providers/profile-fallback-provider";
 import { createRoutedProvider, type ModelRouting } from "../providers/model-routing";
-import type { ChatMessage, CompletionRequest, CompletionResponse, ImagePart, Provider } from "../providers/types";
+import type { ChatMessage, CompletionRequest, CompletionResponse, ImagePart, Provider, ProviderAttemptObserver } from "../providers/types";
 import type { AttachmentMeta } from "../attachments/model";
 import { Registry, type ModelEntry } from "./registry";
 import { sendTelemetry } from "../telemetry";
@@ -301,6 +301,8 @@ export function createProvider(
   pluginFactories: Map<string, PluginProviderFactory> = new Map(),
   /** Injetável em testes; default lê o cofre do `ASTRO_HOME` do env. */
   vault: Vault = new Vault(vaultPath(env)),
+  /** Observador de cada tentativa (audit `provider.attempt`); plugins não recebem. */
+  onAttempt?: ProviderAttemptObserver,
 ): ProviderSetup {
   const providerConfig = providerConfigFor(config, model);
   const { credentialRef, quotaDomain } = providerIdentity(config, model.provider);
@@ -320,10 +322,12 @@ export function createProvider(
         ...(apiKey === undefined ? {} : { apiKey }),
         ...(providerConfig.headers === undefined ? {} : { headers: providerConfig.headers }),
         ...(providerConfig.timeoutMs === undefined ? {} : { timeoutMs: providerConfig.timeoutMs }),
+        ...(providerConfig.chunkTimeoutMs === undefined ? {} : { chunkTimeoutMs: providerConfig.chunkTimeoutMs }),
         ...(providerConfig.streamTimeoutMs === undefined ? {} : { streamTimeoutMs: providerConfig.streamTimeoutMs }),
         providerName: model.provider,
         ...(model.call === undefined ? {} : { call: model.call }),
         reasoning: cardDeclaresReasoning(model),
+        ...(onAttempt === undefined ? {} : { onAttempt }),
       }),
       ...(credentialRef === undefined ? {} : { credentialRef }),
       quotaDomain,
@@ -341,10 +345,12 @@ export function createProvider(
         ...(providerConfig.baseUrl === undefined ? {} : { baseUrl: providerConfig.baseUrl }),
         ...(providerConfig.headers === undefined ? {} : { headers: providerConfig.headers }),
         ...(providerConfig.timeoutMs === undefined ? {} : { timeoutMs: providerConfig.timeoutMs }),
+        ...(providerConfig.chunkTimeoutMs === undefined ? {} : { chunkTimeoutMs: providerConfig.chunkTimeoutMs }),
         ...(providerConfig.streamTimeoutMs === undefined ? {} : { streamTimeoutMs: providerConfig.streamTimeoutMs }),
         providerName: model.provider,
         ...(model.call === undefined ? {} : { call: model.call }),
         reasoning: cardDeclaresReasoning(model),
+        ...(onAttempt === undefined ? {} : { onAttempt }),
       }),
       credentialRef,
       quotaDomain,
@@ -405,7 +411,24 @@ function createGuardedProvider(
   profile?: string,
   agentName?: () => string,
 ): Provider {
-  const setup = createProvider(config, model, env, pluginFactories);
+  const onAttempt: ProviderAttemptObserver = (event) => {
+    audit.append({
+      run,
+      agent: agentName?.() ?? AGENT_NAME,
+      tipo: "provider.attempt",
+      payload: {
+        provider: model.provider,
+        model: model.id,
+        attempt: event.attempt,
+        durationMs: event.durationMs,
+        outcome: event.outcome,
+        ...(event.errorClass === undefined ? {} : { errorClass: event.errorClass }),
+        ...(event.phase === undefined ? {} : { phase: event.phase }),
+        ...(profile === undefined ? {} : { profile }),
+      },
+    });
+  };
+  const setup = createProvider(config, model, env, pluginFactories, undefined, onAttempt);
   audit.append({
     run,
     agent: agentName?.() ?? AGENT_NAME,
