@@ -14,16 +14,20 @@ Symbols: `ttyTermsAsk` in `src/terms.ts`, `ttyShellConsentAsk` in `src/shell-con
 |---|---|
 | New screen | `src/tui/consent-screen.tsx`, one screen for terms, shell consent and folder trust, with the logo (F6) |
 | Source | `TERMS_LINES` stays the single source of the terms text |
-| Gate order | terms run before any write (config, session, state) |
+| Gate order | terms accepted before the first write of anything (config, session, state, vault) — S1b §3 order applies: terms → profile → provider → model → key |
 | No TTY | identical behaviour: `TERMS_UNATTENDED_NOTICE`, no accept |
 | `/terms` | the TUI command uses the same screen |
-| Keys | Enter accepts, Esc declines, any other key is ignored |
+| Terms keys | only the empty line (Enter) accepts; space, any other answer and EOF decline and exit without writing config, session or state (`termsChoice`) |
+| Shell consent keys | only the empty line (Enter) accepts; anything else declines, writes nothing and leaves the shell off for the session (`shellConsentChoice`) |
+| Trust keys | unchanged `[s/N]`: only `s`, `sim`, `y` or `yes` trusts the folder; Enter does not trust and deny stays the default (I-11) |
 
 RED:
 
 1. Without a TTY nothing changes (base: `tests/tui-terms-boot.test.ts`).
-2. Enter accepts, Esc declines, other keys do not accept.
-3. The terms text renders once and comes from `TERMS_LINES`.
+2. Terms: Enter accepts, any other answer (including space and EOF) declines without writing.
+3. Shell consent: Enter accepts, anything else declines and the shell stays off.
+4. Trust: Enter does not trust the folder; only `s`/`y` does.
+5. The terms text renders once and comes from `TERMS_LINES`.
 
 Acceptance: tests green and a manual pass in a pseudo-terminal (`script`).
 
@@ -37,7 +41,7 @@ Symbols: `WizardIO` in `src/chat/provider-wizard.ts`, `runSetup` and `ttySetupIO
 |---|---|
 | New screen | `src/tui/setup-screen.tsx` implements `WizardIO` |
 | Flow logic | unchanged in `src/chat/setup.ts`; only the IO is replaced |
-| Position | the wizard keeps its place before `ensureFirstRun`/config read (S1b §6) |
+| Position | the wizard keeps its place before `ensureFirstRun` and before the first write (S1b §6) |
 | Third flow | none; `src/tui/provider-screen.tsx` keeps owning the provider screens |
 | No TTY | no question, no write, one notice line |
 | Reopen | `astro setup` reopens the wizard; `--yes` accepts defaults |

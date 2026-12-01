@@ -19,10 +19,10 @@ predictable place. No step, round or tool counter in any state.
    Afterwards the screen is content; no permanent header repeats the model.
 2. **The conversation is text, not a box.** No border, no gutter, no right-aligned column.
    Selecting with the mouse and pasting into an issue must yield clean text.
-   Exceção (D1, #719): blocos de execução — `run_command`, `write_file`, `edit` e o `!cmd` do
-   usuário — podem usar contêiner com borda, porque carregam comando e saída e precisam de
-   limite de altura e de marcador de corte. A mensagem do usuário segue sem caixa: barra de
-   acento na coluna 0 e texto em negrito.
+   Exceção (D1, #719): blocos de execução — `run_command`, `write_file`, `edit` e o `!cmd`
+   do usuário — podem usar contêiner com borda, porque carregam comando e saída e precisam
+   de limite de altura e de marcador de corte. A mensagem do usuário segue sem caixa: barra
+   de acento na coluna 0 e texto em negrito.
 3. **State lives in the footer.** Activity, composer and context line keep the same
    position on every frame, so the eye never searches.
 
@@ -37,11 +37,11 @@ zone 4  status       one dim line: model · mode · cost (control only)
 
 Zone 1 is `<Static>`: nothing above the streaming line ever moves.
 
-Zone 2 is confirmed as **one line**: `▸ thinking · 3.2s` or `▸ responding`, never a multi-line
-box. The live content of the answer and of the reasoning belongs to the timeline in zone 1,
-not to an extra zone, so each content appears in exactly one place (#719). The live area is
-capped by the terminal height minus the reserve for composer, footer and toasts; a clipped
-block carries one `… N lines above` marker.
+A zona 2 continua **uma linha só**: `▸ thinking · 3.2s` ou `▸ responding`, nunca um box de
+várias linhas. O conteúdo vivo da resposta e do raciocínio pertence à timeline da zona 1,
+não a uma zona extra, então cada conteúdo aparece em um lugar só (#719). A área viva é
+limitada pela altura do terminal menos a reserva de composer, rodapé e toasts; um bloco
+cortado carrega um único marcador `… N lines above`.
 
 ## 4. Turn model
 
@@ -98,9 +98,9 @@ are not progress counters.
 | 60–79 | full width, 2-column indent | durations hidden, model shortened to last segment |
 | <60 | full width, no indent | logo becomes the single word `ASTRO`, truncation keeps the tail (file name) |
 
-The logo is a five-row lockup (D4, #719): emblem and the wordmark `ASTRO` share one baseline
-and are drawn on a pixel grid with the half-blocks `▀ ▄ █`, all ASCII-safe for Windows
-terminals. Below 60 columns only the word `ASTRO` is drawn.
+O logo é um lockup de cinco linhas (D4, #719): emblema e a palavra `ASTRO` dividem a mesma
+linha de base e são desenhados numa grade de pixels com os meios-blocos `▀ ▄ █`, todos
+seguros para terminais Windows. Abaixo de 60 colunas só a palavra `ASTRO` é desenhada.
 Nothing is centered by terminal width alone; centering is computed from the measured logo
 width so a 60-column window never wraps it.
 
@@ -133,8 +133,8 @@ exit · `!cmd` shell · `/` commands. No new binding outside this list; all of t
 
 - [ ] Snapshots at 120, 80 and 60 columns for the six states.
 - [ ] Property test: no rendered line exceeds the given width, for widths 40–200.
-- [ ] Live area capped: with rows = 40, 200 reasoning lines keep the live area under 40 rows
-      and a simulated stream of 300 deltas never clears the whole screen (#719).
+- [ ] Área viva limitada: com rows = 40, 200 linhas de raciocínio mantêm a área viva abaixo
+      de 40 linhas e um stream simulado de 300 deltas nunca limpa a tela inteira (#719).
 - [ ] No rendered state contains a step, round or tool counter (asserted on the rendered
       output, not on the source).
 - [ ] A turn with 3 tools shows each line moving `running → ok/failed` without reflow above.

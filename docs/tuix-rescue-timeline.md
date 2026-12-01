@@ -15,7 +15,7 @@ Symbol: `renderTimelineZones` in `src/tui/timeline.ts`, the live area join in `s
 | Item | Rule |
 |---|---|
 | Cap | live reasoning and answer show the last N rows, N = terminal rows minus the reserve for composer, footer and toasts |
-| Marker | a clipped block carries one marker, `… N lines above`, never one per line |
+| Marker | a clipped block carries one marker, `… N lines above` (the same marker F7 uses for a tool body), never one per line |
 | No contract change | `renderTimeline(view, width)` stays pure; the cap takes the available height as data, not a TTY read |
 
 RED:

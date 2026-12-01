@@ -14,8 +14,8 @@ Symbols: the tool case of the entry renderer in `src/tui/timeline.ts`, the shell
 |---|---|
 | Container | `run_command`, `write_file`, `edit` and user `!cmd` render inside a border; read tools stay one line |
 | Header | `$ command` in full, wrapped, never clipped; status and duration at the end |
-| Body | height-capped, `… N lines hidden` marker; `ctrl+o` expands the whole body |
-| Redaction | block content crosses `sanitizeBlockText` before measurement (I-03) |
+| Body | height-capped with one `… N lines above` marker; `ctrl+o` expands the whole body |
+| Redaction | block content crosses `sanitizeBlockText` before measurement, per ADR-0035 (I-03) |
 
 Split: two PRs, first the tool container, then the `!cmd` shell entry and the expansion key.
 
@@ -23,7 +23,7 @@ RED:
 
 1. A 200-character command renders whole inside the container.
 2. A 500-line output shows the cap and the marker.
-3. A secret in the output is redacted in the expanded block.
+3. A secret in the output is redacted in the expanded block (I-03, ADR-0035).
 4. A read tool still renders one line.
 
 Acceptance: tests green; snapshots at 60, 80 and 120.
