@@ -18,7 +18,6 @@ import type { ShellRule } from "../tools/shell-policy";
 import type { Tool } from "../tools/types";
 import type {
   CompleteParentExecutionSnapshot,
-  ParentExecutionSnapshot,
   SubagentBudgetSnapshot,
   SubagentGenerationScope,
 } from "./types";
@@ -75,6 +74,92 @@ const rules = (value: unknown): value is readonly ShellRule[] => Array.isArray(v
 const object = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const pathsValid = (value: unknown): boolean => object(value) && typeof value.ledger === "string" && typeof value.audit === "string";
 
+const INVALID = Symbol("subagent.invalid");
+const invalidValue = <T,>(): T => INVALID as T;
+
+function normalizeStringArray(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) return invalidValue();
+  const length = value.length;
+  const result: unknown[] = [];
+  for (let index = 0; index < length; index += 1) result.push(value[index]);
+  return result as readonly string[];
+}
+
+function normalizeBudget(value: unknown): SubagentBudgetSnapshot | undefined {
+  if (value === undefined) return undefined;
+  if (!object(value)) return invalidValue();
+  const limitUsd = value.limitUsd;
+  const hardCeilingUsd = value.hardCeilingUsd;
+  return { limitUsd, ...(hardCeilingUsd === undefined ? {} : { hardCeilingUsd }) } as SubagentBudgetSnapshot;
+}
+
+function normalizePaths(value: unknown): { ledger: string; audit: string } {
+  if (!object(value)) return invalidValue();
+  const ledger = value.ledger;
+  const audit = value.audit;
+  return { ledger, audit } as { ledger: string; audit: string };
+}
+
+function normalizeRules(value: unknown): readonly ShellRule[] {
+  if (!Array.isArray(value)) return invalidValue();
+  const length = value.length;
+  const result: (ShellRule | typeof INVALID)[] = [];
+  for (let index = 0; index < length; index += 1) {
+    const rule = value[index];
+    if (!object(rule)) {
+      result.push(INVALID);
+      continue;
+    }
+    const match = rule.match;
+    const effect = rule.effect;
+    result.push({ match, effect } as ShellRule);
+  }
+  return result as readonly ShellRule[];
+}
+
+function normalizeShell(value: unknown): CompleteParentExecutionSnapshot["shell"] {
+  if (!object(value)) return invalidValue();
+  const mode = value.mode;
+  const sandbox = value.sandbox;
+  const rules = normalizeRules(value.rules);
+  const approvals = normalizeRules(value.approvals);
+  const externalDirectory = value.externalDirectory;
+  return {
+    mode, sandbox, rules, approvals,
+    ...(externalDirectory === undefined ? {} : { externalDirectory }),
+  } as CompleteParentExecutionSnapshot["shell"];
+}
+
+function normalizeSnapshot(input: CompleteParentExecutionSnapshot): CompleteParentExecutionSnapshot {
+  if (!object(input)) invalid();
+  const run = input.run;
+  const agent = input.agent;
+  const cwd = input.cwd;
+  const model = input.model;
+  const profile = input.profile;
+  const allow = normalizeStringArray(input.allow);
+  const ceiling = normalizeStringArray(input.ceiling);
+  const permission = input.permission;
+  const permissionMode = input.permissionMode;
+  const maxSteps = input.maxSteps;
+  const maxTurns = input.maxTurns;
+  const maxRoundsPerTurn = input.maxRoundsPerTurn;
+  const approvalTimeoutMs = input.approvalTimeoutMs;
+  const outputLimitTokens = input.outputLimitTokens;
+  const budget = normalizeBudget(input.budget);
+  const protectedPaths = normalizeStringArray(input.protectedPaths);
+  const secretEnvNames = normalizeStringArray(input.secretEnvNames);
+  const allowCritical = normalizeStringArray(input.allowCritical);
+  const allowSensitive = normalizeStringArray(input.allowSensitive);
+  const paths = normalizePaths(input.paths);
+  const shell = normalizeShell(input.shell);
+  return {
+    run, agent, cwd, model, ...(profile === undefined ? {} : { profile }), allow, ceiling, permission, permissionMode,
+    maxSteps, maxTurns, maxRoundsPerTurn, approvalTimeoutMs, outputLimitTokens,
+    ...(budget === undefined ? {} : { budget }), protectedPaths, secretEnvNames, allowCritical, allowSensitive, paths, shell,
+  } as CompleteParentExecutionSnapshot;
+}
+
 function budgetValid(value: SubagentBudgetSnapshot | undefined): boolean {
   if (value === undefined) return true;
   if (!object(value)) return false;
@@ -112,28 +197,33 @@ const resolvedPaths = (cwd: string, paths: { ledger: string; audit: string }) =>
   ledger: resolvePath(cwd, paths.ledger), audit: resolvePath(cwd, paths.audit),
 });
 
+function guarded<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    let classified = false;
+    try { classified = error instanceof SubagentCatalogError; } catch { /* revoked proxies are not classifiable */ }
+    if (classified) throw error;
+    throw new SubagentCatalogError("invalid_request", "incomplete or invalid subagent catalog scope");
+  }
+}
+
 export function captureParentExecutionSnapshot(input: CompleteParentExecutionSnapshot): CompleteParentExecutionSnapshot {
-  assertComplete(input);
-  const paths = resolvedPaths(input.cwd, input.paths);
-  return deepFreeze({
-    run: input.run, agent: input.agent, cwd: input.cwd, model: input.model,
-    ...(input.profile === undefined ? {} : { profile: input.profile }),
-    allow: [...input.allow], ceiling: [...input.ceiling], permission: input.permission, permissionMode: input.permissionMode,
-    maxSteps: input.maxSteps, maxTurns: input.maxTurns, maxRoundsPerTurn: input.maxRoundsPerTurn,
-    approvalTimeoutMs: input.approvalTimeoutMs, outputLimitTokens: input.outputLimitTokens,
-    ...(input.budget === undefined ? {} : { budget: {
-      limitUsd: input.budget.limitUsd,
-      ...(input.budget.hardCeilingUsd === undefined ? {} : { hardCeilingUsd: input.budget.hardCeilingUsd }),
-    } }),
-    protectedPaths: unique([...absolute(input.cwd, input.protectedPaths), paths.ledger, paths.audit]),
-    secretEnvNames: unique(input.secretEnvNames), allowCritical: unique(input.allowCritical), allowSensitive: unique(input.allowSensitive),
-    paths,
-    shell: {
-      mode: input.shell.mode, sandbox: input.shell.sandbox,
-      rules: input.shell.rules.map((rule) => ({ match: rule.match, effect: rule.effect })),
-      approvals: input.shell.approvals.map((rule) => ({ match: rule.match, effect: rule.effect })),
-      ...(input.shell.externalDirectory === undefined ? {} : { externalDirectory: input.shell.externalDirectory }),
-    },
+  return guarded(() => {
+    const normalized = normalizeSnapshot(input);
+    assertComplete(normalized);
+    const paths = resolvedPaths(normalized.cwd, normalized.paths);
+    return deepFreeze({
+      run: normalized.run, agent: normalized.agent, cwd: normalized.cwd, model: normalized.model,
+      ...(normalized.profile === undefined ? {} : { profile: normalized.profile }),
+      allow: [...normalized.allow], ceiling: [...normalized.ceiling], permission: normalized.permission, permissionMode: normalized.permissionMode,
+      maxSteps: normalized.maxSteps, maxTurns: normalized.maxTurns, maxRoundsPerTurn: normalized.maxRoundsPerTurn,
+      approvalTimeoutMs: normalized.approvalTimeoutMs, outputLimitTokens: normalized.outputLimitTokens,
+      ...(normalized.budget === undefined ? {} : { budget: normalized.budget }),
+      protectedPaths: unique([...absolute(normalized.cwd, normalized.protectedPaths), paths.ledger, paths.audit]),
+      secretEnvNames: unique(normalized.secretEnvNames), allowCritical: unique(normalized.allowCritical), allowSensitive: unique(normalized.allowSensitive),
+      paths, shell: normalized.shell,
+    });
   });
 }
 
@@ -194,14 +284,64 @@ function minimumBudget(...values: (SubagentBudgetSnapshot | undefined)[]): Subag
   return { limitUsd, ...(hardCeilingUsd === undefined ? {} : { hardCeilingUsd }) };
 }
 
-function validateOriginal(original: SubagentGenerationScope | undefined): void {
-  if (original === undefined) return;
+function normalizeModelRouting(value: unknown): AgentEntry["modelRouting"] {
+  if (value === undefined) return undefined;
+  if (!object(value)) return invalidValue();
+  const cheapModel = value.cheapModel;
+  const strongModel = value.strongModel;
+  return {
+    ...(cheapModel === undefined ? {} : { cheapModel }),
+    ...(strongModel === undefined ? {} : { strongModel }),
+  } as AgentEntry["modelRouting"];
+}
+
+function normalizeTarget(target: (AgentEntry & TargetConstraints) | undefined): (AgentEntry & TargetConstraints) | undefined {
+  if (target === undefined) return undefined;
+  if (!object(target)) invalid();
+  const model = target.model;
+  const profile = target.profile;
+  const maxSteps = target.maxSteps;
+  const tools = target.tools === undefined ? undefined : normalizeStringArray(target.tools);
+  const permission = target.permission;
+  const systemPrompt = target.systemPrompt;
+  const modelRouting = normalizeModelRouting(target.modelRouting);
+  const permissionMode = target.permissionMode;
+  const maxTurns = target.maxTurns;
+  const maxRoundsPerTurn = target.maxRoundsPerTurn;
+  const approvalTimeoutMs = target.approvalTimeoutMs;
+  const outputLimitTokens = target.outputLimitTokens;
+  const budget = normalizeBudget(target.budget);
+  const protectedPaths = target.protectedPaths === undefined ? undefined : normalizeStringArray(target.protectedPaths);
+  const secretEnvNames = target.secretEnvNames === undefined ? undefined : normalizeStringArray(target.secretEnvNames);
+  const allowCritical = target.allowCritical === undefined ? undefined : normalizeStringArray(target.allowCritical);
+  const allowSensitive = target.allowSensitive === undefined ? undefined : normalizeStringArray(target.allowSensitive);
+  const paths = target.paths === undefined ? undefined : normalizePaths(target.paths);
+  return {
+    model, ...(profile === undefined ? {} : { profile }), ...(maxSteps === undefined ? {} : { maxSteps }),
+    ...(tools === undefined ? {} : { tools }), ...(permission === undefined ? {} : { permission }),
+    ...(systemPrompt === undefined ? {} : { systemPrompt }), ...(modelRouting === undefined ? {} : { modelRouting }),
+    ...(permissionMode === undefined ? {} : { permissionMode }), ...(maxTurns === undefined ? {} : { maxTurns }),
+    ...(maxRoundsPerTurn === undefined ? {} : { maxRoundsPerTurn }), ...(approvalTimeoutMs === undefined ? {} : { approvalTimeoutMs }),
+    ...(outputLimitTokens === undefined ? {} : { outputLimitTokens }), ...(budget === undefined ? {} : { budget }),
+    ...(protectedPaths === undefined ? {} : { protectedPaths }), ...(secretEnvNames === undefined ? {} : { secretEnvNames }),
+    ...(allowCritical === undefined ? {} : { allowCritical }), ...(allowSensitive === undefined ? {} : { allowSensitive }),
+    ...(paths === undefined ? {} : { paths }),
+  } as AgentEntry & TargetConstraints;
+}
+
+function normalizeOriginal(original: SubagentGenerationScope | undefined): { snapshot: CompleteParentExecutionSnapshot; usage: SubagentGenerationScope["usage"] } | undefined {
+  if (original === undefined) return undefined;
   if (!object(original)) invalid();
-  assertComplete(original.snapshot as CompleteParentExecutionSnapshot);
-  if (!object(original.usage)) invalid();
-  const usage = original.usage;
+  const snapshot = captureParentExecutionSnapshot(original.snapshot as CompleteParentExecutionSnapshot);
+  const usageInput = original.usage;
+  if (!object(usageInput)) invalid();
+  const usage = {
+    steps: usageInput.steps, turns: usageInput.turns,
+    rounds: usageInput.rounds, costUsd: usageInput.costUsd,
+  };
   if (!nonNegative(usage.steps) || !nonNegative(usage.turns) || !nonNegative(usage.rounds) || !nonNegative(usage.costUsd)
     || !Number.isInteger(usage.steps) || !Number.isInteger(usage.turns) || !Number.isInteger(usage.rounds)) invalid();
+  return { snapshot, usage };
 }
 
 function validateTarget(target: (AgentEntry & TargetConstraints) | undefined): void {
@@ -227,61 +367,59 @@ function validateTarget(target: (AgentEntry & TargetConstraints) | undefined): v
 }
 
 export function resolveSubagentAgent(name: string, registry: SubagentCatalogRegistry): SubagentResolvedAgent {
-  assertComplete(registry.parent);
-  validateOriginal(registry.original);
-  const configured = registry.getAgent(name);
-  if (configured === undefined && name !== "general" && name !== "explore") fail("unknown_agent", "unknown subagent agent");
-  const parent = captureParentExecutionSnapshot(registry.parent);
-  const original = registry.original === undefined ? undefined : captureParentExecutionSnapshot(registry.original.snapshot as CompleteParentExecutionSnapshot);
-  const target = configured as (AgentEntry & TargetConstraints) | undefined;
-  validateTarget(target);
-  const role = name === "explore" ? EXPLORE : GENERAL;
-  const requested = target?.tools ?? role;
-  const trusted = trustedTools(registry.tools);
-  const allowed = intersect([role, requested, parent.allow, parent.ceiling, ...(original === undefined ? [] : [original.allow, original.ceiling]), [...trusted]]);
-  const tools = role.filter((tool) => allowed.includes(tool));
-  const usage = registry.original?.usage ?? { steps: 0, turns: 0, rounds: 0, costUsd: 0 };
-  const maxSteps = remaining(minNumber(parent.maxSteps, target?.maxSteps, original?.maxSteps) ?? 1, usage.steps);
-  const maxTurns = remainingLimit(minLimit(parent.maxTurns, target?.maxTurns, original?.maxTurns) ?? "unlimited", usage.turns);
-  const maxRoundsPerTurn = remainingLimit(minLimit(parent.maxRoundsPerTurn, target?.maxRoundsPerTurn, original?.maxRoundsPerTurn) ?? "unlimited", usage.rounds);
-  const approvalTimeoutMs = minTimeout(parent.approvalTimeoutMs, target?.approvalTimeoutMs, original?.approvalTimeoutMs) ?? 0;
-  const outputLimitTokens = minNumber(parent.outputLimitTokens, target?.outputLimitTokens, original?.outputLimitTokens) ?? 1;
-  const budget = minimumBudget(parent.budget, target?.budget, original?.budget);
-  const remainingBudget = budget === undefined ? undefined : {
-    limitUsd: budget.limitUsd === null ? null : remaining(budget.limitUsd, usage.costUsd),
-    ...(budget.hardCeilingUsd === undefined ? {} : { hardCeilingUsd: remaining(budget.hardCeilingUsd, usage.costUsd) }),
-  };
-  const model = target?.model ?? original?.model ?? parent.model;
-  const profile = target?.profile ?? (target === undefined ? original?.profile ?? parent.profile : undefined);
-  const paths = parent.paths;
-  const protectedPaths = unique([
-    ...parent.protectedPaths, ...(target?.protectedPaths === undefined ? [] : absolute(parent.cwd, target.protectedPaths)),
-    ...(original?.protectedPaths ?? []), paths.ledger, paths.audit,
-    ...(target?.paths === undefined ? [] : Object.values(resolvedPaths(parent.cwd, target.paths))),
-    ...(original === undefined ? [] : [original.paths.ledger, original.paths.audit]),
-  ]);
-  const allowCritical = intersect([
-    parent.allowCritical, ...(target?.allowCritical === undefined ? [] : [target.allowCritical]),
-    ...(original === undefined ? [] : [original.allowCritical]),
-  ]);
-  const execution: CompleteParentExecutionSnapshot = {
-    run: parent.run, agent: parent.agent, cwd: parent.cwd, model,
-    ...(profile === undefined ? {} : { profile }), allow: tools, ceiling: tools,
-    permission: "read-only", permissionMode: minMode(parent.permissionMode, target?.permissionMode, original?.permissionMode),
-    maxSteps, maxTurns, maxRoundsPerTurn, approvalTimeoutMs, outputLimitTokens,
-    ...(remainingBudget === undefined ? {} : { budget: remainingBudget }), protectedPaths,
-    secretEnvNames: unique([...parent.secretEnvNames, ...(target?.secretEnvNames ?? []), ...(original?.secretEnvNames ?? [])]),
-    allowCritical,
-    allowSensitive: unique([...parent.allowSensitive, ...(target?.allowSensitive ?? []), ...(original?.allowSensitive ?? [])]),
-    paths, shell: { mode: "off", sandbox: false, rules: [], approvals: [] },
-  };
-  return deepFreeze({
-    model, ...(profile === undefined ? {} : { profile }), maxSteps, tools, permission: "read-only" as const,
-    ...(target?.systemPrompt === undefined ? {} : { systemPrompt: target.systemPrompt }),
-    ...(target?.modelRouting === undefined ? {} : { modelRouting: {
-      ...(target.modelRouting.cheapModel === undefined ? {} : { cheapModel: target.modelRouting.cheapModel }),
-      ...(target.modelRouting.strongModel === undefined ? {} : { strongModel: target.modelRouting.strongModel }),
-    } }),
-    execution,
+  return guarded(() => {
+    const parent = captureParentExecutionSnapshot(registry.parent);
+    const original = normalizeOriginal(registry.original);
+    const configured = registry.getAgent(name);
+    if (configured === undefined && name !== "general" && name !== "explore") fail("unknown_agent", "unknown subagent agent");
+    const target = normalizeTarget(configured);
+    validateTarget(target);
+    const originalSnapshot = original?.snapshot;
+    const role = name === "explore" ? EXPLORE : GENERAL;
+    const requested = target?.tools ?? role;
+    const trusted = trustedTools(registry.tools);
+    const allowed = intersect([role, requested, parent.allow, parent.ceiling, ...(originalSnapshot === undefined ? [] : [originalSnapshot.allow, originalSnapshot.ceiling]), [...trusted]]);
+    const tools = role.filter((tool) => allowed.includes(tool));
+    const usage = original?.usage ?? { steps: 0, turns: 0, rounds: 0, costUsd: 0 };
+    const maxSteps = remaining(minNumber(parent.maxSteps, target?.maxSteps, originalSnapshot?.maxSteps) ?? 1, usage.steps);
+    const maxTurns = remainingLimit(minLimit(parent.maxTurns, target?.maxTurns, originalSnapshot?.maxTurns) ?? "unlimited", usage.turns);
+    const maxRoundsPerTurn = remainingLimit(minLimit(parent.maxRoundsPerTurn, target?.maxRoundsPerTurn, originalSnapshot?.maxRoundsPerTurn) ?? "unlimited", usage.rounds);
+    const approvalTimeoutMs = minTimeout(parent.approvalTimeoutMs, target?.approvalTimeoutMs, originalSnapshot?.approvalTimeoutMs) ?? 0;
+    const outputLimitTokens = minNumber(parent.outputLimitTokens, target?.outputLimitTokens, originalSnapshot?.outputLimitTokens) ?? 1;
+    const budget = minimumBudget(parent.budget, target?.budget, originalSnapshot?.budget);
+    const remainingBudget = budget === undefined ? undefined : {
+      limitUsd: budget.limitUsd === null ? null : remaining(budget.limitUsd, usage.costUsd),
+      ...(budget.hardCeilingUsd === undefined ? {} : { hardCeilingUsd: remaining(budget.hardCeilingUsd, usage.costUsd) }),
+    };
+    const model = target?.model ?? originalSnapshot?.model ?? parent.model;
+    const profile = target?.profile ?? (target === undefined ? originalSnapshot?.profile ?? parent.profile : undefined);
+    const paths = parent.paths;
+    const protectedPaths = unique([
+      ...parent.protectedPaths, ...(target?.protectedPaths === undefined ? [] : absolute(parent.cwd, target.protectedPaths)),
+      ...(originalSnapshot?.protectedPaths ?? []), paths.ledger, paths.audit,
+      ...(target?.paths === undefined ? [] : Object.values(resolvedPaths(parent.cwd, target.paths))),
+      ...(originalSnapshot === undefined ? [] : [originalSnapshot.paths.ledger, originalSnapshot.paths.audit]),
+    ]);
+    const allowCritical = intersect([
+      parent.allowCritical, ...(target?.allowCritical === undefined ? [] : [target.allowCritical]),
+      ...(originalSnapshot === undefined ? [] : [originalSnapshot.allowCritical]),
+    ]);
+    const execution: CompleteParentExecutionSnapshot = {
+      run: parent.run, agent: parent.agent, cwd: parent.cwd, model,
+      ...(profile === undefined ? {} : { profile }), allow: tools, ceiling: tools,
+      permission: "read-only", permissionMode: minMode(parent.permissionMode, target?.permissionMode, originalSnapshot?.permissionMode),
+      maxSteps, maxTurns, maxRoundsPerTurn, approvalTimeoutMs, outputLimitTokens,
+      ...(remainingBudget === undefined ? {} : { budget: remainingBudget }), protectedPaths,
+      secretEnvNames: unique([...parent.secretEnvNames, ...(target?.secretEnvNames ?? []), ...(originalSnapshot?.secretEnvNames ?? [])]),
+      allowCritical,
+      allowSensitive: unique([...parent.allowSensitive, ...(target?.allowSensitive ?? []), ...(originalSnapshot?.allowSensitive ?? [])]),
+      paths, shell: { mode: "off", sandbox: false, rules: [], approvals: [] },
+    };
+    return deepFreeze({
+      model, ...(profile === undefined ? {} : { profile }), maxSteps, tools, permission: "read-only" as const,
+      ...(target?.systemPrompt === undefined ? {} : { systemPrompt: target.systemPrompt }),
+      ...(target?.modelRouting === undefined ? {} : { modelRouting: target.modelRouting }),
+      execution,
+    });
   });
 }

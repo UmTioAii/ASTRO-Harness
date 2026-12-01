@@ -282,6 +282,7 @@ describe("parent execution snapshot (#716)", () => {
         Object.defineProperty(input.shell[field][0], member, { get(): never { throw new TypeError(canary); } });
         await expectInvalid(() => captureParentExecutionSnapshot(input));
       }
+      const input = parent();
       Object.defineProperty(input.shell[field], "0", { get(): never { throw new TypeError(canary); } });
       await expectInvalid(() => captureParentExecutionSnapshot(input));
     }
