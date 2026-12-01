@@ -5,15 +5,29 @@ import { TUI_RENDER_OPTIONS, interactiveTty, runTui } from "../src/tui/run";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
+/** Installs the piped shape on both streams, shadowing the prototype getters. */
+function forceTty(stdinTty: boolean | undefined, stdoutTty: boolean | undefined): void {
+  Object.defineProperty(process.stdin, "isTTY", { value: stdinTty, configurable: true });
+  Object.defineProperty(process.stdout, "isTTY", { value: stdoutTty, configurable: true });
+}
+
+/** Drops the own properties again, so the prototype getters are back in charge. */
+function restoreTty(): void {
+  delete (process.stdin as { isTTY?: unknown }).isTTY;
+  delete (process.stdout as { isTTY?: unknown }).isTTY;
+}
+
 test("tui desliga o ctrl+c do Ink para a app decidir a saída", () => {
   expect(TUI_RENDER_OPTIONS.exitOnCtrlC).toBe(false);
 });
 
 test("o gate da TUI exige TTY nas duas streams", () => {
-  expect(interactiveTty({ stdinIsTty: true, stdoutIsTty: true })).toBe(true);
-  expect(interactiveTty({ stdinIsTty: true, stdoutIsTty: false })).toBe(false);
-  expect(interactiveTty({ stdinIsTty: false, stdoutIsTty: true })).toBe(false);
-  expect(interactiveTty({ stdinIsTty: false, stdoutIsTty: false })).toBe(false);
+  expect(interactiveTty(true, true)).toBe(true);
+  expect(interactiveTty(true, false)).toBe(false);
+  expect(interactiveTty(false, true)).toBe(false);
+  expect(interactiveTty(false, false)).toBe(false);
+  expect(interactiveTty(undefined, true)).toBe(false);
+  expect(interactiveTty(true, undefined)).toBe(false);
 });
 
 test("tui recusa stdin em pipe sem carregar a interface", async () => {
@@ -22,17 +36,14 @@ test("tui recusa stdin em pipe sem carregar a interface", async () => {
     lines.push(args.map(String).join(" "));
   });
   // The suite may run from a real terminal: force the piped shape so the gate
-  // cannot pass and park the test on the terms prompt (#721).
-  const stdinTty = process.stdin.isTTY;
-  const stdoutTty = process.stdout.isTTY;
-  Object.defineProperty(process.stdin, "isTTY", { value: false, configurable: true });
-  Object.defineProperty(process.stdout, "isTTY", { value: false, configurable: true });
+  // cannot pass and park the test on the terms prompt (#721). The own property is
+  // deleted afterwards, so the prototype getter is restored, not just its value.
+  forceTty(false, false);
   try {
     const exit = await runTui({ configPath: join(root, "astro.config.json"), cwd: root, allowMissingConfig: true });
     expect(exit).toBe(1);
   } finally {
-    Object.defineProperty(process.stdin, "isTTY", { value: stdinTty, configurable: true });
-    Object.defineProperty(process.stdout, "isTTY", { value: stdoutTty, configurable: true });
+    restoreTty();
     spy.mockRestore();
   }
   expect(lines.join("\n")).toContain("terminal interativo");

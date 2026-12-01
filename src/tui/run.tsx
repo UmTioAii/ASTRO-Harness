@@ -38,11 +38,12 @@ export const TUI_RENDER_OPTIONS = { exitOnCtrlC: false } as const;
 
 /**
  * Both streams must be a TTY: a half-TTY (typical of CI and of a piped redirect)
- * cannot drive Ink. Pure, so the gate is testable without a terminal.
+ * cannot drive Ink. `isInteractive` is the predicate `src/cli-default.ts` already uses
+ * for the same gate (#543); it is bound here under the TUI name so the two call sites
+ * cannot drift apart.
  */
-export function interactiveTty(io: { stdinIsTty: boolean; stdoutIsTty: boolean }): boolean {
-  return io.stdinIsTty && io.stdoutIsTty;
-}
+import { isInteractive } from "../cli-default";
+export const interactiveTty = isInteractive;
 
 /**
  * Abre a sessão já com o último modelo salvo — mas só quando a config não
@@ -232,7 +233,7 @@ export async function setupProvider(
 }
 
 export async function runTui(opts: RunTuiOptions): Promise<number> {
-  if (!interactiveTty({ stdinIsTty: process.stdin.isTTY === true, stdoutIsTty: process.stdout.isTTY === true })) {
+  if (!interactiveTty(process.stdin.isTTY, process.stdout.isTTY)) {
     console.error("erro: astro precisa de um terminal interativo; use `astro chat` para stdin em pipe");
     return 1;
   }
