@@ -20,7 +20,7 @@ import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, toastLine, type To
 import { STREAM_THROTTLE_MS } from "./stream";
 import { budgetSegment } from "../chat/usage";
 import { HISTORY_LIMIT, visibleWindow } from "./history";
-import { APPROVAL_TAKEOVER_ROWS, COMPOSER_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS, capLiveLines, liveAreaBudget, wrapToRows } from "./viewport";
+import { COMPOSER_ROWS, THINKING_BODY_ROWS_BOUND, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS, approvalRows, capLiveLines, liveAreaBudget, wrapToRows } from "./viewport";
 import { renderTimelineZones, type TimelineView } from "./timeline";
 import { TimelineZone } from "./timeline-zones";
 import { EntryLine, messageOf, statusOf, type Status } from "./entries";
@@ -341,10 +341,13 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   const liveRows = liveAreaBudget(rows, {
     composerLines: question === undefined
       ? COMPOSER_ROWS + Math.max(0, inputLines.length - 1) + suggestions.length
-      : APPROVAL_TAKEOVER_ROWS,
+      : approvalRows(question.text, width),
     statusLines: 1,
     toastLines: toasts.length,
-    extraLines: (turn.queued > 0 ? 1 : 0)
+    // The committed `<Static>` scrollback is never clipped (ADR-0035), so the rows it draws
+    // above the live area are chrome the budget has to count (#726).
+    extraLines: entries.length
+      + (turn.queued > 0 ? 1 : 0)
       + (turn.busy ? (showThinkingBody ? THINKING_BOX_ROWS : THINKING_BOX_COLLAPSED_ROWS) : 0)
       + (hiddenEntries > 0 ? 1 : 0),
   });

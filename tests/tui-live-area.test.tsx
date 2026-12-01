@@ -8,7 +8,7 @@ import type { ChatSession } from "../src/chat/repl";
 import type { TurnEvent } from "../src/chat/turn-events";
 import { TuiApp } from "../src/tui/app";
 import { renderTimelineZones, type TimelineView } from "../src/tui/timeline";
-import { capLiveLines, frameOverflowsViewport, liveAreaBudget, wrapToRows, APPROVAL_TAKEOVER_ROWS, COMPOSER_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS } from "../src/tui/viewport";
+import { capLiveLines, frameOverflowsViewport, liveAreaBudget, wrapToRows, approvalRows, COMPOSER_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS } from "../src/tui/viewport";
 import { TurnGate, waitFor } from "./helpers/wait";
 
 const ROWS = 40;
@@ -207,8 +207,12 @@ test("a cap with everything pinned still reports how many were dropped (#726)", 
 });
 
 test("the approval takeover is reserved so the question cannot scroll away (#726)", () => {
-  expect(APPROVAL_TAKEOVER_ROWS).toBeGreaterThan(COMPOSER_ROWS);
-  const budget = liveAreaBudget(ROWS, { composerLines: APPROVAL_TAKEOVER_ROWS, statusLines: 1, toastLines: 0, extraLines: 0 });
+  // A short question costs the chrome plus one row; a long one wraps and is counted as such.
+  expect(approvalRows("allow run_command: rm -rf build?", WIDTH)).toBe(5);
+  expect(approvalRows("a".repeat(400), WIDTH)).toBe(8);
+  // An attachment batch of six full paths (890 chars, one line each) wraps to 16 rows.
+  expect(approvalRows(Array.from({ length: 6 }, (_, index) => `attachment ${index}: C:/very/long/path/to/an/image/file/number/${index}.png`).join("\n"), WIDTH)).toBe(10);
+  const budget = liveAreaBudget(ROWS, { composerLines: approvalRows("allow run_command: rm -rf build?", WIDTH), statusLines: 1, toastLines: 0, extraLines: 0 });
   const view: TimelineView = {
     ...reasoningView(300),
     state: { kind: "approval", question: "allow run_command: rm -rf build?" },

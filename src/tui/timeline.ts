@@ -134,16 +134,34 @@ function answerLines(markdown: string): string[] {
 
 const GLYPH: Record<TimelineToolStatus, string> = { running: "▸", ok: "✓", failed: "✗" };
 const LOGO = ["█▀▀█ █▀▀ ▀█▀ █▀▀█ █▀▀█", "█▄▄█ ▀▀█  █  █▄▄▀ █  █", "▀  ▀ ▀▀▀  ▀  ▀  ▀ ▀▀▀▀"];
+/** Rendered body plus the structural pin flags the live-area cap needs (#726). */
+interface RenderedTimeline {
+  readonly lines: readonly string[];
+  readonly pinned: readonly boolean[];
+}
+
+/** `renderTimeline` keeps its public shape; the flags stay internal to the cap. */
 export function renderTimeline(view: TimelineView, width: number): string[] {
+  return [...renderTimelineWithFlags(view, width).lines];
+}
+
+function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTimeline {
   const layout = timelineLayout(width);
   const verbosity = view.verbosity ?? "standard";
   const lines: string[] = [];
-  const add = (text: string): void => {
-    lines.push(`${layout.indent}${clipLine(inline(text), layout.contentWidth)}`);
+  const flags: boolean[] = [];
+  /** Structural pin flags, parallel to `lines` (#726): a live-area cap never clips them. */
+  const pinned: boolean[] = flags;
+  const push = (text: string, isPinned = false): void => {
+    lines.push(text);
+    pinned.push(isPinned);
+  };
+  const add = (text: string, isPinned = false): void => {
+    push(`${layout.indent}${clipLine(inline(text), layout.contentWidth)}`, isPinned);
   };
   /** Sanitizes per line, then indents, so block indentation and relative indent survive. */
-  const addBlock = (text: string, pad = ""): void => {
-    lines.push(`${layout.indent}${pad}${clipLine(sanitizeBlockLine(text), layout.contentWidth - pad.length)}`);
+  const addBlock = (text: string, pad = "", isPinned = false): void => {
+    push(`${layout.indent}${pad}${clipLine(sanitizeBlockLine(text), layout.contentWidth - pad.length)}`, isPinned);
   };
   const time = (ms: number | undefined): string =>
     layout.durations && ms !== undefined ? ` · ${formatDuration(ms)}` : "";
@@ -164,7 +182,8 @@ export function renderTimeline(view: TimelineView, width: number): string[] {
       case "tool": {
         // minimal: skip tool entries entirely
         if (verbosity === "minimal") return;
-        add(`${GLYPH[item.status]} ${toolLabel(item.name, item.arguments)}${time(item.durationMs)}`);
+        // A failed tool is evidence that a dangerous call did not run: it is pinned.
+        add(`${GLYPH[item.status]} ${toolLabel(item.name, item.arguments)}${time(item.durationMs)}`, item.status === "failed");
         const body = view.results !== undefined && Object.hasOwn(view.results, item.callId) ? view.results[item.callId] : undefined;
         if (toolsExpanded && body !== undefined) {
           for (const line of body.replace(/\r/g, "").split("\n")) addBlock(line, "  ");
@@ -175,11 +194,11 @@ export function renderTimeline(view: TimelineView, width: number): string[] {
         for (const line of answerLines(item.markdown)) addBlock(line);
         return;
       case "error":
-        add(`✗ ${item.message}`);
-        if (item.hint !== undefined) add(`→ ${item.hint}`);
+        add(`✗ ${item.message}`, true);
+        if (item.hint !== undefined) add(`→ ${item.hint}`, true);
         return;
       case "notice":
-        add(`· ${item.message}`);
+        add(`· ${item.message}`, true);
         return;
     }
   };
@@ -216,7 +235,7 @@ export function renderTimeline(view: TimelineView, width: number): string[] {
     parts.push(`US$ ${view.status.costUsd.toFixed(6)}`);
   }
   add(parts.join(" · "));
-  return lines;
+  return { lines, pinned };
 }
 
 /** The four TUIX zones (#635), split from the rendered frame so Ink only joins strings. */
@@ -228,33 +247,32 @@ export interface TimelineZones {
 }
 
 /**
- * Lines the live-area cap must never clip (#726, I-11): a failed tool, an error, its hint and
- * a state notice carry the evidence that a dangerous call did not run. A running tool line is
- * not pinned: only the `✗` glyph proves the refusal.
+ * Live-area cap (#726): the body keeps its last `maxRows` lines and carries one marker with
+ * how many lines are above, but a pinned line - a failed tool, an error, its hint or a notice -
+ * always survives. The committed `<Static>` scrollback is not touched: the cap only applies to
+ * the live zones. The flags come from the entry that produced the line, never from its text.
  */
-const PINNED_LINE = /^\s*(✗|→|·)/;
-
-/**
- * Live-area cap (#726): the body keeps its last `maxRows` lines and carries one
- * marker with how many lines are above, but a pinned line always survives. The committed
- * `<Static>` scrollback is not touched: the cap only applies to the live zones.
- */
-function capLiveBody(body: readonly string[], maxRows: number | undefined): readonly string[] {
-  return maxRows === undefined ? body : capLiveLines(body, maxRows, (line) => PINNED_LINE.test(line));
+function capLiveBody(
+  body: readonly string[],
+  flags: readonly boolean[],
+  maxRows: number | undefined,
+): readonly string[] {
+  return maxRows === undefined ? body : capLiveLines(body, maxRows, (_line, index) => flags[index] === true);
 }
 
 export function renderTimelineZones(view: TimelineView, width: number, maxLiveRows?: number): TimelineZones {
-  const lines = renderTimeline(view, width);
+  const rendered = renderTimelineWithFlags(view, width);
   // Status is always last; composer is one line, two while an approval owns it.
   const composerLength = view.state.kind === "approval" ? 2 : 1;
-  const boundary = lines.length - 1 - composerLength;
-  const body = lines.slice(0, boundary);
+  const boundary = rendered.lines.length - 1 - composerLength;
+  const body = rendered.lines.slice(0, boundary);
+  const flags = rendered.pinned.slice(0, boundary);
   // Only the live timeline is clipped: the empty-state identity keeps its full wordmark.
-  const liveBody = view.state.kind === "empty" ? body : capLiveBody(body, maxLiveRows);
+  const liveBody = view.state.kind === "empty" ? body : capLiveBody(body, flags, maxLiveRows);
   return {
     identity: view.state.kind === "empty" ? body : [],
     timeline: view.state.kind === "empty" ? [] : liveBody,
-    composer: lines.slice(boundary, boundary + composerLength),
-    status: lines.slice(boundary + composerLength),
+    composer: rendered.lines.slice(boundary, boundary + composerLength),
+    status: rendered.lines.slice(boundary + composerLength),
   };
 }

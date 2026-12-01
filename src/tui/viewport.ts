@@ -46,21 +46,27 @@ export interface LiveChrome {
 
 /** Rows the thinking box can take while a turn is live: border, label, two bodies, border. */
 export const THINKING_BOX_ROWS = 15;
+/** Rows each of the two bodies inside that box keeps, so the box honors its budget. */
+export const THINKING_BOX_BODY_ROWS = 6;
+/** Alias used by `app.tsx` when it caps the two bodies of the box. */
+export const THINKING_BODY_ROWS_BOUND = THINKING_BOX_BODY_ROWS;
 /** Rows the box still costs when its body is collapsed: two borders and the label. */
 export const THINKING_BOX_COLLAPSED_ROWS = 3;
 /**
- * Rows an approval takes over the composer with: the box chrome plus the question, which
- * wraps in Ink, plus its answer line. `liveAreaBudget` adds this when an approval owns the
- * composer, so a long question cannot push the answer line below the fold.
- */
-export const APPROVAL_TAKEOVER_ROWS = 8;
-
-/**
  * Rows the composer really occupies: `marginTop`, the two box borders, the input row and the
  * hint row (`src/tui/composer.tsx`). The timeline's own one-line composer is never mounted
- * by `app.tsx`, so the budget must not count it.
+ * by `app.tsx`, so the budget must not count it. An approval adds its own question, which
+ * wraps, plus its answer line: `approvalRows` counts the real number so a long question
+ * cannot push the answer line below the fold.
  */
 export const COMPOSER_ROWS = 5;
+export function approvalRows(question: string, columns: number): number {
+  // The question keeps its own line breaks (an attachment batch is one line per file) and
+  // each of those lines then wraps to the box width.
+  const width = Math.max(1, columns - 4);
+  const rows = question.split("\n").reduce((total, line) => total + wrapToRows(line, width).length, 0);
+  return 4 + rows;
+}
 
 /**
  * Rows available for the live area (#726): without this bound the timeline grows past the
@@ -81,14 +87,17 @@ export function frameOverflowsViewport(lines: readonly string[], rows: number | 
 
 /**
  * Clips a live body to `maxRows`: the last lines survive and one marker reports how many
- * are above them. Lines matching `pinned` are never clipped: an error, its hint and a
- * security notice must stay visible even when the reasoning stream is long (#726, I-11).
- * Keeps at least the marker plus one line, so the result never grows.
+ * are above them. `pinned` is an index-aware predicate the caller derives from the entry
+ * that produced the line (never from the rendered glyphs, which model text can imitate):
+ * a refused tool, an error, its hint and a security notice must stay visible even when the
+ * reasoning stream is long (#726, I-11). The result never exceeds `maxRows`, marker
+ * included: pinned lines keep priority, the tail shrinks, and the oldest pinned lines are
+ * dropped (and counted in the marker) when even that is not enough.
  */
 export function capLiveLines(
   lines: readonly string[],
   maxRows: number,
-  pinned?: (line: string) => boolean,
+  pinned?: (line: string, index: number) => boolean,
 ): readonly string[] {
   if (!Number.isFinite(maxRows)) return lines;
   const budget = Math.max(2, Math.floor(maxRows));
@@ -99,10 +108,7 @@ export function capLiveLines(
   }
   const kept: Array<{ index: number; line: string }> = [];
   const clipped: Array<{ index: number; line: string }> = [];
-  lines.forEach((line, index) => (pinned(line) ? kept.push({ index, line }) : clipped.push({ index, line })));
-  // The result never exceeds `budget`, marker included: pinned lines keep their priority but
-  // the tail shrinks, and when even that is not enough the oldest pinned lines are dropped
-  // (and counted in `hidden`) so the frame cannot outgrow the viewport.
+  lines.forEach((line, index) => (pinned(line, index) ? kept.push({ index, line }) : clipped.push({ index, line })));
   const pinnedRoom = Math.max(0, budget - 1);
   const pinnedKept = pinnedRoom === 0 ? [] : kept.slice(-pinnedRoom);
   const pinnedDropped = kept.length - pinnedKept.length;
