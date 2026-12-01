@@ -20,7 +20,7 @@ import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, toastLine, type To
 import { STREAM_THROTTLE_MS } from "./stream";
 import { budgetSegment } from "../chat/usage";
 import { HISTORY_LIMIT, visibleWindow } from "./history";
-import { COMPOSER_ROWS, THINKING_BODY_ROWS_BOUND, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS, approvalRows, capLiveLines, estimateRows, liveAreaBudget, wrapToRows } from "./viewport";
+import { COMPOSER_ROWS, THINKING_BOX_BODY_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS, approvalRows, capLiveLines, estimateRows, liveAreaBudget, wrapToRows } from "./viewport";
 import { renderTimelineZones, type TimelineView } from "./timeline";
 import { TimelineZone } from "./timeline-zones";
 import { EntryLine, entryTextOf, messageOf, statusOf, type Status } from "./entries";
@@ -331,7 +331,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   const clippedBlock = (text: string): string => {
     const rows: string[] = [];
     for (const line of sanitizeBlockText(text).split("\n")) rows.push(...wrapToRows(line, width - 4));
-    return capLiveLines(rows, THINKING_BODY_ROWS_BOUND).join("\n");
+    return capLiveLines(rows, THINKING_BOX_BODY_ROWS).join("\n");
   };
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";
   const inputLines = input.split("\n");
@@ -352,7 +352,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   const liveRows = liveAreaBudget(rows, {
     composerLines: question === undefined
       ? COMPOSER_ROWS + Math.max(0, inputLines.length - 1) + suggestions.length
-      : approvalRows(question.text, width),
+      : approvalRows(question.text, width, question.diff !== undefined),
     statusLines: estimateRows(statusText, width),
     toastLines: toasts.reduce((total, toast) => total + estimateRows(toastLine(toast), width), 0),
     extraLines: staticText.reduce((total, text) => total + estimateRows(text, width), 0)

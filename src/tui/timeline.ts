@@ -218,8 +218,9 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
     if (view.state.kind === "thinking") add(`▸ thinking${time(view.state.elapsedMs)}`);
     if (view.state.kind === "streaming") for (const line of answerLines(view.state.partial)) addBlock(line);
     if (view.state.kind === "error") {
-      add(`✗ ${view.state.message}`);
-      if (view.state.hint !== undefined) add(`→ ${view.state.hint}`);
+      // Same contract as an error entry: a refusal and its hint are pinned.
+      add(`✗ ${view.state.message}`, true);
+      if (view.state.hint !== undefined) add(`→ ${view.state.hint}`, true);
     }
     push("");
   }

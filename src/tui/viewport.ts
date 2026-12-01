@@ -48,8 +48,6 @@ export interface LiveChrome {
 export const THINKING_BOX_ROWS = 15;
 /** Rows each of the two bodies inside that box keeps, so the box honors its budget. */
 export const THINKING_BOX_BODY_ROWS = 6;
-/** Alias used by `app.tsx` when it caps the two bodies of the box. */
-export const THINKING_BODY_ROWS_BOUND = THINKING_BOX_BODY_ROWS;
 /** Rows the box still costs when its body is collapsed: two borders and the label. */
 export const THINKING_BOX_COLLAPSED_ROWS = 3;
 /**
@@ -60,12 +58,15 @@ export const THINKING_BOX_COLLAPSED_ROWS = 3;
  * cannot push the answer line below the fold.
  */
 export const COMPOSER_ROWS = 5;
-export function approvalRows(question: string, columns: number): number {
-  // The question keeps its own line breaks (an attachment batch is one line per file) and
-  // each of those lines then wraps to the box width.
-  const width = Math.max(1, columns - 4);
-  const rows = question.split("\n").reduce((total, line) => total + wrapToRows(line, width).length, 0);
-  return 4 + rows;
+/**
+ * Rows an approval takes over the composer with: the box chrome (margin, two borders), the
+ * question and the answer row. The composer collapses the question's line breaks into a space
+ * and appends `" · tab ver diff"` when the approval carries a diff (`src/tui/composer.tsx`),
+ * and Ink wraps the joined text at `columns - 4`, so the count must wrap the same text.
+ */
+export function approvalRows(question: string, columns: number, hasDiff = false): number {
+  const text = `${question.replace(/\r?\n/g, " ")}${hasDiff ? " · tab ver diff" : ""}`;
+  return 4 + wrapToRows(text, Math.max(1, columns - 4)).length;
 }
 
 /**

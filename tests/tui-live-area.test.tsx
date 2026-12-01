@@ -225,8 +225,12 @@ test("the approval takeover is reserved so the question cannot scroll away (#726
   // A short question costs the chrome plus one row; a long one wraps and is counted as such.
   expect(approvalRows("allow run_command: rm -rf build?", WIDTH)).toBe(5);
   expect(approvalRows("a".repeat(400), WIDTH)).toBe(8);
-  // An attachment batch of six full paths (890 chars, one line each) wraps to 16 rows.
-  expect(approvalRows(Array.from({ length: 6 }, (_, index) => `attachment ${index}: C:/very/long/path/to/an/image/file/number/${index}.png`).join("\n"), WIDTH)).toBe(10);
+  // The composer collapses line breaks, so a batch reads as one long line that wraps.
+  expect(approvalRows(Array.from({ length: 6 }, (_, index) => `attachment ${index}: C:/very/long/path/to/an/image/file/number/${index}.png`).join("\n"), WIDTH)).toBe(8);
+  // A diff-bearing approval appends " · tab ver diff" to the same row the composer wraps,
+  // so a prompt in the 101-116 band at 120 columns costs one row more.
+  expect(approvalRows("b".repeat(107), WIDTH)).toBe(5);
+  expect(approvalRows("b".repeat(107), WIDTH, true)).toBe(6);
   const budget = liveAreaBudget(ROWS, { composerLines: approvalRows("allow run_command: rm -rf build?", WIDTH), statusLines: 1, toastLines: 0, extraLines: 0 });
   const view: TimelineView = {
     ...reasoningView(300),
