@@ -26,7 +26,7 @@ Fail-closed is unchanged: no TTY/approver → deny/pend (#262); approval timeout
 ## Consequences
 
 - No host-shell command is silently refused in `ask`/`allow-edits`; the user decides each block, once or per project.
-- Accepted risk: `always` is prefix-granular (clause 3) and `bypass` now runs previously blocked commands on the host (clause 2) — compensated by the persistent banner, the risk consent, the per-call prompt and the hashed audit.
+- Accepted risk: `always` is prefix-granular (clause 3) and `bypass` now runs previously blocked commands on the host (clause 2) — compensated by the persistent banner, the risk consent, the per-call prompt in the other modes and the hashed audit.
 - ADR-0034 keeps its host-default, consent and hashed-audit clauses; ADR-0027 keeps its immutable file-tool tier.
 
 ## Alternatives discarded
