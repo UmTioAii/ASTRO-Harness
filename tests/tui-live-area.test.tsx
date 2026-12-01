@@ -160,6 +160,7 @@ test("a cap guard that cannot clip keeps the body whole (#726)", () => {
 });
 
 test("the cap never clips a refused tool, an error, its hint or a notice (#726, I-11)", () => {
+  const pin = (line: string): boolean => /^\s*(✗|→|·)/.test(line);
   const body = [
     "  > audit this folder",
     "  ✗ command: cat ~/.codex/auth.json",
@@ -168,7 +169,7 @@ test("the cap never clips a refused tool, an error, its hint or a notice (#726, 
     "  · sandbox_required_for_shell",
     ...Array.from({ length: 400 }, (_, index) => `    reasoning line ${index}`),
   ];
-  const clipped = capLiveLines(body, 18, (line) => /^\s*(✗|→|·)/.test(line));
+  const clipped = capLiveLines(body, 18, pin);
   const text = clipped.join("\n");
   // The evidence that the two dangerous calls were refused is still on screen.
   expect(text).toContain("✗ command: cat ~/.codex/auth.json");
@@ -178,6 +179,31 @@ test("the cap never clips a refused tool, an error, its hint or a notice (#726, 
   // The budget is respected and one marker reports the clipped reasoning.
   expect(clipped.length).toBeLessThanOrEqual(18);
   expect(clipped.filter((line) => /^… \d+ lines above$/.test(line.trim()))).toHaveLength(1);
+});
+
+test("pinned lines never push the body past the budget (#726)", () => {
+  const pin = (line: string): boolean => line.includes("✗");
+  const reasoning = Array.from({ length: 300 }, (_, index) => `    reasoning line ${index}`);
+  for (const pinned of [0, 1, 5, 17, 18, 300]) {
+    const body = [
+      ...Array.from({ length: pinned }, (_, index) => `  ✗ refused tool ${index}`),
+      ...reasoning,
+    ];
+    for (const budget of [3, 6, 18]) {
+      const clipped = capLiveLines(body, budget, pin);
+      expect(clipped.length).toBeLessThanOrEqual(budget);
+      // The newest pinned line survives whenever any pinned line fits.
+      if (pinned > 0 && budget > 2) expect(clipped.join("\n")).toContain(`✗ refused tool ${pinned - 1}`);
+    }
+  }
+});
+
+test("a cap with everything pinned still reports how many were dropped (#726)", () => {
+  const pin = (): boolean => true;
+  const clipped = capLiveLines(["  ✗ one", "  ✗ two", "  ✗ three"], 2, pin);
+  expect(clipped.length).toBeLessThanOrEqual(2);
+  expect(clipped.join("\n")).toContain("✗ three");
+  expect(clipped.join("\n")).toMatch(/… \d+ lines above/);
 });
 
 test("the approval takeover is reserved so the question cannot scroll away (#726)", () => {
