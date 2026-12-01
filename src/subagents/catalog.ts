@@ -29,6 +29,13 @@ export class SubagentCatalogError extends Error {
   }
 }
 
+const INTERNAL_ERRORS = new WeakSet<SubagentCatalogError>();
+function catalogError(code: "unknown_agent" | "invalid_request" | "spawn_limit_exceeded", message: string): SubagentCatalogError {
+  const error = new SubagentCatalogError(code, message);
+  INTERNAL_ERRORS.add(error);
+  return error;
+}
+
 export interface SubagentCatalogRegistry {
   readonly parent: CompleteParentExecutionSnapshot;
   readonly tools: readonly Tool[];
@@ -61,7 +68,7 @@ const BUILTIN = { read_file: readFileTool, grep: grepTool, glob: globTool, list_
 const EXPECTED_MANIFESTS = Object.fromEntries(Object.entries(BUILTIN).map(([name, tool]) => [name, structuredClone(tool.manifest)]));
 
 function fail(code: "unknown_agent" | "invalid_request" | "spawn_limit_exceeded", message: string): never {
-  throw new SubagentCatalogError(code, message);
+  throw catalogError(code, message);
 }
 const invalid = (): never => fail("invalid_request", "incomplete or invalid subagent catalog scope");
 const exhausted = (): never => fail("spawn_limit_exceeded", "cumulative subagent ceiling exhausted");
@@ -201,10 +208,10 @@ function guarded<T>(run: () => T): T {
   try {
     return run();
   } catch (error) {
-    let classified = false;
-    try { classified = error instanceof SubagentCatalogError; } catch { /* revoked proxies are not classifiable */ }
-    if (classified) throw error;
-    throw new SubagentCatalogError("invalid_request", "incomplete or invalid subagent catalog scope");
+    let branded = false;
+    try { branded = (typeof error === "object" || typeof error === "function") && error !== null && INTERNAL_ERRORS.has(error as SubagentCatalogError); } catch { /* hostile values are unbranded */ }
+    if (branded) throw error;
+    throw catalogError("invalid_request", "incomplete or invalid subagent catalog scope");
   }
 }
 
@@ -301,7 +308,8 @@ function normalizeTarget(target: (AgentEntry & TargetConstraints) | undefined): 
   const model = target.model;
   const profile = target.profile;
   const maxSteps = target.maxSteps;
-  const tools = target.tools === undefined ? undefined : normalizeStringArray(target.tools);
+  const toolsInput = target.tools;
+  const tools = toolsInput === undefined ? undefined : normalizeStringArray(toolsInput);
   const permission = target.permission;
   const systemPrompt = target.systemPrompt;
   const modelRouting = normalizeModelRouting(target.modelRouting);
@@ -311,11 +319,16 @@ function normalizeTarget(target: (AgentEntry & TargetConstraints) | undefined): 
   const approvalTimeoutMs = target.approvalTimeoutMs;
   const outputLimitTokens = target.outputLimitTokens;
   const budget = normalizeBudget(target.budget);
-  const protectedPaths = target.protectedPaths === undefined ? undefined : normalizeStringArray(target.protectedPaths);
-  const secretEnvNames = target.secretEnvNames === undefined ? undefined : normalizeStringArray(target.secretEnvNames);
-  const allowCritical = target.allowCritical === undefined ? undefined : normalizeStringArray(target.allowCritical);
-  const allowSensitive = target.allowSensitive === undefined ? undefined : normalizeStringArray(target.allowSensitive);
-  const paths = target.paths === undefined ? undefined : normalizePaths(target.paths);
+  const protectedPathsInput = target.protectedPaths;
+  const protectedPaths = protectedPathsInput === undefined ? undefined : normalizeStringArray(protectedPathsInput);
+  const secretEnvNamesInput = target.secretEnvNames;
+  const secretEnvNames = secretEnvNamesInput === undefined ? undefined : normalizeStringArray(secretEnvNamesInput);
+  const allowCriticalInput = target.allowCritical;
+  const allowCritical = allowCriticalInput === undefined ? undefined : normalizeStringArray(allowCriticalInput);
+  const allowSensitiveInput = target.allowSensitive;
+  const allowSensitive = allowSensitiveInput === undefined ? undefined : normalizeStringArray(allowSensitiveInput);
+  const pathsInput = target.paths;
+  const paths = pathsInput === undefined ? undefined : normalizePaths(pathsInput);
   return {
     model, ...(profile === undefined ? {} : { profile }), ...(maxSteps === undefined ? {} : { maxSteps }),
     ...(tools === undefined ? {} : { tools }), ...(permission === undefined ? {} : { permission }),
