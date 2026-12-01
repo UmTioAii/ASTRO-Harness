@@ -37,6 +37,14 @@ export interface RunTuiOptions {
 export const TUI_RENDER_OPTIONS = { exitOnCtrlC: false } as const;
 
 /**
+ * Both streams must be a TTY: a half-TTY (typical of CI and of a piped redirect)
+ * cannot drive Ink. Pure, so the gate is testable without a terminal.
+ */
+export function interactiveTty(io: { stdinIsTty: boolean; stdoutIsTty: boolean }): boolean {
+  return io.stdinIsTty && io.stdoutIsTty;
+}
+
+/**
  * Abre a sessão já com o último modelo salvo — mas só quando a config não
  * declara `agent.model` (#497, I-08): o modelo do projeto nunca é trocado em
  * silêncio. Modelo salvo removido/inválido cai no default.
@@ -224,7 +232,7 @@ export async function setupProvider(
 }
 
 export async function runTui(opts: RunTuiOptions): Promise<number> {
-  if (process.stdin.isTTY !== true || process.stdout.isTTY !== true) {
+  if (!interactiveTty({ stdinIsTty: process.stdin.isTTY === true, stdoutIsTty: process.stdout.isTTY === true })) {
     console.error("erro: astro precisa de um terminal interativo; use `astro chat` para stdin em pipe");
     return 1;
   }
