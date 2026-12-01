@@ -20,7 +20,7 @@ import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, toastLine, type To
 import { STREAM_THROTTLE_MS } from "./stream";
 import { budgetSegment } from "../chat/usage";
 import { HISTORY_LIMIT, visibleWindow } from "./history";
-import { liveAreaBudget, capLiveLines, THINKING_BOX_ROWS } from "./viewport";
+import { COMPOSER_ROWS, THINKING_BOX_ROWS, capLiveLines, liveAreaBudget, wrapToRows } from "./viewport";
 import { renderTimelineZones, type TimelineView } from "./timeline";
 import { TimelineZone } from "./timeline-zones";
 import { EntryLine, messageOf, statusOf, type Status } from "./entries";
@@ -330,14 +330,17 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   // Live-area cap (#726): the body never grows past the rows left after the chrome
   // this component draws around it, so Ink never clears the whole frame.
   const liveRows = liveAreaBudget(rows, {
-    composerLines: question === undefined ? 1 : 2,
+    composerLines: COMPOSER_ROWS + (question === undefined ? 0 : 1),
     statusLines: 1,
     toastLines: toasts.length,
     extraLines: (turn.queued > 0 ? 1 : 0) + (turn.busy && showThinkingBody ? THINKING_BOX_ROWS : 0),
   });
-  /** The thinking box is live too (#726): its body keeps `THINKING_BOX_ROWS - 3` lines. */
-  const clippedBlock = (text: string): string =>
-    capLiveLines(sanitizeBlockText(text).split("\n"), THINKING_BOX_ROWS - 3).join("\n");
+  /** The thinking box is live too (#726): its body counts rows, not newlines, and stays inside its budget. */
+  const clippedBlock = (text: string): string => {
+    const rows: string[] = [];
+    for (const line of sanitizeBlockText(text).split("\n")) rows.push(...wrapToRows(line, width - 4));
+    return capLiveLines(rows, THINKING_BOX_ROWS - 3).join("\n");
+  };
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";
   const inputLines = input.split("\n");
   return (

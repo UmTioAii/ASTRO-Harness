@@ -14,7 +14,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | 4 status | `modelo · pasta · tokens · custo · orçamento · modo` | Always last |
 
 - Zone 2 never shows a step, round or tool counter (#594). Durations (`420ms`, `4s`) and a curated cost are allowed.
-- **Live-area cap (#726).** The live body is clipped to the rows left after the chrome this screen draws (composer, status, toasts, queued line): the last lines stay and a single `… N lines above` marker reports the hidden ones. The committed `<Static>` scrollback is never clipped; a frame taller than the viewport is a bug (Ink clears the screen on every frame).
+- **Live-area cap (#726).** The live body is clipped to the rows left after the chrome this screen really draws — the composer box (`COMPOSER_ROWS`), the status line, the toasts, the queue notice and the thinking box — so the last lines stay and one `… N lines above` marker reports the hidden ones. Contract and marker live in ADR-0035; the committed `<Static>` scrollback is never clipped and the empty-state wordmark keeps its full height. A frame taller than the viewport is a bug: Ink clears the screen on every frame.
 - The tool glyph is `▸` running, `✓` ok, `✗` failed, and changes in place; lines above never reflow.
 - Approval replaces the composer contents while the timeline stays visible.
 - The model appears once, in zone 4. Version, provider, endpoint and health left the main screen; version/endpoint live in `/log`, health only as a `/log` transition.

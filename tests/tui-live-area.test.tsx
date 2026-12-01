@@ -1,0 +1,171 @@
+import { expect, test } from "bun:test";
+import { render } from "ink-testing-library";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ProviderInfo, SendTurnOptions, TurnResult } from "../src/chat/agent-session";
+import type { ChatSession } from "../src/chat/repl";
+import type { TurnEvent } from "../src/chat/turn-events";
+import { TuiApp } from "../src/tui/app";
+import { renderTimelineZones, type TimelineView } from "../src/tui/timeline";
+import { capLiveLines, frameOverflowsViewport, liveAreaBudget, COMPOSER_ROWS, THINKING_BOX_ROWS } from "../src/tui/viewport";
+import { TurnGate, waitFor } from "./helpers/wait";
+
+const ROWS = 40;
+const WIDTH = 120;
+
+/** A live turn whose reasoning grows to `lines` rows: the shape that breaks the frame. */
+function reasoningView(lines: number): TimelineView {
+  const text = Array.from({ length: lines }, (_, index) => `reasoning line ${index}`).join("\n");
+  return {
+    state: { kind: "streaming", partial: "" },
+    turn: { id: "t1", prompt: "why is the frame redrawing", entries: [{ kind: "reasoning", text }], status: "running" },
+    status: { model: "p/m1", mode: "ask", costUsd: 0.001 },
+    expanded: { reasoning: true },
+  };
+}
+
+function result(final: string): TurnResult {
+  return {
+    final, model: "p/m1", steps: 1, tokensIn: 10, tokensOut: 5, costUsd: 0.001,
+    totalTokensIn: 10, totalTokensOut: 5, totalCostUsd: 0.001,
+    contextTokens: 10, contextLimit: 100, contextRatio: 0.1, warning: false, trimmed: false,
+  };
+}
+
+/** Streams `lines` reasoning deltas and then parks, so the in-flight frame stays observable. */
+class LiveSession implements ChatSession {
+  model = "p/m1";
+  sent: string[] = [];
+  park: TurnGate | undefined;
+  constructor(private readonly lines: number) {}
+  compact(): Promise<string> {
+    return Promise.resolve("unused");
+  }
+  async send(
+    prompt: string,
+    signal?: AbortSignal,
+    onToken?: (text: string) => void,
+    _attachments?: Parameters<ChatSession["send"]>[3],
+    turn?: SendTurnOptions,
+  ): Promise<TurnResult> {
+    void signal;
+    this.sent.push(prompt);
+    onToken?.("parcial");
+    const at = new Date().toISOString();
+    for (let index = 0; index < this.lines; index++) {
+      const event: TurnEvent = { kind: "reasoning.delta", turnId: "t", text: `linha ${index} `, at };
+      turn?.observer?.(event);
+    }
+    if (this.park !== undefined) await this.park.enter();
+    return result(`eco:${prompt}`);
+  }
+  clear(): void {}
+  resume(): void {}
+  setModel(ref: string): string {
+    this.model = ref;
+    return ref;
+  }
+  listModels(): string[] {
+    return ["p/m1"];
+  }
+  permissionMode(): "ask" {
+    return "ask";
+  }
+  providerName(): string {
+    return "p";
+  }
+  snapshot(): ReturnType<ChatSession["snapshot"]> {
+    return { id: "s1", startedAt: new Date().toISOString(), model: "p/m1", messages: [], turns: 0, tokensIn: 10, tokensOut: 5, costUsd: 0.001 };
+  }
+  listProviders(): ProviderInfo[] {
+    return [{ name: "p", kind: "openai-compat", credentialRef: "KEY", quotaDomain: "p", models: ["m1"] }];
+  }
+  setProvider(name: string): string {
+    return name;
+  }
+  close(): void {}
+}
+
+test("the live-area budget subtracts the chrome the app renders around it (#726)", () => {
+  expect(liveAreaBudget(ROWS, { composerLines: COMPOSER_ROWS, statusLines: 1, toastLines: 0, extraLines: 0 })).toBe(ROWS - COMPOSER_ROWS - 1);
+  // An approval adds one composer line and a toast one more; the thinking box adds its rows.
+  expect(liveAreaBudget(ROWS, { composerLines: COMPOSER_ROWS + 1, statusLines: 1, toastLines: 1, extraLines: THINKING_BOX_ROWS })).toBe(ROWS - COMPOSER_ROWS - 3 - THINKING_BOX_ROWS);
+});
+
+test("300 reasoning lines keep the live area inside the budget, with one marker (#726)", () => {
+  const budget = liveAreaBudget(ROWS, { composerLines: COMPOSER_ROWS, statusLines: 1, toastLines: 0, extraLines: 0 });
+  const zones = renderTimelineZones(reasoningView(300), WIDTH, budget);
+  expect(zones.timeline.length).toBeLessThanOrEqual(budget);
+  const markers = zones.timeline.filter((line) => /^… \d+ lines above$/.test(line.trim()));
+  expect(markers).toHaveLength(1);
+  expect(Number(/(\d+)/.exec(markers[0] ?? "")?.[1] ?? 0)).toBeGreaterThan(250);
+  // The tail survives: the newest lines are the ones the user reads.
+  const tail = zones.timeline.filter((line) => line.trim() !== "");
+  expect(tail.at(-1)).toContain("reasoning line 299");
+});
+
+test("a body already inside the budget is rendered whole, without a marker (#726)", () => {
+  const zones = renderTimelineZones(reasoningView(5), WIDTH, ROWS - COMPOSER_ROWS - 1);
+  expect(zones.timeline.some((line) => /^… \d+ lines above$/.test(line.trim()))).toBe(false);
+  expect(zones.timeline.filter((line) => line.trim() !== "")).toEqual([
+    "  > why is the frame redrawing",
+    "  ▸ reasoning",
+    "    reasoning line 0",
+    "    reasoning line 1",
+    "    reasoning line 2",
+    "    reasoning line 3",
+    "    reasoning line 4",
+  ]);
+});
+
+test("the empty-state identity is never clipped, however short the terminal (#726)", () => {
+  const zones = renderTimelineZones({ state: { kind: "empty" }, status: { model: "p/m1", mode: "ask" } }, WIDTH, 3);
+  expect(zones.identity.length).toBeGreaterThan(3);
+  expect(zones.identity.some((line) => /lines above/.test(line))).toBe(false);
+});
+
+test("a 300-delta stream never produces a frame taller than the viewport (#726)", () => {
+  const budget = liveAreaBudget(ROWS, { composerLines: COMPOSER_ROWS, statusLines: 1, toastLines: 0, extraLines: 0 });
+  const reasoning = Array.from({ length: 300 }, (_, index) => `reasoning line ${index}`).join("\n");
+  const overflows: number[] = [];
+  for (let delta = 1; delta <= 300; delta += 1) {
+    const view: TimelineView = {
+      state: { kind: "streaming", partial: Array.from({ length: delta }, (_, index) => `answer line ${index}`).join("\n") },
+      turn: { id: "t1", prompt: "why is the frame redrawing", entries: [{ kind: "reasoning", text: reasoning }], status: "running" },
+      status: { model: "p/m1", mode: "ask", costUsd: 0.001 },
+      expanded: { reasoning: true },
+    };
+    const zones = renderTimelineZones(view, WIDTH, budget);
+    const frame = [...zones.timeline, ...zones.composer, ...zones.status];
+    if (frameOverflowsViewport(frame, ROWS)) overflows.push(delta);
+  }
+  expect(overflows).toEqual([]);
+});
+
+test("the busy frame the app really draws fits the terminal, reasoning stream included (#726)", async () => {
+  const session = new LiveSession(200);
+  const park = new TurnGate();
+  session.park = park;
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-live-area-"));
+  const instance = render(<TuiApp session={session} cwd={cwd} />);
+  Object.defineProperty(instance.stdout, "columns", { get: () => WIDTH, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => ROWS, configurable: true });
+  instance.stdout.emit("resize");
+  try {
+    instance.stdin.write("por que o frame pisca");
+    instance.stdin.write("\r");
+    await waitFor(() => park.parked === 1 && (instance.lastFrame() ?? "").includes("linha 199"), "live reasoning streamed into the frame");
+    const frame = instance.lastFrame() ?? "";
+    // The composer and the status line are still below the timeline, and the whole
+    // frame — thinking box included — fits the terminal.
+    expect(frame).toContain("ctrl+t recolhe");
+    expect(frame).toContain("modo: ask");
+    expect(frame.split("\n").length).toBeLessThanOrEqual(ROWS);
+    expect(frameOverflowsViewport(frame.split("\n"), ROWS)).toBe(false);
+    expect(frame).toContain("lines above");
+    park.release();
+  } finally {
+    instance.unmount();
+  }
+}, 20_000);

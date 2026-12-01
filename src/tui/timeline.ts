@@ -241,10 +241,12 @@ export function renderTimelineZones(view: TimelineView, width: number, maxLiveRo
   // Status is always last; composer is one line, two while an approval owns it.
   const composerLength = view.state.kind === "approval" ? 2 : 1;
   const boundary = lines.length - 1 - composerLength;
-  const body = capLiveBody(lines.slice(0, boundary), maxLiveRows);
+  const body = lines.slice(0, boundary);
+  // Only the live timeline is clipped: the empty-state identity keeps its full wordmark.
+  const liveBody = view.state.kind === "empty" ? body : capLiveBody(body, maxLiveRows);
   return {
     identity: view.state.kind === "empty" ? body : [],
-    timeline: view.state.kind === "empty" ? [] : body,
+    timeline: view.state.kind === "empty" ? [] : liveBody,
     composer: lines.slice(boundary, boundary + composerLength),
     status: lines.slice(boundary + composerLength),
   };

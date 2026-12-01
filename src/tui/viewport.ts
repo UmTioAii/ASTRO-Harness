@@ -48,6 +48,13 @@ export interface LiveChrome {
 export const THINKING_BOX_ROWS = 9;
 
 /**
+ * Rows the composer really occupies: `marginTop`, the two box borders, the input row and the
+ * hint row (`src/tui/composer.tsx`). The timeline's own one-line composer is never mounted
+ * by `app.tsx`, so the budget must not count it.
+ */
+export const COMPOSER_ROWS = 5;
+
+/**
  * Rows available for the live area (#726): without this bound the timeline grows past the
  * terminal height and Ink clears the whole screen on every frame.
  */
@@ -73,4 +80,36 @@ export function capLiveLines(lines: readonly string[], maxRows: number): readonl
   if (lines.length <= budget) return lines;
   const hidden = lines.length - budget + 1;
   return [`… ${hidden} lines above`, ...lines.slice(-(budget - 1))];
+}
+
+/**
+ * Wraps one logical line into the rows a bordered box will really draw for it, so a cap
+ * counts rows and not newlines. A word longer than the box is hard-split, as a terminal
+ * would. A box with `paddingX={1}` and borders loses 4 columns.
+ */
+export function wrapToRows(line: string, maxWidth: number): readonly string[] {
+  const width = Math.max(1, maxWidth);
+  if (line === "") return [""];
+  const rows: string[] = [];
+  let current = "";
+  for (const word of line.split(" ")) {
+    let rest = word;
+    while (rest.length > width) {
+      if (current !== "") {
+        rows.push(current);
+        current = "";
+      }
+      rows.push(rest.slice(0, width));
+      rest = rest.slice(width);
+    }
+    const candidate = current === "" ? rest : `${current} ${rest}`;
+    if (candidate.length > width) {
+      rows.push(current);
+      current = rest;
+      continue;
+    }
+    current = candidate;
+  }
+  rows.push(current);
+  return rows;
 }
