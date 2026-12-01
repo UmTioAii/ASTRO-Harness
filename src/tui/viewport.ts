@@ -31,3 +31,32 @@ export function listRows(rows: number | undefined, chrome: number, options: RowO
   const total = rows !== undefined && rows > 0 ? rows : fallback;
   return Math.max(min, Math.min(cap, total - chrome));
 }
+
+/** Chrome a aplicação desenha ao redor da área viva: composer, status, toasts e fila. */
+export interface LiveChrome {
+  /** 1 linha; 2 enquanto uma aprovação toma a zona do composer. */
+  readonly composerLines: number;
+  /** A linha dim de status, sempre a última. */
+  readonly statusLines: number;
+  /** Toasts visíveis no frame. */
+  readonly toastLines: number;
+  /** Aviso de fila e outras linhas eventuais fora do composer. */
+  readonly extraLines: number;
+}
+
+/**
+ * Altura disponível para a área viva (#726): sem esse limite a timeline cresce
+ * além da altura do terminal e o Ink limpa a tela inteira em cada frame.
+ */
+export function liveAreaBudget(rows: number | undefined, chrome: LiveChrome): number {
+  const fallback = 24;
+  const total = rows !== undefined && rows > 0 ? rows : fallback;
+  const reserve = chrome.composerLines + chrome.statusLines + chrome.toastLines + chrome.extraLines;
+  return Math.max(3, total - reserve);
+}
+
+/** Um frame mais alto que a viewport faz o Ink redesenhar a tela inteira. */
+export function frameOverflowsViewport(lines: readonly string[], rows: number | undefined): boolean {
+  const total = rows !== undefined && rows > 0 ? rows : 24;
+  return lines.length > total;
+}

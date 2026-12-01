@@ -20,6 +20,7 @@ import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, toastLine, type To
 import { STREAM_THROTTLE_MS } from "./stream";
 import { budgetSegment } from "../chat/usage";
 import { HISTORY_LIMIT, visibleWindow } from "./history";
+import { liveAreaBudget } from "./viewport";
 import { renderTimelineZones, type TimelineView } from "./timeline";
 import { TimelineZone } from "./timeline-zones";
 import { EntryLine, messageOf, statusOf, type Status } from "./entries";
@@ -55,7 +56,7 @@ export interface TuiAppProps {
 const WELCOME = "astro · /help para comandos · /exit para sair";
 
 export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, manager, onExit, toastTtlMs = TOAST_TTL_MS, streamThrottleMs = STREAM_THROTTLE_MS, historyLimit = HISTORY_LIMIT, saveSecret, discardSecret, onTimelineEntry }: TuiAppProps): ReactElement {
-  const { columns } = useWindowSize();
+  const { columns, rows } = useWindowSize();
   const width = columns !== undefined && columns > 0 ? columns : 80;
   const [entries, setEntries] = useState<Entry[]>([{ kind: "info", text: WELCOME }]);
   /** Session state appears once per session (#480): only marked entries dedupe. */
@@ -325,6 +326,14 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   const timelineExpanded: TimelineView["expanded"] = { tools: turn.toolsExpanded, reasoning: turn.reasoningExpanded };
   const liveView = turn.liveTimeline?.view({ kind: "done" }, timelineStatus, timelineExpanded);
   const liveViewWithVerbosity = liveView === undefined ? undefined : { ...liveView, verbosity };
+  // Live-area cap (#726): the body never grows past the rows left after the chrome
+  // this component draws around it, so Ink never clears the whole frame.
+  const liveRows = liveAreaBudget(rows, {
+    composerLines: question === undefined ? 1 : 2,
+    statusLines: 1,
+    toastLines: toasts.length,
+    extraLines: turn.queued > 0 ? 1 : 0,
+  });
   const showThinkingBody = verbosity !== "minimal" && !turn.thinkingCollapsed;
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";
   const inputLines = input.split("\n");
@@ -337,7 +346,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
       <Static items={entries}>
         {(entry, index) => <EntryLine key={index} entry={entry} colors={colors} expanded={timelineExpanded} verbosity={verbosity} />}
       </Static>
-      {liveViewWithVerbosity === undefined ? null : <TimelineZone view={liveViewWithVerbosity} width={width} zone="timeline" />}
+      {liveViewWithVerbosity === undefined ? null : <TimelineZone view={liveViewWithVerbosity} width={width} zone="timeline" maxLiveRows={liveRows} />}
       {turn.busy ? (
         // Thinking block (#560): label with the live answer/reasoning streams, collapsible with ctrl+t
         <Box flexDirection="column" borderStyle="round" borderColor={colors.warning} paddingX={1}>

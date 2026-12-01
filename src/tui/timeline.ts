@@ -226,12 +226,24 @@ export interface TimelineZones {
   readonly status: readonly string[];
 }
 
-export function renderTimelineZones(view: TimelineView, width: number): TimelineZones {
+/**
+ * Live-area cap (#726): the body keeps its last `maxRows` lines and carries one
+ * marker with how many lines are above. The committed `<Static>` scrollback is
+ * not touched: the cap only applies to the live zones.
+ */
+function capLiveBody(body: readonly string[], maxRows: number | undefined): readonly string[] {
+  if (maxRows === undefined || body.length <= maxRows) return body;
+  const hidden = body.length - maxRows + 1;
+  const marker = `… ${hidden} lines above`;
+  return [marker, ...body.slice(-(maxRows - 1))];
+}
+
+export function renderTimelineZones(view: TimelineView, width: number, maxLiveRows?: number): TimelineZones {
   const lines = renderTimeline(view, width);
   // Status is always last; composer is one line, two while an approval owns it.
   const composerLength = view.state.kind === "approval" ? 2 : 1;
   const boundary = lines.length - 1 - composerLength;
-  const body = lines.slice(0, boundary);
+  const body = capLiveBody(lines.slice(0, boundary), maxLiveRows);
   return {
     identity: view.state.kind === "empty" ? body : [],
     timeline: view.state.kind === "empty" ? [] : body,

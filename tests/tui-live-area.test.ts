@@ -35,7 +35,8 @@ test("300 reasoning lines keep the live area inside the budget, with one marker 
   expect(markers).toHaveLength(1);
   expect(markers[0]).toMatch(/… 2\d\d lines above/);
   // The tail survives: the newest lines are the ones the user reads.
-  expect(zones.timeline.at(-1)).toContain("reasoning line 299");
+  const tail = zones.timeline.filter((line) => line.trim() !== "");
+  expect(tail.at(-1)).toContain("reasoning line 299");
 });
 
 test("a body already inside the budget is rendered whole, without a marker (#726)", () => {
