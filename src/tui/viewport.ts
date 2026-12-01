@@ -86,6 +86,30 @@ export function frameOverflowsViewport(lines: readonly string[], rows: number | 
 }
 
 /**
+ * Rows a block of text really occupies once the terminal wraps it (#726): the budget cannot
+ * count a long status line, a wrapped approval question or a multi-line history entry as one
+ * row. Every logical line keeps its own breaks and then wraps to the given width.
+ */
+export function estimateRows(text: string, width: number): number {
+  const columns = Math.max(1, width);
+  return text.split("\n").reduce((total, line) => total + wrapToRows(line, columns).length, 0);
+}
+
+/**
+ * Rows the frame occupies once each part is wrapped (#726): a part is either a fixed row
+ * count (a box border, a label) or text that wraps. This is the guard the live-area budget
+ * needs: it models the frame the app draws instead of assuming one row per entry.
+ */
+export function frameRows(parts: ReadonlyArray<readonly string[] | number | string>, width: number): number {
+  const columns = Math.max(1, width);
+  return parts.reduce((total: number, part) => {
+    if (typeof part === "number") return total + Math.max(0, Math.floor(part));
+    const lines = Array.isArray(part) ? part : [part];
+    return total + lines.reduce((sum, line) => sum + estimateRows(line, columns), 0);
+  }, 0);
+}
+
+/**
  * Clips a live body to `maxRows`: the last lines survive and one marker reports how many
  * are above them. `pinned` is an index-aware predicate the caller derives from the entry
  * that produced the line (never from the rendered glyphs, which model text can imitate):

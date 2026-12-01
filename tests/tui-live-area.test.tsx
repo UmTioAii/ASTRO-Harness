@@ -8,7 +8,7 @@ import type { ChatSession } from "../src/chat/repl";
 import type { TurnEvent } from "../src/chat/turn-events";
 import { TuiApp } from "../src/tui/app";
 import { renderTimelineZones, type TimelineView } from "../src/tui/timeline";
-import { capLiveLines, frameOverflowsViewport, liveAreaBudget, wrapToRows, approvalRows, COMPOSER_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS } from "../src/tui/viewport";
+import { capLiveLines, estimateRows, frameOverflowsViewport, frameRows, liveAreaBudget, wrapToRows, approvalRows, COMPOSER_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS } from "../src/tui/viewport";
 import { TurnGate, waitFor } from "./helpers/wait";
 
 const ROWS = 40;
@@ -38,7 +38,8 @@ class LiveSession implements ChatSession {
   model = "p/m1";
   sent: string[] = [];
   park: TurnGate | undefined;
-  constructor(private readonly lines: number) {}
+  /** Also streams `answers` answer deltas, so the thinking box carries both bodies. */
+  constructor(private readonly lines: number, private readonly answers = 0) {}
   compact(): Promise<string> {
     return Promise.resolve("unused");
   }
@@ -55,6 +56,10 @@ class LiveSession implements ChatSession {
     const at = new Date().toISOString();
     for (let index = 0; index < this.lines; index++) {
       const event: TurnEvent = { kind: "reasoning.delta", turnId: "t", text: `linha ${index}\n`, at };
+      turn?.observer?.(event);
+    }
+    for (let index = 0; index < this.answers; index++) {
+      const event: TurnEvent = { kind: "answer.delta", turnId: "t", text: `resposta ${index}\n`, at };
       turn?.observer?.(event);
     }
     if (this.park !== undefined) await this.park.enter();
@@ -206,6 +211,16 @@ test("a cap with everything pinned still reports how many were dropped (#726)", 
   expect(clipped.join("\n")).toMatch(/… \d+ lines above/);
 });
 
+test("estimateRows and frameRows price wrapped text, not entries (#726)", () => {
+  // One logical line that wraps to three rows is three rows of frame.
+  expect(estimateRows("a".repeat(30), 10)).toBe(3);
+  expect(estimateRows("", 10)).toBe(1);
+  expect(estimateRows("a\nb", 10)).toBe(2);
+  // A mixed frame: two wrapped text parts, one fixed count (box borders and label).
+  expect(frameRows(["x".repeat(40), 2, "y"], 10)).toBe(4 + 2 + 1);
+  expect(frameRows([], 10)).toBe(0);
+});
+
 test("the approval takeover is reserved so the question cannot scroll away (#726)", () => {
   // A short question costs the chrome plus one row; a long one wraps and is counted as such.
   expect(approvalRows("allow run_command: rm -rf build?", WIDTH)).toBe(5);
@@ -242,6 +257,38 @@ test("a 300-delta stream never produces a frame taller than the viewport (#726)"
   }
   expect(overflows).toEqual([]);
 });
+
+test("the busy frame fits the terminal with both thinking bodies and committed history (#726)", async () => {
+  // four terminal shapes, each measured on the real frame the app draws
+  // The guarantee the roadmap asks for, measured on the frame the app really draws: reasoning
+  // and answer streams both inside the thinking box, committed history above the live area.
+  for (const [columns, rows] of [[120, 24], [80, 24], [120, 40], [80, 40]] as const) {
+    const session = new LiveSession(300, 300);
+    const park = new TurnGate();
+    session.park = park;
+    const cwd = mkdtempSync(join(tmpdir(), "astro-tui-live-area-"));
+    const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
+    Object.defineProperty(instance.stdout, "columns", { get: () => columns, configurable: true });
+    Object.defineProperty(instance.stdout, "rows", { get: () => rows, configurable: true });
+    instance.stdout.emit("resize");
+    try {
+      instance.stdin.write("por que o frame pisca");
+      instance.stdin.write("\r");
+      await waitFor(
+        () => park.parked === 1 && (instance.lastFrame() ?? "").includes("linha 299"),
+        `both streams on screen at ${columns}x${rows}`,
+        20_000,
+      );
+      const frame = (instance.lastFrame() ?? "").split("\n");
+      expect(frameOverflowsViewport(frame, rows)).toBe(false);
+      expect(frame.length).toBeLessThanOrEqual(rows);
+      park.release();
+      await waitFor(() => (instance.lastFrame() ?? "").includes("eco:por que o frame pisca"), "turn answered");
+    } finally {
+      instance.unmount();
+    }
+  }
+}, 120_000);
 
 test("the busy frame the app really draws fits the terminal, reasoning stream included (#726)", async () => {
   const session = new LiveSession(200);

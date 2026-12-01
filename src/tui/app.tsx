@@ -20,10 +20,10 @@ import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, toastLine, type To
 import { STREAM_THROTTLE_MS } from "./stream";
 import { budgetSegment } from "../chat/usage";
 import { HISTORY_LIMIT, visibleWindow } from "./history";
-import { COMPOSER_ROWS, THINKING_BODY_ROWS_BOUND, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS, approvalRows, capLiveLines, liveAreaBudget, wrapToRows } from "./viewport";
+import { COMPOSER_ROWS, THINKING_BODY_ROWS_BOUND, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS, approvalRows, capLiveLines, estimateRows, liveAreaBudget, wrapToRows } from "./viewport";
 import { renderTimelineZones, type TimelineView } from "./timeline";
 import { TimelineZone } from "./timeline-zones";
-import { EntryLine, messageOf, statusOf, type Status } from "./entries";
+import { EntryLine, entryTextOf, messageOf, statusOf, type Status } from "./entries";
 import { renderScreen } from "./screens";
 import { useTurn } from "./turn";
 import { useTuiKeys } from "./keys";
@@ -336,17 +336,26 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";
   const inputLines = input.split("\n");
   // Live-area cap (#726): the body never grows past the rows left after the chrome this
-  // component really draws — the composer grows with the input, the completions and an
-  // approval, and the thinking box is drawn on every busy turn whether or not it shows.
+  // component really draws. Each term is priced in rows, not in entries: the composer grows
+  // with the input, the completions and an approval, the status line wraps on a long path, the
+  // committed `<Static>` scrollback is measured as the rows it draws, and the thinking box is
+  // drawn on every busy turn whether or not its body shows.
+  const statusText = [
+    footerModel(status.model),
+    footerBase({ place, tokensIn: status.tokensIn, tokensOut: status.tokensOut, costUsd: status.costUsd }),
+    ...(budget === undefined ? [] : [budgetSegment(budget)]),
+    `modo: ${mode}`,
+  ].join(" · ");
+  // Each committed entry text, as `EntryLine` prints it: the model counts the rows those lines
+  // occupy, not the number of entries (a timeline entry is a whole turn).
+  const staticText = entries.map((entry) => entryTextOf(entry, timelineExpanded, verbosity));
   const liveRows = liveAreaBudget(rows, {
     composerLines: question === undefined
       ? COMPOSER_ROWS + Math.max(0, inputLines.length - 1) + suggestions.length
       : approvalRows(question.text, width),
-    statusLines: 1,
-    toastLines: toasts.length,
-    // The committed `<Static>` scrollback is never clipped (ADR-0035), so the rows it draws
-    // above the live area are chrome the budget has to count (#726).
-    extraLines: entries.length
+    statusLines: estimateRows(statusText, width),
+    toastLines: toasts.reduce((total, toast) => total + estimateRows(toastLine(toast), width), 0),
+    extraLines: staticText.reduce((total, text) => total + estimateRows(text, width), 0)
       + (turn.queued > 0 ? 1 : 0)
       + (turn.busy ? (showThinkingBody ? THINKING_BOX_ROWS : THINKING_BOX_COLLAPSED_ROWS) : 0)
       + (hiddenEntries > 0 ? 1 : 0),
