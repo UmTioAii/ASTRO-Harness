@@ -130,7 +130,7 @@ Tool output is bounded: `outputLimit` defaults to `{ "maxTokens": 8000, "shareOf
 |---|---|
 | `ask` (default) | Common reads are allowed; critical reads, edits, critical writes, deletes and shell calls ask. |
 | `allow-edits` | Edits run without asking; critical reads, critical writes, deletes and shell calls still ask. |
-| `bypass` | Everything runs without asking, except what the hard block refuses. Entering requires `/mode bypass confirm` (and `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1` for the shell), is audited, and stays visible in the interface. Switching provider or credential still asks in every mode. |
+| `bypass` | Everything runs without asking, except the immutable file hard block; on the host shell even a blocked command is a free pass — being in the mode is the approval — behind a visible risk warning that every command runs on the host without per-command review. Entering requires `/mode bypass confirm`, is audited, and stays visible in the interface. Switching provider or credential still asks in every mode. |
 
 When a call asks, the prompt offers four answers:
 
@@ -154,7 +154,6 @@ The fixed floor is enforced in every mode, including `bypass`: `.astro/` and con
 | `ASTRO_PROVIDER` | No | Selects the environment set (or a configured provider) by name; unknown is a typed error. |
 | `ASTRO_ALLOW_INSECURE_BASE_URL` | No | `1` confirms an `http://` base URL from the environment (development only). |
 | `ASTRO_PERMISSION_MODE` | No | Permission mode for the invocation; the flag wins over the environment and the configuration. |
-| `ASTRO_HOST_SHELL_CONFIRM_BYPASS` | No | `1` is required in `bypass` for `run_command`, `run_tests` and the `!cmd` channel. |
 | `ASTRO_HOME` | No | State directory; default `~/.astro`. |
 | `ASTRO_NO_GLOBAL_CONFIG` | No | Ignore the global configuration layer. |
 | `ASTRO_BUN_PATH` | No | Bun binary to use instead of the bundled one. |
