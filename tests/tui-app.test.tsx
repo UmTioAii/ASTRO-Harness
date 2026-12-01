@@ -1943,6 +1943,11 @@ test("verbosity full expands reasoning and tool lines live and in the committed 
   const park = new TurnGate();
   session.park = park;
   const instance = render(<TuiApp session={session} cwd={cwd} />);
+  // The live area is capped to the terminal height (#726): a tall terminal keeps the
+  // expanded body on screen, which is what this test observes.
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
   try {
     instance.stdin.write("olá");
     instance.stdin.write("\r");
@@ -1964,6 +1969,10 @@ test("/timeline full switches runtime verbosity live and persists tui.json (#679
   const park = new TurnGate();
   session.park = park;
   const instance = render(<TuiApp session={session} cwd={cwd} />);
+  // A tall terminal keeps the expanded body visible inside the live-area cap (#726).
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
   try {
     instance.stdin.write("/timeline full");
     instance.stdin.write("\r");

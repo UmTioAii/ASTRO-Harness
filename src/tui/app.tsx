@@ -20,7 +20,7 @@ import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, toastLine, type To
 import { STREAM_THROTTLE_MS } from "./stream";
 import { budgetSegment } from "../chat/usage";
 import { HISTORY_LIMIT, visibleWindow } from "./history";
-import { COMPOSER_ROWS, THINKING_BOX_ROWS, capLiveLines, liveAreaBudget, wrapToRows } from "./viewport";
+import { COMPOSER_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS, capLiveLines, liveAreaBudget, wrapToRows } from "./viewport";
 import { renderTimelineZones, type TimelineView } from "./timeline";
 import { TimelineZone } from "./timeline-zones";
 import { EntryLine, messageOf, statusOf, type Status } from "./entries";
@@ -327,14 +327,6 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   const liveView = turn.liveTimeline?.view({ kind: "done" }, timelineStatus, timelineExpanded);
   const liveViewWithVerbosity = liveView === undefined ? undefined : { ...liveView, verbosity };
   const showThinkingBody = verbosity !== "minimal" && !turn.thinkingCollapsed;
-  // Live-area cap (#726): the body never grows past the rows left after the chrome
-  // this component draws around it, so Ink never clears the whole frame.
-  const liveRows = liveAreaBudget(rows, {
-    composerLines: COMPOSER_ROWS + (question === undefined ? 0 : 1),
-    statusLines: 1,
-    toastLines: toasts.length,
-    extraLines: (turn.queued > 0 ? 1 : 0) + (turn.busy && showThinkingBody ? THINKING_BOX_ROWS : 0),
-  });
   /** The thinking box is live too (#726): its body counts rows, not newlines, and stays inside its budget. */
   const clippedBlock = (text: string): string => {
     const rows: string[] = [];
@@ -343,6 +335,17 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   };
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";
   const inputLines = input.split("\n");
+  // Live-area cap (#726): the body never grows past the rows left after the chrome this
+  // component really draws — the composer grows with the input, the completions and an
+  // approval, and the thinking box is drawn on every busy turn whether or not it shows.
+  const liveRows = liveAreaBudget(rows, {
+    composerLines: COMPOSER_ROWS + Math.max(0, inputLines.length - 1) + suggestions.length + (question === undefined ? 0 : 1),
+    statusLines: 1,
+    toastLines: toasts.length,
+    extraLines: (turn.queued > 0 ? 1 : 0)
+      + (turn.busy ? (showThinkingBody ? THINKING_BOX_ROWS : THINKING_BOX_COLLAPSED_ROWS) : 0)
+      + (hiddenEntries > 0 ? 1 : 0),
+  });
   return (
     <Box flexDirection="column">
       {turn.liveTimeline === undefined && entries.every((entry) => entry.kind === "info")

@@ -8,7 +8,7 @@ import type { ChatSession } from "../src/chat/repl";
 import type { TurnEvent } from "../src/chat/turn-events";
 import { TuiApp } from "../src/tui/app";
 import { renderTimelineZones, type TimelineView } from "../src/tui/timeline";
-import { capLiveLines, frameOverflowsViewport, liveAreaBudget, COMPOSER_ROWS, THINKING_BOX_ROWS } from "../src/tui/viewport";
+import { capLiveLines, frameOverflowsViewport, liveAreaBudget, wrapToRows, COMPOSER_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS } from "../src/tui/viewport";
 import { TurnGate, waitFor } from "./helpers/wait";
 
 const ROWS = 40;
@@ -54,7 +54,7 @@ class LiveSession implements ChatSession {
     onToken?.("parcial");
     const at = new Date().toISOString();
     for (let index = 0; index < this.lines; index++) {
-      const event: TurnEvent = { kind: "reasoning.delta", turnId: "t", text: `linha ${index} `, at };
+      const event: TurnEvent = { kind: "reasoning.delta", turnId: "t", text: `linha ${index}\n`, at };
       turn?.observer?.(event);
     }
     if (this.park !== undefined) await this.park.enter();
@@ -123,6 +123,40 @@ test("the empty-state identity is never clipped, however short the terminal (#72
   const zones = renderTimelineZones({ state: { kind: "empty" }, status: { model: "p/m1", mode: "ask" } }, WIDTH, 3);
   expect(zones.identity.length).toBeGreaterThan(3);
   expect(zones.identity.some((line) => /lines above/.test(line))).toBe(false);
+});
+
+test("the thinking box keeps its own budget inside the frame (#726)", () => {
+  // The box is live chrome too: border, label, two bodies and border stay inside the budget,
+  // and it still costs rows when its body is collapsed.
+  expect(THINKING_BOX_ROWS).toBe(15);
+  expect(THINKING_BOX_COLLAPSED_ROWS).toBe(3);
+  const body = capLiveLines(Array.from({ length: 200 }, (_, index) => `line ${index}`), 6);
+  expect(body).toHaveLength(6);
+  expect(body[0]).toContain("lines above");
+  expect(body.at(-1)).toBe("line 199");
+});
+
+test("wrapToRows keeps the characters and breaks like a terminal (#726)", () => {
+  expect(wrapToRows("abcdefgh", 3)).toEqual(["abc", "def", "gh"]);
+  expect(wrapToRows("", 3)).toEqual([""]);
+  expect(wrapToRows("ab", 2)).toEqual(["ab"]);
+  expect(wrapToRows("abc ", 3)).toEqual(["abc", ""]);
+  // Indentation survives: a leading space is never absorbed by the next word.
+  expect(wrapToRows(" ab", 2)).toEqual([" a", "b"]);
+  expect(wrapToRows("a    b", 3)).toEqual(["a  ", " b"]);
+  // No character is lost except the spaces a break consumes: a terminal drops the space at
+  // the fold, so the indentation of the following rows survives but the fold space does not.
+  const line = "  indented reasoning that wraps across several rows";
+  const rows = wrapToRows(line, 7);
+  expect(rows.every((row) => row.length <= 7)).toBe(true);
+  expect(rows.join("").replace(/ /g, "")).toBe(line.replace(/ /g, ""));
+  expect(rows.at(-1)).toBe("rows");
+});
+
+test("a cap guard that cannot clip keeps the body whole (#726)", () => {
+  const lines = ["a", "b", "c"];
+  expect(capLiveLines(lines, Number.NaN)).toEqual(lines);
+  expect(capLiveLines(lines, 1)).toHaveLength(2);
 });
 
 test("a 300-delta stream never produces a frame taller than the viewport (#726)", () => {

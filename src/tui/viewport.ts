@@ -44,8 +44,10 @@ export interface LiveChrome {
   readonly extraLines: number;
 }
 
-/** Rows the collapsed thinking box can take while a turn is live: border, label, body, border. */
-export const THINKING_BOX_ROWS = 9;
+/** Rows the thinking box can take while a turn is live: border, label, two bodies, border. */
+export const THINKING_BOX_ROWS = 15;
+/** Rows the box still costs when its body is collapsed: two borders and the label. */
+export const THINKING_BOX_COLLAPSED_ROWS = 3;
 
 /**
  * Rows the composer really occupies: `marginTop`, the two box borders, the input row and the
@@ -76,6 +78,7 @@ export function frameOverflowsViewport(lines: readonly string[], rows: number | 
  * are above them. Keeps at least the marker plus one line, so the result never grows.
  */
 export function capLiveLines(lines: readonly string[], maxRows: number): readonly string[] {
+  if (!Number.isFinite(maxRows)) return lines;
   const budget = Math.max(2, Math.floor(maxRows));
   if (lines.length <= budget) return lines;
   const hidden = lines.length - budget + 1;
@@ -84,32 +87,27 @@ export function capLiveLines(lines: readonly string[], maxRows: number): readonl
 
 /**
  * Wraps one logical line into the rows a bordered box will really draw for it, so a cap
- * counts rows and not newlines. A word longer than the box is hard-split, as a terminal
- * would. A box with `paddingX={1}` and borders loses 4 columns.
+ * counts rows and not newlines. Breaks at the last space that fits and hard-splits a word
+ * longer than the box, preserving every other character (indentation included). A box with
+ * `paddingX={1}` and borders loses 4 columns.
  */
 export function wrapToRows(line: string, maxWidth: number): readonly string[] {
   const width = Math.max(1, maxWidth);
   if (line === "") return [""];
   const rows: string[] = [];
-  let current = "";
-  for (const word of line.split(" ")) {
-    let rest = word;
-    while (rest.length > width) {
-      if (current !== "") {
-        rows.push(current);
-        current = "";
+  let start = 0;
+  while (line.length - start > width) {
+    let breakAt = -1;
+    for (let index = start + width; index > start; index -= 1) {
+      if (line[index] === " ") {
+        breakAt = index;
+        break;
       }
-      rows.push(rest.slice(0, width));
-      rest = rest.slice(width);
     }
-    const candidate = current === "" ? rest : `${current} ${rest}`;
-    if (candidate.length > width) {
-      rows.push(current);
-      current = rest;
-      continue;
-    }
-    current = candidate;
+    const end = breakAt === -1 ? start + width : breakAt;
+    rows.push(line.slice(start, end));
+    start = breakAt === -1 ? end : breakAt + 1;
   }
-  rows.push(current);
+  rows.push(line.slice(start));
   return rows;
 }

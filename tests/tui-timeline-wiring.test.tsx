@@ -335,6 +335,10 @@ test("ctrl+o expands the live tool body by callId and ctrl+t never invents reaso
     },
   });
   const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-expand-"))} />);
+  // A tall terminal keeps the expanded body inside the live-area cap (#726).
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
   try {
     instance.stdin.write("inspect");
     instance.stdin.write("\r");
