@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { TUI_RENDER_OPTIONS, runTui } from "../src/tui/run";
+import { TUI_RENDER_OPTIONS, interactiveTty, runTui } from "../src/tui/run";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -9,15 +9,30 @@ test("tui desliga o ctrl+c do Ink para a app decidir a saída", () => {
   expect(TUI_RENDER_OPTIONS.exitOnCtrlC).toBe(false);
 });
 
+test("o gate da TUI exige TTY nas duas streams", () => {
+  expect(interactiveTty({ stdinIsTty: true, stdoutIsTty: true })).toBe(true);
+  expect(interactiveTty({ stdinIsTty: true, stdoutIsTty: false })).toBe(false);
+  expect(interactiveTty({ stdinIsTty: false, stdoutIsTty: true })).toBe(false);
+  expect(interactiveTty({ stdinIsTty: false, stdoutIsTty: false })).toBe(false);
+});
+
 test("tui recusa stdin em pipe sem carregar a interface", async () => {
   const lines: string[] = [];
   const spy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
     lines.push(args.map(String).join(" "));
   });
+  // The suite may run from a real terminal: force the piped shape so the gate
+  // cannot pass and park the test on the terms prompt (#721).
+  const stdinTty = process.stdin.isTTY;
+  const stdoutTty = process.stdout.isTTY;
+  Object.defineProperty(process.stdin, "isTTY", { value: false, configurable: true });
+  Object.defineProperty(process.stdout, "isTTY", { value: false, configurable: true });
   try {
     const exit = await runTui({ configPath: join(root, "astro.config.json"), cwd: root, allowMissingConfig: true });
     expect(exit).toBe(1);
   } finally {
+    Object.defineProperty(process.stdin, "isTTY", { value: stdinTty, configurable: true });
+    Object.defineProperty(process.stdout, "isTTY", { value: stdoutTty, configurable: true });
     spy.mockRestore();
   }
   expect(lines.join("\n")).toContain("terminal interativo");
