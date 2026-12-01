@@ -2,7 +2,7 @@ import { isAbortError, throwIfAborted } from "../abort";
 import { applyCallToBody, type AppliedCallProfile, type CallConfig } from "../call-profile";
 import type { CodexTokens } from "./codex-auth";
 import { readCodexAuth, refreshCodexTokens } from "./codex-auth";
-import { DEFAULT_PROVIDER_TIMEOUT_MS, networkCall, type NetworkCall } from "./network";
+import { DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_PROVIDER_TIMEOUT_MS, networkCall, unreachableCode, type NetworkCall } from "./network";
 import { isRedirectRefusal } from "../url-safety";
 import type {
   ChatMessage,
@@ -11,6 +11,7 @@ import type {
   ErrorClass,
   FetchLike,
   Provider,
+  ProviderAttemptObserver,
   ToolCall,
 } from "./types";
 import { ProviderError } from "./types";
@@ -20,8 +21,10 @@ interface CodexOAuthProviderOptions {
   baseUrl?: string;
   headers?: Record<string, string>;
   fetchFn?: FetchLike;
-  /** Timeout de rede por tentativa; default `DEFAULT_PROVIDER_TIMEOUT_MS`. */
+  /** Conexão, request e cabeçalhos de resposta de erro; default `DEFAULT_PROVIDER_TIMEOUT_MS`. */
   timeoutMs?: number;
+  /** Silêncio máximo entre chunks SSE, incluindo o primeiro; default `DEFAULT_CHUNK_TIMEOUT_MS`. */
+  chunkTimeoutMs?: number;
   /** Teto total opcional do stream (o Codex sempre transmite SSE); sem default = sem teto (#519). */
   streamTimeoutMs?: number;
   /** Nome do provider na config, usado só na mensagem do timeout (#475). */
@@ -32,6 +35,8 @@ interface CodexOAuthProviderOptions {
   call?: CallConfig;
   /** Model card declares reasoning (#661); absent = never expose the summaries. */
   reasoning?: boolean;
+  /** Observador de cada tentativa (audit `provider.attempt`); sem conteúdo de prompt (I-03). */
+  onAttempt?: ProviderAttemptObserver;
 }
 
 const DEFAULT_BASE_URL = "https://chatgpt.com/backend-api/codex";
@@ -407,9 +412,11 @@ export class CodexOAuthProvider implements Provider {
   private tokens: CodexTokens | undefined;
   private readonly call: CallConfig | undefined;
   private readonly timeoutMs: number;
+  private readonly chunkTimeoutMs: number;
   private readonly streamTimeoutMs: number | undefined;
   private readonly providerName: string | undefined;
   private readonly reasoningDeclared: boolean;
+  private readonly onAttempt: ProviderAttemptObserver | undefined;
 
   constructor(opts: CodexOAuthProviderOptions) {
     this.credentialsPath = opts.credentialsPath;
@@ -419,63 +426,94 @@ export class CodexOAuthProvider implements Provider {
     this.now = opts.now ?? (() => Date.now());
     this.call = opts.call;
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
+    this.chunkTimeoutMs = opts.chunkTimeoutMs ?? DEFAULT_CHUNK_TIMEOUT_MS;
     this.streamTimeoutMs = opts.streamTimeoutMs;
     this.providerName = opts.providerName;
     this.reasoningDeclared = opts.reasoning === true;
+    this.onAttempt = opts.onAttempt;
   }
 
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
-    const tokens = await this.validTokens(signal);
-    const { body, call } = this.bodyFor(req);
-    // Codex sempre transmite SSE: o teto total opcional `streamTimeoutMs` também se aplica (#519).
-    const net = networkCall(signal, this.timeoutMs, this.streamTimeoutMs);
-
+    const attemptStartedAt = Date.now();
     try {
-      let response: Response;
-      try {
-        response = await this.fetchFn(this.url, {
-          method: "POST",
-          headers: this.headersFor(tokens),
-          body: JSON.stringify(body),
-          redirect: "error", // 307/308 não leva o Bearer do access token a outro host (I-03)
-          signal: net.signal,
-        });
-      } catch (error) {
-        throw this.networkError(error, signal, net, "falha de rede ao chamar o provider Codex", "total");
-      }
+      const tokens = await this.validTokens(signal);
+      const { body, call } = this.bodyFor(req);
+      // Codex sempre transmite SSE: o teto total opcional `streamTimeoutMs` também se aplica (#519).
+      const net = networkCall(signal, {
+        headersMs: this.timeoutMs,
+        chunkMs: this.chunkTimeoutMs,
+        ...(this.streamTimeoutMs === undefined ? {} : { totalMs: this.streamTimeoutMs }),
+      });
 
-      let text: string;
-      const activity = { chunks: 0 };
       try {
-        text = await this.readBody(response, net, activity);
-      } catch (error) {
-        // Sem chunk recebido, o prazo que estorou é de fato o total da chamada (#519).
-        throw this.networkError(
-          error,
-          signal,
-          net,
-          "falha ao ler a resposta do provider Codex",
-          activity.chunks > 0 ? "idle" : "total",
-          response.status,
-        );
-      }
+        let response: Response;
+        try {
+          response = await this.fetchFn(this.url, {
+            method: "POST",
+            headers: this.headersFor(tokens),
+            body: JSON.stringify(body),
+            redirect: "error", // 307/308 não leva o Bearer do access token a outro host (I-03)
+            signal: net.signal,
+          });
+        } catch (error) {
+          throw this.networkError(error, signal, net, "falha de rede ao chamar o provider Codex");
+        }
+        let text: string;
+        if (response.ok) {
+          // Sucesso no Codex é sempre SSE: só agora o silêncio medido é entre
+          // chunks. Resposta de erro continua sob `timeoutMs` (#717).
+          net.headers();
+          try {
+            text = await this.readBody(response, net);
+          } catch (error) {
+            throw this.networkError(
+              error,
+              signal,
+              net,
+              "falha ao ler a resposta do provider Codex",
+              response.status,
+            );
+          }
+          const parsed = { ...parseSse(text, (value) => this.redact(value, tokens), this.reasoningDeclared), call };
+          this.onAttempt?.({ attempt: 1, durationMs: Date.now() - attemptStartedAt, outcome: "ok" });
+          return parsed;
+        }
 
-      if (!response.ok) {
+        try {
+          text = await this.readBody(response, net);
+        } catch (error) {
+          throw this.networkError(
+            error,
+            signal,
+            net,
+            "falha ao ler a resposta do provider Codex",
+            response.status,
+            true,
+          );
+        }
         throw this.errorFromResponse(response.status, text, tokens);
+      } finally {
+        net.dispose();
       }
-
-      return { ...parseSse(text, (value) => this.redact(value, tokens), this.reasoningDeclared), call };
-    } finally {
-      net.dispose();
+    } catch (error) {
+      if (error instanceof ProviderError) {
+        this.onAttempt?.({
+          attempt: 1,
+          durationMs: Date.now() - attemptStartedAt,
+          outcome: "error",
+          errorClass: error.errClass,
+          ...(error.phase === undefined ? {} : { phase: error.phase }),
+        });
+      }
+      throw error;
     }
   }
 
   /**
-   * Lê o corpo SSE do Codex contando atividade: cada chunk reinicia o prazo, então
-   * o timeout mede inatividade e uma geração longa e saudável não morre no limite (#475).
-   * `activity.chunks` conta os chunks para rotular o timeout antes do primeiro como total (#519).
+   * Lê o corpo SSE do Codex: cada chunk reinicia o prazo, então o timeout mede
+   * inatividade e uma geração longa e saudável não morre no limite (#475).
    */
-  private async readBody(response: Response, net: NetworkCall, activity: { chunks: number }): Promise<string> {
+  private async readBody(response: Response, net: NetworkCall): Promise<string> {
     if (response.body === null) return "";
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -483,7 +521,6 @@ export class CodexOAuthProvider implements Provider {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      activity.chunks++;
       net.reset();
       text += decoder.decode(value, { stream: true });
     }
@@ -492,43 +529,55 @@ export class CodexOAuthProvider implements Provider {
 
   /**
    * Classifica falha de rede: cancelamento do run, timeout próprio ou outage (I-09).
-   * O timer próprio vence sobre o abort do caller na mesma janela (#519); `fallback`
-   * rotula o timer de inatividade como total da chamada ou inatividade do stream (#475).
+   * A fase vem do timer que disparou — cabeçalhos, chunk ou teto total —, então a
+   * mensagem nomeia o prazo e o knob certos.
    */
   private networkError(
     error: unknown,
     caller: AbortSignal | undefined,
     net: NetworkCall,
     label: string,
-    fallback: "idle" | "total",
     status?: number,
+    headersArrived = false,
   ): unknown {
-    const own = net.ownTimeout(error);
-    if (own === undefined && isAbortError(error, caller)) return error;
-    if (own === undefined && isRedirectRefusal(error)) {
+    // O timer próprio que disparou vence sobre o abort do caller: um AbortError
+    // embrulhado pelo runtime não pode virar cancelamento (#519, review B).
+    const phase = net.ownTimeout(error) ?? net.timeoutPhase();
+    if (phase === undefined && isAbortError(error, caller)) return error;
+    if (phase === undefined && isRedirectRefusal(error)) {
       return new ProviderError(
         "invalid_request",
         `${label}: redirect recusado; configure uma URL final (sem redirect) em baseUrl`,
         status,
       );
     }
-    const kind: "idle" | "total" | "streamTotal" | undefined =
-      own === "total" || (own === undefined && net.totalTimedOut())
-        ? "streamTotal"
-        : own === "idle" || net.timedOut()
-          ? fallback
-          : undefined;
-    if (kind !== undefined) {
+    if (phase !== undefined) {
       const name = this.providerName ?? "<name>";
-      const limit = kind === "streamTotal"
+      const limit = phase === "total"
         ? `stream durou mais de ${this.streamTimeoutMs}ms (timeout total do stream)`
-        : kind === "idle"
-          ? `parado por ${this.timeoutMs}ms (timeout de inatividade)`
-          : `sem resposta em ${this.timeoutMs}ms (timeout total da chamada)`;
-      const hint = kind === "streamTotal"
+        : phase === "headers"
+          ? headersArrived
+            ? `resposta incompleta em ${this.timeoutMs}ms (timeout total da chamada)`
+            : `sem resposta em ${this.timeoutMs}ms (timeout de cabeçalhos)`
+          : `parado por ${this.chunkTimeoutMs}ms (timeout de inatividade)`;
+      const hint = phase === "total"
         ? `ajuste providers.${name}.streamTimeoutMs`
-        : `aumente providers.${name}.timeoutMs ou reduza o request`;
-      return new ProviderError("network_timeout", `${label}: ${limit}; ${hint}`, status);
+        : phase === "headers"
+          ? `aumente providers.${name}.timeoutMs ou reduza o request (/compact)`
+          : `ajuste providers.${name}.chunkTimeoutMs ou reduza o request (/compact)`;
+      const timeoutError = new ProviderError("network_timeout", `${label}: ${limit}; ${hint}`, status);
+      timeoutError.phase = phase;
+      return timeoutError;
+    }
+    const unreachable = unreachableCode(error);
+    if (unreachable !== undefined) {
+      // Sem retry interno neste adapter, o piso de 30s não tem onde ser aplicado:
+      // o C6 decide a espera com `retryBackoffMs`. O class como `outage` é o que importa.
+      return new ProviderError(
+        "outage",
+        `${label}: rede inalcançável (${unreachable}); verifique DNS e conectividade`,
+        status,
+      );
     }
     return new ProviderError("outage", label, status);
   }
@@ -544,7 +593,7 @@ export class CodexOAuthProvider implements Provider {
 
     // O refresh também tem timeout próprio (I-09): endpoint de auth pendurado
     // não pode travar o run para sempre.
-    const net = networkCall(signal, this.timeoutMs);
+    const net = networkCall(signal, { headersMs: this.timeoutMs, chunkMs: this.chunkTimeoutMs });
     try {
       this.tokens = await refreshCodexTokens(this.tokens, this.fetchFn, net.signal);
     } catch (error) {

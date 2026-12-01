@@ -4,6 +4,7 @@ import { FallbackProvider } from "../src/providers/fallback-provider";
 import {
   BACKOFF_JITTER,
   BASE_BACKOFF_MS,
+  MAX_RETRY_AFTER_MS,
   OpenAICompatProvider,
   parseRetryAfter,
   retryDelayMs,
@@ -184,6 +185,11 @@ describe("openai-compat retry delay (#556)", () => {
     expect(retryDelayMs(1, 30_000, 1_000)).toBeNull();
   });
 
+  test("Retry-After acima de 15 min é clampado", () => {
+    expect(MAX_RETRY_AFTER_MS).toBe(900_000);
+    expect(retryDelayMs(1, 60 * 60_000, 60 * 60_000)).toBe(MAX_RETRY_AFTER_MS);
+  });
+
   test("adapter stops at maxAttempts on a persistent rate limit", async () => {
     let calls = 0;
     const p = new OpenAICompatProvider({
@@ -276,5 +282,27 @@ describe("FallbackProvider honors the matrix (#556)", () => {
     });
     await expect(provider.complete(req)).rejects.toBeInstanceOf(ProviderError);
     expect(primary.calls).toBe(1);
+  });
+
+  test("erro já esgotado no provider não é retentado de novo pelo fallback", async () => {
+    let calls = 0;
+    const provider = new FallbackProvider({
+      providers: [{
+        name: "only",
+        priority: 1,
+        create: () => ({
+          complete() {
+            calls += 1;
+            const error = new ProviderError("network_timeout", "tentativas internas esgotadas");
+            error.retryExhausted = true;
+            return Promise.reject(error);
+          },
+        }),
+      }],
+      maxRetries: 2,
+      retryBackoffMs: 1,
+    });
+    await expect(provider.complete(req)).rejects.toBeInstanceOf(ProviderError);
+    expect(calls).toBe(1);
   });
 });

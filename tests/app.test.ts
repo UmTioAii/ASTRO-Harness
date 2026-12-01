@@ -48,6 +48,7 @@ test("happy path: tarefa com tool roda ponta a ponta", async () => {
       const audit = readFileSync(join(dir, ".astro", "audit.jsonl"), "utf8");
       expect(audit).toContain("run.started");
       expect(audit).toContain("credential.acquired");
+      expect(audit).toContain("provider.attempt");
       expect(audit).toContain("tool.call");
       expect(audit).toContain("run.completed");
       expect(audit).not.toContain("test-key");

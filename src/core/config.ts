@@ -39,8 +39,10 @@ interface ProviderConfigBase {
   maxRetries?: number;
   /** Base do backoff linear entre retries em ms (C6). Default 1000. */
   retryBackoffMs?: number;
-  /** Timeout de rede por tentativa em ms; default 120000 (I-09). */
+  /** Conexão, request e cabeçalhos em ms; sem streaming, o corpo inteiro. Default 300000 (I-09). */
   timeoutMs?: number;
+  /** Silêncio máximo entre chunks SSE, incluindo o primeiro, em ms; default 900000 (#475). */
+  chunkTimeoutMs?: number;
   /** Teto total opcional de uma chamada com streaming em ms; ausente = sem teto (#519). */
   streamTimeoutMs?: number;
 }
@@ -631,6 +633,18 @@ function expectPositiveInteger(value: unknown, field: string): number {
   return value;
 }
 
+/** Maior atraso que `setTimeout` honra; acima disso ele satura e dispara em ~1ms. */
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+/** Timeout de provider: inteiro positivo e dentro do alcance de `setTimeout`. */
+function expectProviderTimeout(value: unknown, field: string): number {
+  const n = expectPositiveInteger(value, field);
+  if (n > MAX_TIMEOUT_MS) {
+    fail(`config inválida: "${field}" deve ser no máximo ${MAX_TIMEOUT_MS}ms`);
+  }
+  return n;
+}
+
 function expectNonNegativeInteger(value: unknown, field: string): number {
   const n = expectNonNegativeNumber(value, field);
   if (!Number.isInteger(n)) {
@@ -715,8 +729,9 @@ function validateProvider(name: string, value: unknown): ProviderConfig {
     ...(raw.fallback === undefined ? {} : { fallback: expectStringArray(raw.fallback, `${field}.fallback`) }),
     ...(raw.maxRetries === undefined ? {} : { maxRetries: expectNonNegativeInteger(raw.maxRetries, `${field}.maxRetries`) }),
     ...(raw.retryBackoffMs === undefined ? {} : { retryBackoffMs: expectPositiveInteger(raw.retryBackoffMs, `${field}.retryBackoffMs`) }),
-    ...(raw.timeoutMs === undefined ? {} : { timeoutMs: expectPositiveInteger(raw.timeoutMs, `${field}.timeoutMs`) }),
-    ...(raw.streamTimeoutMs === undefined ? {} : { streamTimeoutMs: expectPositiveInteger(raw.streamTimeoutMs, `${field}.streamTimeoutMs`) }),
+    ...(raw.timeoutMs === undefined ? {} : { timeoutMs: expectProviderTimeout(raw.timeoutMs, `${field}.timeoutMs`) }),
+    ...(raw.chunkTimeoutMs === undefined ? {} : { chunkTimeoutMs: expectProviderTimeout(raw.chunkTimeoutMs, `${field}.chunkTimeoutMs`) }),
+    ...(raw.streamTimeoutMs === undefined ? {} : { streamTimeoutMs: expectProviderTimeout(raw.streamTimeoutMs, `${field}.streamTimeoutMs`) }),
   };
 
   if (kind === "openai-compat") {
@@ -2111,7 +2126,7 @@ const PRICE_KEYS: readonly string[] = ["inputPerM", "outputPerM", "fonte", "veri
 const QUOTA_KEYS: readonly string[] = ["dailyTokens", "monthlyCostUsd"];
 const PROVIDER_COMMON_KEYS: readonly string[] = [
   "kind", "name", "quotaDomain", "headers", "priority", "fallback",
-  "maxRetries", "retryBackoffMs", "timeoutMs", "streamTimeoutMs",
+  "maxRetries", "retryBackoffMs", "timeoutMs", "chunkTimeoutMs", "streamTimeoutMs",
 ];
 const OPENAI_PROVIDER_KEYS: readonly string[] = [...PROVIDER_COMMON_KEYS, "baseUrl", "credentialRef"];
 const CODEX_PROVIDER_KEYS: readonly string[] = [...PROVIDER_COMMON_KEYS, "credentialsPath", "baseUrl"];
