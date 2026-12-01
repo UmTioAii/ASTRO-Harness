@@ -60,6 +60,8 @@ export interface CompletionRequest {
    * channel never calls it.
    */
   onReasoningDelta?: (text: string) => void;
+  /** Live answer chunk (#729): the same text that reaches `onToken`, for the turn event stream. */
+  onAnswerDelta?: (text: string) => void;
 }
 
 /** Propósito da chamada no roteamento barato/forte (#58). */

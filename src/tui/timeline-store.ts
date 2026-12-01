@@ -35,8 +35,9 @@ export class TimelineTurnStore {
   apply(event: TurnEvent): boolean {
     switch (event.kind) {
       case "round.start":
-        // A new completion starts a new reasoning block (#679).
+        // A new completion starts a new reasoning block (#679) and a new live answer (#729).
         this.#liveReasoning = false;
+        this.#entries = this.#entries.filter((entry) => entry.kind !== "answer");
         return false;
       case "reasoning": {
         // One block per completion; empty text never becomes a placeholder line.
@@ -66,6 +67,20 @@ export class TimelineTurnStore {
           this.#entries = [...this.#entries, { kind: "reasoning", text: event.text }];
         }
         this.#liveReasoning = true;
+        return true;
+      }
+      case "answer.delta": {
+        // Live answer (#729): one entry per turn, grown by the streamed tail. The
+        // committed answer still arrives through the session's final text, so
+        // `complete` drops this entry instead of printing the answer twice.
+        const index = this.#entries.findIndex((item) => item.kind === "answer");
+        const next = [...this.#entries];
+        if (index < 0) next.push({ kind: "answer", markdown: event.text });
+        else {
+          const current = next[index] as Extract<TimelineEntry, { kind: "answer" }>;
+          next[index] = { ...current, markdown: current.markdown + event.text };
+        }
+        this.#entries = next;
         return true;
       }
       case "tool.start": {
@@ -102,6 +117,9 @@ export class TimelineTurnStore {
   complete(status: TimelineTurnStatus): void {
     this.#status = status;
     if (status === "running") return;
+    // The live answer entry is dropped on commit (#729): the session's final answer is
+    // committed by the caller, so keeping the streamed copy would print it twice.
+    this.#entries = this.#entries.filter((entry) => entry.kind !== "answer");
     this.#entries = this.#entries.map((entry) =>
       entry.kind === "tool" && entry.status === "running" ? { ...entry, status: "failed" } : entry,
     );
