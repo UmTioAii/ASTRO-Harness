@@ -46,7 +46,7 @@ exports[`thinking frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### thinking @120
 astro · /help para comandos · /exit para sair
   > oi
-  ▸ thinking · 0ms
+  ▸ thinking
 
 
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -58,7 +58,7 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 ### thinking @80
 astro · /help para comandos · /exit para sair
 > oi
-▸ thinking · 0ms
+▸ thinking
 
 
 ╭──────────────────────────────────────────────────────────────────────────────╮

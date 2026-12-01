@@ -161,7 +161,7 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
   const addBlock = (text: string, pad = "", priority = -1): void => { push(`${layout.indent}${pad}${clipLine(sanitizeBlockLine(text), layout.contentWidth - pad.length)}`, priority);
   };
   const time = (ms: number | undefined): string =>
-    layout.durations && ms !== undefined ? ` · ${formatDuration(ms)}` : "";
+    layout.durations && ms !== undefined && ms > 0 ? ` · ${formatDuration(ms)}` : "";
   
   // Determine expansion based on verbosity and explicit expanded flags
   const reasoningExpanded = verbosity === "full" || view.expanded?.reasoning === true;

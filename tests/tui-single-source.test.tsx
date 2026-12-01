@@ -54,12 +54,57 @@ class StreamSession implements ChatSession {
   }
 }
 
+/**
+ * A StreamSession that emits no event: the turn has produced nothing yet, so zone 2
+ * reads `thinking` and the clock is the only thing that can price the phase (#729).
+ */
+class QuietSession extends StreamSession {
+  async send(
+    prompt: string,
+    signal?: AbortSignal,
+    onToken?: (text: string) => void,
+    attachments?: Parameters<StreamSession["send"]>[3],
+    turn?: SendTurnOptions,
+  ): Promise<TurnResult> {
+    void onToken;
+    void attachments;
+    void turn;
+    if (this.park !== undefined) await this.park.enter();
+    return {
+      final: "eco:oi", model: this.model, steps: 1, tokensIn: 10, tokensOut: 5, costUsd: 0.001,
+      totalTokensIn: 10, totalTokensOut: 5, totalCostUsd: 0.001,
+      contextTokens: 10, contextLimit: 100, contextRatio: 0.1, warning: false, trimmed: false,
+    };
+  }
+}
+
 /** Occurrences of a needle in the frame, ignoring the wrapped whitespace. */
 function occurrences(frame: string, needle: string): number {
   return frame.replace(/\s+/g, " ").split(needle).length - 1;
 }
 
-async function park(width = 80): Promise<{ frame: () => string; release: () => void; unmount: () => void }> {
+/** Parks a turn that produced nothing yet, so the activity line stays `thinking`. */
+async function parkQuiet(): Promise<{ frame: () => string; release: () => void; unmount: () => void }> {
+  const session = new QuietSession();
+  const parkGate = new TurnGate();
+  session.park = parkGate;
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-quiet-"));
+  const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
+  await waitFor(() => (instance.lastFrame() ?? "").includes("enter envia"), "composer ready");
+  instance.stdin.write("oi");
+  instance.stdin.write("\r");
+  await waitFor(() => parkGate.parked === 1, "turn parked");
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  return {
+    frame: () => instance.lastFrame() ?? "",
+    release: () => parkGate.release(),
+    unmount: () => instance.unmount(),
+  };
+}
+
+async function park(
+  width = 80,
+): Promise<{ frame: () => string; release: () => void; press: (key: string) => void; unmount: () => void }> {
   const session = new StreamSession();
   const parkGate = new TurnGate();
   session.park = parkGate;
@@ -74,6 +119,7 @@ async function park(width = 80): Promise<{ frame: () => string; release: () => v
   return {
     frame: () => instance.lastFrame() ?? "",
     release: () => parkGate.release(),
+    press: (key: string) => instance.stdin.write(key),
     unmount: () => instance.unmount(),
   };
 }
@@ -87,6 +133,21 @@ test("the streamed answer and the reasoning each render once (#729)", async () =
     expect(occurrences(live.frame(), "▸ reasoning")).toBe(1);
     expect(live.frame()).not.toContain("raciocinio ao vivo");
     expect(live.frame()).not.toContain("pensando");
+    live.release();
+  } finally {
+    live.unmount();
+  }
+}, 30_000);
+
+test("the thinking line prices the elapsed seconds and stays one row (#729)", async () => {
+  const live = await parkQuiet();
+  try {
+    // Before the first tick the line carries no duration; the tick then prices the phase.
+    expect(occurrences(live.frame(), "\u25b8 thinking")).toBe(1);
+    await waitFor(() => /\u25b8 thinking \u00b7 1s/.test(live.frame()), "second priced on the activity line", 5000);
+    // Still exactly one row: the price never turns the zone into two lines.
+    const zone = (live.frame()).split("\n").filter((line) => line.includes("\u25b8 thinking"));
+    expect(zone).toHaveLength(1);
     live.release();
   } finally {
     live.unmount();
@@ -109,8 +170,21 @@ test("the activity zone is exactly one line (#729)", async () => {
 test("ctrl+t keeps the streamed answer visible (#729)", async () => {
   const live = await park();
   try {
+    // ctrl+t collapses the reasoning body and must not cost the answer its only render.
+    live.press("\u0014");
+    await waitFor(
+      () => occurrences(live.frame(), "resposta ao vivo") === 1 && live.frame().includes("\u25b8 reasoning"),
+      "answer still visible after ctrl+t",
+    );
+    // Still exactly one copy: the store is the only place the answer lives.
+    expect(occurrences(live.frame(), "resposta ao vivo")).toBe(1);
+    // The reasoning is expanded now, and it is still the same collapsed-style entry.
+    expect(live.frame()).toContain("raciocinio ao vivo");
     live.release();
-    await waitFor(() => occurrences(live.frame(), "resposta ao vivo") === 1, "answer still visible");
+    // After the turn commits, the live entry is dropped and the final answer replaces it.
+    await waitFor(() => live.frame().includes("eco:oi"), "turn answered");
+    expect(occurrences(live.frame(), "resposta ao vivo")).toBe(0);
+    expect(occurrences(live.frame(), "eco:oi")).toBe(1);
   } finally {
     live.unmount();
   }

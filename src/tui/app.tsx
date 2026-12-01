@@ -273,6 +273,17 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
     setFiles,
   });
 
+  // The activity line prices the pre-answer phase (#729): the renderer holds no clock, so
+  // the app ticks once a second while a turn is live. Resolution is one second. These hooks
+  // sit below `const turn` and above the `screenView` return: above it, `turn` does not exist
+  // yet, and below it the hook order breaks whenever a modal renders first.
+  const [clockTick, setClockTick] = useState(0);
+  useEffect(() => {
+    if (!turn.busy) return;
+    const id = setInterval(() => setClockTick((tick) => tick + 1), 1000);
+    return () => clearInterval(id);
+  }, [turn.busy]);
+
   const screenView = renderScreen(
     {
       ...(logScreen === undefined ? {} : { log: logScreen }),
@@ -330,7 +341,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
     ? { kind: "done" }
     : turn.liveTimeline !== undefined && turn.liveTimeline.turn.entries.length > 0
       ? { kind: "streaming", partial: "" }
-      : { kind: "thinking", elapsedMs: 0 };
+      : { kind: "thinking", elapsedMs: clockTick * 1000 };
   const liveView = turn.liveTimeline?.view(liveState, timelineStatus, timelineExpanded);
   const liveViewWithVerbosity = liveView === undefined ? undefined : { ...liveView, verbosity };
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";

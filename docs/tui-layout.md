@@ -37,8 +37,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 |---|---|
 | empty | wordmark, `astro · /help para comandos · /exit para sair` |
 | thinking | `▸ thinking` (no counter) while the turn has produced nothing |
-| streaming | `▸ responding` plus the live answer growing in the timeline |
-| streaming | sanitized partial answer |
+| streaming | the live answer growing in the timeline, then one ▸ responding line |
 | approval | question wraps above the timeline; answer line and `enter responde · ctrl+c cancela` |
 | error | `✗ mensagem` plus `→ próximo passo` |
 | done | committed prompt, entries, answer and the composer |
