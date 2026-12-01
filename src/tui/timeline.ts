@@ -186,7 +186,8 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
         add(`${GLYPH[item.status]} ${toolLabel(item.name, item.arguments)}${time(item.durationMs)}`, item.status === "failed");
         const body = view.results !== undefined && Object.hasOwn(view.results, item.callId) ? view.results[item.callId] : undefined;
         if (toolsExpanded && body !== undefined) {
-          for (const line of body.replace(/\r/g, "").split("\n")) addBlock(line, "  ");
+          // The refusal reason lives in the body: a failed tool's body is pinned too.
+          for (const line of body.replace(/\r/g, "").split("\n")) addBlock(line, "  ", item.status === "failed");
         }
         return;
       }
@@ -207,8 +208,8 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
     const logo = layout.blockLogo && layout.contentWidth >= displayWidth(LOGO[0]!) ? LOGO : ["ASTRO"];
     // One pad from the widest line: the block stays centered and aligned in both width models.
     const pad = Math.max(0, Math.floor((layout.contentWidth - Math.max(...logo.map(displayWidth))) / 2));
-    for (const line of logo) lines.push(`${layout.indent}${" ".repeat(pad)}${clipLine(line, layout.contentWidth - pad)}`);
-    lines.push("");
+    for (const line of logo) push(`${layout.indent}${" ".repeat(pad)}${clipLine(line, layout.contentWidth - pad)}`);
+    push("");
   } else {
     if (view.turn !== undefined) {
       add(`> ${view.turn.prompt}`);
@@ -220,7 +221,7 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
       add(`✗ ${view.state.message}`);
       if (view.state.hint !== undefined) add(`→ ${view.state.hint}`);
     }
-    lines.push("");
+    push("");
   }
 
   if (view.state.kind === "approval") {

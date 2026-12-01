@@ -331,7 +331,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   const clippedBlock = (text: string): string => {
     const rows: string[] = [];
     for (const line of sanitizeBlockText(text).split("\n")) rows.push(...wrapToRows(line, width - 4));
-    return capLiveLines(rows, THINKING_BOX_ROWS - 3).join("\n");
+    return capLiveLines(rows, THINKING_BODY_ROWS_BOUND).join("\n");
   };
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";
   const inputLines = input.split("\n");
