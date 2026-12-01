@@ -144,7 +144,9 @@ test("profile sem fallback de provider herda o retry da F-01 e o audit por profi
     const failures = auditEvents(dir).filter(
       (e) => e.tipo === "provider.failure" && e.payload.provider === "a",
     );
-    expect(failures.map((e) => e.payload.attempt)).toEqual([1, 2]); // C6 embrulha a cadeia do profile
+    // O provider já esgotou as tentativas internas (3 chamadas HTTP), então o
+    // C6 não repete: um único `provider.failure`, sem 3 × (1 + maxRetries).
+    expect(failures.map((e) => e.payload.attempt)).toEqual([1]);
     expect(failures.every((e) => e.payload.profile === "p1")).toBe(true);
     expect(auditEvents(dir).some((e) => e.tipo === "profile.fallback")).toBe(true);
     const moved = auditEvents(dir).find((e) => e.tipo === "agent.lock.moved");
