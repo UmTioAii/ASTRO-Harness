@@ -77,10 +77,11 @@ export function applyCompletion(line: string, choice: string): string {
 export type EnterAction = "apply-completion" | "run";
 
 /**
- * Semântica do Enter com o menu de sugestões aberto (#471): sem sugestão
- * ativa, linha já igual ao comando destacado ou linha com argumento → "run";
- * prefixo de comando de barra → "apply-completion" (1º Enter aplica na linha,
- * 2º Enter roda). Completions de `@arquivo` ficam em "run" (fora de escopo).
+ * Semântica do Enter com o menu de sugestões aberto (#741): uma pressão decide.
+ * Sem sugestão ativa, linha já igual ao comando destacado ou linha com argumento
+ * → "run"; prefixo de comando de barra → "apply-completion", que `keys.ts`
+ * aplica **e** envia na mesma pressão. Completions de `@arquivo` ficam em
+ * "run" (fora de escopo).
  */
 export function enterAction(line: string, suggestion: string | undefined): EnterAction {
   if (suggestion === undefined) return "run";
