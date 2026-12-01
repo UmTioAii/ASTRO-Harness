@@ -77,6 +77,7 @@ async function emptyFrame(width: number): Promise<string> {
   // A fixed cwd: the frame prints it, and a random path would make the snapshot useless.
   const instance = render(<TuiApp session={new StateSession("done")} cwd="/tmp/astro" branch="main" />);
   Object.defineProperty(instance.stdout, "columns", { get: () => width, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
   instance.stdout.emit("resize");
   try {
     await waitFor(() => spansWidth(instance.lastFrame() ?? "", width), "frame at the requested width");
@@ -94,6 +95,7 @@ async function liveFrame(width: number, mode: Mode, ready: string): Promise<stri
   session.park = park;
   const instance = render(<TuiApp session={session} cwd="/tmp/astro" branch="main" />);
   Object.defineProperty(instance.stdout, "columns", { get: () => width, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
   instance.stdout.emit("resize");
   try {
     instance.stdin.write("oi");
@@ -111,6 +113,7 @@ async function doneFrame(width: number): Promise<string> {
   // A fixed cwd: the frame prints it, and a random path would make the snapshot useless.
   const instance = render(<TuiApp session={new StateSession("done")} cwd="/tmp/astro" branch="main" />);
   Object.defineProperty(instance.stdout, "columns", { get: () => width, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
   instance.stdout.emit("resize");
   try {
     instance.stdin.write("oi");
@@ -128,6 +131,7 @@ async function errorFrame(width: number): Promise<string> {
   // A fixed cwd: the frame prints it, and a random path would make the snapshot useless.
   const instance = render(<TuiApp session={new StateSession("error")} cwd="/tmp/astro" branch="main" />);
   Object.defineProperty(instance.stdout, "columns", { get: () => width, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
   instance.stdout.emit("resize");
   try {
     instance.stdin.write("oi");
@@ -192,6 +196,7 @@ async function approvalFrame(width: number): Promise<string> {
     <TuiApp session={session} cwd="/tmp/astro" branch="main" approvals={bridge} />,
   );
   Object.defineProperty(instance.stdout, "columns", { get: () => width, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
   instance.stdout.emit("resize");
   try {
     instance.stdin.write("run tests");

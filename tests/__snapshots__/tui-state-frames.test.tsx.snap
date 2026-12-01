@@ -1,5 +1,47 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
+exports[`empty frame at 120, 80 and 60 columns (#728): six states 1`] = `
+"### empty @120
+astro · /help para comandos · /exit para sair
+                                █▀▀█ █▀▀ ▀█▀ █▀▀█ █▀▀█
+                                █▄▄█ ▀▀█  █  █▄▄▀ █  █
+                                ▀  ▀ ▀▀▀  ▀  ▀  ▀ ▀▀▀▀
+
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   ❯                                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  enter envia · shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
+
+### empty @80
+astro · /help para comandos · /exit para sair
+                    █▀▀█ █▀▀ ▀█▀ █▀▀█ █▀▀█
+                    █▄▄█ ▀▀█  █  █▄▄▀ █  █
+                    ▀  ▀ ▀▀▀  ▀  ▀  ▀ ▀▀▀▀
+
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ ❯                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter envia · shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
+
+### empty @60
+astro · /help para comandos · /exit para sair
+           █▀▀█ █▀▀ ▀█▀ █▀▀█ █▀▀█
+           █▄▄█ ▀▀█  █  █▄▄▀ █  █
+           ▀  ▀ ▀▀▀  ▀  ▀  ▀ ▀▀▀▀
+
+
+╭──────────────────────────────────────────────────────────╮
+│   ❯                                                      │
+╰──────────────────────────────────────────────────────────╯
+  enter envia · shift+enter nova linha
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 ·
+modo: ask"
+`;
+
 exports[`thinking frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### thinking @120
 astro · /help para comandos · /exit para sair
@@ -223,48 +265,6 @@ astro · /help para comandos · /exit para sair
 │ once, [d] deny once, [p] always (project):               │
 │ enter responde · ctrl+c cancela                          │
 ╰──────────────────────────────────────────────────────────╯
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 ·
-modo: ask"
-`;
-
-exports[`empty frame at 120, 80 and 60 columns (#728): six states 1`] = `
-"### empty @120
-astro · /help para comandos · /exit para sair
-                                █▀▀█ █▀▀ ▀█▀ █▀▀█ █▀▀█
-                                █▄▄█ ▀▀█  █  █▄▄▀ █  █
-                                ▀  ▀ ▀▀▀  ▀  ▀  ▀ ▀▀▀▀
-
-
-╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│   ❯                                                                                                                  │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  enter envia · shift+enter nova linha
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
-
-### empty @80
-astro · /help para comandos · /exit para sair
-                    █▀▀█ █▀▀ ▀█▀ █▀▀█ █▀▀█
-                    █▄▄█ ▀▀█  █  █▄▄▀ █  █
-                    ▀  ▀ ▀▀▀  ▀  ▀  ▀ ▀▀▀▀
-
-
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ ❯                                                                            │
-╰──────────────────────────────────────────────────────────────────────────────╯
-  enter envia · shift+enter nova linha
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
-
-### empty @60
-astro · /help para comandos · /exit para sair
-           █▀▀█ █▀▀ ▀█▀ █▀▀█ █▀▀█
-           █▄▄█ ▀▀█  █  █▄▄▀ █  █
-           ▀  ▀ ▀▀▀  ▀  ▀  ▀ ▀▀▀▀
-
-
-╭──────────────────────────────────────────────────────────╮
-│   ❯                                                      │
-╰──────────────────────────────────────────────────────────╯
-  enter envia · shift+enter nova linha
 p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 ·
 modo: ask"
 `;
