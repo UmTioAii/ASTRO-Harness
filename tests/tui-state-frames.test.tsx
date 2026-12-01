@@ -1,10 +1,6 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { SendTurnOptions, TurnResult } from "../src/chat/agent-session";
-import type { ChatMessage } from "../src/providers/types";
 import type { ChatSession } from "../src/chat/repl";
 import type { TurnEvent } from "../src/chat/turn-events";
 import { TuiApp } from "../src/tui/app";
@@ -56,7 +52,7 @@ class StateSession implements ChatSession {
   permissionMode(): "ask" { return "ask"; }
   providerName(): string { return "p"; }
   listProviders(): { name: string; kind: string; credentialRef?: string; quotaDomain: string; models: string[] }[] {
-    return [{ name: "p", kind: "openai-compat", credentialRef: "KEY", quotaDomain: "p", models: ["m1"] }];
+    return [{ name: "p", kind: "openai-compat", credentialRef: "KEY" /* reference name only (I-03) */, quotaDomain: "p", models: ["m1"] }];
   }
   setProvider(name: string): string { return name; }
   close(): void {}
@@ -166,7 +162,6 @@ test("error frame at 120, 80 and 60 columns (#728)", async () => {
 /** Renders the approval state: the question owns the composer while the timeline runs. */
 async function approvalFrame(width: number): Promise<string> {
   const bridge = createApprovalBridge();
-  const messages: ChatMessage[] = [];
   const session = new StateSession("approval");
   const park = new TurnGate();
   session.park = park;
@@ -187,7 +182,6 @@ async function approvalFrame(width: number): Promise<string> {
   );
   Object.defineProperty(instance.stdout, "columns", { get: () => width, configurable: true });
   instance.stdout.emit("resize");
-  void messages;
   try {
     instance.stdin.write("run tests");
     instance.stdin.write("\r");
