@@ -256,7 +256,7 @@ export interface ShellConfig {
   mode?: "host" | "off";
   /** Ordered prefix rules; the last match wins (#599). */
   rules?: ShellRule[];
-  /** Saved `always` approvals (#599); they never override a `deny` rule. */
+  /** Saved `always` approvals (#599, #714); evaluated per part BEFORE `rules` — a matching `allow` lifts a covered `deny` (ADR-0038). */
   approvals?: ShellRule[];
   /** Decision when the command or an inferred target leaves the project (#599). */
   externalDirectory?: ShellExternalDirectory;

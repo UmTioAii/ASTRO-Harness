@@ -148,8 +148,9 @@ export interface TruncationInfo {
 
 /**
  * Decision the tool owns before the permission matrix (#599): ordered shell
- * rules and the compound scanner run here. A `deny` is final in `ask`/`allow-edits`
- * and survives saved approvals; in `bypass` a shell-class hint (`ask`/`deny`) is
+ * rules and the compound scanner run here. Blocked shell commands arrive as
+ * `ask` carrying a `code` (#714); the only final `deny` hints are the consent
+ * deny and `allow_invalid`. In `bypass` a shell-class hint (`ask`/`deny`) is
  * a free pass (#714) — except the consent deny and `allow_invalid`, which stay
  * final in every mode. The executor still applies the path hard-block first
  * (skipped for `run_command`, whose path tokens are this hint, #714).
