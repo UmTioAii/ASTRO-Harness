@@ -33,7 +33,7 @@ Nenhum fetch de provider segue redirect: completion, health, refresh e login usa
 |---|---|---|---|
 | `nvidia` | `openai-compat` | `https://integrate.api.nvidia.com/v1` · `NVIDIA_API_KEY` | `meta/llama-3.3-70b-instruct` |
 | `codex` | `codex-oauth` | `~/.codex/auth.json` | `gpt-5.5` |
-| `openrouter` | `openai-compat` | `https://openrouter.ai/api/v1` · `OPENROUTER_API_KEY` | `openai/gpt-4o-mini` |
+| `openrouter` | `openai-compat` | `https://openrouter.ai/api/v1` · `OPENROUTER_API_KEY` | 11 ofertas: `openai/gpt-4o-mini` mais os 10 modelos do ranking de 7 dias verificados em 2026-12-01 (#753); cards em `docs/provider-cards.md` |
 | `openai-compatible` | `openai-compat` | definido no wizard (sem endpoint nem chave fixos) | vazio (modelo custom) |
 
 `astro models list [--config <path>] [--seeds] [--json]` lista os modelos da config efetiva (união projeto/global/env; projeto vence na mesma `provider/id`) com origem, status, tags, contexto e preço, sem ler valor de credencial (I-03). `--seeds` acrescenta as quatro sementes; `--json` imprime um único payload `{ models, seeds? }`. A descoberta `GET /models` no endpoint é entrega separada, fora desta frente.
