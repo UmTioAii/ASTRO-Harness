@@ -20,9 +20,9 @@ const SEEDS = [
 ];
 
 /**
- * Saída do catálogo antes da mudança de layout (#553): paridade obrigatória.
- * A entrada do OpenRouter foi expandida em #753 (10 modelos do ranking de
- * 7 dias confirmados em 2026-12-01); gpt-4o-mini segue ativo e primeiro.
+ * Catalog output before the layout change (#553): parity is mandatory. The
+ * OpenRouter entry was expanded in #753 (ten models from the 7-day ranking
+ * confirmed on 2026-12-01); gpt-4o-mini stays active and first.
  */
 const PARITY = JSON.parse(`[
   {"key":"nvidia","name":"NVIDIA","kind":"openai-compat","baseUrl":"https://integrate.api.nvidia.com/v1","credentialRef":"NVIDIA_API_KEY","quotaDomain":"nvidia","models":[{"id":"meta/llama-3.3-70b-instruct","tags":["writing-code","tools","long-context"],"context":131072}]},
