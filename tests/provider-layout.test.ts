@@ -19,11 +19,15 @@ const SEEDS = [
   { adapter: openaiCompatibleAdapter, models: OPENAI_COMPATIBLE_MODELS },
 ];
 
-/** Saída do catálogo antes da mudança de layout (#553): paridade obrigatória. */
+/**
+ * Saída do catálogo antes da mudança de layout (#553): paridade obrigatória.
+ * A entrada do OpenRouter foi expandida em #753 (10 modelos do ranking de
+ * 7 dias confirmados em 2026-12-01); gpt-4o-mini segue ativo e primeiro.
+ */
 const PARITY = JSON.parse(`[
   {"key":"nvidia","name":"NVIDIA","kind":"openai-compat","baseUrl":"https://integrate.api.nvidia.com/v1","credentialRef":"NVIDIA_API_KEY","quotaDomain":"nvidia","models":[{"id":"meta/llama-3.3-70b-instruct","tags":["writing-code","tools","long-context"],"context":131072}]},
   {"key":"codex","name":"Codex","kind":"codex-oauth","credentialsPath":"~/.codex/auth.json","quotaDomain":"codex","models":[{"id":"gpt-5.5","tags":["writing-code","tools","reasoning"],"context":400000}]},
-  {"key":"openrouter","name":"OpenRouter","kind":"openai-compat","baseUrl":"https://openrouter.ai/api/v1","credentialRef":"OPENROUTER_API_KEY","quotaDomain":"openrouter","models":[{"id":"openai/gpt-4o-mini","tags":["writing-code","tools","fast"],"context":128000}]},
+  {"key":"openrouter","name":"OpenRouter","kind":"openai-compat","baseUrl":"https://openrouter.ai/api/v1","credentialRef":"OPENROUTER_API_KEY","quotaDomain":"openrouter","models":[{"id":"openai/gpt-4o-mini","tags":["writing-code","tools","fast"],"context":128000},{"id":"nvidia/nemotron-3-ultra-550b-a55b:free","tags":["tools","reasoning","long-context"],"context":1000000},{"id":"baidu/ernie-5.5-flash-preview:free","tags":["writing-text","tools","reasoning","long-context","fast"],"context":1024000},{"id":"nvidia/nemotron-3.5-super-vl:free","tags":["tools","reasoning","long-context","vision"],"context":1000000},{"id":"particle-ai/particle-1:free","tags":["tools","reasoning","long-context","vision"],"context":1048576},{"id":"nvidia/nemotron-3.5-lightning:free","tags":["tools","reasoning","long-context","fast"],"context":1000000},{"id":"deepseek/deepseek-v4.1-flash-1017","tags":["writing-code","tools","reasoning","long-context","vision"],"context":1048576},{"id":"deepseek/deepseek-v4.1-flash","tags":["writing-code","tools","reasoning","long-context","vision","fast"],"context":1048576},{"id":"tencent/hy4-flash","tags":["tools","reasoning","long-context","vision","fast"],"context":1048576},{"id":"z-ai/glm-5.3-flash","tags":["tools","reasoning","long-context","vision"],"context":1048576},{"id":"openai/gpt-6-luna","tags":["writing-code","tools","reasoning","long-context","vision"],"context":1050000}]},
   {"key":"openai-compatible","name":"OpenAI Compatible","kind":"openai-compat","quotaDomain":"openai-compatible","models":[]}
 ]`);
 
