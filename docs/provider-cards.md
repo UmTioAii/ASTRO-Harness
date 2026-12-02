@@ -32,7 +32,7 @@ Precedence: provider override > catalog fact > code default. Editing a fact in `
 | `reasoning` | boolean | Exposes configurable reasoning |
 | `efforts` | `EffortLevel[]` | Empty when `reasoning: false`; otherwise ≥ 1 level |
 | `tools` | boolean | Tool calling support |
-| `modalities` | `{ input, output }` | `text`/`image`/`audio` |
+| `modalities` | `{ input, output }` | `text`/`image`/`audio`/`video`/`file` (input; output is `text`) |
 | `tags` | `Tag[]` | Closed vocabulary from `src/tags.ts`; a typo in a fact or override does not compile (I-21) |
 
 `profileModelsFor(cards)` projects `{id, tags, context}` — the shape `profiles.ts` and the wizard consume. `CatalogEntry.cards` keeps the effective card (facts + overrides) for the `/provider` UI (#555), and `astro models list --seeds --json` exposes it (JSON extension, #553).
