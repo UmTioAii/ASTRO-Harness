@@ -55,6 +55,28 @@ export type ToolLifecycleEvent =
   | { phase: "end"; callId: string; isError: boolean; durationMs: number };
 
 /**
+ * Routing scope of one approval request (#770, spec §5): the parent session
+ * owns every key, and a subagent generation adds its own child session ID and
+ * generation. Absent scope means the parent's own foreground run.
+ */
+export interface ApprovalScope {
+  parentSessionID: string;
+  childSessionID?: string;
+  generation?: number;
+}
+
+/**
+ * Exact routing key of one pending approval (#770): scope plus the executing
+ * run, agent and call ID. Each UI response resolves only its own key; late
+ * responses are stale and resolve nothing.
+ */
+export interface ApprovalRequestKey extends ApprovalScope {
+  run: string;
+  agent: string;
+  callId: string;
+}
+
+/**
  * Contexto de execução de uma tool.
  *
  * `executor` é injetado pelo ToolExecutor ao chamar `tool.execute` e permite que
@@ -96,6 +118,12 @@ export interface ToolContext {
   allowSensitive?: readonly string[];
   /** Live tool signal for the turn observer (#600); absent = no observer. */
   onToolEvent?: (event: ToolLifecycleEvent) => void;
+  /**
+   * Routing scope of this run's approvals (#770, spec §5): the executor keys
+   * every pending approval with it, so a per-UI broker can route answers and
+   * drain scopes. Absent = the parent's own foreground run.
+   */
+  approvalScope?: ApprovalScope;
 }
 
 /**

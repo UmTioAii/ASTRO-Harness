@@ -536,20 +536,32 @@ test("pergunta de aprovação de edit abre o overlay de diff com tab e a respost
   }
 });
 
-test("pergunta nova sem diff fecha o overlay e libera a entrada (#64 D2)", async () => {
+test("pergunta nova sem diff entra na fila FIFO e fecha o overlay ao virar a cabeça (#64 D2, #770)", async () => {
   const bridge = createApprovalBridge();
   const instance = render(<TuiApp session={new FakeSession()} cwd="/tmp/astro" approvals={bridge} />);
   try {
     // primeira pergunta com diff abre o overlay via tab
-    void bridge.approveTool({
+    const first = bridge.approveTool({
       name: "edit", action: "edit", mode: "ask",
       diff: { path: "src/a.ts", content: "@@ -1 +1 @@\n-old\n+new\n" },
     });
     await waitFor(() => instance.lastFrame()?.includes("tab ver diff") === true);
     instance.stdin.write("\t");
     await waitFor(() => instance.lastFrame()?.includes("diff · src/a.ts") === true);
-    // ask sobrescreve pending sem passar por undefined: pergunta nova sem diff
+    // a segunda pergunta entra na fila: a cabeça continua a primeira (overlay do diff continua aberto)
     const second = bridge.askText("confiar nesta pasta?");
+    await waitFor(() => instance.lastFrame()?.includes("diff · src/a.ts") === true);
+    expect(instance.lastFrame()).not.toContain("confiar nesta pasta?");
+    // esc fecha o overlay e volta para a pergunta da cabeça
+    instance.stdin.write("\u001b");
+    await waitFor(() => {
+      const frame = instance.lastFrame() ?? "";
+      return frame.includes("tab ver diff") && !frame.includes("diff · src/a.ts");
+    });
+    // responder a cabeça revela a segunda, sem diff: o overlay não reabre
+    instance.stdin.write("s");
+    instance.stdin.write("\r");
+    expect(await first).toBe("once");
     await waitFor(() => {
       const frame = instance.lastFrame() ?? "";
       return frame.includes("confiar nesta pasta?") && !frame.includes("diff · src/a.ts");

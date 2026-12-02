@@ -29,6 +29,7 @@ import { Registry, type AgentEntry, type ModelEntry } from "../core/registry";
 import { runSession, type IdentityResolver, type SessionOptions } from "../core/session";
 import { Ledger, type LedgerEntry } from "../ledger";
 import { NoProgressError } from "../loop-guard";
+import { PermissionPendingError } from "../permissions";
 import { MCPRegistry } from "../mcp/registry";
 import { DEFAULT_PRIORITY, FallbackProvider, type FallbackChainEntry } from "../providers/fallback-provider";
 import type { ChatMessage, Provider } from "../providers/types";
@@ -390,6 +391,24 @@ export function createSubagentGenerationFactory(
                     generation: request.generation,
                   },
                   pauseReason: "no_progress",
+                };
+              }
+              // Non-TTY permission pending pauses safely instead of failing
+              // indistinctly (#770, spec §4/§5): the closed code is the reason,
+              // the slot settles (released) and only an explicit new generation
+              // resumes — never an automatic retry.
+              if (error instanceof PermissionPendingError) {
+                usage.turns += 1;
+                return {
+                  final: false,
+                  messages: [...(history ?? [])],
+                  checkpoint: {
+                    executionRunID: request.executionRunID,
+                    agentExecutionID: request.agentExecutionID,
+                    childSessionID: request.childSessionID,
+                    generation: request.generation,
+                  },
+                  pauseReason: error.code,
                 };
               }
               throw error;

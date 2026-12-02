@@ -33,7 +33,9 @@ import { validateManifest } from "../sdk/tool";
 import { join, relative } from "node:path";
 import type { ToolCall, ToolDef } from "../providers/types";
 import { failureCodeOf, isToolFailure } from "./contract";
-import { type Tool, type ToolContext, type ToolDecisionAudit, type ToolFailure, type ToolLifecycleEvent, type ToolPermissionHint, type ToolResult } from "./types";
+import { type ApprovalRequestKey, type Tool, type ToolContext, type ToolDecisionAudit, type ToolFailure, type ToolLifecycleEvent, type ToolPermissionHint, type ToolResult } from "./types";
+
+export type { ApprovalRequestKey, ApprovalScope } from "./types";
 
 const TIMEOUT = Symbol("timeout");
 const ABORTED = Symbol("aborted");
@@ -44,6 +46,40 @@ const AUDIT_PATH_MAX_CHARS = 200;
 function abortError(reason: unknown): Error {
   if (reason instanceof Error) return reason;
   return new DOMException("cancelado", "AbortError");
+}
+
+/**
+ * Full routing key of one pending approval (#770, spec §5): the context scope
+ * (parent session, and child session/generation for subagent runs) plus the
+ * executing run, agent and call ID. Without a scope the parent is the run
+ * itself; the call ID is the deterministic journal hash when a step exists.
+ */
+function approvalKeyOf(ctx: ToolContext, call: ToolCall): ApprovalRequestKey {
+  const scope = ctx.approvalScope;
+  return {
+    parentSessionID: scope?.parentSessionID ?? ctx.run,
+    ...(scope?.childSessionID === undefined ? {} : { childSessionID: scope.childSessionID }),
+    ...(scope?.generation === undefined ? {} : { generation: scope.generation }),
+    run: ctx.run,
+    agent: ctx.agent,
+    callId: ctx.step === undefined ? call.id : callId(ctx.run, ctx.step, call),
+  };
+}
+
+/**
+ * Hash-only routing fields for approval/pause audit (#770, I-03): IDs,
+ * generation and the callId hash — never prompts, payloads, file contents or
+ * raw errors. Child keys also carry the parent session that owns them.
+ */
+function keyAuditFields(key: ApprovalRequestKey): Record<string, unknown> {
+  return {
+    callId: key.callId,
+    ...(key.childSessionID === undefined ? {} : {
+      parentSessionID: key.parentSessionID,
+      childSessionID: key.childSessionID,
+      ...(key.generation === undefined ? {} : { generation: key.generation }),
+    }),
+  };
 }
 
 /** Cancelamento da espera de aprovação: timeout do gate ou cancelamento do run (#526). */
@@ -59,6 +95,11 @@ export interface ApprovalWait {
 export type ToolApprover = (
   request: ToolPermissionRequest,
   wait?: ApprovalWait,
+  /**
+   * Exact routing key of this pending approval (#770, spec §5). A per-UI
+   * broker queues by key and resolves each response only to its own request.
+   */
+  key?: ApprovalRequestKey,
 ) => PermissionApproval | Promise<PermissionApproval>;
 
 /** Nome de diretório seguro para o run id (nunca escapa do cwd). */
@@ -417,6 +458,7 @@ export class ToolExecutor {
   private async awaitApproval(
     ctx: ToolContext,
     request: ToolPermissionRequest,
+    key: ApprovalRequestKey,
   ): Promise<PermissionApproval | undefined | typeof TIMEOUT | typeof ABORTED> {
     const controller = new AbortController();
     const onAbort = (): void => controller.abort();
@@ -430,7 +472,7 @@ export class ToolExecutor {
         signal: controller.signal,
         ...(this.approvalWaitTimeoutMs > 0 ? { timeoutMs: this.approvalWaitTimeoutMs } : {}),
       };
-      const answer = Promise.resolve(this.approveTool?.(request, wait));
+      const answer = Promise.resolve(this.approveTool?.(request, wait, key));
       const aborted = new Promise<typeof ABORTED>((resolve) => {
         controller.signal.addEventListener("abort", () => resolve(ABORTED), { once: true });
       });
@@ -532,6 +574,9 @@ export class ToolExecutor {
     const gateOrigin = shellHintBypassed ? "mode" : hintDecisionOrigin(hint, this.mode);
     // #714: a block code rides every gate decision (ask, deny, bypassed allow), not only denies.
     decisionAudit(decision, gateOrigin, hint?.code === undefined ? {} : { reason: hint.code });
+    // #770: every pending approval carries its exact routing key (spec §5).
+    const key = approvalKeyOf(ctx, call);
+    const keyAudit = keyAuditFields(key);
     const grantKey = PermissionGrants.key(action, call.name);
     if (decision === "ask" && this.permissionGrants.has(grantKey) && !requiresPerCallApproval(action)) {
       // Grant de sessão ainda vale (PERM-05, #266): allow sem perguntar de novo.
@@ -556,7 +601,7 @@ export class ToolExecutor {
           ...(detail === undefined ? {} : { detail }),
           ...(annex === undefined ? {} : { diff: annex }),
           ...(requiresPerCallApproval(action) ? { perCall: true } : {}),
-        });
+        }, key);
         // Espera sem resposta morre no teto (#526): recusa como deny, audita e o run segue.
         if (outcome === TIMEOUT) {
           decisionAudit("deny", "approval", { reason: "timeout" });
@@ -564,7 +609,7 @@ export class ToolExecutor {
             run: ctx.run,
             agent: ctx.agent,
             tipo: "permission.timed_out",
-            payload: { name: call.name, action, mode: this.mode, timeoutMs: this.approvalWaitTimeoutMs },
+            payload: { name: call.name, action, mode: this.mode, timeoutMs: this.approvalWaitTimeoutMs, ...keyAudit },
           });
           // Mesmo par de eventos de um deny comum (#526): quem conta negações por
           // `permission.decision` não subconta a expiração.
@@ -577,6 +622,7 @@ export class ToolExecutor {
               // #714: a blocked command that times out keeps its block code and origin.
               ...(hint === undefined ? {} : { origin: gateOrigin }),
               ...(hint?.code === undefined ? {} : { reason: hint.code }),
+              ...keyAudit,
             },
           });
           this.auditRef.append({
@@ -640,7 +686,7 @@ export class ToolExecutor {
             run: ctx.run,
             agent: ctx.agent,
             tipo: "permission.pending",
-            payload: { name: call.name, action, mode: this.mode },
+            payload: { name: call.name, action, mode: this.mode, ...keyAudit },
           });
         }
         throw error;
@@ -668,6 +714,7 @@ export class ToolExecutor {
           ...(rejectReason !== undefined
             ? { reason: rejectReason }
             : hint?.code === undefined ? {} : { reason: hint.code }),
+          ...keyAudit,
         },
       });
     }
