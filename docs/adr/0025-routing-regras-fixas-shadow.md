@@ -1,35 +1,35 @@
-# ADR-0025: routing — regras fixas, matriz e shadow
+# ADR-0025: routing — fixed rules, matrix and shadow
 
-- Status: aceita
-- Data: 2026-11-05
+- Status: accepted
+- Date: 2026-11-05
 - Issue: #380
-- Decisões relacionadas: ADR-0007, ADR-0011, ADR-0024, I-06, I-21, C5, F-07
+- Related decisions: ADR-0007, ADR-0011, ADR-0024, I-06, I-21, C5, F-07
 
-## Contexto
+## Context
 
-I-06/ADR-0011 exigem escolha reproduzível e registrada; o plano v3.0 acrescenta rótulo de tarefa, matriz de capability, shadow routing, filtro `vision` e política de custo. Um classificador LLM quebraria replay e I-06. `free` não pode virar tag sem violar o vocabulário fechado (D-17/I-21): é preço, não capacidade.
+I-06/ADR-0011 require a reproducible, recorded choice; the v3.0 plan adds task labeling, a capability matrix, shadow routing, a `vision` filter and a cost policy. An LLM classifier would break replay and I-06. `free` cannot become a tag without violating the closed vocabulary (D-17/I-21): it is price, not capability.
 
-## Decisão
+## Decision
 
-**Classificador fixo.** O rótulo da tarefa é uma função determinística de: tamanho do prompt, presença de imagem, presença de `@path`, tipo de comando e histórico de sucesso por tag no ledger. O rótulo e a escolha vão para o ledger; nenhum LLM participa da decisão. O mesmo rótulo + mesma config + mesma matriz reproduzem a escolha (I-06).
+**Fixed classifier.** The task label is a deterministic function of: prompt size, image presence, `@path` presence, command type and per-tag success history in the ledger. The label and the choice go to the ledger; no LLM participates in the decision. Same label + same config + same matrix reproduce the choice (I-06).
 
-**Camadas.** 1) rótulo da tarefa (regra fixa); 2) matriz de capability F-07 (força por tipo, custo 1M in/out, latência p50/p90 alimentada pelo ledger); 3) política declarativa: teto de custo filtra, modelo fixo respeita, sem restrição escolhe o mais barato que limpa a barra de qualidade — **só depois de C5**. A matriz é curada; o ledger só calibra.
+**Layers.** 1) task label (fixed rule); 2) F-07 capability matrix (strength per type, 1M in/out cost, p50/p90 latency fed by the ledger); 3) declarative policy: a cost ceiling filters, a fixed model is respected, with no constraint pick the cheapest that clears the quality bar — **only after C5**. The matrix is curated; the ledger only calibrates.
 
-**Visão e free.** Prompt com imagem restringe a pool a modelos com tag `vision` antes da política de custo; se nenhum cabe no teto, o run para com mensagem explícita. `free` é filtro de preço (`pricing.prompt == 0 && pricing.completion == 0`) ou slug `:free`, não tag; `:free` não herda rate limit/contexto do base. Tags continuam papel/capacidade (I-21).
+**Vision and free.** A prompt with an image restricts the pool to `vision`-tagged models before the cost policy; if none fits the ceiling, the run stops with an explicit message. `free` is a price filter (`pricing.prompt == 0 && pricing.completion == 0`) or a `:free` slug, not a tag; `:free` does not inherit the base's rate limit/context. Tags remain role/capability (I-21).
 
-**Shadow.** Duas semanas registrando o que teria sido escolhido (`routing.shadow`) sem alterar a execução; o enforcement só entra após C5 + calibração contra o ledger. O shadow não troca provider/credencial (I-08/ADR-0009).
+**Shadow.** Two weeks recording what would have been chosen (`routing.shadow`) without changing execution; enforcement only after C5 + calibration against the ledger. Shadow does not swap provider/credential (I-08/ADR-0009).
 
-**Ledger.** `routing.label`, `routing.choice`, `routing.shadow`, `routing.reason` e o snapshot de candidatos; replay usa o rótulo e o snapshot, nunca um classificador. Fallback de profile continua em ADR-0009.
+**Ledger.** `routing.label`, `routing.choice`, `routing.shadow`, `routing.reason` and the candidate snapshot; replay uses the label and the snapshot, never a classifier. Profile fallback stays in ADR-0009.
 
-## Consequências
+## Consequences
 
-- Ganho: custo/qualidade determinísticos, shadow seguro e replay sem LLM.
-- Custo: manter regras/matriz curada; rodar shadow antes de enforcement; campos de routing no ledger.
-- Invariantes afetadas: I-06 (replay), I-21 (tags), I-08 (identidade/fallback).
+- Gain: deterministic cost/quality, safe shadow and replay without an LLM.
+- Cost: keep the rules/matrix curated; run shadow before enforcement; routing fields in the ledger.
+- Invariants affected: I-06 (replay), I-21 (tags), I-08 (identity/fallback).
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- Classificador LLM: não reproduzível (I-06).
-- Só o mais barato: ignora a barra de qualidade.
-- Modelo fixo sempre: não adapta a tarefa.
-- `free` como tag: mistura preço com capacidade (I-21).
+- LLM classifier: not reproducible (I-06).
+- Cheapest only: ignores the quality bar.
+- Always a fixed model: does not adapt to the task.
+- `free` as a tag: mixes price with capability (I-21).
