@@ -98,7 +98,9 @@ export function chatApprovers(
     approveSwap: async (request) => isYes(await ask(swapPrompt(request))),
     onBudgetExceeded: async (status) => budgetChoice(await ask(budgetPrompt(status))),
     // #526: tool approval is the only cancelable wait (gate timeout/abort).
-    approveTool: async (request, wait) => {
+    // #770: the routing key is accepted for contract parity; the REPL reads
+    // one line at a time, so keyed FIFO routing belongs to the per-UI TUI broker.
+    approveTool: async (request, wait, _key) => {
       const prompt = toolPrompt(request);
       // With `readCancelable` the wait leaves the queue on abort/timeout. Older
       // IOs, without the method, keep the plain read: there is no way to remove

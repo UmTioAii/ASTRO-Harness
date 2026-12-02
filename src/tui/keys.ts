@@ -64,6 +64,11 @@ export function useTuiKeys(options: TuiKeyOptions): void {
       return;
     }
     if (question !== undefined) {
+      if (key.escape) {
+        // ESC drains the foreground approvals only; a background (child) approval stays pending (#770).
+        void approvals?.drain("foreground");
+        return;
+      }
       if (key.tab && question.diff !== undefined && !options.diffOpen.current) {
         // tab opens the edit-tool diff overlay without swallowing the answer line (#64 D2)
         options.diffOpen.current = true;

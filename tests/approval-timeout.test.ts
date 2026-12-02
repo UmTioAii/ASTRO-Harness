@@ -240,7 +240,7 @@ describe("concurrent approval routing keys (#770, spec §5)", () => {
       audit,
       permissionMode: "ask" as PermissionMode,
       approveTool: (_request, _wait, key) => {
-        seenKey = key as Record<string, unknown>;
+        seenKey = key as unknown as Record<string, unknown>;
         return true;
       },
     });

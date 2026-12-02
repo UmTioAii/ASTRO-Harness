@@ -374,6 +374,8 @@ class Runtime implements SubagentRuntime {
       childSessionID: sessionID,
       generation,
       status: publishedOutcome.status,
+      // Hash-only prompt reference (#770, spec §6): never the prompt text.
+      ...(handle === undefined ? {} : { hash: handle.start.promptHash }),
       ...(publishedOutcome.isError && publishedOutcome.code !== undefined ? { code: publishedOutcome.code } : {}),
     });
     if (shouldDeliver && publication !== undefined && !this.#closing && !parent.closed) {
