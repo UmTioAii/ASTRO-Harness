@@ -1,39 +1,39 @@
-# ADR-0029: configuração global no home do ASTRO
+# ADR-0029: global configuration in the ASTRO home
 
-- Status: aceita
-- Data: 2026-11-06
+- Status: accepted
+- Date: 2026-11-06
 - Issue: #401
-- Decisões relacionadas: ADR-0019, ADR-0028, I-01, I-03, I-11, I-17
+- Related decisions: ADR-0019, ADR-0028, I-01, I-03, I-11, I-17
 
-## Contexto
+## Context
 
-`astro.config.json` é configuração de projeto; providers e trust também precisam sobreviver entre projetos. Os stores legados separam esses dados em arquivos no home, sem uma precedência única para a configuração efetiva.
+`astro.config.json` is project config; providers and trust also need to survive across projects. The legacy stores split this data into files in the home, without a single precedence for the effective configuration.
 
-## Decisão
+## Decision
 
-Use `$ASTRO_HOME` (default `~/.astro`) para `config.json`, `state.json` e `vault.json`. `config.json` contém preferências e providers sem valores secretos; `state.json` contém trust por caminho e marcadores de migração; `vault.json` continua sendo o único arquivo de valores secretos.
+Use `$ASTRO_HOME` (default `~/.astro`) for `config.json`, `state.json` and `vault.json`. `config.json` holds preferences and providers without secret values; `state.json` holds per-path trust and migration markers; `vault.json` remains the only file with secret values.
 
-Resolva defaults < configuração global < configuração de projeto (`astro.config.json` ou `--config`) < flags/env. `--config` escolhe somente a camada de projeto. `--no-global-config` e `ASTRO_NO_GLOBAL_CONFIG=1` ignoram a camada global.
+Resolve defaults < global config < project config (`astro.config.json` or `--config`) < flags/env. `--config` selects only the project layer. `--no-global-config` and `ASTRO_NO_GLOBAL_CONFIG=1` ignore the global layer.
 
-Mescle objetos em profundidade; arrays substituem, exceto `models`, unidos por `provider/id` com precedência do projeto; escalares substituem. O schema de cada camada vale antes da mescla para o XOR de `model`/`profile` e para `models` repetido; todo model aponta para um provider declarado nas camadas combinadas.
+Merge objects deeply; arrays replace, except `models`, merged by `provider/id` with project precedence; scalars replace. Each layer's schema applies before the merge for the `model`/`profile` XOR and for repeated `models`; every model points to a provider declared in the combined layers.
 
-Rejeite widening de tools, modo de permissões, limites de execução e budget declarado globalmente (`budget.limitUsd`, `budget.hardCeilingUsd`, `budget.scope`, `budget.onExceed`, `team.projectBudgetUsd` e `quota`). Teto de um agent nomeado (#548): as `tools` do nomeado ficam dentro do global do próprio nomeado; sem ele, dentro da allowlist efetiva do agent principal — o projeto não amplia a do global, mas pode declarar a sua quando o global é silencioso, e o nomeado nunca passa do que o próprio run permite —; sem tools em nenhum dos dois, dentro do default de D-07. O `permission` do nomeado só é comparado com o `permission` global do próprio nomeado (D-28; ausente = `full`); o agent principal não declara `permission`. O teto de `agents.<name>.maxSteps` é o global do próprio nomeado, senão o teto do agent principal (`BASELINE_MAX_STEPS` quando o global não declara). Agentes nomeados declarados só no projeto seguem a mesma regra. Limites de execução (#473): `agent.maxSteps` (agent principal e nomeados) não pode passar do teto global, ou do padrão embutido (`BASELINE_MAX_STEPS`) quando o global não declara; O projeto pode sempre reduzir. `effort` é política do usuário: a camada de projeto não pode declará-la (nem para desligar), porque o default é off e o projeto habilitaria auto-escalada ou subiria caps. O domínio de quota é política: quando o domínio de origem de um provider que o projeto declara (mesmo id ou reuso da referência global) tem limite em `quota`, o gasto continua em um domínio com limite declarado na camada global — um domínio sem limite passa no enforcement (que corta por domínio) e a troca fragmentaria o contador da conta. O limite do destino precisa estar na camada global: um limite só do projeto não conta, porque o projeto pode aumentá-lo. A regra vale só para o que o projeto declara: `config.json` e `providers.json` discordando sobre o domínio da mesma conta é divergência do usuário, não erro do projeto.
+Reject widening of tools, permission mode, execution limits and budget declared globally (`budget.limitUsd`, `budget.hardCeilingUsd`, `budget.scope`, `budget.onExceed`, `team.projectBudgetUsd` and `quota`). Cap of a named agent (#548): the named agent's `tools` stay within that same agent's global tools; without it, within the main agent's effective allowlist — the project does not widen the global's, but may declare its own when the global is silent, and the named agent never exceeds what its own run allows —; with no tools in either, within the D-07 default. The named agent's `permission` is only compared with that same agent's global `permission` (D-28; absent = `full`); the main agent does not declare `permission`. The `agents.<name>.maxSteps` cap is that same agent's global cap, otherwise the main agent's cap (`BASELINE_MAX_STEPS` when the global does not declare one). Named agents declared only in the project follow the same rule. Execution limits (#473): `agent.maxSteps` (main and named) cannot exceed the global cap, or the built-in default (`BASELINE_MAX_STEPS`) when the global does not declare one; the project can always reduce it. `effort` is user policy: the project layer cannot declare it (not even to turn it off), because the default is off and the project would enable auto-escalation or raise caps. The quota domain is policy: when the source domain of a provider the project declares (same id or reuse of the global reference) has a limit in `quota`, the spend stays in a domain with a limit declared in the global layer — a limitless domain passes enforcement (which cuts per domain) and swapping would fragment the account's counter. The destination's limit must be in the global layer: a project-only limit does not count, because the project can raise it. The rule applies only to what the project declares: `config.json` and `providers.json` disagreeing about the same account's domain is user divergence, not a project error.
 
-O projeto também não pode mudar o endpoint de um provider global herdando a credencial global, nem reutilizar em outro endpoint uma referência de credencial declarada globalmente (config global ou `providers.json`): a referência é reservada pela camada global e pelo store. O endpoint é a URL canonicalizada (esquema, host, path e query) junto com o `kind` do provider. A comparação canonicaliza a URL, o caminho do arquivo e o nome de variável de ambiente sem diferenciar maiúsculas — o nome é comparado assim em todas as plataformas, para o comportamento não depender do sistema operacional.
+The project also cannot change the endpoint of a global provider inheriting the global credential, nor reuse a globally declared credential reference at another endpoint (global config or `providers.json`): the reference is reserved by the global layer and the store. The endpoint is the canonicalized URL (scheme, host, path and query) together with the provider `kind`. The comparison canonicalizes the URL, the file path and the environment variable name case-insensitively — the name is compared that way on all platforms, so behavior does not depend on the OS.
 
-Importe `providers.json` e `trusted.json` uma única vez para os destinos novos, preservando os arquivos legados. Sem configuração nem dados legados, o carregamento não cria arquivos; a configuração só é criada por uma ação explícita confirmada.
+Import `providers.json` and `trusted.json` once into the new destinations, preserving the legacy files. With no config and no legacy data, loading creates no files; config is created only by an explicit confirmed action.
 
-Após migrar providers, `config.json` é a fonte de verdade também para o gerenciador de providers da TUI; `providers.json` permanece preservado e não recebe novas edições.
+After the providers migration, `config.json` is also the source of truth for the TUI provider manager; `providers.json` stays preserved and receives no new edits.
 
-## Consequências
+## Consequences
 
-- Ganho: preferências de usuário são reutilizadas entre projetos com fronteira clara para trust e segredos.
-- Custo: o loader deve validar as camadas antes de executar; projeto não pode relaxar políticas globais.
-- Custo: depois da migração, `config.json` é a única fonte (leitura e escrita); o legado fica preservado e escrever nele falha com `ProfileStoreMigratedError` apontando a config. A seleção ativa acompanha os perfis em `activeProfileId`; a TUI ainda não edita a config (slice seguinte de #401). Import e flag não são transacionais: a config é gravada antes da flag e repetir o import é idempotente (janela aceita de propósito).
-- Invariantes afetados: I-01, I-03, I-11 e I-17.
+- Gain: user preferences are reused across projects with a clear boundary for trust and secrets.
+- Cost: the loader must validate the layers before running; the project cannot relax global policies.
+- Cost: after migration, `config.json` is the only source (read and write); the legacy file is preserved and writing to it fails with `ProfileStoreMigratedError` pointing at the config. The active selection follows the profiles in `activeProfileId`; the TUI does not edit the config yet (next slice of #401). Import and flag are not transactional: the config is written before the flag and repeating the import is idempotent (window accepted on purpose).
+- Invariants affected: I-01, I-03, I-11 and I-17.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- Usar apenas `astro.config.json`: repete preferências e não oferece estado global.
-- Gravar configuração no primeiro start: cria estado sem consentimento explícito.
-- Mover segredos para `config.json` ou `state.json`: viola I-03.
+- Only `astro.config.json`: repeats preferences and offers no global state.
+- Writing config on first start: creates state without explicit consent.
+- Moving secrets into `config.json` or `state.json`: violates I-03.
