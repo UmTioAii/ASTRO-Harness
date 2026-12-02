@@ -1,39 +1,39 @@
-# ADR-0023: billing v4 — null, blockAll, escopos e cache
+# ADR-0023: billing v4 — null, blockAll, scopes and cache
 
-- Status: aceita
-- Data: 2026-11-05
+- Status: accepted
+- Date: 2026-11-05
 - Issue: #368
-- Decisões relacionadas: D-10, D-15, D-20, ADR-0002, ADR-0013, ADR-0014, #372
+- Related decisions: D-10, D-15, D-20, ADR-0002, ADR-0013, ADR-0014, #372
 
-## Contexto
+## Context
 
-O ADR-0013 fixa `day|month|project|use-as-you-go`; `project` é o mês corrente alinhado a `team.projectBudgetUsd`, `null` só vale em `use-as-you-go` e `0` bloqueia tudo sem nome próprio. O plano v4 precisa de `null` explícito em qualquer escopo, `blockAll`, `weekly`, `perSession` e `perAgent`, com o gasto sempre derivado do ledger e sem segundo contador.
+ADR-0013 fixes `day|month|project|use-as-you-go`; `project` is the current month aligned to `team.projectBudgetUsd`, `null` is only valid in `use-as-you-go` and `0` blocks everything without a name of its own. The v4 plan needs explicit `null` in any scope, `blockAll`, `weekly`, `perSession` and `perAgent`, with spend always derived from the ledger and no second counter.
 
-## Decisão
+## Decision
 
-**Config.** `budget {scope, limitUsd, warnAt: 0.8, onExceed: "ask", hardCeilingUsd?, blockAll?, allowDowngrade?}`. `limitUsd: null` em qualquer escopo = sem teto. `0` é inválido (`use null for no limit, or blockAll: true`). `blockAll: true` exige `limitUsd: null`, vence os demais campos e rejeita `hardCeilingUsd` (`block_all_with_ceiling`). `allowDowngrade` default `false`.
+**Config.** `budget {scope, limitUsd, warnAt: 0.8, onExceed: "ask", hardCeilingUsd?, blockAll?, allowDowngrade?}`. `limitUsd: null` in any scope = no ceiling. `0` is invalid (`use null for no limit, or blockAll: true`). `blockAll: true` requires `limitUsd: null`, wins over the other fields and rejects `hardCeilingUsd` (`block_all_with_ceiling`). `allowDowngrade` defaults to `false`.
 
-**Escopos.** Um `scope` ativo por budget (forma atual; limites simultâneos ficam para v5): `day`/`month` em UTC; `weekly` começa segunda 00:00 UTC; `project` é o ledger do cwd, sem reset; `perSession` é a chat session; `perAgent` é o agente e reinicia na troca; `use-as-you-go` é alias legado de `limitUsd: null` (aviso em v4, remoção em v5); `total` adiado.
+**Scopes.** One active `scope` per budget (current shape; simultaneous limits wait for v5): `day`/`month` in UTC; `weekly` starts Monday 00:00 UTC; `project` is the cwd's ledger, no reset; `perSession` is the chat session; `perAgent` is the agent and resets on swap; `use-as-you-go` is a legacy alias of `limitUsd: null` (warning in v4, removal in v5); `total` postponed.
 
-**Ledger e session_id.** `LEDGER_SCHEMA_VERSION` 3→4 adiciona `session_id` a `usage` e `budget`. `session_id` é o id da chat session (`AgentSession.id`); run one-shot grava `null`. Entradas pré-v4 têm `session_id: null` e não contam para `perSession`; a janela de uma sessão retomada começa no upgrade, com aviso.
+**Ledger and session_id.** `LEDGER_SCHEMA_VERSION` 3→4 adds `session_id` to `usage` and `budget`. `session_id` is the chat session id (`AgentSession.id`); a one-shot run writes `null`. Pre-v4 entries have `session_id: null` and do not count toward `perSession`; a resumed session's window starts at the upgrade, with a warning.
 
-**Projeto e time.** `project` não usa mais `team.projectBudgetUsd`; `team.projectBudgetUsd` continua mensal e vira `team.monthlyBudgetUsd` (alias com aviso em v4, remoção em v5). `astro config migrate` reescreve o `project` antigo para `month` + `monthlyBudgetUsd` para preservar o comportamento; quem quiser o ledger do cwd adota `project` depois. `0` migra para `blockAll: true`; `use-as-you-go` migra para `project` + `limitUsd: null`.
+**Project and team.** `project` no longer uses `team.projectBudgetUsd`; `team.projectBudgetUsd` stays monthly and becomes `team.monthlyBudgetUsd` (alias with warning in v4, removal in v5). `astro config migrate` rewrites the old `project` to `month` + `monthlyBudgetUsd` to preserve behavior; anyone wanting the cwd's ledger adopts `project` afterwards. `0` migrates to `blockAll: true`; `use-as-you-go` migrates to `project` + `limitUsd: null`.
 
-**Enforcement.** Verificação antes da chamada com `input + max_output`; reconciliação no ledger após a resposta; discrepância >20% gera nota. Subagente herda `min(parent.effective, child.declared)`. `outstandingReservations` conta sem filtro de sessão (B9, crash recovery). Cache de query = último `seq` do ledger; leitura stale invalida e re-consulta. Elevação de teto em runtime é #372 (D-30), aditiva a este ADR.
+**Enforcement.** Check before the call with `input + max_output`; reconcile in the ledger after the response; discrepancy >20% generates a note. A subagent inherits `min(parent.effective, child.declared)`. `outstandingReservations` counts without a session filter (B9, crash recovery). Query cache = last `seq` of the ledger; a stale read invalidates and re-queries. Raising the ceiling at runtime is #372 (D-30), additive to this ADR.
 
-**Versão.** O config usa `version` semver (não `schemaVersion` inteiro); a migração/deprecação é do ADR-0028, uma major por vez.
+**Version.** The config uses semver `version` (not the integer `schemaVersion`); migration/deprecation is ADR-0028's job, one major at a time.
 
-## Consequências
+## Consequences
 
-- Ganho: semântica explícita para ausente/esgotado, escopos de sessão/agente/semana e um único contador (ledger).
-- Custo: config v4 + ledger 3→4 (`session_id`); `AgentSession`/`runTask` passam `sessionId`; migração de `project`/`0`/`use-as-you-go`.
-- Invariantes afetadas: I-17 (corte físico), I-19 (checkpoint/stop), I-03 (eventos sanitizados).
+- Gain: explicit semantics for absent/exhausted, session/agent/week scopes and a single counter (the ledger).
+- Cost: config v4 + ledger 3→4 (`session_id`); `AgentSession`/`runTask` pass `sessionId`; migration of `project`/`0`/`use-as-you-go`.
+- Invariants affected: I-17 (physical cut), I-19 (checkpoint/stop), I-03 (sanitized events).
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- Manter `0` como block-all: ambíguo com orçamento zero; `blockAll` nomeia a intenção.
-- `blockAll` como escopo: mistura controle com janela; booleano separado.
-- `perSession` = run: run é ciclo interno; a chat session atravessa runs.
-- `project` = month/team: confunde lifetime do cwd com orçamento mensal do time.
-- Segundo contador: duplicaria quota/team com duas verdades.
-- `config.schemaVersion` inteiro: o config já usa semver; o ledger mantém inteiro.
+- Keep `0` as block-all: ambiguous with a zero budget; `blockAll` names the intent.
+- `blockAll` as a scope: mixes control with window; a separate boolean.
+- `perSession` = run: a run is an internal cycle; the chat session spans runs.
+- `project` = month/team: confuses the cwd's lifetime with the team's monthly budget.
+- A second counter: would duplicate quota/team with two truths.
+- Integer `config.schemaVersion`: the config already uses semver; the ledger keeps the integer.
