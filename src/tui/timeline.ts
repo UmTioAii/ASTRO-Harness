@@ -60,8 +60,18 @@ export function timelineLayout(width: number) {
 const WIDE = /[\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]|[\u{1f300}-\u{1f64f}\u{1f680}-\u{1f6ff}\u{1f900}-\u{1f9ff}]/u;
 const AMBIGUOUS = /[·•…→▸▀▄█✓✔✗❯]/;
 
-function cellWidth(char: string): number {
+/**
+ * Columns one character takes under this renderer's conservative convention: East-Asian
+ * wide and ambiguous glyphs count two. Exported so the width guard prices rows with the
+ * rule the renderer clips with, rather than a private copy of the glyph set.
+ */
+export function cellWidth(char: string): number {
   return WIDE.test(char) || AMBIGUOUS.test(char) ? 2 : 1;
+}
+
+/** True for the East-Asian-Ambiguous glyphs this renderer emits: the set can drift, so it is exported. */
+export function isAmbiguous(char: string): boolean {
+  return AMBIGUOUS.test(char);
 }
 
 export function displayWidth(text: string): number {

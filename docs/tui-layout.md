@@ -108,7 +108,7 @@ Endpoint and health in the main screen; provider/model/mode repeated across zone
 
 ## How to verify
 
-- Zones: `tests/tui-frame.test.tsx` pins the empty and completed frames at 80 columns; `tests/tui-timeline.test.ts` covers the six states at 120, 80 and 60; `tests/tui-state-frames.test.tsx` pins the six states as real Ink frames at the same three widths.
+- Zones: `tests/tui-frame.test.tsx` pins the empty and completed frames at 80 columns; `tests/tui-timeline.test.ts` covers the six states at 120, 80 and 60, pins the per-band `contentWidth`, and owns the conservative `displayWidth <= width` guarantee for the pure renderer at every width in 40–200; `tests/tui-state-frames.test.tsx` pins the six states as real Ink frames at the same three widths; `tests/tui-composer-width.test.tsx` prices every rendered row at each width in 40–200 (the one exclusion is the `<Static>` welcome row, printed before the test resize), and at the band edges (40, 59, 60, 79, 80, 119, 120, 199, 200) also asserts the approval takeover — question and hint inside the composer box, every live agent row above it, the status line below — and a typed input row inside the box.
 - Bindings: `tests/tui-help.test.ts` requires every token above in `/help` and in this file.
 - Expansions: `tests/tui-timeline-wiring.test.tsx` covers live expansion, redaction and the append-only history.
 

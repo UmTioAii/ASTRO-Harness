@@ -53,7 +53,8 @@ export interface TuiAppProps {
   discardSecret?: (ref: string) => void;
 }
 
-const WELCOME = "astro · /help para comandos · /exit para sair";
+/** The identity row. Exported so a width guard can name the one row <Static> prints before a resize. */
+export const WELCOME = "astro · /help para comandos · /exit para sair";
 
 export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, manager, onExit, toastTtlMs = TOAST_TTL_MS, streamThrottleMs = STREAM_THROTTLE_MS, historyLimit = HISTORY_LIMIT, saveSecret, discardSecret, onTimelineEntry }: TuiAppProps): ReactElement {
   const { columns, rows } = useWindowSize();
