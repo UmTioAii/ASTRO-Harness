@@ -64,6 +64,8 @@ export const OPENROUTER_MODELS: readonly ProviderModel[] = [
   },
   {
     ref: "openai/gpt-6-luna",
+    // Above 272K input tokens OpenRouter bills $0.20/$0.75; PriceConfig has no
+    // range field, so the card carries the base price and this note.
     price: {
       inputPerM: 0.1,
       outputPerM: 0.5,
