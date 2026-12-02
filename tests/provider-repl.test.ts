@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { profileStoreFromConfig } from "../src/providers/profiles";
+import { statusLine } from "../src/chat/repl";
+import type { TurnResult } from "../src/chat/agent-session";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -209,4 +212,26 @@ test("/provider remove com bloqueio de referência recusa e audita a recusa sem 
   expect(result.stdout).not.toContain("removido: g");
   expect(profileStoreFromConfig(join(home, "config.json")).profiles.map((item) => item.id)).toContain("g");
   expect(auditTipos(cwd)).toContain("provider.remove.denied"); // RED on HEAD: blockers are not preflighted/audited
+});
+
+const pl7Turn = (servedModels: string[]): TurnResult => ({
+  final: "ok", model: "p/m1", steps: 1, tokensIn: 10, tokensOut: 5, costUsd: null,
+  totalTokensIn: 10, totalTokensOut: 5, totalCostUsd: null,
+  contextTokens: 15, contextLimit: 100, contextRatio: 0.15, warning: false, trimmed: false,
+  servedModels, // PL-7: required on TurnResult (RED until it lands)
+});
+
+test("statusLine mostra requested + served: curto com 1 identidade, ordenado com várias, canary suprimido (PL-7)", () => {
+  const canary = randomBytes(20).toString("hex"); // runtime-built opaque canary
+  const one = statusLine(pl7Turn(["q/b1"]));
+  expect(one).toContain("[p/m1]"); // requested model preserved
+  expect(one).toContain("q/b1"); // RED on HEAD: no served rendering
+  const many = statusLine(pl7Turn(["q/b1", "r/c1"]));
+  expect(many).toContain("[p/m1]");
+  expect(many).toContain("q/b1");
+  expect(many).toContain("r/c1");
+  expect(many.indexOf("q/b1")).toBeLessThan(many.indexOf("r/c1"));
+  const dirty = statusLine(pl7Turn([`x-${canary}`, "q/b1"]));
+  expect(dirty).toContain("q/b1");
+  expect(dirty).not.toContain(canary); // unsafe identity suppressed, never copied
 });

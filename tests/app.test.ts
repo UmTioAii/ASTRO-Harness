@@ -681,3 +681,37 @@ test("delegated worker inherits provider-flag effective model", async () => {
 test("delegated worker inherits stored-selection effective model", async () => {
   await expectDelegatedInheritedModel("store");
 });
+
+test("RunReport mantém o model solicitado e expõe servedModels de quem atendeu (PL-7)", async () => {
+  const down = Bun.serve({ port: 0, fetch: async () => new Response("boom", { status: 500 }) });
+  const up = Bun.serve({
+    port: 0,
+    fetch: async (req) => {
+      if (req.headers.get("authorization") !== "Bearer test-key") return new Response("no auth", { status: 401 });
+      return Response.json({ choices: [{ message: { content: "veio do B" } }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
+    },
+  });
+  try {
+    const dir = mkdtempSync(join(tmpdir(), "astro-app-pl7-"));
+    const cfgPath = join(dir, "astro.config.json");
+    writeFileSync(cfgPath, JSON.stringify({
+      providers: {
+        mocka: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${down.port}/v1`, credentialRef: "KEY_A", priority: 1, fallback: ["mockb"], maxRetries: 1, retryBackoffMs: 1 },
+        mockb: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${up.port}/v1`, credentialRef: "KEY_B", priority: 2 },
+      },
+      models: [
+        { provider: "mocka", id: "m1", tags: ["writing-code"], context: 4096 },
+        { provider: "mockb", id: "m1", tags: ["writing-code"], context: 4096 },
+      ],
+      agent: { model: "mocka/m1", maxSteps: 2, tools: [] },
+      paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+    }));
+    const report = await runTask({ approveSwap: () => true, configPath: cfgPath, task: "x", cwd: dir, env: testEnv({ KEY_A: "test-key", KEY_B: "test-key" }) });
+    expect(report.final).toBe("veio do B");
+    expect(report.model).toBe("mocka/m1"); // requested base model is unchanged
+    expect(report.servedModels).toEqual(["mockb/m1"]); // RED on HEAD: servedModels missing
+  } finally {
+    down.stop(true);
+    up.stop(true);
+  }
+});

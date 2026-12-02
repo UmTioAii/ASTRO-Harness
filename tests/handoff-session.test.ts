@@ -94,4 +94,22 @@ describe("handoff durável na sessão multi-agent (F-23)", () => {
     expect(msgs.some((m) => m.role === "user")).toBe(false);
     expect(msgs.some((m) => m.content?.includes("[Sistema: handoff"))).toBe(true);
   });
+  test("handoff A→B registra servedModels ordenado pelo provider que atendeu (PL-7)", async () => {
+    const modelA: ModelEntry = { provider: "pa", id: "a1", tags: ["writing-code"], context: 128000, status: "active" };
+    const modelB: ModelEntry = { provider: "pb", id: "b1", tags: ["writing-code"], context: 128000, status: "active" };
+    const list: Record<string, AgentEntry> = {
+      a: { model: "pa/a1", maxSteps: 5, tools: ["handoff"] },
+      b: { model: "pb/b1", maxSteps: 5, tools: [] },
+    };
+    const provider: Provider = {
+      complete: async (req) => req.model === "a1"
+        ? { ...handoffCall("b"), provider: "pa", model: "a1" }
+        : resp({ content: "done", provider: "pb", model: "b1" }),
+    };
+    const opts = sessionOpts(list, provider, dir(), "a");
+    opts.registry.resolveModel = (agent) => (agent.model === "pa/a1" ? modelA : modelB);
+    const result = await runMultiAgentSession(opts, "plan");
+    expect(result.final).toBe("done");
+    expect(result.servedModels).toEqual(["pa/a1", "pb/b1"]); // RED: servedModels ausente
+  });
 });

@@ -5,6 +5,9 @@ import { join } from "node:path";
 import { ConfigError } from "../src/core/config";
 import { bootSession, declaredModelFor, openSession } from "../src/tui/run";
 import { saveTuiConfig } from "../src/tui/theme";
+import { statusLine } from "../src/chat/repl";
+import type { TurnResult } from "../src/chat/agent-session";
+import { appendLog, laneLine, tailLog } from "../src/tui/log";
 
 const tempCwd = (): string => mkdtempSync(join(tmpdir(), "astro-tui-boot-"));
 
@@ -76,5 +79,28 @@ describe("bootstrap da TUI (T2, #197)", () => {
     const cwd = tempCwd();
     saveTuiConfig(cwd, { lastModel: "p/m2" });
     expect(bootSession((saved) => saved ?? "p/m1", cwd, {})).toBe("p/m2");
+  });
+});
+
+describe("resumo do turno com servedModels vai ao /log na ordem (PL-7, #514)", () => {
+  const pl7Turn = (servedModels: string[]): TurnResult => ({
+    final: "ok", model: "p/m1", steps: 1, tokensIn: 10, tokensOut: 5, costUsd: null,
+    totalTokensIn: 10, totalTokensOut: 5, totalCostUsd: null,
+    contextTokens: 15, contextLimit: 100, contextRatio: 0.15, warning: false, trimmed: false,
+    servedModels, // PL-7: required on TurnResult (RED until it lands)
+  });
+
+  test("linhas de turno no /log preservam o model solicitado e a ordem das identidades servidas", () => {
+    let lines: string[] = [];
+    lines = appendLog(lines, laneLine("turno", "turno concluído"));
+    lines = appendLog(lines, laneLine("turno", statusLine(pl7Turn(["p/a1", "q/b1"]))));
+    lines = appendLog(lines, laneLine("turno", statusLine(pl7Turn(["q/b1", "r/c1"]))));
+    const log = tailLog(lines).join("\n");
+    expect(log).toContain("[p/m1]"); // requested model stays in the turn line
+    expect(log).toContain("p/a1"); // RED on HEAD: served identities not rendered
+    expect(log).toContain("q/b1");
+    expect(log).toContain("r/c1");
+    expect(log.indexOf("p/a1")).toBeLessThan(log.indexOf("q/b1")); // ordered inside the turn
+    expect(log.indexOf("p/a1")).toBeLessThan(log.indexOf("r/c1")); // ordered across turns
   });
 });
