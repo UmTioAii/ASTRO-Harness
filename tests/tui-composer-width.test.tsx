@@ -131,9 +131,24 @@ async function rows(width: number, options: FrameOptions = {}): Promise<string[]
     if (options.prompt !== undefined) {
       instance.stdin.write(options.prompt);
       instance.stdin.write("\r");
-      await waitFor(() => (instance.lastFrame() ?? "").includes("enter responde"), "approval question on screen");
-      // The question owns the composer while the timeline keeps running: that is the frame the
-      // issue asks to keep in place, so it is read exactly here.
+      // Read the approval frame only once it has settled. `<Static>` output is appended
+      // asynchronously, so a frame captured the moment the question appears can show the
+      // composer above rows that belong above it — an intermediate state, not a zone move.
+      // Stability is measured on structure (composer index and row count), never on content:
+      // a real zone move settles into a stable *wrong* order and still fails the assertions.
+      let signature = "";
+      let stable = 0;
+      await waitFor(
+        () => {
+          const lines = (instance.lastFrame() ?? "").split("\n");
+          const top = composerTop(lines);
+          const next = `${top}/${lines.length}`;
+          stable = next === signature ? stable + 1 : 0;
+          signature = next;
+          return top >= 0 && stable >= 3 && lines.join("\n").includes("enter responde");
+        },
+        `approval frame settled @${width}`,
+      );
       const frame = (instance.lastFrame() ?? "").split("\n");
       bridge.answer("a");
       await waitFor(() => gate.parked === 1, "turn parked after the approval");
@@ -178,12 +193,10 @@ test("the approval question replaces the composer in place (#751)", async () => 
     expect(hint, `hint inside the box at ${width}`).toBeGreaterThan(top);
 
     // The live agent rows stay above the composer, and the status line stays below it: the
-    // approval takeover moves no zone. Only the glyph rows are position-checked, because they
-    // are the dynamic part of the tree, whose order relative to `<Composer>` is fixed. The
-    // prompt echo is `<Static>` output, which ink-testing-library appends asynchronously, so a
-    // mid-render frame can show it below the composer even though the app never moved a zone;
-    // anchoring on it made this test flaky. The echo is still width-priced above. Moving
-    // `<Composer>` above `<Static>` still fails here, through the glyph rows.
+    // approval takeover moves no zone. Position is checked on the glyph rows; the prompt echo
+    // is not part of the set, so a completion row under the box is never mistaken for a live
+    // row, and the echo is still width-priced by the other tests. The frame is captured after
+    // it settles, which is what makes an ordering assertion safe here at all.
     const live = drawn
       .map((row, index) => ({ row, index }))
       .filter(({ row }) => /[▸└├]/.test(row));
