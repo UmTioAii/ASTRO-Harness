@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acquireAgentLock } from "../src/agent-lock";
@@ -58,6 +58,44 @@ describe("identidade efetiva no resume (I-08, #163)", () => {
       expect(seen).toEqual([]);
     } finally {
       server.stop(true);
+    }
+  });
+
+  test("rejects broken ledger identity", async () => {
+    for (const reason of ["missing", "inactive"] as const) {
+      const { cwd, configPath, seen, server } = setup("a", "KEY_A");
+      try {
+        const raw = JSON.parse(readFileSync(configPath, "utf8")) as {
+          models: Array<{ provider: string; id: string; status?: string }>;
+          agent: { model: string };
+        };
+        if (reason === "missing") {
+          raw.models = raw.models.filter((entry) => entry.provider !== "a");
+          raw.agent.model = "b/m1";
+        } else {
+          const selected = raw.models.find((entry) => entry.provider === "a" && entry.id === "m1");
+          expect(selected).toBeDefined();
+          selected!.status = "disabled";
+        }
+        writeFileSync(configPath, JSON.stringify(raw));
+        let error: unknown;
+        try {
+          await runTask({ configPath, task: "continue", cwd, env: testEnv({ KEY_A: "1", KEY_B: "2" }), resume: "r1" });
+        } catch (caught) {
+          error = caught;
+        }
+        expect(error).toMatchObject({
+          name: "BrokenReferenceError",
+          code: "broken_reference",
+          kind: "model",
+          displayRef: "a/m1",
+          reason,
+          actions: ["restore", "switch", "migrate"],
+        });
+        expect(seen).toEqual([]);
+      } finally {
+        server.stop(true);
+      }
     }
   });
 

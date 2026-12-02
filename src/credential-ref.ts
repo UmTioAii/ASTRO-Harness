@@ -7,7 +7,13 @@ import { isVaultId, isVaultRef, looksLikeSecret, VAULT_REF_PREFIX } from "./secr
 
 /** Leitor mínimo do cofre; `Vault` satisfaz sem expor o resto da API. */
 export interface VaultReader {
-  read(id: string): { value: string } | undefined;
+  read(id: string): { value: string; revision?: string } | undefined;
+}
+
+/** Resolved credential with its opaque revision (vault sources); the value exists only in memory (I-03). */
+export interface ResolvedCredential {
+  value: string;
+  revision?: string;
 }
 
 /** Próximo passo exibido quando a credencial falta (#510); nunca repete valor (I-03). */
@@ -41,12 +47,15 @@ export class CredentialMissingError extends Error {
   }
 }
 
-export function resolveCredentialValue(
+export function resolveCredentialSource(
   ref: string,
   env: Record<string, string | undefined>,
   vault: VaultReader,
-): string | undefined {
-  if (!isVaultRef(ref)) return env[ref];
+): ResolvedCredential | undefined {
+  if (!isVaultRef(ref)) {
+    const value = env[ref];
+    return value === undefined ? undefined : { value };
+  }
   const id = ref.slice(VAULT_REF_PREFIX.length);
   // Nunca ecoar a ref malformada: o usuário pode ter colado um segredo nela.
   if (!isVaultId(id)) {
@@ -57,5 +66,13 @@ export function resolveCredentialValue(
     // id ausente no cofre é credencial faltando (#510), não config inválida
     throw new CredentialMissingError(ref);
   }
-  return entry.value;
+  return { value: entry.value, ...(entry.revision === undefined ? {} : { revision: entry.revision }) };
+}
+
+export function resolveCredentialValue(
+  ref: string,
+  env: Record<string, string | undefined>,
+  vault: VaultReader,
+): string | undefined {
+  return resolveCredentialSource(ref, env, vault)?.value;
 }

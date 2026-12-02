@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
+import { randomBytes } from "node:crypto";
 import { render } from "ink-testing-library";
 import { LogScreen } from "../src/tui/log-screen";
 import { getThemeColors } from "../src/tui/theme";
+import { statusLine } from "../src/chat/repl";
+import type { TurnResult } from "../src/chat/agent-session";
 
 const colors = getThemeColors("dark");
 
@@ -57,6 +60,33 @@ test("LogScreen com buffer vazio avisa; esc e ctrl+c fecham (#514)", async () =>
     await waitFor(() => closed === 1);
     instance.stdin.write("\u0003");
     await waitFor(() => closed === 2);
+  } finally {
+    instance.unmount();
+  }
+});
+
+test("LogScreen renderiza servedModels do turno no /log e suprime o canary (PL-7, #668)", () => {
+  const canary = randomBytes(20).toString("hex"); // runtime-built opaque canary
+  const pl7Turn = (servedModels: string[]): TurnResult => ({
+    final: "ok", model: "p/m1", steps: 1, tokensIn: 10, tokensOut: 5, costUsd: null,
+    totalTokensIn: 10, totalTokensOut: 5, totalCostUsd: null,
+    contextTokens: 15, contextLimit: 100, contextRatio: 0.15, warning: false, trimmed: false,
+    servedModels, // PL-7: required on TurnResult (RED until it lands)
+  });
+  const instance = render(
+    <LogScreen
+      colors={colors}
+      header="ASTRO v1.2.3 · p/m1 · endpoint -"
+      lines={[statusLine(pl7Turn(["p/a1", "q/b1"])), statusLine(pl7Turn([`x-${canary}`]))]}
+      onClose={() => {}}
+    />,
+  );
+  try {
+    const frame = instance.lastFrame() ?? "";
+    expect(frame).toContain("p/a1"); // RED on HEAD: served identities not rendered
+    expect(frame).toContain("q/b1");
+    expect(frame.indexOf("p/a1")).toBeLessThan(frame.indexOf("q/b1"));
+    expect(frame).not.toContain(canary); // unsafe identity suppressed, never copied
   } finally {
     instance.unmount();
   }

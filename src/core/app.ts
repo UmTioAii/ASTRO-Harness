@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { Auditor } from "../audit";
@@ -6,7 +7,7 @@ import { isAbortError } from "../abort";
 import { SwapDeniedError, swapDelta, type SwapApprover, type SwapRequest } from "../approval";
 import type { AstroConfig, CodexOAuthProviderConfig, OpenAICompatProviderConfig, PriceConfig, ProviderConfig } from "./config";
 import { ConfigError, MAX_RUN_LIMIT, providerAccountRefFor, providerCredentialRefFor, quotasForPreset, teamQuotasForPreset } from "./config";
-import { loadEffectiveConfig, providerIdentityFor } from "../providers/profiles";
+import { loadEffectiveConfig, providerIdentityFor, withDeferredReferenceErrors, type EffectiveConfig } from "../providers/profiles";
 import { estimateCost, Ledger } from "../ledger";
 import { CodexOAuthProvider } from "../providers/codex-oauth";
 import { OpenAICompatProvider } from "../providers/openai-compat";
@@ -23,7 +24,8 @@ import { CompletionCache, cachedProvider } from "../cache";
 import { loadPlugins, pluginAllowlistFromEnv, type PluginProviderFactory } from "../plugins";
 import { sendAuditWebhook } from "../team";
 import { resolveTaskSkill } from "../skills/executor";
-import { CredentialMissingError, resolveCredentialValue } from "../credential-ref";
+import { CredentialMissingError, resolveCredentialSource, resolveCredentialValue } from "../credential-ref";
+import { TurnCredentialGuard, attachCredentialIdentity, credentialIdentityOf } from "../providers/attempt";
 import { Vault, vaultPath } from "../vault";
 import { cardFor } from "../models/overrides";
 import { PROVIDER_CATALOG } from "../providers/catalog";
@@ -80,6 +82,15 @@ import type { Tool } from "../tools/types";
 import { resolvePermissionMode, mostRestrictive, type ActionClass, type PermissionMode } from "../permissions";
 import { ensureTrustedCwd, type TrustAsk } from "../trust";
 import type { NoProgressDecider } from "../loop-guard";
+import {
+  assertExecutableReferences,
+  BrokenReferenceError,
+  inventoryReferences,
+  type ReferenceDescriptor,
+  type ReferenceInventory,
+  type ReferenceKind,
+  type ReferenceReason,
+} from "../providers/references";
 
 /**
  * Message for the round limit (#473, #515): names the limit that fired and the
@@ -109,8 +120,16 @@ export function maxRoundsMessage(
   return `stopped here: this task did not converge — the turn reached ${error.rounds} rounds, limit "run.maxRoundsPerTurn" = ${declared}; raise it in /config to continue`;
 }
 
-export interface RunOptions {
-  configPath: string;
+export interface RunRuntime {
+  effective: EffectiveConfig;
+  registry: Registry;
+  audit: Auditor;
+  ledger: Ledger;
+  /** Per-turn credential guard (PL-3); required. Frozen-runtime forwarding preserves it by spread. */
+  credentialGuard: TurnCredentialGuard;
+}
+
+export interface RunOptionsCommon {
   task: string;
   cwd?: string;
   env?: Record<string, string | undefined>;
@@ -118,6 +137,8 @@ export interface RunOptions {
   provider?: string;
   /** Tolerar config ausente (tools padrão sob `ask`) - chat/TUI. */
   allowMissingConfig?: boolean;
+  /** Persistence destination for `always` shell approvals; never triggers configuration loading. */
+  approvalConfigPath?: string;
   /** Resume/replay: não trocar provider por store/env sem pedido explícito. */
   ignoreStoredSelection?: boolean;
   /** Registro de métricas Prometheus (F6-1); quando presente, alimentado pelo run. */
@@ -174,11 +195,18 @@ export interface RunOptions {
   allowSensitive?: readonly string[];
 }
 
+export type RunOptions = RunOptionsCommon & (
+  | { runtime: RunRuntime; configPath?: never }
+  | { runtime?: never; configPath: string }
+);
+
 export interface RunReport {
   /** UUID do run (para replay/correlação com a auditoria). */
   runId: string;
   final: string;
   model: string;
+  /** PL-7 (#668): ordered, deduplicated `provider/id` refs that actually served primary completions; `model` stays the requested base model. */
+  servedModels: string[];
   steps: number;
   tokensIn: number;
   tokensOut: number;
@@ -303,14 +331,17 @@ export function createProvider(
   vault: Vault = new Vault(vaultPath(env)),
   /** Observador de cada tentativa (audit `provider.attempt`); plugins não recebem. */
   onAttempt?: ProviderAttemptObserver,
+  /** Turn-scoped credential guard (PL-3) forwarded to credential-consuming leaves. */
+  credentialGuard?: TurnCredentialGuard,
 ): ProviderSetup {
   const providerConfig = providerConfigFor(config, model);
   const { credentialRef, quotaDomain } = providerIdentity(config, model.provider);
 
   if (isOpenAICompat(providerConfig)) {
-    const apiKey = credentialRef === undefined
+    const source = credentialRef === undefined
       ? undefined
-      : resolveCredentialValue(credentialRef, env, vault);
+      : resolveCredentialSource(credentialRef, env, vault);
+    const apiKey = source?.value;
     if (credentialRef !== undefined && (apiKey === undefined || apiKey.length === 0)) {
       // #510: erro tipado com code + próximo passo; nomeia só o ref, nunca o valor (I-03)
       throw new CredentialMissingError(credentialRef, model.provider);
@@ -320,6 +351,7 @@ export function createProvider(
       provider: new OpenAICompatProvider({
         baseUrl: providerConfig.baseUrl,
         ...(apiKey === undefined ? {} : { apiKey }),
+        ...(source?.revision === undefined ? {} : { credentialRevision: source.revision }),
         ...(providerConfig.headers === undefined ? {} : { headers: providerConfig.headers }),
         ...(providerConfig.timeoutMs === undefined ? {} : { timeoutMs: providerConfig.timeoutMs }),
         ...(providerConfig.chunkTimeoutMs === undefined ? {} : { chunkTimeoutMs: providerConfig.chunkTimeoutMs }),
@@ -351,6 +383,7 @@ export function createProvider(
         ...(model.call === undefined ? {} : { call: model.call }),
         reasoning: cardDeclaresReasoning(model),
         ...(onAttempt === undefined ? {} : { onAttempt }),
+        ...(credentialGuard === undefined ? {} : { credentialGuard }),
       }),
       credentialRef,
       quotaDomain,
@@ -410,6 +443,9 @@ function createGuardedProvider(
   quotaLimits: Record<string, QuotaLimit> | undefined,
   profile?: string,
   agentName?: () => string,
+  credentialGuard?: TurnCredentialGuard,
+  /** PL-3: leaves are recaptured per logical call, so `credential.acquired` is logged once per destination per run. */
+  acquiredLog?: Set<string>,
 ): Provider {
   const onAttempt: ProviderAttemptObserver = (event) => {
     audit.append({
@@ -428,37 +464,37 @@ function createGuardedProvider(
       },
     });
   };
-  const setup = createProvider(config, model, env, pluginFactories, undefined, onAttempt);
-  audit.append({
-    run,
-    agent: agentName?.() ?? AGENT_NAME,
-    tipo: "credential.acquired",
-    payload: {
-      provider: model.provider,
-      ...(setup.credentialRef === undefined ? {} : { credentialRef: setup.credentialRef }),
-      quotaDomain: setup.quotaDomain,
-      ...(profile === undefined ? {} : { profile }),
-    },
-  });
-  if (quotaLimits === undefined) {
-    return {
-      complete: async (req, signal) => {
-        try {
-          const response = await setup.provider.complete(req, signal);
-          markProviderSuccess(model.provider);
-          return response;
-        } catch (error) {
-          if (!isAbortError(error, signal)) {
-            markProviderFailure(model.provider, error instanceof ProviderError ? error.errClass : "invalid_request");
-          }
-          throw error;
-        }
+  const setup = createProvider(config, model, env, pluginFactories, undefined, onAttempt, credentialGuard);
+  const acquiredKey = `${run}|${model.provider}|${profile ?? ""}`;
+  if (acquiredLog === undefined || !acquiredLog.has(acquiredKey)) {
+    acquiredLog?.add(acquiredKey);
+    audit.append({
+      run,
+      agent: agentName?.() ?? AGENT_NAME,
+      tipo: "credential.acquired",
+      payload: {
+        provider: model.provider,
+        ...(setup.credentialRef === undefined ? {} : { credentialRef: setup.credentialRef }),
+        quotaDomain: setup.quotaDomain,
+        ...(profile === undefined ? {} : { profile }),
       },
-    };
+    });
   }
-  return {
+  // PL-3: forward the leaf's private capture so the attempt wrapper can run it
+  // through the turn guard before the request (never serialized, I-03).
+  const identity = credentialIdentityOf(setup.provider);
+  const wrapper: Provider = {
     complete: async (req, signal) => {
-      assertWithinQuota(ledger, quotaLimits, setup.quotaDomain);
+      // PL-3: guard the leaf on paths without a C6/profile wrapper too; a
+      // changed credential rejects before any fetch.
+      if (credentialGuard !== undefined && setup.credentialRef !== undefined && identity !== undefined) {
+        credentialGuard.capture({
+          ref: setup.credentialRef,
+          quotaDomain: setup.quotaDomain ?? "default",
+          read: () => identity,
+        });
+      }
+      if (quotaLimits !== undefined) assertWithinQuota(ledger, quotaLimits, setup.quotaDomain);
       try {
         const response = await setup.provider.complete(req, signal);
         markProviderSuccess(model.provider);
@@ -471,22 +507,39 @@ function createGuardedProvider(
       }
     },
   };
+  return wrapper;
 }
 
 /**
  * Memoiza a criação do provider na primeira chamada (F-31c). Falha de fábrica
- * não fica cacheada: o próximo completion tenta de novo. Preserva o estado em
- * memória do provider (ex.: refresh do Codex OAuth) entre steps.
+ * não fica cacheada: o próximo completion tenta de novo.
  */
 function memoizedCreate(create: () => Provider): () => Provider {
   let provider: Provider | undefined;
   return () => (provider ??= create());
 }
 
-/** Provider criado na primeira chamada (F-31c): credencial só resolve quando o provider entra em uso. */
-function lazyProvider(create: () => Provider): Provider {
-  const get = memoizedCreate(create);
-  return { complete: (req, signal) => get().complete(req, signal) };
+/**
+ * PL-3: only leaves that actually capture a credential (openai-compat with a
+ * credentialRef, codex-oauth) are recreated per logical call; other leaves
+ * (plugins, keyless) have nothing to recapture and stay memoized (F-31c).
+ */
+function consumesCredential(providerName: string, config: AstroConfig): boolean {
+  const provider = config.providers[providerName];
+  if (provider === undefined) return false;
+  if (isCodexOAuth(provider)) return true;
+  return isOpenAICompat(provider) && provider.credentialRef !== undefined && provider.credentialRef.length > 0;
+}
+
+/**
+ * F-31c lazy leaf, created on first use. PL-3: a credential-consuming leaf is
+ * recreated on every logical call so the turn guard recaptures a fresh
+ * endpoint+credential; a credential-less leaf (nothing to guard) stays
+ * memoized across calls.
+ */
+function lazyLeaf(providerName: string, config: AstroConfig, create: () => Provider): Provider {
+  const factory = consumesCredential(providerName, config) ? create : memoizedCreate(create);
+  return { complete: (req, signal) => factory().complete(req, signal) };
 }
 
 /**
@@ -541,6 +594,8 @@ function providerChain(
   approveSwap?: SwapApprover,
   agentName?: () => string,
   priceOf?: (provider: string, model: string) => PriceConfig | undefined,
+  credentialGuard?: TurnCredentialGuard,
+  acquiredLog?: Set<string>,
 ): Provider {
   const primaryConfig = config.providers[model.provider];
   const entryCredential = (name: string): { credentialRef?: string } => {
@@ -560,17 +615,28 @@ function providerChain(
     const agentKey = redactSecrets(agentId());
     return accountHasCapacity(ledger, entry.accountRef, { run: runKey, agent_id: agentKey }, spawnConcurrencyCap(config).cap);
   };
+  const entryQuota = (name: string): { quotaDomain?: string } => {
+    if (config.providers[name] === undefined) return {};
+    return { quotaDomain: providerIdentity(config, name).quotaDomain };
+  };
+  // PL-3: credential-consuming destinations are recreated per logical call for a
+  // fresh capture; credential-less leaves stay memoized (F-31c).
+  const leafFactory = (name: string, m: ModelEntry): () => Provider => {
+    const create = () => createGuardedProvider(
+      config, m, env, pluginFactories, audit, run, ledger, quotaLimits, profile, agentName, credentialGuard, acquiredLog,
+    );
+    return consumesCredential(name, config) ? create : memoizedCreate(create);
+  };
   return new FallbackProvider({
     providers: [
       {
         name: model.provider,
         priority: primaryConfig?.priority ?? DEFAULT_PRIORITY,
         ...entryCredential(model.provider),
+        ...entryQuota(model.provider),
         ...(primaryConfig === undefined ? {} : { accountRef: providerAccountRefFor(model.provider, primaryConfig) }),
         ...(priceOf === undefined ? {} : { costUsd: auditedCost(model.provider, model.id, priceOf) }),
-        create: memoizedCreate(() => createGuardedProvider(
-          config, model, env, pluginFactories, audit, run, ledger, quotaLimits, profile, agentName,
-        )),
+        create: leafFactory(model.provider, model),
       },
       ...(primaryConfig?.fallback ?? []).map((name) => {
         // O fallback pode ser outro kind/provider: usa a entrada de `models[]`
@@ -585,14 +651,14 @@ function providerChain(
           name,
           priority: config.providers[name]?.priority ?? DEFAULT_PRIORITY,
           ...entryCredential(name),
+          ...entryQuota(name),
           ...(config.providers[name] === undefined ? {} : { accountRef: providerAccountRefFor(name, config.providers[name]!) }),
           ...(priceOf === undefined ? {} : { costUsd: auditedCost(name, fallbackModel.id, priceOf) }),
-          create: memoizedCreate(() => createGuardedProvider(
-            config, fallbackModel, env, pluginFactories, audit, run, ledger, quotaLimits, profile, agentName,
-          )),
+          create: leafFactory(name, fallbackModel),
         };
       }),
     ],
+    ...(credentialGuard === undefined ? {} : { credentialGuard }),
     maxRetries: primaryConfig?.maxRetries,
     retryBackoffMs: primaryConfig?.retryBackoffMs,
     audit,
@@ -652,16 +718,175 @@ export function hostShellNotice(tools: readonly string[], mode: RunCommandMode, 
   return "warning: the shell runs on the host with per-command approval; the Docker sandbox is inactive (ADR-0034)";
 }
 
+/** Creates per-run forwarding facades without mutating the shared frozen objects. */
+function frozenRuntimeWithForwarding(
+  runtime: RunRuntime,
+  collector: MetricsCollector | undefined,
+  webhookUrl: string | undefined,
+): RunRuntime {
+  if (collector === undefined && webhookUrl === undefined) return runtime;
+  const onEvent = (event: AuditEvent): void => {
+    collector?.onAuditEvent(event);
+    if (webhookUrl !== undefined) void sendAuditWebhook(webhookUrl, event);
+  };
+  const append = runtime.audit.append.bind(runtime.audit);
+  const record = runtime.ledger.record.bind(runtime.ledger);
+  const forwardedAppend: Auditor["append"] = (...args) => {
+    const event = append(...args);
+    onEvent(event);
+    return event;
+  };
+  const forwardedRecord: Ledger["record"] = (...args) => {
+    const entry = record(...args);
+    collector?.onLedgerRecord(entry);
+    return entry;
+  };
+  const audit = new Proxy(runtime.audit, {
+    get(target, property, receiver) {
+      if (property === "append") return forwardedAppend;
+      const value: unknown = Reflect.get(target, property, receiver);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const ledger = collector === undefined ? runtime.ledger : new Proxy(runtime.ledger, {
+    get(target, property, receiver) {
+      if (property === "record") return forwardedRecord;
+      const value: unknown = Reflect.get(target, property, receiver);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  return { ...runtime, audit, ledger };
+}
+
+function legacyCredentialPointer(
+  references: Pick<ReferenceInventory, "sources">,
+  pointer: string,
+): string | undefined {
+  const parts = pointer.split("/");
+  if (parts[1] !== "providers" || parts.length !== 4) return undefined;
+  const provider = parts[2]!.replaceAll("~1", "/").replaceAll("~0", "~");
+  const profiles = references.sources.store?.value.profiles;
+  if (!Array.isArray(profiles)) return undefined;
+  const index = profiles.findIndex((profile) =>
+    typeof profile === "object" && profile !== null && (profile as { id?: unknown }).id === provider);
+  return index < 0 ? undefined : `/profiles/${index}/${parts[3]}`;
+}
+
+function referenceFailure(
+  references: Pick<ReferenceInventory, "descriptors" | "sources">,
+  input: { kind: ReferenceKind; pointer: string; displayRef: string | undefined; reason: ReferenceReason },
+): BrokenReferenceError {
+  const candidates = references.descriptors.filter((descriptor) => descriptor.executable && descriptor.kind === input.kind);
+  const exact = candidates.find((descriptor) => descriptor.pointer === input.pointer
+    && (input.kind === "credential" || input.displayRef === undefined || descriptor.displayRef === input.displayRef));
+  const identityPointer = input.kind === "credential" ? legacyCredentialPointer(references, input.pointer) : undefined;
+  const identity = identityPointer === undefined
+    ? undefined
+    : candidates.find((descriptor) => descriptor.pointer === identityPointer);
+  const field = input.pointer.split("/").at(-1);
+  const sameField = input.kind === "credential"
+    ? candidates.filter((descriptor) => descriptor.pointer.endsWith(`/${field}`))
+    : [];
+  const existing = exact ?? identity
+    ?? (sameField.length === 1 ? sameField[0] : sameField.find((descriptor) => descriptor.displayRef === input.displayRef));
+  const source = existing?.source
+    ?? references.sources.project?.source
+    ?? references.sources.global?.source
+    ?? references.sources.store?.source
+    ?? "astro.config.json";
+  const descriptor: ReferenceDescriptor & { reason: ReferenceReason } = {
+    kind: input.kind,
+    layer: existing?.layer ?? "project",
+    source,
+    pointer: existing?.pointer ?? input.pointer,
+    displayRef: existing?.displayRef ?? input.displayRef,
+    executable: true,
+    reason: input.reason,
+  };
+  return new BrokenReferenceError(descriptor);
+}
+
+function assertModelReference(
+  effective: EffectiveConfig,
+  registry: Registry,
+  ref: string,
+  pointer = "/agent/model",
+): ModelEntry {
+  const model = registry.get(ref);
+  if (model === undefined) throw referenceFailure(effective.references, { kind: "model", pointer, displayRef: ref, reason: "missing" });
+  if (model.status !== "active") throw referenceFailure(effective.references, { kind: "model", pointer, displayRef: ref, reason: "inactive" });
+  return model;
+}
+
+function assertCredentialAvailable(
+  effective: EffectiveConfig,
+  config: AstroConfig,
+  model: ModelEntry,
+  env: Record<string, string | undefined>,
+  profileName: string | undefined,
+  references: Pick<ReferenceInventory, "descriptors" | "sources"> = effective.references,
+): void {
+  const provider = config.providers[model.provider];
+  if (provider === undefined) return;
+  const profile = profileName === undefined ? undefined : config.modelPool?.[profileName];
+  // PL-4 factory failures still advance through an explicitly configured fallback chain.
+  if ((provider.fallback?.length ?? 0) > 0 || (profile?.fallback?.length ?? 0) > 0) return;
+  const pointerName = model.provider.replaceAll("~", "~0").replaceAll("/", "~1");
+  if (isOpenAICompat(provider) && provider.credentialRef !== undefined) {
+    const pointer = `/providers/${pointerName}/credentialRef`;
+    let value: string | undefined;
+    try {
+      value = resolveCredentialValue(provider.credentialRef, env, new Vault(vaultPath(env)));
+    } catch {
+      throw referenceFailure(references, { kind: "credential", pointer, displayRef: provider.credentialRef, reason: "missing" });
+    }
+    if (value === undefined || value.length === 0) {
+      throw referenceFailure(references, { kind: "credential", pointer, displayRef: provider.credentialRef, reason: "missing" });
+    }
+  }
+  if (isCodexOAuth(provider)) {
+    const credentialsPath = providerCredentialRefFor(provider);
+    if (credentialsPath === undefined || !existsSync(credentialsPath)) {
+      throw referenceFailure(references, {
+        kind: "credential",
+        pointer: `/providers/${pointerName}/credentialsPath`,
+        displayRef: credentialsPath,
+        reason: "missing",
+      });
+    }
+  }
+}
+
 export async function runTask(opts: RunOptions): Promise<RunReport> {
+  if (opts.runtime === undefined) return runTaskWithRuntime(opts);
+  const collector = opts.metrics === undefined ? undefined : new MetricsCollector(opts.metrics);
+  const runtime = frozenRuntimeWithForwarding(
+    opts.runtime,
+    collector,
+    opts.runtime.effective.config.team?.auditWebhook,
+  );
+  return runTaskWithRuntime({ ...opts, runtime });
+}
+
+async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
   const cwd = opts.cwd ?? process.cwd();
   const env = opts.env ?? process.env;
-  const effective = loadEffectiveConfig(opts.configPath, {
-    env,
-    ...(opts.provider === undefined ? {} : { provider: opts.provider }),
-    ...(opts.allowMissingConfig === true ? { allowMissing: true } : {}),
-    ...(opts.ignoreStoredSelection === true || opts.resume !== undefined ? { ignoreStoredSelection: true } : {}),
-  });
+  const effective = opts.runtime === undefined
+    ? loadEffectiveConfig(opts.configPath, withDeferredReferenceErrors({
+        env,
+        ...(opts.provider === undefined ? {} : { provider: opts.provider }),
+        ...(opts.allowMissingConfig === true ? { allowMissing: true } : {}),
+        ...(opts.ignoreStoredSelection === true || opts.resume !== undefined ? { ignoreStoredSelection: true } : {}),
+        ...(opts.model === undefined ? {} : { selectedModel: opts.model }),
+      }))
+    : opts.runtime.effective;
   const config = effective.config;
+  const registry = opts.runtime?.registry ?? new Registry(config);
+  // PL-7 (#668): frozen snapshot of the declared model refs for this run; the
+  // session loops validate collected served identities against it, so collection
+  // and rendering never consult a reloaded registry.
+  const servedCatalog: ReadonlySet<string> = new Set(registry.list().map((entry) => `${entry.provider}/${entry.id}`));
+  if (opts.resume === undefined) assertExecutableReferences(effective.references);
   const identityFor = (m: ModelEntry): AgentIdentity => {
     const identity = providerIdentity(config, m.provider);
     return {
@@ -689,12 +914,15 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
   const ledgerPath = resolveFrom(cwd, config.paths.ledger);
   const auditPath = resolveFrom(cwd, config.paths.audit);
   // Métricas Prometheus (F6-1) + webhook de auditoria (F7-5): callbacks compostos
-  const collector = opts.metrics !== undefined ? new MetricsCollector(opts.metrics) : undefined;
-  const webhookUrl = config.team?.auditWebhook;
-  const ledger = new Ledger(ledgerPath, {
+  const collector = opts.runtime === undefined && opts.metrics !== undefined ? new MetricsCollector(opts.metrics) : undefined;
+  const webhookUrl = opts.runtime === undefined ? config.team?.auditWebhook : undefined;
+  const ledger = opts.runtime?.ledger ?? new Ledger(ledgerPath, {
     ...(collector === undefined ? {} : { onRecord: collector.onLedgerRecord }),
     ...(opts.warnedNoPrice === undefined ? {} : { warnedNoPrice: opts.warnedNoPrice }),
   });
+  // PL-3: one credential guard per turn/run; leaves are recaptured per logical call.
+  const credentialGuard = opts.runtime?.credentialGuard ?? new TurnCredentialGuard();
+  const acquiredLog = new Set<string>();
   const onEvent =
     collector === undefined && webhookUrl === undefined
       ? undefined
@@ -702,7 +930,7 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
           collector?.onAuditEvent(event);
           if (webhookUrl !== undefined) void sendAuditWebhook(webhookUrl, event);
         };
-  const audit = new Auditor(auditPath, ...(onEvent === undefined ? [] : [{ onEvent }]));
+  const audit = opts.runtime?.audit ?? new Auditor(auditPath, ...(onEvent === undefined ? [] : [{ onEvent }]));
   // A4: crash duro de um processo anterior não pode deixar a conta cativa para
   // sempre. Só locks de PID comprovadamente morto são liberados. O run que está
   // sendo retomado fica de fora: sua recuperação só ocorre depois da validação
@@ -757,8 +985,10 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
     audit.append({ run, agent, tipo: approved ? "swap.approved" : "swap.denied", payload });
     return approved;
   };
-  const registry = new Registry(config);
-  const model = registry.require(opts.model ?? config.agent.model);
+  const configuredModelRef = opts.model ?? config.agent.model;
+  let model = opts.resume === undefined
+    ? assertModelReference(effective, registry, configuredModelRef)
+    : registry.get(configuredModelRef);
   const hasAgents = config.agents !== undefined && Object.keys(config.agents).length > 0;
   /** Só o caminho multi-agent tem handoff/limpeza de spawns; chat/single não usa spawn. */
   const multiAgentRun = opts.history === undefined && opts.model === undefined && hasAgents;
@@ -771,6 +1001,19 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
     if (resumed.agent.model === undefined) {
       throw new ReplayIncompleteError(`agente "${agentId}" sem modelo gravado; replay incompleto`);
     }
+    if (resumed.agent.provider !== undefined) {
+      const ledgerRef = `${resumed.agent.provider}/${resumed.agent.model}`;
+      const resumeInventory = inventoryReferences({
+        ...effective.references.sources,
+        selection: { ...effective.references.sources.selection, ignoreStoredSelection: true, selectedModel: ledgerRef },
+      });
+      assertExecutableReferences(resumeInventory);
+      const ledgerModel = assertModelReference(effective, registry, ledgerRef);
+      model ??= ledgerModel;
+    } else {
+      assertExecutableReferences(effective.references);
+    }
+    if (model === undefined) model = assertModelReference(effective, registry, configuredModelRef);
     if (!hasAgents) {
       if (agentId !== AGENT_NAME) {
         throw new ReplayIncompleteError(`run "${run}" pertence ao agente "${agentId}", mas a config não tem agents; replay incompleto`);
@@ -796,8 +1039,15 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
     // A4/§11.5: órfãos do crash perdem o lock antes de o agente ser recriado.
     recoverCrashedAgents(ledger, audit, run);
   }
+  if (model === undefined) model = assertModelReference(effective, registry, configuredModelRef);
   const baseModel = resumedModel ?? model;
   const baseProfile = resumedProfile ?? (opts.model === undefined ? config.agent.profile : undefined);
+  const entryAgent = opts.resume === undefined && multiAgentRun
+    ? config.agents?.[config.agent.entryAgent ?? "planner"]
+    : undefined;
+  const credentialModel = entryAgent === undefined ? baseModel : registry.resolveModel(entryAgent);
+  const credentialProfile = entryAgent === undefined ? baseProfile : entryAgent.profile;
+  assertCredentialAvailable(effective, config, credentialModel, env, credentialProfile);
   const usedProvider = baseModel.provider;
   const usedIdentity = providerIdentity(config, usedProvider);
   const { providerSource: usedSource, providerSelection: usedSelection } = providerIdentityFor(effective, usedProvider);
@@ -866,28 +1116,34 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
     return accountHasCapacity(ledger, entry.accountRef, { run: runKey, agent_id: agentKey }, spawnConcurrencyCap(config).cap);
   };
   let effectiveProvider = (baseConfig?.fallback ?? []).length > 0
-    ? providerChain(config, model, env, loaded.providerFactories, audit, run, ledger, quotaLimits, undefined, approveSwap, () => activeAgent.name, priceOf)
-    : lazyProvider(() => createGuardedProvider(
-      config, model, env, loaded.providerFactories, audit, run, ledger, quotaLimits, undefined, () => activeAgent.name,
+    ? providerChain(config, model, env, loaded.providerFactories, audit, run, ledger, quotaLimits, undefined, approveSwap, () => activeAgent.name, priceOf, credentialGuard, acquiredLog)
+    : lazyLeaf(model.provider, config, () => createGuardedProvider(
+      config, model, env, loaded.providerFactories, audit, run, ledger, quotaLimits, undefined, () => activeAgent.name, credentialGuard, acquiredLog,
     ));
 
   const pool = config.modelPool ?? {};
   if (Object.keys(pool).length > 0) {
     const profiles: ProfileChainEntry[] = Object.entries(pool).map(([name, profile]) => {
-      const profileModel = registry.resolveProfile(name);
-      const profileProvider = config.providers[profileModel.provider];
+      const providerName = profile.model.split("/")[0]!;
+      const profileProvider = config.providers[providerName];
       const credentialRef = profileProvider === undefined ? undefined : providerCredentialRefFor(profileProvider);
       let chain: Provider | undefined;
       return {
         name,
-        model: profileModel.id,
-        provider: profileModel.provider,
+        model: profile.model.slice(providerName.length + 1),
+        provider: providerName,
         fallback: profile.fallback ?? [],
         ...(credentialRef === undefined ? {} : { credentialRef }),
-        ...(profileProvider === undefined ? {} : { accountRef: providerAccountRefFor(profileModel.provider, profileProvider) }),
-        create: () => (chain ??= providerChain(
-          config, profileModel, env, loaded.providerFactories, audit, run, ledger, quotaLimits, name, approveSwap, () => activeAgent.name, priceOf,
-        )),
+        ...(profileProvider === undefined ? {} : { accountRef: providerAccountRefFor(providerName, profileProvider) }),
+        create: () => {
+          const profileModel = registry.resolveProfile(name);
+          // Sticky C6 wrapper only: it retains no adapters/tokens, so each
+          // logical call still recaptures the destination (PL-3).
+          chain ??= providerChain(
+            config, profileModel, env, loaded.providerFactories, audit, run, ledger, quotaLimits, name, approveSwap, () => activeAgent.name, priceOf, credentialGuard, acquiredLog,
+          );
+          return chain;
+        },
       };
     });
     // Sem defaultProfile: só `req.profile` roteia; agent nomeado sem profile
@@ -899,6 +1155,7 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
       run,
       approveSwap,
       agentName: () => activeAgent.name,
+      credentialGuard,
       currentAccount,
       canUseAccount,
       moveAccount: (entry, reason) => moveAgentLock(ledger, audit, {
@@ -956,6 +1213,13 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
     effectiveProvider = withCache(effectiveProvider, scopeForRequest);
   }
 
+  let delegatedReferenceError: BrokenReferenceError | undefined;
+  const guardDelegatedReference = (provider: Provider): Provider => ({
+    complete: async (req, signal) => {
+      if (delegatedReferenceError !== undefined) throw delegatedReferenceError;
+      return provider.complete(req, signal);
+    },
+  });
   // Provider por modelo do agent (F-31d): o multi-agent troca de modelo e precisa
   // falar com o provider certo, não com o do modelo de entrada. Agents com
   // profile usam o wrapper da pool (roteia por `req.profile`).
@@ -966,8 +1230,8 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
     const cached = modelProviders.get(key);
     if (cached !== undefined) return cached;
     const built = (config.providers[m.provider]?.fallback ?? []).length > 0
-      ? providerChain(config, m, env, loaded.providerFactories, audit, run, ledger, quotaLimits, undefined, approveSwap, () => activeAgent.name, priceOf)
-      : createGuardedProvider(config, m, env, loaded.providerFactories, audit, run, ledger, quotaLimits, undefined, () => activeAgent.name);
+      ? providerChain(config, m, env, loaded.providerFactories, audit, run, ledger, quotaLimits, undefined, approveSwap, () => activeAgent.name, priceOf, credentialGuard, acquiredLog)
+      : lazyLeaf(m.provider, config, () => createGuardedProvider(config, m, env, loaded.providerFactories, audit, run, ledger, quotaLimits, undefined, () => activeAgent.name, credentialGuard, acquiredLog));
     const wrapped = withCache(built, cacheScope(m));
     modelProviders.set(key, wrapped);
     return wrapped;
@@ -979,13 +1243,13 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
    */
   const providerFor = (m: ModelEntry, profile?: string, routing?: ModelRouting): Provider => {
     const base = providerForModel(m, profile);
-    if (routing === undefined || profile !== undefined) return base;
-    return createRoutedProvider({
+    if (routing === undefined || profile !== undefined) return guardDelegatedReference(base);
+    return guardDelegatedReference(createRoutedProvider({
       routing,
       fallback: m,
       resolve: (key) => registry.require(key),
       providerFor: (target) => providerForModel(target),
-    });
+    }));
   };
   /**
    * Provider escopado ao run do filho (A11): locks, fallback e move usam o
@@ -1003,12 +1267,12 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
       const built = (config.providers[target.provider]?.fallback ?? []).length > 0
         ? providerChain(
             config, target, env, loaded.providerFactories, audit, childRun, ledger,
-            quotaLimits, targetProfile, approveSwap, () => childAgent, priceOf,
+            quotaLimits, targetProfile, approveSwap, () => childAgent, priceOf, credentialGuard, acquiredLog,
           )
-        : createGuardedProvider(
+        : lazyLeaf(target.provider, config, () => createGuardedProvider(
             config, target, env, loaded.providerFactories, audit, childRun, ledger,
-            quotaLimits, targetProfile, () => childAgent,
-          );
+            quotaLimits, targetProfile, () => childAgent, credentialGuard, acquiredLog,
+          ));
       return withCache(built, cacheScope(target), { run: childRun, agent: childAgent });
     };
     const base = build(m, profile);
@@ -1111,6 +1375,27 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
   toolsByName.set("spawn_agent", createSpawnAgentTool(spawnDeps));
   // #602: the only door to the opt-in child-to-child bus; deny by default (I-01).
   toolsByName.set("agent_message", createAgentMessageTool({ bus: () => childBus }));
+  const inventoryForAgent = (agent: string): ReferenceInventory => inventoryReferences({
+    ...effective.references.sources,
+    selection: { ...effective.references.sources.selection, selectedAgent: agent },
+  });
+  const assertAgentReferences = (agent: string): ReferenceInventory => {
+    const inventory = inventoryForAgent(agent);
+    assertExecutableReferences(inventory);
+    return inventory;
+  };
+  const resolveAgentTarget = (agent: string) => {
+    try {
+      const inventory = assertAgentReferences(agent);
+      const target = registry.requireAgent(agent);
+      const targetModel = registry.resolveModel(target);
+      assertCredentialAvailable(effective, config, targetModel, env, target.profile, inventory);
+      return { target, targetModel };
+    } catch (error) {
+      if (error instanceof BrokenReferenceError) delegatedReferenceError = error;
+      throw error;
+    }
+  };
   // C4 (#58): delegação síncrona e isolada; o filho não herda mensagens do pai.
   const taskDeps: TaskToolDeps = {
     audit,
@@ -1121,16 +1406,14 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
     activeAccounts: () => activeByAccount(ledger),
     activeCount: () => activeLocks(ledger).filter((lock) => lock.run === redactSecrets(run)).length,
     accountOf: (agent) => {
-      const target = registry.requireAgent(agent);
-      const targetModel = registry.resolveModel(target);
+      const { targetModel } = resolveAgentTarget(agent);
       const provider = config.providers[targetModel.provider];
       return provider === undefined
         ? `provider:${targetModel.provider}`
         : providerAccountRefFor(targetModel.provider, provider);
     },
     delegate: async ({ agent, prompt, fromAgent, step, maxSteps, signal, bus, callerAllow, callerPermission }) => {
-      const target = registry.requireAgent(agent);
-      const targetModel = registry.resolveModel(target);
+      const { target, targetModel } = resolveAgentTarget(agent);
       // A11: sem spawn.parallel o filho compartilha a conta já travada pelo
       // chamador; com a flag, o filho de outra conta adquire a sua (ADR-0037).
       const parentAccount = currentAccount() ?? providerAccountRefFor(model.provider, config.providers[model.provider]!);
@@ -1377,7 +1660,7 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
     ...(config.shell?.default === undefined ? {} : { shellDefault: config.shell.default }),
     ...(config.shell?.rules === undefined ? {} : { rules: config.shell.rules }),
     ...(config.shell?.approvals === undefined ? {} : { approvals: config.shell.approvals }),
-    configPath: opts.configPath,
+    configPath: opts.runtime === undefined ? opts.configPath : opts.approvalConfigPath,
     ...(config.shell?.externalDirectory === undefined ? {} : { externalDirectory: config.shell.externalDirectory }),
   });
   // `bypass` is dangerous: warn once and leave the activation in the sanitized audit (I-04, #268).
@@ -1406,7 +1689,7 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
   // Cancellation (F-06): o caller fornece o sinal; sem sinal, o run não é cancelável
   const signal = opts.signal;
 
-  let result: { final: string; steps: number; agentsUsed?: string[]; messages?: ChatMessage[]; appended?: ChatMessage[] };
+  let result: { final: string; steps: number; agentsUsed?: string[]; servedModels: string[]; messages?: ChatMessage[]; appended?: ChatMessage[] };
   try {
     // Skills (C1c): /<nome> vira o prompt da skill; tools da skill ⊆ allowlist (I-01); falha fecha o run
     const task = resolveTaskSkill(opts.task, { cwd, allow: config.agent.tools, audit, run, agent: AGENT_NAME,
@@ -1512,6 +1795,7 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
         ...(opts.onTurnEvent === undefined ? {} : { onTurnEvent: opts.onTurnEvent }),
         ...(opts.turnId === undefined ? {} : { turnId: opts.turnId }),
         resolveIdentity,
+        servedCatalog,
         ...(budget === undefined ? {} : { budget }),
         ...(budget === undefined ? {} : { budgetReserve: (m: ModelEntry, profile?: string) => reserveForCall(config, registry, m, profile) }),
         ...(opts.onBudgetExceeded === undefined ? {} : { budgetDecide: opts.onBudgetExceeded }),
@@ -1586,6 +1870,7 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
           ...(systemPromptBase === undefined ? {} : { systemPrompt: systemPromptBase }),
           ...(tracer === undefined ? {} : { tracer }),
           resolveIdentity,
+          servedCatalog,
           ...(budget === undefined ? {} : { budget }),
           ...(budget === undefined ? {} : { budgetReserve: (m: ModelEntry, profile?: string) => reserveForCall(config, registry, m, profile) }),
           ...(opts.onBudgetExceeded === undefined ? {} : { budgetDecide: opts.onBudgetExceeded }),
@@ -1704,6 +1989,7 @@ export async function runTask(opts: RunOptions): Promise<RunReport> {
     runId: run,
     final: result.final,
     model: `${baseModel.provider}/${baseModel.id}`,
+    servedModels: result.servedModels,
     steps: result.steps,
     tokensIn,
     tokensOut,

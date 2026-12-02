@@ -1,6 +1,12 @@
 /** CRUD de perfis de provider: store global + visão do projeto, com guardas. */
-import { isPlainObject, type AstroConfig, type ProviderConfig } from "../core/config";
+import { join, resolve } from "node:path";
+import { DEFAULT_PATHS, isPlainObject, type AstroConfig, type ProviderConfig } from "../core/config";
 import { globalConfigPath } from "../astro-home";
+import { activeLocks } from "../agent-lock";
+import { Auditor } from "../audit";
+import { withFileLock } from "../file-lock";
+import { Ledger } from "../ledger";
+import { Vault, vaultPath } from "../vault";
 import {
   envProviderAllowed,
   envProviderClaimed,
@@ -10,6 +16,7 @@ import {
   loadProfileStore,
   profileFromEnv,
   profilesPath,
+  referenceSourcesForRemoval,
   resolveEffectiveConfig,
   saveProfileStore,
   saveProfileStoreToConfig,
@@ -18,6 +25,7 @@ import {
   type ProviderSource,
   type ProviderStore,
 } from "./profiles";
+import type { RemovalSupport } from "./removal";
 
 export interface ProfileDraft {
   name: string;
@@ -193,6 +201,59 @@ export class ProfileManager {
     const { activeProfileId, ...rest } = this.#store;
     const profiles = this.#store.profiles.filter((profile) => profile.id !== id);
     this.#save(activeProfileId === id ? { ...rest, profiles } : { ...rest, profiles, activeProfileId });
+  }
+
+  /**
+   * PL-5 (#668) add-compensation path, separate from the guarded interactive
+   * removal: removes exactly the profile the failed transaction added, by id,
+   * with no confirmation and no removal audit. Idempotent — a repeated call or
+   * an unknown/ghost id is a no-op (`false`); unrelated profiles are preserved.
+   */
+  rollbackAddedProfile(id: string): boolean {
+    this.#reload();
+    if (!this.#store.profiles.some((profile) => profile.id === id)) return false;
+    const { activeProfileId, ...rest } = this.#store;
+    const profiles = this.#store.profiles.filter((profile) => profile.id !== id);
+    this.#save(activeProfileId === id ? { ...rest, profiles } : { ...rest, profiles, activeProfileId });
+    return true;
+  }
+
+  /**
+   * PL-5 (#668): preflight input + guarded commit context for the TUI removal,
+   * built from this manager's own layers (the TUI holds an in-memory project
+   * layer, not a config file path). The target lock is the global store lock,
+   * fail-closed; audit/ledger default to the project's `paths` under the cwd.
+   */
+  removalSupport(target: string, mutate: () => void): RemovalSupport {
+    const env = this.#env;
+    const cwd = process.cwd();
+    const configPath = join(cwd, "astro.config.json");
+    const globalPath = globalConfigPath(env);
+    const project = this.#project;
+    const auditPath = resolve(cwd, project?.paths.audit ?? DEFAULT_PATHS.audit);
+    const ledgerPath = resolve(cwd, project?.paths.ledger ?? DEFAULT_PATHS.ledger);
+    return {
+      input: {
+        kind: "provider",
+        target,
+        configPath,
+        env,
+        run: "tui",
+        vault: new Vault(vaultPath(env)),
+        ...(project === undefined ? {} : { project }),
+      },
+      context: {
+        run: "tui",
+        auditor: new Auditor(auditPath),
+        isTurnActive: () => false,
+        accountLocks: () => activeLocks(new Ledger(ledgerPath)).map((lock) => ({ accountRef: lock.accountRef })),
+        readSources: () => referenceSourcesForRemoval(
+          project === undefined ? { configPath, env } : { project, configPath, env },
+        ),
+        withTargetLock: (critical) => withFileLock(`${globalPath}.lock`, critical),
+        mutate,
+      },
+    };
   }
 
   use(id: string): ProviderProfile {

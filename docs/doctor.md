@@ -27,10 +27,23 @@ Diagnóstico local do ASTRO: versões, dependências, config, credenciais por no
 | `mcp`, `skills` | `mcp`, `skills` |
 | `mcp <nome>` (só `--online`) | `mcp:<nome>` |
 | `astro home`, `anexos`, `disco` | `astroHome`, `attachments`, `disk` |
+| `provider references` | `provider.references` |
 
 Segredo nunca entra na saída: `name`, label e detalhe passam por `redactSecrets` (I-03). `name` é slug estável; `label` é só exibição.
 
 O check `model` só aparece quando o modelo ativo tem override do provider (#625): mostra o valor efetivo ao lado do valor do catálogo (`context 64000 (catalog 400000)`). Um override malformado vira `fail` nomeando o campo e a oferta não entra no catálogo; sem override a saída é a mesma de antes.
+
+### `provider.references` (PL-6, #668)
+
+Offline check over the known project/global/store sources (`readReferenceSources` + pure `inventoryReferences` from `src/providers/references.ts`); it never runs a removal preflight and never reads vault or environment values — only the known config/store files, and only safe descriptors.
+
+| Situation | `level` | `status` (public) | exit code |
+|---|---|---|---|
+| no stale references | `ok` | `ok` | unchanged |
+| only inert stale refs (shadowed, unselected) | `warn` | `warn` | unchanged (`0` unless another check fails) |
+| any executable stale ref | `fail` | `error` (alias `level: "fail"`) | `1` |
+
+The detail names each safe stale reference with its layer source and pointer (`model "p/ghost" at <config path>#/agent/model: missing`). Values that are opaque (32+ hex), control-character or secret-shaped are suppressed: the detail shows `value suppressed` and the raw value never reaches text output or the `doctor/v1` JSON (I-03). Ordinary safe provider/model IDs stay readable. A malformed or unavailable layer keeps its existing error (`config`/`configGlobal`) and is never treated as empty: stale refs from the remaining parseable layers are still reported. The completed check passes through `sanitizeCheck` like every other check.
 
 ## Config efetiva e isolamento
 
@@ -81,7 +94,7 @@ Transporte fora de `stdio`/`sse`/`http` não passa de `validateMcpServers`; a so
 
 | Campo | Contrato |
 |---|---|
-| `name` | slug estável: `bun`, `node`, `dependencies`, `dist`, `config`, `configGlobal`, `astroHome`, `attachments`, `skills`, `disk`, `mcp`, `mcp:<nome>`, `mcp:probe`, `credential:<id>`, `provider:<id>`, `vault`, `online` |
+| `name` | slug estável: `bun`, `node`, `dependencies`, `dist`, `config`, `configGlobal`, `astroHome`, `attachments`, `skills`, `disk`, `mcp`, `mcp:<nome>`, `mcp:probe`, `credential:<id>`, `provider:<id>`, `provider.references`, `vault`, `online` |
 | `status` | `ok`, `warn` ou `error` (#61) |
 | `message` | detalhe legível; vazio sem detalhe |
 | `label` | exibição; pode mudar sem quebrar scripts |

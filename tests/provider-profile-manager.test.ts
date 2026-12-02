@@ -333,3 +333,16 @@ test("env não é gravado por add/edit", () => {
   expect(existsSync(join(home, "providers.json"))).toBe(false); // legado nunca é escrito
   expect(storeAt(home).profiles.some((item) => item.id === "openai")).toBe(false);
 });
+
+test("add-failure compensation rolls back exactly the added profile via rollbackAddedProfile (#668)", () => {
+  const { home, m } = manager();
+  const rollback = (m as unknown as { rollbackAddedProfile?: (id: string) => boolean }).rollbackAddedProfile;
+  expect(typeof rollback).toBe("function"); // RED on HEAD: the internal add-compensation path is absent
+  const keep = m.add(draft({ name: "Keep" }));
+  const added = m.add(draft({ name: "Temp" }));
+  expect(rollback!.call(m, added.id)).toBe(true);
+  expect(storeAt(home).profiles.map((item) => item.id)).toEqual([keep.id]); // only the added profile is removed
+  expect(rollback!.call(m, added.id)).toBe(false); // idempotent: a repeated rollback is a no-op
+  expect(rollback!.call(m, "ghost")).toBe(false); // unknown id ignored
+  expect(storeAt(home).profiles.map((item) => item.id)).toEqual([keep.id]); // unrelated profiles untouched
+});

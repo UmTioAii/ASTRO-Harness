@@ -28,7 +28,7 @@ class FakeSession implements ChatSession {
     return {
       final: "ok", model: this.model, steps: 1, tokensIn: 1, tokensOut: 1, costUsd: 0,
       totalTokensIn: 1, totalTokensOut: 1, totalCostUsd: 0,
-      contextTokens: 1, contextLimit: 100, contextRatio: 0.01, warning: false, trimmed: false,
+      contextTokens: 1, contextLimit: 100, contextRatio: 0.01, warning: false, trimmed: false, servedModels: [],
     };
   }
   compact(): Promise<string> {

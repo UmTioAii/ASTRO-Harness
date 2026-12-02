@@ -1,8 +1,14 @@
-import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { expect, spyOn, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { maxRoundsMessage, runTask } from "../src/core/app";
+import { Auditor, type AuditEvent } from "../src/audit";
+import { maxRoundsMessage, runTask, type RunOptions } from "../src/core/app";
+import { Registry } from "../src/core/registry";
+import { Ledger } from "../src/ledger";
+import { Metrics } from "../src/metrics";
+import { TurnCredentialGuard } from "../src/providers/attempt";
+import * as profiles from "../src/providers/profiles";
 import { testEnv } from "./setup";
 
 async function withMockProvider(handler: (call: number) => unknown, fn: (baseUrl: string) => Promise<void>) {
@@ -31,6 +37,27 @@ function writeConfig(dir: string, baseUrl: string): string {
     paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
   }, null, 2));
   return path;
+}
+
+function frozenRuntime(configPath: string, cwd: string, env: Record<string, string | undefined>) {
+  const effective = profiles.loadEffectiveConfig(configPath, { env });
+  return {
+    effective,
+    registry: new Registry(effective.config),
+    audit: new Auditor(join(cwd, ".astro", "audit.jsonl")),
+    ledger: new Ledger(join(cwd, ".astro", "ledger.jsonl")),
+    credentialGuard: new TurnCredentialGuard(),
+  };
+}
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+function tokenLines(metrics: Metrics): string[] {
+  return metrics.render().split("\n").filter((line) => line.startsWith("astro_tokens_total{"));
 }
 
 test("happy path: tarefa com tool roda ponta a ponta", async () => {
@@ -193,4 +220,499 @@ test("P0: mensagem separa o limite declarado do teto efetivo cortado pelo budget
   expect(message).toContain('limit "run.maxRoundsPerTurn" = 4');
   expect(message).toContain("lowered to 3");
   expect(message).toContain("raise the budget");
+});
+
+test("runTask uses an injected runtime", async () => {
+  await withMockProvider(
+    () => ({ choices: [{ message: { content: "injected" } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }),
+    async (baseUrl) => {
+      const dir = mkdtempSync(join(tmpdir(), "astro-app-runtime-"));
+      const configPath = writeConfig(dir, baseUrl);
+      const env = testEnv({ TEST_KEY: "test-key" });
+      const effective = profiles.loadEffectiveConfig(configPath, { env });
+      const runtime = {
+        effective,
+        registry: new Registry(effective.config),
+        audit: new Auditor(join(dir, ".astro", "audit.jsonl")),
+        ledger: new Ledger(join(dir, ".astro", "ledger.jsonl")),
+        credentialGuard: new TurnCredentialGuard(),
+      };
+      const loader = spyOn(profiles, "loadEffectiveConfig");
+      try {
+        const report = await runTask({
+          runtime,
+          approveTool: () => true,
+          task: "x",
+          cwd: dir,
+          env,
+        } as unknown as RunOptions);
+        expect(loader).not.toHaveBeenCalled();
+        expect(report.final).toBe("injected");
+        expect(runtime.ledger.readAll()).toHaveLength(1);
+        expect(runtime.audit.readAll().some((event) => event.tipo === "run.completed")).toBe(true);
+      } finally {
+        loader.mockRestore();
+      }
+    },
+  );
+});
+
+test("frozen runtime keeps audit webhook fan-out", async () => {
+  await withMockProvider(
+    () => ({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }),
+    async (baseUrl) => {
+      const received: AuditEvent[] = [];
+      let complete!: () => void;
+      const completed = new Promise<void>((resolve) => { complete = resolve; });
+      const webhook = Bun.serve({
+        port: 0,
+        async fetch(req): Promise<Response> {
+          const event = JSON.parse(await req.text()) as AuditEvent;
+          received.push(event);
+          if (event.tipo === "run.completed") complete();
+          return Response.json({});
+        },
+      });
+      try {
+        const dir = mkdtempSync(join(tmpdir(), "astro-app-runtime-webhook-"));
+        const configPath = writeConfig(dir, baseUrl);
+        const raw = JSON.parse(readFileSync(configPath, "utf8")) as Record<string, unknown>;
+        raw.team = { auditWebhook: `http://127.0.0.1:${webhook.port}/audit` };
+        writeFileSync(configPath, JSON.stringify(raw));
+        const env = testEnv({ TEST_KEY: "test-key" });
+        const runtime = frozenRuntime(configPath, dir, env);
+
+        const report = await runTask({ runtime, task: "x", cwd: dir, env });
+        expect(report.final).toBe("ok");
+        await Promise.race([completed, new Promise<void>((resolve) => setTimeout(resolve, 250))]);
+        expect(received.map((event) => event.tipo)).toContain("run.completed");
+      } finally {
+        webhook.stop(true);
+      }
+    },
+  );
+});
+
+test("frozen runtime keeps ledger metrics fan-out", async () => {
+  await withMockProvider(
+    () => ({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }),
+    async (baseUrl) => {
+      const dir = mkdtempSync(join(tmpdir(), "astro-app-runtime-metrics-"));
+      const configPath = writeConfig(dir, baseUrl);
+      const env = testEnv({ TEST_KEY: "test-key" });
+      const runtime = frozenRuntime(configPath, dir, env);
+      const metrics = new Metrics();
+
+      const report = await runTask({ runtime, task: "x", cwd: dir, env, metrics });
+      expect(report.final).toBe("ok");
+      const rendered = metrics.render();
+      expect(rendered).toContain('astro_tokens_total{direction="in",model="mock-1",provider="mock"} 10');
+      expect(rendered).toContain('astro_tokens_total{direction="out",model="mock-1",provider="mock"} 5');
+    },
+  );
+});
+
+test("overlapping frozen runs isolate fan-out and restore shared methods", async () => {
+  const aStarted = deferred();
+  const bStarted = deferred();
+  const releaseA = deferred();
+  const releaseB = deferred();
+  let providerCalls = 0;
+  const server = Bun.serve({
+    port: 0,
+    fetch: async () => {
+      const isA = ++providerCalls === 1;
+      (isA ? aStarted : bStarted).resolve();
+      await (isA ? releaseA : releaseB).promise;
+      return Response.json({
+        choices: [{ message: { content: isA ? "A" : "B" } }],
+        usage: { prompt_tokens: isA ? 10 : 20, completion_tokens: isA ? 5 : 7 },
+      });
+    },
+  });
+  const originalFetch = globalThis.fetch;
+  const runs: Promise<unknown>[] = [];
+  try {
+    const dir = mkdtempSync(join(tmpdir(), "astro-app-runtime-overlap-"));
+    const configPath = writeConfig(dir, `http://127.0.0.1:${server.port}/v1`);
+    const webhookUrl = "https://audit.test/events";
+    const raw = JSON.parse(readFileSync(configPath, "utf8")) as Record<string, unknown>;
+    raw.team = { auditWebhook: webhookUrl };
+    writeFileSync(configPath, JSON.stringify(raw));
+    const env = testEnv({ TEST_KEY: "test-key" });
+    const runtime = frozenRuntime(configPath, dir, env);
+    const originalAppend = runtime.audit.append;
+    const originalRecord = runtime.ledger.record;
+    const received: AuditEvent[] = [];
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof fetch>[0], init: Parameters<typeof fetch>[1]) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url === webhookUrl) {
+          received.push(JSON.parse(String(init?.body)) as AuditEvent);
+          return Response.json({});
+        }
+        return originalFetch(input, init);
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+    const metricsA = new Metrics();
+    const metricsB = new Metrics();
+
+    const runA = runTask({ runtime, runId: "run-a", task: "A", cwd: dir, env, metrics: metricsA });
+    runs.push(runA);
+    await aStarted.promise;
+    const runB = runTask({ runtime, runId: "run-b", task: "B", cwd: dir, env, metrics: metricsB });
+    runs.push(runB);
+    await bStarted.promise;
+    releaseA.resolve();
+    const reportA = await runA;
+    releaseB.resolve();
+    const reportB = await runB;
+    expect(reportA.final).toBe("A");
+    expect(reportB.final).toBe("B");
+
+    runtime.audit.append({ run: "post", agent: "default", tipo: "test.post", payload: {} });
+    runtime.ledger.record({
+      run: "post", agent: "default", provider: "mock", model: "mock-1", quotaDomain: "default", tokensIn: 1, tokensOut: 1,
+    }, runtime.registry.require("mock/mock-1").price);
+    const auditSeqs = (run: string): number[] => runtime.audit.readAll().filter((event) => event.run === run).map((event) => event.seq);
+    const deliveredSeqs = (run: string): number[] => received.filter((event) => event.run === run).map((event) => event.seq);
+    expect({
+      aDelivery: deliveredSeqs("run-a"),
+      bDelivery: deliveredSeqs("run-b"),
+      aMetrics: tokenLines(metricsA),
+      bMetrics: tokenLines(metricsB),
+      appendRestored: runtime.audit.append === originalAppend,
+      recordRestored: runtime.ledger.record === originalRecord,
+      postWebhook: deliveredSeqs("post").length,
+      providerCalls,
+    }).toEqual({
+      aDelivery: auditSeqs("run-a"),
+      bDelivery: auditSeqs("run-b"),
+      aMetrics: [
+        'astro_tokens_total{direction="in",model="mock-1",provider="mock"} 10',
+        'astro_tokens_total{direction="out",model="mock-1",provider="mock"} 5',
+      ],
+      bMetrics: [
+        'astro_tokens_total{direction="in",model="mock-1",provider="mock"} 20',
+        'astro_tokens_total{direction="out",model="mock-1",provider="mock"} 7',
+      ],
+      appendRestored: true,
+      recordRestored: true,
+      postWebhook: 0,
+      providerCalls: 2,
+    });
+  } finally {
+    releaseA.resolve();
+    releaseB.resolve();
+    await Promise.allSettled(runs);
+    globalThis.fetch = originalFetch;
+    server.stop(true);
+  }
+});
+
+test("frozen runtime persists an always shell approval to approvalConfigPath", async () => {
+  await withMockProvider(
+    (call) => call === 1
+      ? { choices: [{ message: { content: "", tool_calls: [{ id: "c1", type: "function", function: { name: "run_command", arguments: JSON.stringify({ command: "echo ok" }) } }] } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }
+      : { choices: [{ message: { content: "approved" } }], usage: { prompt_tokens: 5, completion_tokens: 2 } },
+    async (baseUrl) => {
+      const dir = mkdtempSync(join(tmpdir(), "astro-app-runtime-approval-"));
+      const configPath = writeConfig(dir, baseUrl);
+      const raw = JSON.parse(readFileSync(configPath, "utf8")) as {
+        agent: { tools: string[] };
+        shell?: unknown;
+      };
+      raw.agent.tools = ["run_command"];
+      raw.shell = { rules: [{ match: "*", effect: "ask" }] };
+      writeFileSync(configPath, JSON.stringify(raw));
+      const env = testEnv({ TEST_KEY: "test-key" });
+      const runtime = frozenRuntime(configPath, dir, env);
+
+      const report = await runTask({
+        runtime,
+        approvalConfigPath: configPath,
+        approveTool: () => "always",
+        task: "x",
+        cwd: dir,
+        env,
+      });
+      expect(report.final).toBe("approved");
+      const saved = JSON.parse(readFileSync(configPath, "utf8")) as { shell?: { approvals?: unknown } };
+      expect(saved.shell?.approvals).toEqual([{ match: "echo *", effect: "allow" }]);
+    },
+  );
+});
+
+test("runTask loads effective config once for direct run and resume", async () => {
+  await withMockProvider(
+    () => ({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }),
+    async (baseUrl) => {
+      const dir = mkdtempSync(join(tmpdir(), "astro-app-loads-"));
+      const configPath = writeConfig(dir, baseUrl);
+      const env = testEnv({ TEST_KEY: "test-key" });
+      const loader = spyOn(profiles, "loadEffectiveConfig");
+      try {
+        await runTask({
+          configPath,
+          task: "x",
+          cwd: dir,
+          env,
+          provider: "mock",
+          ignoreStoredSelection: true,
+        });
+        expect(loader).toHaveBeenCalledTimes(1);
+        expect(loader).toHaveBeenCalledWith(configPath, {
+          env,
+          provider: "mock",
+          ignoreStoredSelection: true,
+        });
+
+        loader.mockClear();
+        await expect(runTask({
+          configPath,
+          task: "continue",
+          cwd: dir,
+          env,
+          provider: "mock",
+          resume: "missing-run",
+        })).rejects.toBeDefined();
+        expect(loader).toHaveBeenCalledTimes(1);
+        expect(loader).toHaveBeenCalledWith(configPath, {
+          env,
+          provider: "mock",
+          ignoreStoredSelection: true,
+        });
+      } finally {
+        loader.mockRestore();
+      }
+    },
+  );
+});
+
+const delegatedReferenceCases = [
+  {
+    name: "missing model",
+    worker: { model: "q/ghost" },
+    expected: { kind: "model", pointer: "/agents/worker/model", displayRef: "q/ghost", reason: "missing" },
+  },
+  {
+    name: "missing routing target",
+    worker: { model: "q/m1", modelRouting: { strongModel: "q/ghost" } },
+    expected: { kind: "model", pointer: "/agents/worker/modelRouting/strongModel", displayRef: "q/ghost", reason: "missing" },
+  },
+  {
+    name: "missing pool target",
+    worker: { profile: "heavy" },
+    modelPool: { heavy: { model: "q/ghost" } },
+    expected: { kind: "model", pointer: "/modelPool/heavy/model", displayRef: "q/ghost", reason: "missing" },
+  },
+  {
+    name: "missing provider",
+    worker: { model: "ghost/m1" },
+    models: [{ provider: "ghost", id: "m1", tags: ["writing-code"], context: 8192 }],
+    expected: { kind: "provider", pointer: "/models/2/provider", displayRef: "ghost", reason: "missing" },
+  },
+  {
+    name: "missing credential",
+    worker: { model: "q/m1" },
+    credentialRef: "DELEGATED_MISSING",
+    expected: { kind: "credential", pointer: "/providers/q/credentialRef", displayRef: "DELEGATED_MISSING", reason: "missing" },
+  },
+] as const;
+
+for (const current of delegatedReferenceCases) {
+  test(`delegated worker ${current.name} fails closed before its provider request`, async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "astro-delegated-reference-"));
+    const requests: string[] = [];
+    let plannerCalls = 0;
+    const server = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        const body = await req.json() as { messages: Array<{ role: string; content: string }> };
+        const system = body.messages[0]?.content ?? "";
+        requests.push(system);
+        if (system === "planner" && plannerCalls++ === 0) {
+          return Response.json({
+            choices: [{
+              message: {
+                content: "",
+                tool_calls: [{
+                  id: "delegate-worker", type: "function",
+                  function: { name: "task", arguments: JSON.stringify({ agent: "worker", prompt: "work" }) },
+                }],
+              },
+            }],
+            usage: { prompt_tokens: 1, completion_tokens: 1 },
+          });
+        }
+        return Response.json({
+          choices: [{ message: { content: "unexpected" } }],
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
+        });
+      },
+    });
+    const configPath = join(cwd, "astro.config.json");
+    writeFileSync(configPath, JSON.stringify({
+      providers: {
+        p: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "P_KEY" },
+        q: {
+          kind: "openai-compat",
+          baseUrl: `http://127.0.0.1:${server.port}/v1`,
+          credentialRef: "credentialRef" in current ? current.credentialRef : "Q_KEY",
+        },
+      },
+      models: [
+        { provider: "p", id: "m1", tags: ["writing-code"], context: 8192 },
+        { provider: "q", id: "m1", tags: ["writing-code"], context: 8192 },
+        ...("models" in current ? current.models : []),
+      ],
+      agent: { model: "p/m1", maxSteps: 3, tools: ["task"], entryAgent: "plan" },
+      agents: {
+        plan: { model: "p/m1", maxSteps: 2, tools: ["task"], systemPrompt: "planner" },
+        worker: { maxSteps: 1, tools: [], systemPrompt: "worker", ...current.worker },
+      },
+      ...("modelPool" in current ? { modelPool: current.modelPool } : {}),
+      spawn: { parallel: true },
+      paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+    }));
+    try {
+      let error: unknown;
+      try {
+        await runTask({
+          configPath, cwd, task: "delegate", env: testEnv({ P_KEY: "p", Q_KEY: "q" }),
+          permissionMode: "bypass", approveTool: () => true,
+        });
+      } catch (caught) {
+        error = caught;
+      }
+      expect(error).toMatchObject({
+        name: "BrokenReferenceError",
+        code: "broken_reference",
+        ...current.expected,
+        actions: ["restore", "switch", "migrate"],
+      });
+      expect(requests).toEqual(["planner"]);
+    } finally {
+      server.stop(true);
+    }
+  });
+}
+
+async function expectDelegatedInheritedModel(selection: "flag" | "store"): Promise<void> {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-delegated-inheritance-"));
+  const home = join(cwd, "home");
+  mkdirSync(home, { recursive: true });
+  const requests: Array<{ system: string; model: string }> = [];
+  let plannerCalls = 0;
+  const server = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      const body = await req.json() as { model?: string; messages: Array<{ role: string; content: string }> };
+      const system = body.messages[0]?.content ?? "";
+      requests.push({ system, model: body.model ?? "" });
+      if (system === "planner" && plannerCalls++ === 0) {
+        return Response.json({
+          choices: [{
+            message: {
+              content: "",
+              tool_calls: [{
+                id: "delegate-inherited", type: "function",
+                function: { name: "task", arguments: JSON.stringify({ agent: "worker", prompt: "work" }) },
+              }],
+            },
+          }],
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
+        });
+      }
+      return Response.json({
+        choices: [{ message: { content: system === "worker" ? "worker-final" : "parent-final" } }],
+        usage: { prompt_tokens: 1, completion_tokens: 1 },
+      });
+    },
+  });
+  const configPath = join(cwd, "astro.config.json");
+  const providers: Record<string, unknown> = {
+    p: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "P_KEY" },
+  };
+  const models: Array<Record<string, unknown>> = [];
+  if (selection === "flag") {
+    providers.q = { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "Q_KEY" };
+    models.push({ provider: "q", id: "m1", tags: ["writing-code"], context: 8192 });
+  } else {
+    writeFileSync(join(home, "config.json"), JSON.stringify({
+      activeProfileId: "q",
+      providers: { q: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "Q_KEY" } },
+      models: [{ provider: "q", id: "m1", tags: ["writing-code"], context: 8192 }],
+    }));
+  }
+  writeFileSync(configPath, JSON.stringify({
+    providers,
+    models,
+    agent: { model: "p/m1", maxSteps: 3, tools: ["task"], entryAgent: "plan" },
+    agents: {
+      plan: { maxSteps: 2, tools: ["task"], systemPrompt: "planner" },
+      worker: { maxSteps: 1, tools: [], systemPrompt: "worker" },
+    },
+    spawn: { parallel: true },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+  try {
+    const result = await runTask({
+      configPath,
+      cwd,
+      task: "delegate",
+      env: testEnv({ ASTRO_HOME: home, P_KEY: "p", Q_KEY: "q" }),
+      ...(selection === "flag" ? { provider: "q" } : {}),
+      permissionMode: "bypass",
+      approveTool: () => true,
+    });
+    expect(result.final).toBe("parent-final");
+    expect(requests.map((request) => request.system)).toEqual(["planner", "worker", "planner"]);
+    expect(requests.map((request) => request.model)).toEqual(["m1", "m1", "m1"]);
+  } finally {
+    server.stop(true);
+  }
+}
+
+test("delegated worker inherits provider-flag effective model", async () => {
+  await expectDelegatedInheritedModel("flag");
+});
+
+test("delegated worker inherits stored-selection effective model", async () => {
+  await expectDelegatedInheritedModel("store");
+});
+
+test("RunReport mantém o model solicitado e expõe servedModels de quem atendeu (PL-7)", async () => {
+  const down = Bun.serve({ port: 0, fetch: async () => new Response("boom", { status: 500 }) });
+  const up = Bun.serve({
+    port: 0,
+    fetch: async (req) => {
+      if (req.headers.get("authorization") !== "Bearer test-key") return new Response("no auth", { status: 401 });
+      return Response.json({ choices: [{ message: { content: "veio do B" } }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
+    },
+  });
+  try {
+    const dir = mkdtempSync(join(tmpdir(), "astro-app-pl7-"));
+    const cfgPath = join(dir, "astro.config.json");
+    writeFileSync(cfgPath, JSON.stringify({
+      providers: {
+        mocka: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${down.port}/v1`, credentialRef: "KEY_A", priority: 1, fallback: ["mockb"], maxRetries: 1, retryBackoffMs: 1 },
+        mockb: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${up.port}/v1`, credentialRef: "KEY_B", priority: 2 },
+      },
+      models: [
+        { provider: "mocka", id: "m1", tags: ["writing-code"], context: 4096 },
+        { provider: "mockb", id: "m1", tags: ["writing-code"], context: 4096 },
+      ],
+      agent: { model: "mocka/m1", maxSteps: 2, tools: [] },
+      paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+    }));
+    const report = await runTask({ approveSwap: () => true, configPath: cfgPath, task: "x", cwd: dir, env: testEnv({ KEY_A: "test-key", KEY_B: "test-key" }) });
+    expect(report.final).toBe("veio do B");
+    expect(report.model).toBe("mocka/m1"); // requested base model is unchanged
+    expect(report.servedModels).toEqual(["mockb/m1"]); // RED on HEAD: servedModels missing
+  } finally {
+    down.stop(true);
+    up.stop(true);
+  }
 });

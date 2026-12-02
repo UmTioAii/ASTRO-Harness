@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { validateConfig } from "../src/core/config";
+import { validateConfig, type AstroConfig } from "../src/core/config";
 import { ProviderScreen, listActions } from "../src/tui/provider-screen";
 import { ProfileManager } from "../src/providers/profile-manager";
+import { Vault, type VaultBackend } from "../src/vault";
 import { getThemeColors } from "../src/tui/theme";
 import { runCommand } from "../src/tui/commands";
 import type { ModelOption } from "../src/tui/models";
@@ -1073,4 +1074,110 @@ test("recuperação abre no passo de credencial do provider ativo (#616)", async
   } finally {
     instance.unmount();
   }
+});
+
+test("remover com bloqueio de projeto mostra bloqueios e não pede confirmação (#668)", async () => {
+  const home = mkdtempSync(join(tmpdir(), "astro-tui-rm-block-"));
+  writeFileSync(join(home, "config.json"), JSON.stringify({
+    providers: { g: { kind: "openai-compat", baseUrl: "https://g.example/v1", credentialRef: "GLOBAL_KEY" } },
+    models: [{ provider: "g", id: "m9", tags: ["writing-code"], context: 8192 }],
+  }));
+  const base = project();
+  const projectRefG = {
+    ...base,
+    models: [...base.models, { provider: "g", id: "m9", tags: ["writing-code"], context: 8192 }],
+  } as unknown as AstroConfig; // o projeto referencia o provider global do store
+  const m = new ProfileManager({ project: projectRefG, env: { ASTRO_HOME: home, GLOBAL_KEY: "x" } });
+  const instance = render(
+    <ProviderScreen manager={m} colors={colors} onClose={() => undefined} onActivate={() => undefined} />,
+  );
+  try {
+    await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
+    instance.stdin.write("\u001B[B"); // desce de p (project) para g (global)
+    await waitFor(() => (instance.lastFrame() ?? "").includes("> ○ g (g)"));
+    instance.stdin.write("d");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Remover") === true);
+    const modal = instance.lastFrame() ?? "";
+    // RED on HEAD: the unguarded modal offers "s remover" even when preflight denies
+    expect(modal).not.toContain("s remover");
+    instance.stdin.write("s");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Providers") === true);
+    expect(m.list().some((item) => item.id === "g")).toBe(true); // bloqueado: nada é removido
+  } finally {
+    instance.unmount();
+  }
+});
+
+test("cancelar a confirmação de remoção não apaga o provider (#668)", async () => {
+  const m = manager();
+  const added = m.add({
+    name: "Casa",
+    kind: "openai-compat",
+    baseUrl: "https://casa.example/v1",
+    credentialRef: "KEY",
+    models: [{ id: "m1", tags: ["writing-code"], context: 8192 }],
+  });
+  const instance = render(
+    <ProviderScreen
+      manager={m}
+      colors={colors}
+      initial={{ mode: "remove", target: added.id }}
+      onClose={() => undefined}
+      onActivate={() => undefined}
+    />,
+  );
+  try {
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Remover") === true);
+    instance.stdin.write("n");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Providers") === true);
+    expect(m.list().some((item) => item.id === added.id)).toBe(true);
+  } finally {
+    instance.unmount();
+  }
+});
+
+test("fluxo de remoção não exibe canário, revisão ou valores crus na UI (#668)", async () => {
+  const home = mkdtempSync(join(tmpdir(), "astro-tui-rm-canary-"));
+  const backend: VaultBackend = {
+    scheme: "dpapi",
+    protect: (s) => Buffer.from(s, "utf8").toString("base64"),
+    unprotect: (b) => Buffer.from(b, "base64").toString("utf8"),
+  };
+  const vault = new Vault(join(home, "vault.json"), backend);
+  // canário construído em runtime: nenhum literal de segredo entra no diff (I-03)
+  const canary = ["s", "k", "-"].join("") + "live-tui-removal-abcdef12345";
+  const cred = vault.create({ providerId: "casa", label: "casa key", secret: canary });
+  const revision = vault.read(cred.id)!.revision!;
+  const m = new ProfileManager({ project: project(), env: { ASTRO_HOME: home } });
+  const added = m.add({
+    name: "Casa",
+    kind: "openai-compat",
+    baseUrl: "https://casa.example/v1",
+    credentialRef: `vault:${cred.id}`,
+    models: [{ id: "m1", tags: ["writing-code"], context: 8192 }],
+  });
+  const frames: string[] = [];
+  const instance = render(
+    <ProviderScreen
+      manager={m}
+      colors={colors}
+      initial={{ mode: "remove", target: added.id }}
+      onClose={() => undefined}
+      onActivate={() => undefined}
+    />,
+  );
+  try {
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Remover") === true);
+    frames.push(instance.lastFrame() ?? "");
+    instance.stdin.write("n");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Providers") === true);
+    frames.push(instance.lastFrame() ?? "");
+  } finally {
+    instance.unmount();
+  }
+  const all = frames.join("\n") + JSON.stringify(m.list());
+  expect(all).not.toContain(canary);
+  expect(all).not.toContain(revision);
+  // a ref pública sobrevive ao cancelamento; o segredo nunca aparece
+  expect(m.list().find((item) => item.id === added.id)?.credentialRef).toBe(`vault:${cred.id}`);
 });

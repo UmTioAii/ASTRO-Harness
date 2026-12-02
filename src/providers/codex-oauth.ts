@@ -1,7 +1,8 @@
 import { isAbortError, throwIfAborted } from "../abort";
 import { applyCallToBody, type AppliedCallProfile, type CallConfig } from "../call-profile";
+import { CredentialChangedError, TurnCredentialGuard } from "./attempt";
 import type { CodexTokens } from "./codex-auth";
-import { readCodexAuth, refreshCodexTokens } from "./codex-auth";
+import { codexAccountId, readCodexAuth, refreshCodexTokens } from "./codex-auth";
 import { DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_PROVIDER_TIMEOUT_MS, networkCall, unreachableCode, type NetworkCall } from "./network";
 import { isRedirectRefusal } from "../url-safety";
 import type {
@@ -35,6 +36,8 @@ interface CodexOAuthProviderOptions {
   call?: CallConfig;
   /** Model card declares reasoning (#661); absent = never expose the summaries. */
   reasoning?: boolean;
+  /** Turn-scoped credential guard (PL-3); absent = a private guard for this instance. */
+  credentialGuard?: TurnCredentialGuard;
   /** Observador de cada tentativa (audit `provider.attempt`); sem conteúdo de prompt (I-03). */
   onAttempt?: ProviderAttemptObserver;
 }
@@ -409,7 +412,7 @@ export class CodexOAuthProvider implements Provider {
   private readonly headers: Record<string, string>;
   private readonly fetchFn: FetchLike;
   private readonly now: () => number;
-  private tokens: CodexTokens | undefined;
+  private readonly credentialGuard: TurnCredentialGuard;
   private readonly call: CallConfig | undefined;
   private readonly timeoutMs: number;
   private readonly chunkTimeoutMs: number;
@@ -424,6 +427,7 @@ export class CodexOAuthProvider implements Provider {
     this.headers = opts.headers ?? {};
     this.fetchFn = opts.fetchFn ?? fetch;
     this.now = opts.now ?? (() => Date.now());
+    this.credentialGuard = opts.credentialGuard ?? new TurnCredentialGuard();
     this.call = opts.call;
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
     this.chunkTimeoutMs = opts.chunkTimeoutMs ?? DEFAULT_CHUNK_TIMEOUT_MS;
@@ -437,6 +441,14 @@ export class CodexOAuthProvider implements Provider {
     const attemptStartedAt = Date.now();
     try {
       const tokens = await this.validTokens(signal);
+      // PL-3: recapture the account identity at every logical-call boundary; an
+      // external auth-file change rejects before the request instead of being
+      // silently adopted or ignored.
+      this.credentialGuard.capture({
+        ref: this.credentialsPath,
+        quotaDomain: "default",
+        read: () => ({ value: tokens.accessToken, accountId: tokens.accountId }),
+      });
       const { body, call } = this.bodyFor(req);
       // Codex sempre transmite SSE: o teto total opcional `streamTimeoutMs` também se aplica (#519).
       const net = networkCall(signal, {
@@ -584,18 +596,19 @@ export class CodexOAuthProvider implements Provider {
 
   private async validTokens(signal?: AbortSignal): Promise<CodexTokens> {
     throwIfAborted(signal);
-    if (this.tokens === undefined) {
-      this.tokens = readCodexAuth(this.credentialsPath);
-    }
-    if (this.tokens.expiresAt - this.now() / 1000 >= EXPIRY_SKEW_SECONDS) {
-      return this.tokens;
+    // PL-3: the auth file is re-read on every logical call; no token cache
+    // survives between calls. The file itself stays read-only.
+    let tokens = readCodexAuth(this.credentialsPath);
+    if (tokens.expiresAt - this.now() / 1000 >= EXPIRY_SKEW_SECONDS) {
+      return tokens;
     }
 
     // O refresh também tem timeout próprio (I-09): endpoint de auth pendurado
-    // não pode travar o run para sempre.
+    // não pode travar o run para sempre. At most this single refresh per logical
+    // call; `auth` is never retried.
     const net = networkCall(signal, { headersMs: this.timeoutMs, chunkMs: this.chunkTimeoutMs });
     try {
-      this.tokens = await refreshCodexTokens(this.tokens, this.fetchFn, net.signal);
+      tokens = await refreshCodexTokens(tokens, this.fetchFn, net.signal);
     } catch (error) {
       // O timer próprio vence sobre o abort do caller na mesma janela (#519).
       const own = net.ownTimeout(error);
@@ -610,7 +623,13 @@ export class CodexOAuthProvider implements Provider {
     } finally {
       net.dispose();
     }
-    return this.tokens;
+    // The refreshed access token must keep the captured account: a conflicting
+    // account claim fails as `auth` before the request (PL-3).
+    const claim = codexAccountId(tokens.accessToken);
+    if (claim !== undefined && claim !== tokens.accountId) {
+      throw new CredentialChangedError(this.credentialsPath);
+    }
+    return tokens;
   }
 
   private headersFor(tokens: CodexTokens): Headers {

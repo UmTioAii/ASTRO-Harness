@@ -12,6 +12,7 @@ import type { ChatMessage } from "../src/providers/types";
 import { Ledger } from "../src/ledger";
 import { canonicalFolder, TrustedFolders, trustStatePath } from "../src/trust";
 import { FAKE_PRIVATE_ACL, testEnv } from "./setup";
+import { statusLine } from "../src/chat/repl";
 
 interface Body { model?: string; messages?: ChatMessage[] }
 
@@ -926,6 +927,53 @@ describe("AgentSession.budgetStatus (#63)", () => {
       chat.close();
     } finally {
       stop();
+    }
+  });
+});
+
+describe("PL-7 (#668): servedModels no TurnResult da sessão", () => {
+  test("TurnResult mantém o model solicitado e expõe servedModels; reload não apaga o servido (PL-7)", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "astro-chat-pl7-"));
+    const down = Bun.serve({ port: 0, fetch: async () => new Response("boom", { status: 500 }) });
+    const up = Bun.serve({
+      port: 0,
+      fetch: async (req) => {
+        if (req.headers.get("authorization") !== "Bearer k") return new Response("no auth", { status: 401 });
+        return Response.json({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
+      },
+    });
+    const configPath = join(cwd, "astro.config.json");
+    const writeCfg = (withQ: boolean): void => writeFileSync(configPath, JSON.stringify({
+      providers: {
+        p: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${down.port}/v1`, credentialRef: "KEY", priority: 1, ...(withQ ? { fallback: ["q"], maxRetries: 1, retryBackoffMs: 1 } : {}) },
+        ...(withQ ? { q: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${up.port}/v1`, credentialRef: "KEY", priority: 2 } } : {}),
+      },
+      models: [
+        { provider: "p", id: "m1", tags: ["writing-code"], context: 8192 },
+        ...(withQ ? [{ provider: "q", id: "m1", tags: ["writing-code"], context: 8192 }] : []),
+      ],
+      agent: { model: "p/m1", maxSteps: 3, tools: [] },
+      paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+    }));
+    writeCfg(true);
+    const chat = new AgentSession({ configPath, cwd, env: testEnv({ KEY: "k" }), approveSwap: () => true, systemPrompt: "sys" });
+    try {
+      const result = await chat.send("oi");
+      expect(result.final).toBe("ok");
+      expect(result.model).toBe("p/m1"); // requested base model is unchanged
+      expect(result.servedModels).toEqual(["q/m1"]); // RED on HEAD: servedModels missing
+      // Frozen catalog: after a reload that drops q, the finished turn still
+      // renders its served identity (validated against the turn snapshot).
+      writeCfg(false);
+      chat.reload();
+      const line = statusLine(result);
+      expect(line).toContain("[p/m1]");
+      expect(line).toContain("q/m1"); // RED on HEAD: no served rendering
+      expect(result.servedModels).toEqual(["q/m1"]);
+    } finally {
+      chat.close();
+      down.stop(true);
+      up.stop(true);
     }
   });
 });

@@ -5,11 +5,12 @@
 import { randomUUID } from "node:crypto";
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, statfsSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { loadConfig, loadConfigRaw, CONFIG_SCHEMA_VERSION, type AstroConfig, type MCPServerConfig } from "./core/config";
 import { credentialMissingMessage } from "./credential-ref";
 import { loadEffectiveConfig, loadGlobalConfig, NoProviderError } from "./providers/profiles";
+import { inventoryReferences, readReferenceSources, type ReadReferenceSourcesOptions, type ReferenceDescriptor } from "./providers/references";
 import { PROVIDER_CATALOG, type CatalogEntry } from "./providers/catalog";
 import { formatOverrideNotes, overrideNotes, type OverrideNote } from "./models/overrides";
 import { readGcMarker, resolveArtifactRoot, validateArtifactRoot } from "./attachments/store";
@@ -112,6 +113,14 @@ export interface DiskFact {
   freeBytes?: number;
 }
 
+/**
+ * PL-6: safe reference inventory over the readable project/global/store layers.
+ * Descriptors only (`displayRef` already suppressed when unsafe); never credential values (I-03).
+ */
+export interface ReferenceFacts {
+  readonly descriptors: readonly ReferenceDescriptor[];
+}
+
 /** Fatos de anexos: config efetiva inválida não tem limites utilizáveis (#523). */
 export type AttachmentFacts = {
   root: string;
@@ -163,6 +172,8 @@ export interface DoctorFacts {
   modelErrors?: ModelErrorFact[];
   skills?: SkillsFact;
   disk?: DiskFact;
+  /** PL-6 stale-reference inventory; absent only in hand-built facts. */
+  references?: ReferenceFacts;
   env: Record<string, string | undefined>;
 }
 
@@ -320,6 +331,32 @@ function modelErrorCheck(fact: ModelErrorFact): Check {
   };
 }
 
+const REFERENCE_DETAIL_LIMIT = 10;
+
+/**
+ * PL-6: one stable check for stale references found in the known config/store
+ * sources. Executable stale refs are `fail` (public `error`, exit 1); inert ones
+ * are `warn` and never change the exit code. Opaque/control values are already
+ * suppressed in `displayRef`, so the detail renders `value suppressed` instead.
+ */
+function referencesCheck(fact: ReferenceFacts): Check {
+  const stale = fact.descriptors.filter((descriptor) => descriptor.reason !== undefined);
+  if (stale.length === 0) {
+    return { name: "provider.references", level: "ok", label: "provider references", detail: "no stale references" };
+  }
+  const shown = stale.slice(0, REFERENCE_DETAIL_LIMIT).map((descriptor) => {
+    const ref = descriptor.displayRef === undefined ? "value suppressed" : `"${descriptor.displayRef}"`;
+    return `${descriptor.kind} ${ref} at ${descriptor.source}#${descriptor.pointer}: ${descriptor.reason}`;
+  });
+  const extra = stale.length > shown.length ? `; +${stale.length - shown.length} more` : "";
+  return {
+    name: "provider.references",
+    level: stale.some((descriptor) => descriptor.executable) ? "fail" : "warn",
+    label: "provider references",
+    detail: `${shown.join("; ")}${extra}`,
+  };
+}
+
 /**
  * Every malformed offer recorded at composition (#638), across all providers.
  * Reads the composed catalog, never the network; pure.
@@ -400,6 +437,8 @@ export function runChecks(facts: DoctorFacts): DoctorReport {
   const model = facts.model;
   if (model !== undefined) checks.push(modelCheck(model));
   for (const error of facts.modelErrors ?? []) checks.push(modelErrorCheck(error));
+
+  if (facts.references !== undefined) checks.push(referencesCheck(facts.references));
 
   const globalConfig = facts.config.global;
   if (globalConfig !== undefined && globalConfig.present) {
@@ -911,6 +950,35 @@ function collectAttachmentFacts(
   }
 }
 
+/**
+ * PL-6: synchronous inventory over the known project/global/store sources, via
+ * the Task 2 readers. A malformed or unavailable layer keeps its existing error
+ * (the `config`/`configGlobal` checks) and never wipes the parseable layers:
+ * each retry drops only the layer that failed, so safe stale refs from the
+ * remaining readable layers still surface. Never a removal preflight, never a
+ * vault/env value reader; only known files are read.
+ */
+function collectReferenceFacts(configPath: string, env: NodeJS.ProcessEnv): ReferenceFacts {
+  const missing = (): string => join(tmpdir(), `astro-doctor-missing-${randomUUID()}`);
+  const attempts: readonly ReadReferenceSourcesOptions[] = [
+    { configPath, env, allowMissing: true },
+    // global layer unreadable: keep project (and its own store semantics)
+    { configPath, env, allowMissing: true, noGlobalConfig: true },
+    // project layer unreadable: keep global + store
+    { configPath: missing(), env, allowMissing: true },
+    // everything unreadable: empty inventory; each layer already reports its own error
+    { configPath: missing(), env, allowMissing: true, noGlobalConfig: true },
+  ];
+  for (const options of attempts) {
+    try {
+      return { descriptors: inventoryReferences(readReferenceSources(options)).descriptors };
+    } catch {
+      // unreadable layer: try the remaining ones
+    }
+  }
+  return { descriptors: [] };
+}
+
 /** Coleta fatos reais do checkout e do ambiente atual (env/checkPrivate injetáveis). */
 export function collectFacts(
   root: string,
@@ -944,6 +1012,10 @@ export function collectFacts(
   // A raiz do usuário é global: caminho relativo resolve contra o cwd do processo
   // (mesma base do loader de skills), nunca contra o projeto.
   const userSkillsRoot = resolve(options.userSkillsRoot ?? skillsUserRoot(env));
+  // PL-6: read the reference sources before the effective-config load, so a
+  // legacy `providers.json` is inventoried at its own file — the effective load
+  // migrates it into `config.json` (#459), which would move the reported source.
+  const references = collectReferenceFacts(configPath, env);
   const effective = readEffectiveConfig(configPath, env);
   const catalog = options.catalog ?? PROVIDER_CATALOG;
   const model = effective.status === "ok" ? modelFactFor(effective.agentModel, catalog) : undefined;
@@ -961,6 +1033,7 @@ export function collectFacts(
     ...(modelErrors.length === 0 ? {} : { modelErrors }),
     skills: collectSkillFacts(projectSkillsRoot, userSkillsRoot),
     disk: collectDiskFacts(env, projectCwd),
+    references,
     env,
   };
 }

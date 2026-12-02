@@ -30,17 +30,12 @@ function configWithCredential(): string {
   });
 }
 
-async function run(args: string[], cwd: string, env: Record<string, string | undefined> = {}) {
-  // `undefined` in `env` explicitly unsets a variable inherited from process.env.
-  const childEnv: Record<string, string> = {};
-  for (const [key, value] of Object.entries({ ...process.env, SENTINEL_KEY: SENTINEL, ...env })) {
-    if (value !== undefined) childEnv[key] = value;
-  }
+async function run(args: string[], cwd: string, env: Record<string, string> = {}) {
   const proc = Bun.spawn([process.execPath, entry, ...args], {
     cwd,
     stdout: "pipe",
     stderr: "pipe",
-    env: childEnv,
+    env: { ...process.env, SENTINEL_KEY: SENTINEL, ...env },
   });
   const out = await new Response(proc.stdout).text();
   const err = await new Response(proc.stderr).text();
@@ -262,6 +257,113 @@ describe("astro doctor CLI (#61)", () => {
     expect(code).toBe(1);
   });
 
+  // PL-6 (#668): stable check id `provider.references`; canaries suppressed by safeReferenceDisplay.
+  const OPAQUE_REF = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4";
+  const CONTROL_REF = `ghost${String.fromCharCode(7)}ctl`;
+
+  function staleProjectConfig(): string {
+    return JSON.stringify({
+      providers: { proj: { kind: "openai-compat", baseUrl: "https://proj.example/v1", credentialRef: "SENTINEL_KEY" } },
+      models: [{ provider: "proj", id: "p1", tags: ["writing-code"], context: 8192 }],
+      agent: { model: "proj/ghost", maxSteps: 2, tools: ["read_file"] },
+      paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+    });
+  }
+
+  function staleGlobalConfig(): string {
+    return JSON.stringify({
+      providers: { glob: { kind: "openai-compat", baseUrl: "https://global.example/v1", credentialRef: "SENTINEL_GLOBAL_KEY" } },
+      models: [{ provider: "glob", id: "gm", tags: ["writing-code"], context: 8192 }],
+      agent: { model: "glob/ghost" },
+      modelPool: { spare: { model: OPAQUE_REF, fallback: [CONTROL_REF] } },
+    });
+  }
+
+  function validProjectConfig(): string {
+    return JSON.stringify({
+      providers: { proj: { kind: "openai-compat", baseUrl: "https://proj.example/v1", credentialRef: "SENTINEL_KEY" } },
+      models: [{ provider: "proj", id: "p1", tags: ["writing-code"], context: 8192 }],
+      agent: { model: "proj/p1", maxSteps: 2, tools: ["read_file"] },
+      paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+    });
+  }
+
+  test("--json reports executable stale refs as provider.references error with exit 1", async () => {
+    const dir = sandbox();
+    const home = sandbox();
+    writeFileSync(join(dir, "astro.config.json"), staleProjectConfig(), "utf8");
+    writeFileSync(join(home, "config.json"), staleGlobalConfig(), "utf8");
+    const { out, code } = await run(["doctor", "--json"], dir, { ASTRO_HOME: home, SENTINEL_GLOBAL_KEY: SENTINEL });
+    expect(code).toBe(1);
+    const parsed = JSON.parse(out) as {
+      schema: string;
+      checks: Array<{ name: string; status: string; level: string; message: string }>;
+    };
+    expect(parsed.schema).toBe("doctor/v1");
+    const check = parsed.checks.find((item) => item.name === "provider.references");
+    expect(check?.status).toBe("error");
+    expect(check?.level).toBe("fail");
+    expect(check?.message).toContain("proj/ghost"); // executable, project layer
+    expect(check?.message).toContain("glob/ghost"); // inert, readable global layer
+    // Existing offline checks are unchanged and no online check runs without --online.
+    const names = parsed.checks.map((item) => item.name);
+    for (const name of ["bun", "node", "dependencies", "dist", "config", "astroHome", "attachments"]) {
+      expect(names).toContain(name);
+    }
+    expect(names).not.toContain("online");
+    // Exact canaries (env value, opaque hex, control char) never reach the JSON payload.
+    expect(out).not.toContain(SENTINEL);
+    expect(out).not.toContain(OPAQUE_REF);
+    expect(out).not.toContain(CONTROL_REF);
+  });
+
+  test("text output keeps safe ids and hides exact canaries", async () => {
+    const dir = sandbox();
+    const home = sandbox();
+    writeFileSync(join(dir, "astro.config.json"), staleProjectConfig(), "utf8");
+    writeFileSync(join(home, "config.json"), staleGlobalConfig(), "utf8");
+    const { out, code } = await run(["doctor"], dir, { ASTRO_HOME: home, SENTINEL_GLOBAL_KEY: SENTINEL });
+    expect(code).toBe(1);
+    expect(out).toContain("Resumo:");
+    expect(out).not.toContain(SENTINEL);
+    expect(out).not.toContain(OPAQUE_REF);
+    expect(out).not.toContain(CONTROL_REF);
+  });
+
+  test("inert stale reference warns without changing the exit code", async () => {
+    const dir = sandbox();
+    const home = sandbox();
+    writeFileSync(join(dir, "astro.config.json"), validProjectConfig(), "utf8");
+    writeFileSync(join(home, "config.json"), JSON.stringify({
+      providers: { glob: { kind: "openai-compat", baseUrl: "https://global.example/v1", credentialRef: "SENTINEL_GLOBAL_KEY" } },
+      models: [{ provider: "glob", id: "gm", tags: ["writing-code"], context: 8192 }],
+      agent: { model: "glob/ghost" }, // shadowed by the project agent.model: inert
+    }), "utf8");
+    const { out, code } = await run(["doctor", "--json"], dir, { ASTRO_HOME: home, SENTINEL_GLOBAL_KEY: SENTINEL });
+    expect(code).toBe(0);
+    const parsed = JSON.parse(out) as { checks: Array<{ name: string; status: string; level: string; message: string }> };
+    const check = parsed.checks.find((item) => item.name === "provider.references");
+    expect(check?.status).toBe("warn");
+    expect(check?.level).toBe("warn");
+    expect(check?.message).toContain("glob/ghost");
+    expect(out).not.toContain(SENTINEL);
+  });
+
+  test("malformed global layer keeps its error and project stale refs still surface", async () => {
+    const dir = sandbox();
+    const home = sandbox();
+    writeFileSync(join(dir, "astro.config.json"), staleProjectConfig(), "utf8");
+    writeFileSync(join(home, "config.json"), "{not json", "utf8");
+    const { out, code } = await run(["doctor", "--json"], dir, { ASTRO_HOME: home });
+    expect(code).toBe(1);
+    const parsed = JSON.parse(out) as { checks: Array<{ name: string; status: string; level: string; message: string }> };
+    expect(parsed.checks.find((item) => item.name === "configGlobal")?.status).toBe("error");
+    const check = parsed.checks.find((item) => item.name === "provider.references");
+    expect(check?.status).toBe("error");
+    expect(check?.message).toContain("proj/ghost");
+    expect(out).not.toContain(SENTINEL);
+  });
+
   test("--json flags ASTRO_HOST_SHELL_CONFIRM_BYPASS as obsolete when set, without echoing its value (#714)", async () => {
     const dir = sandbox();
     const { out, code } = await run(["doctor", "--json"], dir, {
@@ -291,7 +393,7 @@ describe("astro doctor CLI (#61)", () => {
 
   test("doctor stays silent about ASTRO_HOST_SHELL_CONFIRM_BYPASS when unset (#714)", async () => {
     const dir = sandbox();
-    const env = { ASTRO_HOME: join(sandbox(), "home"), ASTRO_HOST_SHELL_CONFIRM_BYPASS: undefined };
+    const env = { ASTRO_HOME: join(sandbox(), "home") };
     const json = await run(["doctor", "--json"], dir, env);
     const parsed = JSON.parse(json.out) as { checks: Array<{ name: string }> };
     expect(parsed.checks.some((item) => item.name === "env:ASTRO_HOST_SHELL_CONFIRM_BYPASS")).toBe(false);

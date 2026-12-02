@@ -34,7 +34,7 @@ class StreamSession implements ChatSession {
     return {
       final: "eco:oi", model: this.model, steps: 1, tokensIn: 10, tokensOut: 5, costUsd: 0.001,
       totalTokensIn: 10, totalTokensOut: 5, totalCostUsd: 0.001,
-      contextTokens: 10, contextLimit: 100, contextRatio: 0.1, warning: false, trimmed: false,
+      contextTokens: 10, contextLimit: 100, contextRatio: 0.1, warning: false, trimmed: false, servedModels: [],
     };
   }
   compact(): Promise<string> { return Promise.resolve("unused"); }
@@ -73,7 +73,7 @@ class QuietSession extends StreamSession {
     return {
       final: `eco:${prompt}`, model: this.model, steps: 1, tokensIn: 10, tokensOut: 5, costUsd: 0.001,
       totalTokensIn: 10, totalTokensOut: 5, totalCostUsd: 0.001,
-      contextTokens: 10, contextLimit: 100, contextRatio: 0.1, warning: false, trimmed: false,
+      contextTokens: 10, contextLimit: 100, contextRatio: 0.1, warning: false, trimmed: false, servedModels: [],
     };
   }
 }

@@ -25,6 +25,7 @@ Purpose: point to the right document for each task.
 | `docs/adr/0034-host-shell-default-consent-audit.md` | Host shell as the default path: ordered rules, scanner, approvals, risk consent and hashed audit (#599); deny-final and env-gate clauses **superseded by ADR-0038** (#714) | ~60 |
 | `docs/adr/0038-blocked-shell-commands-ask.md` | Blocked shell commands ask in `ask`/`allow-edits`; `bypass` free pass; `always` prefix rules, layer fallback and audit (#714) | ~35 |
 | `docs/adr/0040-credential-export-policy.md` | Credentials never leave through a common API or diagnostic; any export is a separate explicit operation with its own consent and audit (#668) | ~21 |
+| `docs/adr/0041-provider-model-credential-lifecycle.md` | Atomic turn/attempt boundaries and safe provider, model and credential lifecycle policies (#668) | ~50 |
 | `docs/adr/0033-turn-round-limits-and-profiles.md` | Turn/round limits, schema 2 aliases and Default/Control precedence (#594) | ~30 |
 | `docs/adr/0035-tui-timeline.md` | Timeline contract shared by the pure renderer and turn events: entries, ordering, labels, redaction, width bands (#595) | ~45 |
 | `docs/adr/0036-agents-handoff-and-resume-levels.md` | Agents, child handoff and the L1/L2/L3 resume levels (#602) | ~45 |
@@ -35,6 +36,8 @@ Purpose: point to the right document for each task.
 | `docs/superpowers/specs/` | Before implementing an approved front; attachments in `2026-11-08-anexos-attachments-design.md` (#392) | 1 per front |
 | `docs/alpha.5-roadmap.md` | **Current roadmap**: order, dependencies and decisions of the alpha.5 package | ~290, temporary exception recorded in the roadmap itself |
 | `docs/alpha.6-provider-lifecycle.md` | Provider, model and credential lifecycle: what alpha.6 adopts, rejects and still has to decide (#668) | ~58 |
+| `docs/superpowers/specs/2026-11-27-provider-lifecycle-design.md` | #668: turn/config snapshots, broken references, attempts, removal, doctor and served models | ~110 |
+| `docs/superpowers/plans/2026-11-28-provider-lifecycle.md` | #668: task-by-task RED/GREEN implementation and review plan | ~140 |
 | `docs/superpowers/specs/2026-11-21-limits-and-profiles.md` | S1/P0: limits, schema 2.0.0 and Default/Control profiles | ~127 |
 | `docs/superpowers/specs/2026-11-21-setup-wizard.md` | S1b/P0: first-run setup by layer (#611) | ~78 |
 | `docs/superpowers/specs/2026-11-21-host-shell.md` | S2/P0.5: host shell, scanner and approvals; env-gate clause superseded by ADR-0038 (#714) | ~124 |

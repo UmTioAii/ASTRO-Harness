@@ -27,7 +27,7 @@ class ParkedSession implements ChatSession {
     return {
       final: `eco:${prompt}`, model: "p/m1", steps: 1, tokensIn: 10, tokensOut: 5, costUsd: 0.001,
       totalTokensIn: 10, totalTokensOut: 5, totalCostUsd: 0.001,
-      contextTokens: 10, contextLimit: 100, contextRatio: 0.1, warning: false, trimmed: false,
+      contextTokens: 10, contextLimit: 100, contextRatio: 0.1, warning: false, trimmed: false, servedModels: [],
     };
   }
   compact(): Promise<string> { return Promise.resolve("unused"); }

@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { randomBytes } from "node:crypto";
 import { LOG_CAP, appendLog, laneLine, sessionHeaderLine, tailLog } from "../src/tui/log";
+import { statusLine } from "../src/chat/repl";
+import type { TurnResult } from "../src/chat/agent-session";
 
 describe("buffer de log da sessão em memória (#514, docs/tui-layout.md §/log)", () => {
   test("appendLog anexa e, acima do teto, descarta as linhas mais antigas", () => {
@@ -61,5 +64,27 @@ describe("laneLine — prefixo de lane para o /log mostrar lanes separadas (#560
     expect(line).toContain("[aviso]");
     expect(line).toContain("[REDACTED]"); // I-03: a lane não enfraquece a redação
     expect(line).not.toContain("abcdef123456");
+  });
+});
+
+describe("linha de turno com servedModels no buffer do /log (PL-7, #668)", () => {
+  const pl7Turn = (servedModels: string[]): TurnResult => ({
+    final: "ok", model: "p/m1", steps: 1, tokensIn: 10, tokensOut: 5, costUsd: null,
+    totalTokensIn: 10, totalTokensOut: 5, totalCostUsd: null,
+    contextTokens: 15, contextLimit: 100, contextRatio: 0.15, warning: false, trimmed: false,
+    servedModels, // PL-7: required on TurnResult (RED until it lands)
+  });
+
+  test("servedModels entram no buffer na ordem e o canary é suprimido (PL-7)", () => {
+    const canary = randomBytes(20).toString("hex"); // runtime-built opaque canary
+    let lines: string[] = [];
+    lines = appendLog(lines, laneLine("turno", statusLine(pl7Turn(["p/a1", "q/b1"]))));
+    lines = appendLog(lines, laneLine("turno", statusLine(pl7Turn([`x-${canary}`]))));
+    const log = tailLog(lines).join("\n");
+    expect(log).toContain("[p/m1]");
+    expect(log).toContain("p/a1"); // RED on HEAD: served identities not rendered
+    expect(log).toContain("q/b1");
+    expect(log.indexOf("p/a1")).toBeLessThan(log.indexOf("q/b1"));
+    expect(log).not.toContain(canary); // unsafe identity suppressed, never copied
   });
 });

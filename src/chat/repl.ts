@@ -18,7 +18,9 @@ import {
   type EditableConfigKey,
 } from "../core/config-edit";
 import type { ProfileManager, ProfileView } from "../providers/profile-manager";
+import { commitRemoval, denyRemoval, preflightRemoval, type RemovalSupport } from "../providers/removal";
 import type { ModelInfo, ProviderInfo, SendTurnOptions, SessionSnapshot, TurnResult } from "./agent-session";
+import { safeServedRef } from "../core/session";
 import type { HealthCheck, HealthReport } from "../health";
 import type { CodexLoginStart } from "../providers/codex-login";
 import type { SessionApi, SessionSummary } from "./session-api";
@@ -92,6 +94,8 @@ export interface ChatSession {
   loginCodex?(name: string, signal?: AbortSignal): Promise<CodexLoginStart>;
   /** Recarrega config/perfis do disco (após /provider add|edit|remove). */
   reload?(): void;
+  /** PL-5 (#668): preflight input + guarded commit context for `/provider remove`; ausente = remoção indisponível. */
+  removalSupport?(target: string, mutate: () => void): RemovalSupport;
   snapshot(): SessionSnapshot;
   close(): void;
 }
@@ -182,8 +186,21 @@ export function statusLine(result: TurnResult): string {
   const note = [result.warning ? "⚠ contexto ≥80%" : "", result.trimmed ? "turno antigo descartado" : ""]
     .filter((item) => item !== "").join(" · ");
   const totals = `total ${result.totalTokensIn}/${result.totalTokensOut} · ${fmtCost(result.totalCostUsd)}`;
+  // PL-7 (#668): requested model first, then the served identities, revalidated
+  // here against the safe display rules (unsafe refs are suppressed, never
+  // copied). One identity renders in short form; several render as a compact
+  // ordered summary. The frozen catalog was applied at collection time, so a
+  // reload that drops a provider never erases a finished turn's served refs.
+  const served = (result.servedModels ?? [])
+    .map((ref) => safeServedRef(ref))
+    .filter((ref): ref is string => ref !== undefined);
+  const servedSegment = served.length === 0
+    ? ""
+    : served.length === 1
+      ? `served ${served[0]}`
+      : `served ${served.length}× ${served.join(" → ")}`;
   // #594: tokens and cost in the conversation; no round counter.
-  return `[${result.model}] ${result.tokensIn}/${result.tokensOut} tokens · ${totals}${note === "" ? "" : ` · ${note}`}`;
+  return `[${result.model}]${servedSegment === "" ? "" : ` ${servedSegment}`} ${result.tokensIn}/${result.tokensOut} tokens · ${totals}${note === "" ? "" : ` · ${note}`}`;
 }
 
 /** Executa o REPL até `/exit`, EOF ou erro fatal; sempre fecha a sessão. */
@@ -318,11 +335,45 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
           continue;
         }
         if (command.action === "remove") {
+          // PL-5 (#668): guarded removal — preflight, confirmation, guarded commit.
+          if (target.source !== "global") {
+            io.write(target.source === "project"
+              ? `provider "${target.id}" está definido no astro.config.json; edite o arquivo`
+              : `provider "${target.id}" é efêmero (env) e não pode ser removido`);
+            continue;
+          }
+          const support = session.removalSupport?.(target.id, () => manager.remove(target.id));
+          if (support === undefined) {
+            io.write("remoção indisponível nesta sessão");
+            continue;
+          }
           try {
-            manager.remove(target.id);
-            io.write(`removido: ${target.id}`);
-            reloadSession();
+            const preflight = preflightRemoval(support.input);
+            if (!preflight.allowed) {
+              const reasons = preflight.blockers.map((blocker) => blocker.reason).join("; ");
+              io.write(`remoção de "${target.id}" recusada: ${reasons}`);
+              denyRemoval(preflight, "blocked", support.context);
+              continue;
+            }
+            // Confirmation sits between preflight and commit; only an explicit no
+            // (or EOF) cancels — in pipe mode the next queued line answers here.
+            const answer = await io.read(`remover "${target.id}"? [s/N] `);
+            if (answer === null || /^(n|não|no)$/i.test(answer.trim())) {
+              io.write(`remoção cancelada: ${target.id}`);
+              denyRemoval(preflight, "cancelled", support.context);
+              continue;
+            }
+            const outcome = commitRemoval(preflight, support.context);
+            if (outcome === "removed" || outcome === "committed_audit_incomplete") {
+              io.write(`removido: ${target.id}`);
+              reloadSession();
+            } else if (outcome === "denied") {
+              io.write(`remoção recusada: ${target.id}`);
+            } else {
+              io.write(`erro: remoção de "${target.id}" falhou`);
+            }
           } catch (error) {
+            // A failed audit append (or any removal-service error) must not kill the chat.
             io.write(`erro: ${messageOf(error)}`);
           }
           continue;

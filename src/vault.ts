@@ -23,13 +23,42 @@ export interface VaultCredential {
   scheme: VaultScheme;
   /** dpapi: blob base64; plain: valor em claro. Nunca logado (I-03). */
   secret: string;
+  /**
+   * Opaque random revision (PL-3): set on create/rotate with `randomUUID`,
+   * never a hash of the secret. Absent on legacy entries until first rotation.
+   */
+  revision?: string;
   createdAt: string;
   lastUsedAt: string;
   active: boolean;
 }
 
-// Visão sem o campo secreto (listagem/TUI); o valor só existe em memória (I-03).
-export type VaultPublic = Omit<VaultCredential, "secret">;
+// Public view without secret or revision (listing/TUI); the value exists only in memory (I-03).
+export type VaultPublic = Omit<VaultCredential, "secret" | "revision">;
+
+/** Revision marker for legacy entries persisted before PL-3; changes on first rotation. */
+export const VAULT_LEGACY_REVISION = "legacy";
+
+/**
+ * Typed conflict when a rollback's expected vault state changed externally (PL-5, #668).
+ * The message is static: it never carries a secret, ID or revision (I-03).
+ */
+export class VaultRollbackConflictError extends Error {
+  readonly code = "vault_rollback_conflict";
+  constructor() {
+    super("vault rollback conflict: the credential state changed since the transaction");
+    this.name = "VaultRollbackConflictError";
+  }
+}
+
+/** Exact state a transaction captured at create time, consumed by `Vault.rollbackCreated`. */
+export interface VaultRollbackState {
+  providerId: string;
+  /** Transaction-created credential: deleted only if ID, opaque revision and active state match. */
+  created: { id: string; revision: string };
+  /** Previous active credential at transaction time: restored only if ID/revision match and it is still inactive. */
+  previous?: { id: string; revision: string };
+}
 
 export interface VaultStore {
   version: 1;
@@ -136,7 +165,7 @@ export function dpapiUnprotect(blob: string): string {
 }
 
 const ROOT_KEYS = new Set(["version", "credentials"]);
-const CRED_KEYS = new Set(["id", "providerId", "label", "scheme", "secret", "createdAt", "lastUsedAt", "active"]);
+const CRED_KEYS = new Set(["id", "providerId", "label", "scheme", "secret", "revision", "createdAt", "lastUsedAt", "active"]);
 
 function fail(message: string): never {
   throw new Error(message);
@@ -166,6 +195,7 @@ export function validateVaultStore(raw: unknown): VaultStore {
     if (looksLikeSecret(cred.label)) fail(`"label" parece conter segredo`);
     if (cred.scheme !== "dpapi" && cred.scheme !== "plain") fail(`"scheme" deve ser "dpapi" ou "plain"`);
     if (typeof cred.secret !== "string" || cred.secret === "") fail(`"secret" inválido`);
+    if (cred.revision !== undefined && (typeof cred.revision !== "string" || cred.revision === "")) fail(`"revision" inválido`);
     if (typeof cred.createdAt !== "string" || typeof cred.lastUsedAt !== "string") fail("datas inválidas");
     if (typeof cred.active !== "boolean") fail(`"active" deve ser booleano`);
     ids.add(cred.id);
@@ -260,6 +290,8 @@ export interface VaultEntry {
   label: string;
   scheme: VaultScheme;
   value: string;
+  /** Opaque revision (PL-3); `VAULT_LEGACY_REVISION` until the first rotation. */
+  revision: string;
 }
 
 export class Vault {
@@ -287,9 +319,9 @@ export class Vault {
     });
   }
 
-  /** Listagem sem o campo secreto (seguro para TUI/log). */
+  /** Listing without secret or revision (safe for TUI/log). */
   list(): VaultPublic[] {
-    return this.#load().credentials.map(({ secret: _secret, ...rest }) => rest);
+    return this.#load().credentials.map(({ secret: _secret, revision: _revision, ...rest }) => rest);
   }
 
   /** Cria credencial cifrada e a deixa ativa (desativa as demais do mesmo provider). */
@@ -305,6 +337,7 @@ export class Vault {
         label: input.label,
         scheme: this.backend.scheme,
         secret: this.backend.protect(input.secret),
+        revision: randomUUID(),
         createdAt: ts,
         lastUsedAt: ts,
         active: true,
@@ -314,7 +347,7 @@ export class Vault {
       }
       store.credentials.push(cred);
       saveVault(store, this.path);
-      const { secret: _secret, ...pub } = cred;
+      const { secret: _secret, revision: _revision, ...pub } = cred;
       return pub;
     });
   }
@@ -328,6 +361,7 @@ export class Vault {
       if (cred === undefined) throw new Error("credencial não encontrada no cofre");
       cred.scheme = this.backend.scheme;
       cred.secret = this.backend.protect(secret);
+      cred.revision = randomUUID(); // rotation always issues a fresh opaque revision (PL-3)
       cred.lastUsedAt = now.toISOString();
       saveVault(store, this.path);
     });
@@ -357,6 +391,77 @@ export class Vault {
     });
   }
 
+  /**
+   * PL-5 (#668): guarded compare-and-delete, run inside the existing `#write`
+   * vault lock (never nest it). The credential is deleted only if its id exists
+   * and its current opaque revision still equals `expectedRevision`; a stale
+   * revision (external rotation) or an unknown id returns `false` and mutates
+   * nothing, so the current secret is preserved. Legacy entries without a
+   * persisted revision compare as `VAULT_LEGACY_REVISION`, like `#entry`.
+   */
+  // Arrow field on purpose: tests extract and call it detached (`removeExpected(...)`),
+  // so it must keep `this` bound to the instance.
+  removeExpected = (id: string, expectedRevision: string): boolean => {
+    return this.#write(() => {
+      const store = this.#load();
+      const cred = store.credentials.find((c) => c.id === id);
+      if (cred === undefined) return false;
+      if ((cred.revision ?? VAULT_LEGACY_REVISION) !== expectedRevision) return false;
+      saveVault({ version: 1, credentials: store.credentials.filter((c) => c.id !== id) }, this.path);
+      return true;
+    });
+  };
+
+  /**
+   * Atomic compare-and-delete rollback of a transaction-created credential (PL-5, #668).
+   * Under the vault lock, in one mutation: the created credential is removed only if its
+   * ID, opaque revision and active state still match `state`; the previous active
+   * credential is restored only if its ID/revision match and it is still inactive.
+   * Any mismatch throws `VaultRollbackConflictError` and mutates nothing, so an external
+   * rotation/activation never loses or reactivates another credential. No secret or
+   * revision enters the error (I-03); the vault file keeps `revision` by design.
+   */
+  rollbackCreated(state: VaultRollbackState): void {
+    this.#write(() => {
+      const store = this.#load();
+      // Legacy entries have no revision on disk; normalize like `#entry` does.
+      const revisionOf = (c: VaultCredential | undefined): string | undefined =>
+        c === undefined ? undefined : c.revision ?? VAULT_LEGACY_REVISION;
+      const created = store.credentials.find((c) => c.id === state.created.id);
+      if (
+        created === undefined
+        || created.providerId !== state.providerId
+        || revisionOf(created) !== state.created.revision
+        || created.active !== true
+      ) {
+        throw new VaultRollbackConflictError();
+      }
+      if (state.previous === undefined) {
+        // No active credential existed at transaction time: nothing else may be active now.
+        if (store.credentials.some((c) => c.providerId === state.providerId && c.id !== created.id && c.active)) {
+          throw new VaultRollbackConflictError();
+        }
+      } else {
+        const previous = store.credentials.find((c) => c.id === state.previous!.id);
+        if (
+          previous === undefined
+          || previous.providerId !== state.providerId
+          || revisionOf(previous) !== state.previous!.revision
+          || previous.active !== false
+        ) {
+          throw new VaultRollbackConflictError();
+        }
+      }
+      store.credentials = store.credentials.filter((c) => c.id !== created.id);
+      if (state.previous !== undefined) {
+        for (const c of store.credentials) {
+          if (c.providerId === state.providerId) c.active = c.id === state.previous!.id;
+        }
+      }
+      saveVault(store, this.path);
+    });
+  }
+
   /** Resolve a credencial ATIVA do provider; valor só em memória (I-03). */
   resolve(providerId: string): VaultEntry | undefined {
     const cred = this.#load().credentials.find((c) => c.providerId === providerId && c.active);
@@ -376,6 +481,7 @@ export class Vault {
       label: cred.label,
       scheme: cred.scheme,
       value: this.backend.unprotect(cred.secret),
+      revision: cred.revision ?? VAULT_LEGACY_REVISION,
     };
   }
 }
