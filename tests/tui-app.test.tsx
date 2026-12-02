@@ -42,7 +42,7 @@ class FakeSession implements ChatSession {
       final: `eco:${prompt}`, model: this.model, steps: 1, tokensIn: 10, tokensOut: 5, costUsd: 0.001,
       totalTokensIn: 10 * this.sent.length, totalTokensOut: 5 * this.sent.length,
       totalCostUsd: 0.001 * this.sent.length, contextTokens: 10, contextLimit: 100, contextRatio: 0.1,
-      warning: false, trimmed: false,
+      warning: false, trimmed: false, servedModels: [],
     };
   }
   clear(): void {

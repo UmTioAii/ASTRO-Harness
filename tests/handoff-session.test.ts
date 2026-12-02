@@ -67,7 +67,7 @@ describe("handoff durável na sessão multi-agent (F-23)", () => {
     const opts = sessionOpts({ planner: { ...agents.planner, tools: ["read_file"] }, coder: agents.coder },
       { complete: async (req) => req.messages.length === 2 ? resp({ toolCalls: [{ id: "c1", name: "read_file", arguments: "{}" }] }) : resp({ content: "ok" }) });
     opts.baseExecutor = new ToolExecutor({ tools: [forged], allow: ["read_file"], audit: opts.audit });
-    expect(await runMultiAgentSession(opts, "plan")).toEqual({ final: "ok", steps: 2, agentsUsed: ["planner"] });
+    expect(await runMultiAgentSession(opts, "plan")).toEqual({ final: "ok", steps: 2, agentsUsed: ["planner"], servedModels: ["openai/gpt-4o-mini"] });
     expect(opts.ledger.readHandoffs()).toHaveLength(0);
   });
   test("handoff paralelo sintetiza resultado das calls restantes", async () => {

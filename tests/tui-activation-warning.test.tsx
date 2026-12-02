@@ -18,7 +18,7 @@ class Session implements ChatSession {
     return {
       final: prompt, model: this.model, steps: 1, tokensIn: 1, tokensOut: 1, costUsd: 0.001,
       totalTokensIn: 1, totalTokensOut: 1, totalCostUsd: 0.001, contextTokens: 1, contextLimit: 100,
-      contextRatio: 0.01, warning: false, trimmed: false,
+      contextRatio: 0.01, warning: false, trimmed: false, servedModels: [],
     };
   }
   compact(): Promise<string> { return Promise.resolve("não usado"); }

@@ -205,6 +205,8 @@ export interface RunReport {
   runId: string;
   final: string;
   model: string;
+  /** PL-7 (#668): ordered, deduplicated `provider/id` refs that actually served primary completions; `model` stays the requested base model. */
+  servedModels: string[];
   steps: number;
   tokensIn: number;
   tokensOut: number;
@@ -857,6 +859,10 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     : opts.runtime.effective;
   const config = effective.config;
   const registry = opts.runtime?.registry ?? new Registry(config);
+  // PL-7 (#668): frozen snapshot of the declared model refs for this run; the
+  // session loops validate collected served identities against it, so collection
+  // and rendering never consult a reloaded registry.
+  const servedCatalog: ReadonlySet<string> = new Set(registry.list().map((entry) => `${entry.provider}/${entry.id}`));
   if (opts.resume === undefined) assertExecutableReferences(effective.references);
   const identityFor = (m: ModelEntry): AgentIdentity => {
     const identity = providerIdentity(config, m.provider);
@@ -1660,7 +1666,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
   // Cancellation (F-06): o caller fornece o sinal; sem sinal, o run não é cancelável
   const signal = opts.signal;
 
-  let result: { final: string; steps: number; agentsUsed?: string[]; messages?: ChatMessage[]; appended?: ChatMessage[] };
+  let result: { final: string; steps: number; agentsUsed?: string[]; servedModels: string[]; messages?: ChatMessage[]; appended?: ChatMessage[] };
   try {
     // Skills (C1c): /<nome> vira o prompt da skill; tools da skill ⊆ allowlist (I-01); falha fecha o run
     const task = resolveTaskSkill(opts.task, { cwd, allow: config.agent.tools, audit, run, agent: AGENT_NAME,
@@ -1766,6 +1772,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
         ...(opts.onTurnEvent === undefined ? {} : { onTurnEvent: opts.onTurnEvent }),
         ...(opts.turnId === undefined ? {} : { turnId: opts.turnId }),
         resolveIdentity,
+        servedCatalog,
         ...(budget === undefined ? {} : { budget }),
         ...(budget === undefined ? {} : { budgetReserve: (m: ModelEntry, profile?: string) => reserveForCall(config, registry, m, profile) }),
         ...(opts.onBudgetExceeded === undefined ? {} : { budgetDecide: opts.onBudgetExceeded }),
@@ -1840,6 +1847,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
           ...(systemPromptBase === undefined ? {} : { systemPrompt: systemPromptBase }),
           ...(tracer === undefined ? {} : { tracer }),
           resolveIdentity,
+          servedCatalog,
           ...(budget === undefined ? {} : { budget }),
           ...(budget === undefined ? {} : { budgetReserve: (m: ModelEntry, profile?: string) => reserveForCall(config, registry, m, profile) }),
           ...(opts.onBudgetExceeded === undefined ? {} : { budgetDecide: opts.onBudgetExceeded }),
@@ -1954,6 +1962,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     runId: run,
     final: result.final,
     model: `${baseModel.provider}/${baseModel.id}`,
+    servedModels: result.servedModels,
     steps: result.steps,
     tokensIn,
     tokensOut,

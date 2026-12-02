@@ -127,6 +127,8 @@ export interface TurnResult {
   contextRatio: number;
   warning: boolean;
   trimmed: boolean;
+  /** PL-7 (#668): ordered `provider/id` refs that actually served this turn's primary completions; `model` stays the requested base model. */
+  servedModels: string[];
 }
 
 interface TurnSnapshot extends RunRuntime {
@@ -998,6 +1000,7 @@ export class AgentSession {
       return {
         final: report.final,
         model: report.model,
+        servedModels: report.servedModels,
         steps: report.steps,
         tokensIn: report.tokensIn,
         tokensOut: report.tokensOut,

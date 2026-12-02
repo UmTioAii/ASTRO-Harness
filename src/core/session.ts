@@ -33,6 +33,7 @@ import { mostRestrictive } from "../permissions";
 import { join } from "node:path";
 import { BackgroundCompactor } from "../compaction/background";
 import { TurnEventStream, type TurnObserver } from "../chat/turn-events";
+import { safeReferenceDisplay } from "../providers/references";
 import {
   continuePrompt,
   evaluateGoal,
@@ -66,6 +67,30 @@ export interface EffectiveIdentity {
 
 /** Resolve a identidade efetiva a partir do provider/model que responderam. */
 export type IdentityResolver = (provider: string, model: string) => EffectiveIdentity | undefined;
+
+/** PL-7 (#668): an opaque hex run anywhere in the ref marks it non-displayable. */
+const OPAQUE_HEX_RUN = /[a-f0-9]{32,}/i;
+
+/**
+ * PL-7 (#668): a served `provider/model` ref is displayable only when it passes the
+ * Task 2 safe display rules (`safeReferenceDisplay`) and carries no opaque hex run;
+ * unsafe external values are suppressed, never copied into results or UI.
+ */
+export function safeServedRef(ref: string): string | undefined {
+  return safeReferenceDisplay(ref) === undefined || OPAQUE_HEX_RUN.test(ref) ? undefined : ref;
+}
+
+/**
+ * PL-7 (#668): served identity collected after a primary completion. When a frozen
+ * catalog is supplied (the `RunRuntime.registry` snapshot of the turn), the ref must
+ * also be a declared model; collection and rendering never consult a reloaded registry.
+ */
+export function safeServedIdentity(provider: string, model: string, catalog?: ReadonlySet<string>): string | undefined {
+  if (safeReferenceDisplay(provider) === undefined || safeReferenceDisplay(model) === undefined) return undefined;
+  const ref = `${provider}/${model}`;
+  if (safeServedRef(ref) === undefined) return undefined;
+  return catalog !== undefined && !catalog.has(ref) ? undefined : ref;
+}
 
 /** Lock de salto por agente (M5): estado relido do ledger do mesmo run; resume mantém caps/baseline. */
 class EffortEscalator {
@@ -170,6 +195,8 @@ export interface SessionOptions {
   knownAgents?: readonly string[];
   /** Resolve a identidade efetiva quando o fallback troca provider/model (F-31d). */
   resolveIdentity?: IdentityResolver;
+  /** PL-7 (#668): frozen catalog of declared `provider/id` refs; served identities are validated against it at collection. */
+  servedCatalog?: ReadonlySet<string>;
   /** Sinal de cancelamento para interromper a sessão (F-06). */
   signal?: AbortSignal;
   /** Histórico de conversa (T1): system + turnos anteriores; o user do turno é `task`. */
@@ -365,10 +392,12 @@ function toolObserver(stream: TurnEventStream): ToolContext["onToolEvent"] {
 export async function runSession(
   opts: SessionOptions,
   task: string,
-): Promise<{ final: string; steps: number; messages: ChatMessage[]; appended: ChatMessage[] }> {
+): Promise<{ final: string; steps: number; messages: ChatMessage[]; appended: ChatMessage[]; servedModels: string[] }> {
   const tracer = opts.tracer;
   const turnEvents = turnStream(opts);
   const turnUsage = { inputTokens: 0, outputTokens: 0 };
+  /** PL-7 (#668): ordered set local to this run; only successful primary completions enter it. */
+  const servedModels = new Set<string>();
   /** Uso de uma chamada auxiliar (resumo de compactação) entra no ledger/custo. */
   const recordAuxUsage = (response: CompletionResponse, model: ModelEntry, agent: string): void => {
     const identity = effectiveIdentityFor(opts.resolveIdentity, response, model, opts.credentialRef, opts.quotaDomain);
@@ -661,6 +690,11 @@ export async function runSession(
       const identity = effectiveIdentityFor(
         opts.resolveIdentity, response, opts.model, opts.credentialRef, opts.quotaDomain,
       );
+      // PL-7 (#668): collect the effective safe identity only after the primary
+      // response completed; auxiliary calls (judge/compaction) and children
+      // created by `spawn_agent` run their own loop and never enter this set.
+      const servedRef = safeServedIdentity(identity.provider, identity.model, opts.servedCatalog);
+      if (servedRef !== undefined) servedModels.add(servedRef);
       const usage = opts.ledger.record(
         {
           run: opts.run,
@@ -742,7 +776,7 @@ export async function runSession(
         tracer?.end(rootSpan, { status: "ok", steps: step });
         appended.push({ role: "assistant", content: response.content });
         turnEvents.turnEnd("done", turnUsage);
-        return { final: response.content, steps: step, messages, appended };
+        return { final: response.content, steps: step, messages, appended, servedModels: [...servedModels] };
       }
 
       const assistantMessage: ChatMessage = {
@@ -1069,6 +1103,8 @@ export interface MultiAgentSessionOptions {
   ackHandoff?: (artifact: HandoffArtifactV1, receiverAgent: string) => unknown;
   /** Resolve a identidade efetiva quando o fallback troca provider/model (F-31d). */
   resolveIdentity?: IdentityResolver;
+  /** PL-7 (#668): frozen catalog of declared `provider/id` refs; served identities are validated against it at collection. */
+  servedCatalog?: ReadonlySet<string>;
   /** Sinal de cancelamento para interromper a sessão (F-06). */
   signal?: AbortSignal;
   /** Fração do limite do agente ativo em que o checkpoint é gravado (L5, #135); ausente = sem checkpoint. */
@@ -1105,10 +1141,12 @@ export interface MultiAgentSessionOptions {
 export async function runMultiAgentSession(
   opts: MultiAgentSessionOptions,
   task: string,
-): Promise<{ final: string; steps: number; agentsUsed: string[] }> {
+): Promise<{ final: string; steps: number; agentsUsed: string[]; servedModels: string[] }> {
   const turnEvents = turnStream(opts);
   const turnUsage = { inputTokens: 0, outputTokens: 0 };
   const agentsUsed: string[] = [];
+  /** PL-7 (#668): ordered set local to this run; handoffs contribute in execution order (A→B→A => A,B). */
+  const servedModels = new Set<string>();
   let currentAgentName = opts.entryAgent;
   let currentAgent = opts.registry.requireAgent(currentAgentName);
   /** Resolve o model do agent no instanciamento (F-29, ADR-0007): profile da pool ou model direto; sem resolvedor usa o base (compat). */
@@ -1556,6 +1594,11 @@ export async function runMultiAgentSession(
       const identity = effectiveIdentityFor(
         opts.resolveIdentity, response, currentModel, opts.credentialRef, opts.quotaDomain,
       );
+      // PL-7 (#668): collect the effective safe identity only after the primary
+      // response completed; auxiliary calls (judge/compaction) and spawned
+      // children never enter this set.
+      const servedRef = safeServedIdentity(identity.provider, identity.model, opts.servedCatalog);
+      if (servedRef !== undefined) servedModels.add(servedRef);
       const usage = opts.ledger.record(
         {
           run: opts.run,
@@ -1590,7 +1633,7 @@ export async function runMultiAgentSession(
         tracer?.end(stepSpan, { "tool.calls": 0 });
         tracer?.end(rootSpan, { status: "ok", steps: step });
         turnEvents.turnEnd("done", turnUsage);
-        return { final: response.content, steps: step, agentsUsed: agentsUsed.map((value) => redactSecrets(value)) };
+        return { final: response.content, steps: step, agentsUsed: agentsUsed.map((value) => redactSecrets(value)), servedModels: [...servedModels] };
       }
 
       messages.push({

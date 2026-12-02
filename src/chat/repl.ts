@@ -20,6 +20,7 @@ import {
 import type { ProfileManager, ProfileView } from "../providers/profile-manager";
 import { commitRemoval, denyRemoval, preflightRemoval, type RemovalSupport } from "../providers/removal";
 import type { ModelInfo, ProviderInfo, SendTurnOptions, SessionSnapshot, TurnResult } from "./agent-session";
+import { safeServedRef } from "../core/session";
 import type { HealthCheck, HealthReport } from "../health";
 import type { CodexLoginStart } from "../providers/codex-login";
 import type { SessionApi, SessionSummary } from "./session-api";
@@ -185,8 +186,21 @@ export function statusLine(result: TurnResult): string {
   const note = [result.warning ? "⚠ contexto ≥80%" : "", result.trimmed ? "turno antigo descartado" : ""]
     .filter((item) => item !== "").join(" · ");
   const totals = `total ${result.totalTokensIn}/${result.totalTokensOut} · ${fmtCost(result.totalCostUsd)}`;
+  // PL-7 (#668): requested model first, then the served identities, revalidated
+  // here against the safe display rules (unsafe refs are suppressed, never
+  // copied). One identity renders in short form; several render as a compact
+  // ordered summary. The frozen catalog was applied at collection time, so a
+  // reload that drops a provider never erases a finished turn's served refs.
+  const served = (result.servedModels ?? [])
+    .map((ref) => safeServedRef(ref))
+    .filter((ref): ref is string => ref !== undefined);
+  const servedSegment = served.length === 0
+    ? ""
+    : served.length === 1
+      ? `served ${served[0]}`
+      : `served ${served.length}× ${served.join(" → ")}`;
   // #594: tokens and cost in the conversation; no round counter.
-  return `[${result.model}] ${result.tokensIn}/${result.tokensOut} tokens · ${totals}${note === "" ? "" : ` · ${note}`}`;
+  return `[${result.model}]${servedSegment === "" ? "" : ` ${servedSegment}`} ${result.tokensIn}/${result.tokensOut} tokens · ${totals}${note === "" ? "" : ` · ${note}`}`;
 }
 
 /** Executa o REPL até `/exit`, EOF ou erro fatal; sempre fecha a sessão. */
