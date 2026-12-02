@@ -1,38 +1,38 @@
-# ADR-0013: budget com escopos, aviso, corte físico e reserva da cadeia
+# ADR-0013: budget with scopes, warning, physical cut and chain reservation
 
-- Status: substituída por ADR-0023
-- Data: 2026-10-28
+- Status: superseded by ADR-0023
+- Date: 2026-10-28
 - Issue: #120
-- Decisões relacionadas: D-10, D-15, D-20, ADR-0007, ADR-0011
+- Related decisions: D-10, D-15, D-20, ADR-0007, ADR-0011
 
-## Contexto
+## Context
 
-I-17 exige corte físico de custo; quota (`src/quota.ts`, por `quotaDomain`) e orçamento de projeto (`src/team.ts`) já existem. Falta a camada de budget (B1–B10) que unifica escopos, avisa, decide no esgotamento e reserva o custo da cadeia de fallback — sem segundo contador.
+I-17 requires a physical cost cut; quota (`src/quota.ts`, per `quotaDomain`) and project budget (`src/team.ts`) already exist. What is missing is the budget layer (B1–B10) that unifies scopes, warns, decides on exhaustion and reserves the cost of the fallback chain — without a second counter.
 
-## Decisão
+## Decision
 
-**Config (B1, D-CFG1).** `budget {scope: day|month|project|use-as-you-go, limitUsd, warnAt: 0.8, onExceed: "ask", hardCeilingUsd}`, cada campo com validação non-discard.
+**Config (B1, D-CFG1).** `budget {scope: day|month|project|use-as-you-go, limitUsd, warnAt: 0.8, onExceed: "ask", hardCeilingUsd}`, each field with non-discard validation.
 
-**Escopos sem segundo contador.** O gasto é sempre derivado do ledger. `day`/`month`/`project` usam janelas UTC (`project` = mês corrente, alinhado ao `team.projectBudgetUsd`); quota (`quotaDomain`) e team seguem como enforcement próprio. Além dessas, `team.sessionBudgetUsd` (gasto do run corrente) e `team.weekBudgetUsd` (semana ISO corrente) dão janelas de sessão e semana (#552, só no preset `control`), também derivadas do ledger via `assertBudgetWindows`. `project` cruza `team.projectBudgetUsd` e o menor vence; quota por domínio não entra no budget global (gasto global ≠ gasto do domínio) e `day` não tem limite USD em quota (quota diária é em tokens). Use-as-you-go (`limitUsd: null`) registra e exibe, nunca bloqueia (B2); preço ausente exibe "n/d", nunca zero (B6); leitura de assinatura vem com health/C6 (B7).
+**Scopes without a second counter.** Spend is always derived from the ledger. `day`/`month`/`project` use UTC windows (`project` = current month, aligned with `team.projectBudgetUsd`); quota (`quotaDomain`) and team remain their own enforcement. Beyond those, `team.sessionBudgetUsd` (spend of the current run) and `team.weekBudgetUsd` (current ISO week) provide session and week windows (#552, only in the `control` preset), also derived from the ledger via `assertBudgetWindows`. `project` crosses `team.projectBudgetUsd` and the lower wins; per-domain quota does not enter the global budget (global spend ≠ domain spend) and `day` has no USD limit in quota (daily quota is in tokens). Use-as-you-go (`limitUsd: null`) records and displays, never blocks (B2); missing price displays "n/d", never zero (B6); subscription reading comes with health/C6 (B7).
 
-**Aviso e esgotamento (B3, B4).** Aviso em `warnAt` e no esgotamento; na CLI o prompt oferece quatro opções — continuar no mesmo esforço, baixar esforço (metade dos passos restantes, ao menos um), aumentar o limite absoluto (D-30, com confirmação extra para o teto) e parar — e a escolha vira `budget.exceeded_choice`; chat/TUI seguem com três (continua, baixa esforço, para). `onExceed: "stop"` para sem perguntar. Sem TTY, `ask` nunca bloqueia: grava checkpoint (L5, ADR-0014), para e registra `budget_exceeded_non_interactive`.
+**Warning and exhaustion (B3, B4).** Warning at `warnAt` and at exhaustion; in the CLI the prompt offers four options — continue at the same effort, lower effort (half the remaining steps, at least one), raise the absolute limit (D-30, with extra confirmation for the ceiling) and stop — and the choice becomes `budget.exceeded_choice`; chat/TUI continue with three (continue, lower effort, stop). `onExceed: "stop"` stops without asking. Without a TTY, `ask` never blocks: it writes a checkpoint (L5, ADR-0014), stops and records `budget_exceeded_non_interactive`.
 
-**Corte físico (B10, I-17).** `hardCeilingUsd` atingido → para independente de `onExceed` e registra `budget.ceiling_hit`. Com preço desconhecido e ceiling configurado, o run para com `unknown_price` (não dá para provar que está abaixo do teto).
+**Physical cut (B10, I-17).** `hardCeilingUsd` reached → stop regardless of `onExceed` and record `budget.ceiling_hit`. With unknown price and a configured ceiling, the run stops with `unknown_price` (it cannot be proven to be below the ceiling).
 
-**Reserva da cadeia (B9).** Antes de cada chamada, `budget.reserved` = Σ custo máximo do primário + fallbacks declarados; após, `budget.released` com `actual_cost`. A reserva casa por `run` + `agent` (FIFO; ADR-0037) e inclui fallbacks de profile; reserva maior que o limite/teto para antes da chamada. No `--resume`, `reserved` sem `released` conta como custo real (crash recovery). Sem preço na cadeia a reserva é 0 e o teto decide via `unknown_price`.
+**Chain reservation (B9).** Before each call, `budget.reserved` = Σ maximum cost of the primary + declared fallbacks; after, `budget.released` with `actual_cost`. The reservation matches by `run` + `agent` (FIFO; ADR-0037) and includes profile fallbacks; a reservation larger than the limit/ceiling stops before the call. On `--resume`, `reserved` without `released` counts as real cost (crash recovery). Without a price in the chain the reservation is 0 and the ceiling decides via `unknown_price`.
 
-**Q-01 (L2).** Revisão P4: `run.maxTurns` foi removido e com ele a exigência `unlimited_without_ceiling`; o teto de trabalho é `agent.maxSteps` e o de custo é `budget` (`hardCeilingUsd` ou `limitUsd`).
+**Q-01 (L2).** P4 review: `run.maxTurns` was removed and with it the `unlimited_without_ceiling` requirement; the work ceiling is `agent.maxSteps` and the cost ceiling is `budget` (`hardCeilingUsd` or `limitUsd`).
 
-**Ledger.** Este ADR é dono do kind `budget`: `reserved`, `released`, `exceeded_choice`, `ceiling_hit`, `budget_exceeded_non_interactive` (schema em #122).
+**Ledger.** This ADR owns the `budget` kind: `reserved`, `released`, `exceeded_choice`, `ceiling_hit`, `budget_exceeded_non_interactive` (schema in #122).
 
-## Consequências
+## Consequences
 
-- Ganho: corte físico auditável com uma única camada de custo sobre quota/team.
-- Custo: S-15 (#132) implementa; config ganha a seção `budget`; display REPL fica em T1/T2.
-- Invariantes afetadas: I-17 (dono do corte), I-19 (checkpoint antes de parar), I-03 (eventos sanitizados).
+- Gain: auditable physical cut with a single cost layer over quota/team.
+- Cost: S-15 (#132) implements; config gains the `budget` section; REPL display lands in T1/T2.
+- Invariants affected: I-17 (owner of the cut), I-19 (checkpoint before stopping), I-03 (sanitized events).
 
-## Alternativas descartadas
+## Alternatives discarded
 
-- Segundo contador de budget: duplicaria quota.ts/team.ts com duas verdades.
-- Corte só por quota de tokens: não cobre custo absoluto nem reserva da cadeia.
-- `ask` bloqueante sem TTY: trava o modo não-interativo (golden §11.15).
+- Second budget counter: would duplicate quota.ts/team.ts with two truths.
+- Token-quota-only cut: does not cover absolute cost nor chain reservation.
+- Blocking `ask` without TTY: hangs non-interactive mode (golden §11.15).
