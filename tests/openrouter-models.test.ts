@@ -28,8 +28,6 @@ const CARDS: readonly { ref: ModelId; context: number; maxOutput: number; effort
   { ref: "openai/gpt-6-luna", context: 1_050_000, maxOutput: 128_000, efforts: ["0", "1", "2", "3", "4"], modalities: ["text", "image", "file"] },
 ];
 
-const CARDS_BY_REF = new Map(CARDS.map((card) => [card.ref, card]));
-
 /** The paid offers with their confirmed price per 1M tokens (floor vs standard). */
 const PRICES: readonly { ref: ModelId; inputPerM: number; outputPerM: number; verificado: boolean }[] = [
   { ref: "deepseek/deepseek-v4.1-flash-1017", inputPerM: 0.02, outputPerM: 0.2, verificado: true },
@@ -61,7 +59,8 @@ describe("OpenRouter preset cards (#753)", () => {
       expect(facts.reasoning).toBe(true);
       expect(facts.tools).toBe(true);
       expect(facts.efforts).toEqual([...card.efforts]);
-      for (const modality of card.modalities) expect(facts.modalities.input).toContain(modality);
+      // Exact modalities: an extra modality the source did not confirm fails here.
+      expect(facts.modalities.input).toEqual([...card.modalities]);
       expect(facts.modalities.output).toEqual(["text"]);
       for (const tag of facts.tags) expect(isKnownTag(tag)).toBe(true); // I-21
     }
