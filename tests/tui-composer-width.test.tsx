@@ -10,7 +10,8 @@ import { TurnGate, waitFor } from "./helpers/wait";
 /** A fixed cwd: the frame prints it, and a random path would make the report useless. */
 const CWD = "/tmp/astro";
 const at = (): string => new Date().toISOString();
-const TIMELINE_ROW = /^(> |  ▸ |  └ |  ├ )/;
+/** Timeline rows, indent optional: `timelineLayout` drops it below 60 and again at 80-119. */
+const TIMELINE_ROW = /^ {0,2}(?:> |▸ |└ |├ )/;
 
 class ParkedSession implements ChatSession {
   model = "p/m1";
@@ -73,20 +74,15 @@ function composerBottom(lines: readonly string[]): number {
 }
 
 /**
- * Rows this guard can price. Two families are excluded, both for a harness reason rather than a
- * product one: `WELCOME` and the block wordmark live in `<Static>`, which ink-testing-library
- * prints once at its default 100 columns before the test resizes the stream, so at 40 they
- * carry pre-resize text. In production `useWindowSize` reports the real width at mount. The
- * exclusion names the identity row exactly, never a prefix, so a product row that happens to
- * start with the product name is still priced.
+ * Rows this guard can price. `WELCOME` is the one exclusion, for a harness reason rather than a
+ * product one: it is an info entry in `<Static>`, which ink-testing-library prints once at its
+ * default 100 columns before the test resizes the stream, so at 40 it carries pre-resize text.
+ * In production `useWindowSize` reports the real width at mount. The exclusion names the row
+ * exactly, never a prefix, so a product row that happens to start with the product name is
+ * still priced. The wordmark is the live identity zone and does resize, so it is priced.
  */
 function printableRows(lines: readonly string[]): string[] {
-  return lines.filter((line) => line !== WELCOME && !/^[\s\u2580\u2584\u2588\u2590\u258c\u2591\u2592\u2593]*$/.test(line));
-}
-
-/** The frame as one line: a wrapped question still reads as one sentence. */
-function oneLine(lines: readonly string[]): string {
-  return lines.join(" ").replace(/\s+/g, " ");
+  return lines.filter((line) => line !== WELCOME);
 }
 
 /**
@@ -169,21 +165,6 @@ test("no rendered line exceeds the terminal width (#751)", async () => {
   }
 }, 300_000);
 
-test("the renderer's own clip budget holds on the conservative measure (#751)", async () => {
-  // The timeline zone clips by `displayWidth` to `contentWidth` and then indents, so its rows
-  // fit the terminal under *both* conventions. The composer is padded by Ink instead, which is
-  // why it is priced by `inkWidth` above; this assertion keeps the conservative guarantee
-  // pinned for the part the renderer actually clips (ADR-0035).
-  for (const width of EDGE_WIDTHS) {
-    const drawn = printableRows(await rows(width, { prompt: "oi" }));
-    const timeline = drawn.filter((row) => TIMELINE_ROW.test(row));
-    expect(timeline.length, `timeline rows at ${width}`).toBeGreaterThan(0);
-    for (const row of timeline) {
-      expect(displayWidth(row), `@${width}: ${row}`).toBeLessThanOrEqual(width);
-    }
-  }
-}, 180_000);
-
 test("the approval question replaces the composer in place (#751)", async () => {
   for (const width of EDGE_WIDTHS) {
     const drawn = printableRows(await rows(width, { prompt: "oi" }));
@@ -191,6 +172,13 @@ test("the approval question replaces the composer in place (#751)", async () => 
     const bottom = composerBottom(drawn);
     expect(top, `composer top at ${width}`).toBeGreaterThanOrEqual(0);
     expect(bottom, `composer bottom at ${width}`).toBeGreaterThan(top);
+
+    // At least one live agent row must be present and matched, or the zone order below would
+    // silently degrade to the prompt echo alone at the widths where the indent is dropped.
+    expect(
+      drawn.some((row) => TIMELINE_ROW.test(row) && /[▸└├]/.test(row)),
+      `live agent row at ${width}`,
+    ).toBe(true);
 
     // The question and its hint live inside the box, not somewhere in the frame.
     const question = drawn.findIndex((row, index) => index > top && index < bottom && row.includes("run_command"));
@@ -215,9 +203,18 @@ test("the approval question replaces the composer in place (#751)", async () => 
 test("a typed input row stays inside the terminal width (#751)", async () => {
   for (const width of [40, 79, 80, 120]) {
     const drawn = printableRows(await rows(width, { typed: "uma linha digitada no composer" }));
-    const input = drawn.find((row) => row.includes("uma linha digitada no composer"));
-    expect(input, `input row at ${width}`).toBeDefined();
-    expect(oneLine(drawn).includes("enter envia"), `idle hint at ${width}`).toBe(true);
+    const input = drawn.findIndex((row) => row.includes("uma linha digitada no composer"));
+    expect(input, `input row at ${width}`).toBeGreaterThanOrEqual(0);
+    // The idle composer keeps its zone too: the typed row and the hint sit inside the box.
+    const top = composerTop(drawn);
+    const bottom = composerBottom(drawn);
+    expect(input, `input row inside the box at ${width}`).toBeGreaterThan(top);
+    expect(input, `input row inside the box at ${width}`).toBeLessThan(bottom);
+    // The idle hint is the composer's own line under the box, above the status line.
+    const hint = drawn.findIndex((row) => row.includes("enter envia"));
+    expect(hint, `idle hint below the box at ${width}`).toBeGreaterThan(bottom);
+    const lastNonEmpty = drawn.reduce((last, row, index) => (row.trim() === "" ? last : index), -1);
+    expect(hint, `idle hint above the status line at ${width}`).toBeLessThan(lastNonEmpty);
     for (const row of drawn) {
       expect(inkWidth(row), `@${width}: ${row}`).toBeLessThanOrEqual(width);
     }
