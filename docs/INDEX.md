@@ -35,6 +35,7 @@ Purpose: point to the right document for each task.
 | `docs/superpowers/plans/2026-11-30-shell-blocked-commands-ask.md` | #714 implementation plan: Tasks 1-9, TDD RED/GREEN per task | ~136 |
 | `docs/superpowers/specs/` | Before implementing an approved front; attachments in `2026-11-08-anexos-attachments-design.md` (#392) | 1 per front |
 | `docs/alpha.5-roadmap.md` | **Current roadmap**: order, dependencies and decisions of the alpha.5 package | ~290, temporary exception recorded in the roadmap itself |
+| `docs/alpha.6-roadmap.md` | alpha.6 roadmap: status per slice, resolved decisions (cards, snapshot, export, broken references) and delivery constraints | ~62 |
 | `docs/alpha.6-provider-lifecycle.md` | Provider, model and credential lifecycle: what alpha.6 adopts, rejects and still has to decide (#668) | ~58 |
 | `docs/superpowers/specs/2026-11-27-provider-lifecycle-design.md` | #668: turn/config snapshots, broken references, attempts, removal, doctor and served models | ~110 |
 | `docs/superpowers/plans/2026-11-28-provider-lifecycle.md` | #668: task-by-task RED/GREEN implementation and review plan | ~140 |
