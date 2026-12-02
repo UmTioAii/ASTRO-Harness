@@ -12,17 +12,17 @@ ASTRO's differentiator is governance: cost, quota, approval and audit under cont
 
 ## 2. Status per slice
 
-| Slice | Issue | Status | Owning artifact |
-|---|---|---|---|
-| OpenRouter preset cards (10 models, data verified 2026-12-01) | #753 | **implemented** — PR #771 parked, CI green, resumes when alpha.5 ships | issue + verified data table |
-| Codex OAuth preset cards (7 models + gpt-5.5 deprecated) | #754 | **planned** — data verified 2026-12-01 | issue |
-| NVIDIA NIM preset cards (10 models, conflict policy) | #755 | **planned** — data verified 2026-12-01 | issue |
-| The eleven broken/missing graph edges (facts govern runtime, snapshot, price origin, served model, removal audit) | #766 | **spec merged**, implementation pending — the issue reopens when the phase starts | `2026-12-01-model-cards-runtime-authority.md` |
-| Config application boundary (decision 1 / PL-1) | #668 | **ADR-0039 pending** the compaction decision | draft ADR-0039 |
-| Credential export policy (decision 7 / PL-8) | #668 | **merged** — `810f2df4` | `docs/adr/0040-credential-export-policy.md` |
-| Broken references and removal (decision 3) | #668 | **resolved** — the OpenCode model, adopted (see §3) | this roadmap §3 |
-| Renaming an id (decision 5) | #668 | **resolved** — no auto-migration, typed error with substitute (see §3) | this roadmap §3 |
-| Credential pools and rotation (decision 6) | #668 | **deferred by design** — needs cooldown, ordering, attempt limits, non-secret key id in audit and per-account quota first | `docs/alpha.6-provider-lifecycle.md` |
+| Slice | Issue | Status | Depends on | Owning artifact |
+|---|---|---|---|---|
+| OpenRouter preset cards (10 models, data verified 2026-12-01) | #753 | **ready** — code complete in PR #771 (open draft, parked, CI green); resumes when alpha.5 ships | — | issue |
+| Codex OAuth preset cards (7 models + gpt-5.5 deprecated) | #754 | **planned** — data verified 2026-12-01 | — | issue |
+| NVIDIA NIM preset cards (10 models, conflict policy) | #755 | **planned** — data verified 2026-12-01 | — | issue |
+| The eleven broken/missing graph edges (facts govern runtime, snapshot, price origin, served model, removal audit) | #766 | **spec merged**, implementation pending — the issue reopens when the phase starts | #753/#754/#755 for card content | `2026-12-01-model-cards-runtime-authority.md` |
+| Config application boundary (decision 1 / PL-1) | #668 | **ADR-0039 pending** the compaction decision | — | draft ADR-0039 |
+| Credential export policy (decision 7 / PL-8) | #668 | **merged** — `810f2df4` | — | `0040-credential-export-policy.md` |
+| Broken references and removal (decision 3) | #668 | **resolved** — the OpenCode model, adopted (see §3) | — | this roadmap §3 |
+| Renaming an id (decision 5) | #668 | **resolved** — no auto-migration, typed error with substitute (see §3) | — | this roadmap §3 |
+| Credential pools and rotation (decision 6) | #668 | **deferred by design** — needs cooldown, ordering, attempt limits, non-secret key id in audit and per-account quota first | — | `alpha.6-provider-lifecycle.md` |
 
 ## 3. Decisions resolved
 
@@ -30,10 +30,10 @@ ASTRO's differentiator is governance: cost, quota, approval and audit under cont
 2. **Cards govern capabilities** — `tools`/`vision` from the card are the default; `models[].capabilities` narrows or re-opens explicitly, never silently.
 3. **One price owner, with origin** — an offer price fills `models[].price` at load, `pricing` overrides (D-10 unchanged), and `priceSource` is recorded.
 4. **Snapshot per attempt** — provider, model, endpoint, credential ref and version captured once per attempt; no re-resolution inside an attempt or its retries (D-18 retry matrix unchanged).
-5. **Served model surface** — the report, the REPL line and the ledger record the model that served; a model transition is an auditable `previous` → `new` event.
+5. **Served model surface** — the report, the REPL line and the ledger record the model that served (spec D8). A `previous` → `new` model-transition event is a proposed addition to that spec, not yet in it — tracked in #668.
 6. **Export policy** — a credential never leaves through a common API, diagnostic or export command; any future export is a separate explicit operation with its own consent, audit and the I-03 floor (ADR-0040).
-7. **Broken references (decision 3)** — every session carries an explicit reference: `agent.model` is mandatory in the config and the session resolves it up front (`Registry.require` fails for a missing or inactive model). When an **explicit** reference (`agent.model`, `agents.*.model`, `modelPool`, `--model`, session pick) no longer resolves, the run fails **before the request** with a typed error naming the reference, the cause (provider not declared or inactive, model absent, disabled or retired) and the remediation — a substitution table carries retired IDs (`codex/gpt-5.5 retired on 2026-10-14; use gpt-6.2-sol`). Nothing is silently swapped: the silent `#modelRef` swap in `AgentSession.reload()` dies. `disabled` precedes delete, so the reference stays resolvable by exact key for the typed error; a provider or credential removal is audited naming the reference, never the secret, and confirmed in the REPL like the TUI; a removal mid-session applies at the next step boundary and never rewrites an attempt in flight. If a no-selection path ever exists (OpenCode's rule: pick an available active model of the active provider), it is an explicit decision of that issue — today no such path exists.
-8. **Renaming an id (decision 5)** — no auto-migration, like OpenCode: the old id stops resolving and fails with the typed error naming the substitute, the session keeps its own reference until its next boundary, and user config, sessions and history are never rewritten silently (ADR-0028 principle). Retired IDs live in the substitution table until their window closes.
+7. **Broken references (decision 3)** — the user's layers may omit `agent` entirely; the effective config always carries a resolved model (`src/providers/profiles.ts:1054` injects it before validation). With no layer declaring one, the effective model is the first active model of the active provider (`src/providers/profiles.ts:1024-1031`) — that pick exists today and stays allowed under OpenCode's no-selection rule, but it must be **recorded**, so a store update that changes the pick is visible in the audit instead of silently moving cost, data destination and billed account. Once a reference is explicit (`agent.model`, `agents.*.model`, `modelPool`, the session pick), one that no longer resolves fails **before the request** with a typed error naming the reference, the cause (provider not declared or inactive, model absent, disabled or retired) and the remediation — a substitution table carries retired IDs (`codex/gpt-5.5 retired on 2026-10-14; use gpt-6.2-sol`). The CLI has no `--model` flag today (only `--models` for the bench filter), so none is promised. Nothing is silently swapped: the silent `#modelRef` swap in `AgentSession.reload()` dies. `disabled` precedes delete, so the reference stays resolvable by exact key for the typed error; a provider or credential removal is audited naming the reference, never the secret, and confirmed in the REPL like the TUI; a removal mid-session applies at the next step boundary and never rewrites an attempt in flight.
+8. **Renaming an id (decision 5)** — no auto-migration, like OpenCode: the old id stops resolving and fails with the typed error naming the substitute, and the session keeps its own reference until its next boundary. User config is never rewritten silently (ADR-0028's scope, `astro.config.json`; this roadmap extends the same principle to sessions and history). Retired IDs live in the substitution table until their window closes.
 
 ## 4. Decisions open
 
