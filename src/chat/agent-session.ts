@@ -41,7 +41,12 @@ import { isFatalSessionError } from "./session-errors";
 import { runHealthCheck, testProvider as probeProvider, type HealthCheck, type HealthReport } from "../health";
 import { boundHookToolResult, emitHook, sanitizeHookMessage, sanitizeHookText, type SessionMessageHook, type SessionToolResultHook } from "./hooks";
 import type { TurnObserver } from "./turn-events";
-import { assertExecutableReferences } from "../providers/references";
+import { assertExecutableReferences, readReferenceSources } from "../providers/references";
+import type { RemovalSupport } from "../providers/removal";
+import { globalConfigPath } from "../astro-home";
+import { activeLocks } from "../agent-lock";
+import { withFileLock } from "../file-lock";
+import { Vault, vaultPath } from "../vault";
 
 export interface AgentSessionOptions {
   configPath: string;
@@ -540,6 +545,39 @@ export class AgentSession {
   /** Avisos do load efetivo (ex.: config ausente). */
   get warnings(): readonly string[] {
     return this.#warnings;
+  }
+
+  /** PL-5 (#668): a guarded removal commit only runs between turns. */
+  isTurnActive(): boolean {
+    return this.#busy;
+  }
+
+  /**
+   * PL-5 (#668): preflight input + guarded commit context for `/provider remove`.
+   * Sources, ledger and audit come from the session's own files; the target lock
+   * is the global store lock, fail-closed. `mutate` is supplied by the caller.
+   */
+  removalSupport(target: string, mutate: () => void): RemovalSupport {
+    const env = this.#env ?? process.env;
+    return {
+      input: {
+        kind: "provider",
+        target,
+        configPath: this.#configPath,
+        env,
+        run: this.id,
+        vault: new Vault(vaultPath(env)),
+      },
+      context: {
+        run: this.id,
+        auditor: new Auditor(this.#auditPath),
+        isTurnActive: () => this.#busy,
+        accountLocks: () => activeLocks(this.#ledger).map((lock) => ({ accountRef: lock.accountRef })),
+        readSources: () => readReferenceSources({ configPath: this.#configPath, env }),
+        withTargetLock: (critical) => withFileLock(`${globalConfigPath(env)}.lock`, critical),
+        mutate,
+      },
+    };
   }
 
   /** Recarrega config/perfis do disco; com followActive adota o provider ativo. */

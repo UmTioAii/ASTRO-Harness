@@ -1213,3 +1213,58 @@ export function loadEffectiveConfig(
     env,
   });
 }
+
+/**
+ * PL-5 (#668): reference sources for removal preflight, built from the raw
+ * project/global/store layers only. Unlike `readReferenceSources` it never runs
+ * the merge-level narrowing validation (`assertNarrowed`): a shared credential
+ * across endpoints is exactly what the removal blockers must report, not a crash.
+ * It also accepts an in-memory project layer (the TUI holds a validated config,
+ * not a file path). It never resolves credentials; an unreadable/corrupt layer
+ * throws so the caller fails closed.
+ */
+export function referenceSourcesForRemoval(options: {
+  configPath?: string;
+  project?: unknown;
+  env?: NodeJS.ProcessEnv;
+}): ReferenceSourceSet {
+  const env = { ...process.env, ...options.env };
+  const readLayer = (path: string): Record<string, unknown> => {
+    const value = canonicalizeConfigAliases(inspectConfigDocument(loadConfigRaw(path), { source: path }).document);
+    assertLayerSchema(value);
+    return value;
+  };
+  let project: Record<string, unknown> | undefined;
+  if (options.project !== undefined) {
+    if (!isPlainObject(options.project)) throw new ConfigError("camada de projeto inválida");
+    project = canonicalizeConfigAliases(
+      inspectConfigDocument(options.project, { ...(options.configPath === undefined ? {} : { source: options.configPath }) }).document,
+    );
+    assertLayerSchema(project);
+  } else if (options.configPath !== undefined && existsSync(options.configPath)) {
+    project = readLayer(options.configPath);
+  }
+  const useGlobal = env.ASTRO_NO_GLOBAL_CONFIG !== "1";
+  const globalPath = globalConfigPath(env);
+  const global = useGlobal && existsSync(globalPath) ? readLayer(globalPath) : undefined;
+  const legacyPath = profilesPath(env);
+  const hasLegacy = useGlobal && global === undefined && existsSync(legacyPath);
+  const store = global !== undefined
+    ? profileStoreFromConfig(globalPath)
+    : hasLegacy ? loadProfileStore(legacyPath) : { version: 1 as const, profiles: [] };
+  return {
+    ...(project === undefined ? {} : {
+      project: { layer: "project" as const, source: options.configPath ?? "astro.config.json", value: project },
+    }),
+    ...(global === undefined ? {} : {
+      global: { layer: "global" as const, source: globalPath, value: global },
+    }),
+    store: {
+      layer: "store" as const,
+      source: global !== undefined ? globalPath : legacyPath,
+      value: { ...store },
+      includeProviders: global === undefined,
+    },
+    selection: { ignoreStoredSelection: true },
+  };
+}

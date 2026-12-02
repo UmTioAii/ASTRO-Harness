@@ -103,7 +103,9 @@ export function saveProviderProfile(opts: SaveProviderOptions): { saved?: Profil
   } catch (error) {
     if (createdRef !== undefined) opts.discardSecret?.(createdRef);
     if (addedId !== undefined) {
-      try { opts.manager.remove(addedId); } catch { /* preserva o erro original */ }
+      // PL-5 (#668): add compensation is the internal exact-id rollback, never the
+      // interactive guarded removal — no confirmation, no removal audit here.
+      try { opts.manager.rollbackAddedProfile(addedId); } catch { /* preserva o erro original */ }
     }
     return { error: messageOf(error, opts.secret) };
   }

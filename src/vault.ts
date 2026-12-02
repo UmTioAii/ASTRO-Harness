@@ -392,6 +392,27 @@ export class Vault {
   }
 
   /**
+   * PL-5 (#668): guarded compare-and-delete, run inside the existing `#write`
+   * vault lock (never nest it). The credential is deleted only if its id exists
+   * and its current opaque revision still equals `expectedRevision`; a stale
+   * revision (external rotation) or an unknown id returns `false` and mutates
+   * nothing, so the current secret is preserved. Legacy entries without a
+   * persisted revision compare as `VAULT_LEGACY_REVISION`, like `#entry`.
+   */
+  // Arrow field on purpose: tests extract and call it detached (`removeExpected(...)`),
+  // so it must keep `this` bound to the instance.
+  removeExpected = (id: string, expectedRevision: string): boolean => {
+    return this.#write(() => {
+      const store = this.#load();
+      const cred = store.credentials.find((c) => c.id === id);
+      if (cred === undefined) return false;
+      if ((cred.revision ?? VAULT_LEGACY_REVISION) !== expectedRevision) return false;
+      saveVault({ version: 1, credentials: store.credentials.filter((c) => c.id !== id) }, this.path);
+      return true;
+    });
+  };
+
+  /**
    * Atomic compare-and-delete rollback of a transaction-created credential (PL-5, #668).
    * Under the vault lock, in one mutation: the created credential is removed only if its
    * ID, opaque revision and active state still match `state`; the previous active

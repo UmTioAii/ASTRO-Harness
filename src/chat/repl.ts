@@ -18,6 +18,7 @@ import {
   type EditableConfigKey,
 } from "../core/config-edit";
 import type { ProfileManager, ProfileView } from "../providers/profile-manager";
+import { commitRemoval, denyRemoval, preflightRemoval, type RemovalSupport } from "../providers/removal";
 import type { ModelInfo, ProviderInfo, SendTurnOptions, SessionSnapshot, TurnResult } from "./agent-session";
 import type { HealthCheck, HealthReport } from "../health";
 import type { CodexLoginStart } from "../providers/codex-login";
@@ -92,6 +93,8 @@ export interface ChatSession {
   loginCodex?(name: string, signal?: AbortSignal): Promise<CodexLoginStart>;
   /** Recarrega config/perfis do disco (após /provider add|edit|remove). */
   reload?(): void;
+  /** PL-5 (#668): preflight input + guarded commit context for `/provider remove`; ausente = remoção indisponível. */
+  removalSupport?(target: string, mutate: () => void): RemovalSupport;
   snapshot(): SessionSnapshot;
   close(): void;
 }
@@ -318,12 +321,41 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
           continue;
         }
         if (command.action === "remove") {
-          try {
-            manager.remove(target.id);
+          // PL-5 (#668): guarded removal — preflight, confirmation, guarded commit.
+          if (target.source !== "global") {
+            io.write(target.source === "project"
+              ? `provider "${target.id}" está definido no astro.config.json; edite o arquivo`
+              : `provider "${target.id}" é efêmero (env) e não pode ser removido`);
+            continue;
+          }
+          const support = session.removalSupport?.(target.id, () => manager.remove(target.id));
+          if (support === undefined) {
+            io.write("remoção indisponível nesta sessão");
+            continue;
+          }
+          const preflight = preflightRemoval(support.input);
+          if (!preflight.allowed) {
+            const reasons = preflight.blockers.map((blocker) => blocker.reason).join("; ");
+            io.write(`remoção de "${target.id}" recusada: ${reasons}`);
+            denyRemoval(preflight, "blocked", support.context);
+            continue;
+          }
+          // Confirmation sits between preflight and commit; only an explicit no
+          // (or EOF) cancels — in pipe mode the next queued line answers here.
+          const answer = await io.read(`remover "${target.id}"? [s/N] `);
+          if (answer === null || /^(n|não|no)$/i.test(answer.trim())) {
+            io.write(`remoção cancelada: ${target.id}`);
+            denyRemoval(preflight, "cancelled", support.context);
+            continue;
+          }
+          const outcome = commitRemoval(preflight, support.context);
+          if (outcome === "removed" || outcome === "committed_audit_incomplete") {
             io.write(`removido: ${target.id}`);
             reloadSession();
-          } catch (error) {
-            io.write(`erro: ${messageOf(error)}`);
+          } else if (outcome === "denied") {
+            io.write(`remoção recusada: ${target.id}`);
+          } else {
+            io.write(`erro: remoção de "${target.id}" falhou`);
           }
           continue;
         }
