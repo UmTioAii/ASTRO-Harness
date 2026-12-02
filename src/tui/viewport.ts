@@ -60,7 +60,12 @@ export interface LiveChrome {
   readonly extraLines: number;
 }
 
-/** Rows the thinking box can take while a turn is live: border, label, two bodies, border. */
+/**
+ * Rows a bordered thinking box *would* take while a turn is live: border, label, two
+ * bodies, border. No app path draws that box any more (#729); the constants survive only
+ * so `tests/tui-live-area.test.tsx` can keep pricing the budget arithmetic against the
+ * chrome shape that motivated it. Do not reintroduce the box to "use" them.
+ */
 export const THINKING_BOX_ROWS = 15;
 /** Rows each of the two bodies inside that box keeps, so the box honors its budget. */
 export const THINKING_BOX_BODY_ROWS = 6;

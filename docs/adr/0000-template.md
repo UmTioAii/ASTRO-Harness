@@ -1,24 +1,24 @@
-# ADR-NNNN: título curto
+# ADR-NNNN: short title
 
-- Status: proposta | aceita | substituída por ADR-XXXX
-- Data: AAAA-MM-DD
+- Status: proposed | accepted | superseded by ADR-XXXX
+- Date: YYYY-MM-DD
 - Issue: #n
-- Decisões relacionadas: D-xx
+- Related decisions: D-xx
 
-## Contexto
+## Context
 
-Duas a quatro frases. O problema e a restrição, não a solução.
+Two to four sentences. The problem and the constraint, not the solution.
 
-## Decisão
+## Decision
 
-Uma ou duas frases no imperativo.
+One or two imperative sentences.
 
-## Consequências
+## Consequences
 
-- Ganho:
-- Custo:
-- Invariantes afetados: I-xx
+- Gain:
+- Cost:
+- Invariants affected: I-xx
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- Alternativa: motivo em uma linha.
+- Alternative: reason in one line.

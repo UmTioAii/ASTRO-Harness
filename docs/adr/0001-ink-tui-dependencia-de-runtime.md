@@ -1,26 +1,26 @@
-# ADR-0001: Ink e React como primeira dependência de runtime (TUI isolada)
+# ADR-0001: Ink and React as the first runtime dependency (isolated TUI)
 
-- Status: aceita
-- Data: 2026-10-28
+- Status: accepted
+- Date: 2026-10-28
 - Issue: #63
-- Decisões relacionadas: D-02
+- Related decisions: D-02
 
-## Contexto
+## Context
 
-A T2 pede painéis, markdown, editor multi-linha, autocomplete e redimensionamento. O REPL zero-dep da T1 resolve chat e governança, mas reimplementar reconciliação de layout e um editor sobre ANSI cru aumentaria muito o código e os casos de borda. A restrição é D-02: nada de dependência de runtime.
+T2 asks for panels, markdown, a multi-line editor, autocomplete and resize. The zero-dep REPL from T1 covers chat and governance, but reimplementing layout reconciliation and an editor on raw ANSI would greatly increase the code and its edge cases. The constraint is D-02: no runtime dependencies.
 
-## Decisão
+## Decision
 
-Adotar **Ink 8 + React 19** como única dependência de runtime, carregada por `import()` dinâmico apenas quando a TUI abre (sem comando). `run`, `eval`, `bench`, `chat`, `health` e o restante do CLI continuam sem carregar Ink.
+Adopt **Ink 8 + React 19** as the only runtime dependency, loaded through a dynamic `import()` only when the TUI opens (no subcommand). `run`, `eval`, `bench`, `chat`, `health` and the rest of the CLI keep running without loading Ink.
 
-## Consequências
+## Consequences
 
-- Ganho: layout, foco, resize e testes de componente (`ink-testing-library`) prontos; menos código de terminal para manter.
-- Custo: `bun install` passa a ser obrigatório para usar a TUI; superfície de supply-chain nova (lockfile fixo e faixa `^`); bundle/startup maior só quando a TUI abre.
-- Invariantes afetados: D-02 ganha exceção explícita; I-03 e I-01 não mudam (a TUI consome a mesma `AgentSession` e a mesma allowlist).
+- Gain: layout, focus, resize and component tests (`ink-testing-library`) ready out of the box; less terminal code to maintain.
+- Cost: `bun install` becomes mandatory to use the TUI; new supply-chain surface (fixed lockfile and `^` ranges); larger bundle/startup only when the TUI opens.
+- Invariants affected: D-02 gains an explicit exception; I-03 and I-01 are unchanged (the TUI consumes the same `AgentSession` and the same allowlist).
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- TUI ANSI zero-dep: reescrever layout, editor e resize; custo alto e risco de regressão visual.
-- UI web local (Bun.serve + SSE): resolveria o visual, mas fica fora do terminal e não fecha o escopo da T2.
-- Continuar só no REPL: não atende painéis, autocomplete nem keybindings pedidos na T2.
+- Zero-dep ANSI TUI: rewrite layout, editor and resize; high cost and visual regression risk.
+- Local web UI (Bun.serve + SSE): solves the visuals but leaves the terminal and does not close T2's scope.
+- Staying REPL-only: does not deliver the panels, autocomplete or keybindings T2 asked for.
