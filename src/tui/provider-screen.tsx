@@ -124,22 +124,32 @@ export function ProviderScreen({
   /** Provider cuja view de modelos está aberta (#555) e índice do modelo selecionado nela. */
   const [modelsProvider, setModelsProvider] = useState<ProfileView | undefined>(undefined);
   const [modelIndex, setModelIndex] = useState(0);
+  const removalInitError = useRef<string | undefined>(undefined);
   /**
    * PL-5 (#668): preflight captured before the remove modal opens. The modal
    * commits by this preflight's target id, never by the current row index.
    */
   const [removal, setRemoval] = useState<{ support: RemovalSupport; preflight: RemovalPreflight } | undefined>(() => {
     if (initialRemove === undefined) return undefined;
-    const support = manager.removalSupport(initialRemove.id, () => manager.remove(initialRemove.id));
-    const preflight = preflightRemoval(support.input);
-    if (!preflight.allowed) denyRemoval(preflight, "blocked", support.context);
-    return { support, preflight };
+    try {
+      const support = manager.removalSupport(initialRemove.id, () => manager.remove(initialRemove.id));
+      const preflight = preflightRemoval(support.input);
+      if (!preflight.allowed) denyRemoval(preflight, "blocked", support.context);
+      return { support, preflight };
+    } catch (error) {
+      // Keep the screen alive: surface the removal-service/audit failure once mounted.
+      removalInitError.current = `erro: ${messageOf(error)}`;
+      return undefined;
+    }
   });
   const probeToken = useRef(0);
   const loginAbort = useRef<AbortController | undefined>(undefined);
   const loginBusy = useRef(false);
 
   useEffect(() => () => { loginAbort.current?.abort(); }, []);
+  useEffect(() => {
+    if (removalInitError.current !== undefined) setMessage(removalInitError.current);
+  }, []);
 
 
   const list = manager.list();
@@ -310,11 +320,15 @@ export function ProviderScreen({
       return;
     }
     // PL-5 (#668): preflight before the modal; blockers deny (audited) without a prompt.
-    const support = manager.removalSupport(current.id, () => manager.remove(current.id));
-    const preflight = preflightRemoval(support.input);
-    if (!preflight.allowed) denyRemoval(preflight, "blocked", support.context);
-    setRemoval({ support, preflight });
-    setView("remove");
+    try {
+      const support = manager.removalSupport(current.id, () => manager.remove(current.id));
+      const preflight = preflightRemoval(support.input);
+      if (!preflight.allowed) denyRemoval(preflight, "blocked", support.context);
+      setRemoval({ support, preflight });
+      setView("remove");
+    } catch (error) {
+      setMessage(`erro: ${messageOf(error)}`);
+    }
   };
 
   const actions = listActions({
@@ -453,28 +467,35 @@ export function ProviderScreen({
 
     if (view === "remove" && removal !== undefined) {
       const { support, preflight } = removal;
-      if (input === "s" && preflight.allowed) {
-        // PL-5 (#668): guarded commit by preflight target id, under the store lock.
-        const outcome = commitRemoval(preflight, support.context);
-        if (outcome === "removed" || outcome === "committed_audit_incomplete") {
-          onChanged?.();
-          setMessage(`removido: ${preflight.target}`);
-        } else if (outcome === "denied") {
-          setMessage(`remoção recusada: ${preflight.target}`);
-        } else {
-          setMessage(`erro: remoção de ${preflight.target} falhou`);
+      try {
+        if (input === "s" && preflight.allowed) {
+          // PL-5 (#668): guarded commit by preflight target id, under the store lock.
+          const outcome = commitRemoval(preflight, support.context);
+          if (outcome === "removed" || outcome === "committed_audit_incomplete") {
+            onChanged?.();
+            setMessage(`removido: ${preflight.target}`);
+          } else if (outcome === "denied") {
+            setMessage(`remoção recusada: ${preflight.target}`);
+          } else {
+            setMessage(`erro: remoção de ${preflight.target} falhou`);
+          }
+          setRemoval(undefined);
+          setView("list");
+          return;
         }
+        if (input === "n" || key.escape || input === "s") {
+          // A blocked modal never offers "s remover": any dismiss just closes it;
+          // an allowed modal audits the cancellation as a denial.
+          if (preflight.allowed) denyRemoval(preflight, "cancelled", support.context);
+          setRemoval(undefined);
+          setView("list");
+          return;
+        }
+      } catch (error) {
+        // A failed audit append (or any removal-service error) must not escape the Ink handler.
         setRemoval(undefined);
         setView("list");
-        return;
-      }
-      if (input === "n" || key.escape || input === "s") {
-        // A blocked modal never offers "s remover": any dismiss just closes it;
-        // an allowed modal audits the cancellation as a denial.
-        if (preflight.allowed) denyRemoval(preflight, "cancelled", support.context);
-        setRemoval(undefined);
-        setView("list");
-        return;
+        setMessage(`erro: ${messageOf(error)}`);
       }
       return;
     }

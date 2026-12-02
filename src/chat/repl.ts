@@ -333,29 +333,34 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
             io.write("remoção indisponível nesta sessão");
             continue;
           }
-          const preflight = preflightRemoval(support.input);
-          if (!preflight.allowed) {
-            const reasons = preflight.blockers.map((blocker) => blocker.reason).join("; ");
-            io.write(`remoção de "${target.id}" recusada: ${reasons}`);
-            denyRemoval(preflight, "blocked", support.context);
-            continue;
-          }
-          // Confirmation sits between preflight and commit; only an explicit no
-          // (or EOF) cancels — in pipe mode the next queued line answers here.
-          const answer = await io.read(`remover "${target.id}"? [s/N] `);
-          if (answer === null || /^(n|não|no)$/i.test(answer.trim())) {
-            io.write(`remoção cancelada: ${target.id}`);
-            denyRemoval(preflight, "cancelled", support.context);
-            continue;
-          }
-          const outcome = commitRemoval(preflight, support.context);
-          if (outcome === "removed" || outcome === "committed_audit_incomplete") {
-            io.write(`removido: ${target.id}`);
-            reloadSession();
-          } else if (outcome === "denied") {
-            io.write(`remoção recusada: ${target.id}`);
-          } else {
-            io.write(`erro: remoção de "${target.id}" falhou`);
+          try {
+            const preflight = preflightRemoval(support.input);
+            if (!preflight.allowed) {
+              const reasons = preflight.blockers.map((blocker) => blocker.reason).join("; ");
+              io.write(`remoção de "${target.id}" recusada: ${reasons}`);
+              denyRemoval(preflight, "blocked", support.context);
+              continue;
+            }
+            // Confirmation sits between preflight and commit; only an explicit no
+            // (or EOF) cancels — in pipe mode the next queued line answers here.
+            const answer = await io.read(`remover "${target.id}"? [s/N] `);
+            if (answer === null || /^(n|não|no)$/i.test(answer.trim())) {
+              io.write(`remoção cancelada: ${target.id}`);
+              denyRemoval(preflight, "cancelled", support.context);
+              continue;
+            }
+            const outcome = commitRemoval(preflight, support.context);
+            if (outcome === "removed" || outcome === "committed_audit_incomplete") {
+              io.write(`removido: ${target.id}`);
+              reloadSession();
+            } else if (outcome === "denied") {
+              io.write(`remoção recusada: ${target.id}`);
+            } else {
+              io.write(`erro: remoção de "${target.id}" falhou`);
+            }
+          } catch (error) {
+            // A failed audit append (or any removal-service error) must not kill the chat.
+            io.write(`erro: ${messageOf(error)}`);
           }
           continue;
         }
