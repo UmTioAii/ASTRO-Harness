@@ -24,6 +24,7 @@ Purpose: point to the right document for each task.
 | `docs/adr/0031-shell-no-host-com-aprovacao-por-comando.md` | `auto` as the shell default: Docker when available, host with approval as fallback, and what is lost without Docker (#474); **superseded by ADR-0034** | ~35 |
 | `docs/adr/0034-host-shell-default-consent-audit.md` | Host shell as the default path: ordered rules, scanner, approvals, risk consent and hashed audit (#599); deny-final and env-gate clauses **superseded by ADR-0038** (#714) | ~60 |
 | `docs/adr/0038-blocked-shell-commands-ask.md` | Blocked shell commands ask in `ask`/`allow-edits`; `bypass` free pass; `always` prefix rules, layer fallback and audit (#714) | ~35 |
+| `docs/adr/0040-credential-export-policy.md` | Credentials are never exported through a common API or diagnostic; any export is a separate explicit operation (#668) | ~30 |
 | `docs/adr/0033-turn-round-limits-and-profiles.md` | Turn/round limits, schema 2 aliases and Default/Control precedence (#594) | ~30 |
 | `docs/adr/0035-tui-timeline.md` | Timeline contract shared by the pure renderer and turn events: entries, ordering, labels, redaction, width bands (#595) | ~45 |
 | `docs/adr/0036-agents-handoff-and-resume-levels.md` | Agents, child handoff and the L1/L2/L3 resume levels (#602) | ~45 |
