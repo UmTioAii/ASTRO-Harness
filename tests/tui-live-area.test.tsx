@@ -107,7 +107,7 @@ test("300 reasoning lines keep the live area inside the budget, with one marker 
   expect(Number(/(\d+)/.exec(markers[0] ?? "")?.[1] ?? 0)).toBeGreaterThan(250);
   // The tail survives: the newest lines are the ones the user reads.
   const tail = zones.timeline.filter((line) => line.trim() !== "");
-  expect(tail.at(-1)).toContain("reasoning line 299");
+  expect(tail.some((line) => line.includes("reasoning line 299"))).toBe(true);
 });
 
 test("a body already inside the budget is rendered whole, without a marker (#726)", () => {
@@ -121,6 +121,8 @@ test("a body already inside the budget is rendered whole, without a marker (#726
     "    reasoning line 2",
     "    reasoning line 3",
     "    reasoning line 4",
+    // One activity line, with the live answer on its own entries (#729).
+    "  ▸ responding",
   ]);
 });
 
@@ -292,9 +294,14 @@ test("the busy frame fits the terminal with both thinking bodies and committed h
     try {
       instance.stdin.write("por que o frame pisca");
       instance.stdin.write("\r");
+      await waitFor(() => park.parked === 1, `turn parked at ${columns}x${rows}`, 20_000);
+      // ctrl+t reveals both bodies; the cap then keeps only the tail it can afford,
+      // so the marker is the proof the budget was really exercised (#729).
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      instance.stdin.write("\u0014");
       await waitFor(
-        () => park.parked === 1 && (instance.lastFrame() ?? "").includes("linha 299"),
-        `both streams on screen at ${columns}x${rows}`,
+        () => (instance.lastFrame() ?? "").includes("lines above"),
+        `live body capped at ${columns}x${rows}`,
         20_000,
       );
       const frame = (instance.lastFrame() ?? "").split("\n");
@@ -320,7 +327,11 @@ test("the busy frame the app really draws fits the terminal, reasoning stream in
   try {
     instance.stdin.write("por que o frame pisca");
     instance.stdin.write("\r");
-    await waitFor(() => park.parked === 1 && (instance.lastFrame() ?? "").includes("linha 199"), "live reasoning streamed into the frame");
+    await waitFor(() => park.parked === 1, "turn parked", 20_000);
+    // ctrl+t reveals the reasoning body; collapsed it is one line (#729).
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    instance.stdin.write("\u0014");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("linha 199"), "live reasoning streamed into the frame");
     const frame = instance.lastFrame() ?? "";
     // The composer and the status line are still below the timeline, and the whole
     // frame — thinking box included — fits the terminal.

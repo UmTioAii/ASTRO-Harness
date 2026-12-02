@@ -1,32 +1,32 @@
-# ADR-0006: artefato de handoff durável no ledger
+# ADR-0006: durable handoff artifact in the ledger
 
-- Status: aceita
-- Data: 2026-10-24
+- Status: accepted
+- Date: 2026-10-24
 - Issues: #75, #76, #77, #78
-- Decisões relacionadas: D-02, D-09, D-10, D-11
+- Related decisions: D-02, D-09, D-10, D-11
 
-## Contexto
+## Context
 
-O handoff é um envelope em memória (`src/tools/handoff.ts:32`): só `to` é validado, o payload é livre e nada é persistido antes da troca de agente. Queda entre a tool e o receptor perde o contexto; não há ack, id nem dedup. A retomada (F-06, F-22) e o blackboard (C4/#58) dependem de handoff confiável.
+Handoff is an in-memory envelope (`src/tools/handoff.ts:32`): only `to` is validated, the payload is free-form and nothing is persisted before the agent swap. A crash between the tool and the receiver loses the context; there is no ack, no id and no dedup. Resume (F-06, F-22) and the blackboard (C4/#58) depend on reliable handoff.
 
-## Decisão
+## Decision
 
-Handoff vira `HandoffArtifactV1`: artefato versionado com campos obrigatórios (`task`, `objective`, `decisions`, `constraints`, `next_steps`) e `handoff_id = sha256(run|from|to|taskHash|source_step)` determinístico, com `taskHash = sha256(task + "|" + objective)`. Mudanças em `decisions`/`constraints`/`next_steps` não alteram o id. O artefato carrega `version` (do schema do artefato, distinta do `schemaVersion` do ledger, ADR-0002), `source_step` (base do verifier, F-26) e `budget_spent` (leitura do ledger no momento do handoff, nunca contador paralelo). Opcionalmente carrega `from_profile?`/`to_profile?` quando emissor/receptor usam a pool (F-27, ADR-0007).
+Handoff becomes `HandoffArtifactV1`: a versioned artifact with mandatory fields (`task`, `objective`, `decisions`, `constraints`, `next_steps`) and a deterministic `handoff_id = sha256(run|from|to|taskHash|source_step)`, with `taskHash = sha256(task + "|" + objective)`. Changes to `decisions`/`constraints`/`next_steps` do not change the id. The artifact carries `version` (the artifact schema version, distinct from the ledger `schemaVersion`, ADR-0002), `source_step` (the verifier's base, F-26) and `budget_spent` (read from the ledger at handoff time, never a parallel counter). It optionally carries `from_profile?`/`to_profile?` when emitter/receiver use the pool (F-27, ADR-0007).
 
-Gravado no ledger append-only como `handoff.created` antes da troca de agente; ciclo de vida: `handoff.received`, `handoff.failed`, `handoff.ack_timeout` — espelhados no audit sanitizados (I-04). Pendências (`created` sem `received`) são retomáveis, filtradas por run e pelo ledger do cwd corrente (`paths.ledger`).
+Written to the append-only ledger as `handoff.created` before the agent swap; lifecycle: `handoff.received`, `handoff.failed`, `handoff.ack_timeout` — mirrored to the audit, sanitized (I-04). Pending entries (`created` without `received`) are resumable, filtered by run and by the current cwd's ledger (`paths.ledger`).
 
-Compactação é lossy por design, com recuperação por `source_refs = {ledger_id, seq_start, seq_end}`; entradas do ledger ganham `seq` monotônico opcional (aditivo; `schemaVersion` permanece 1, ADR-0002). Erros de handoff usam códigos estáveis — `handoff_target_not_found`, `handoff_mismatch`, `handoff_artifact_mismatch` são não retentáveis; `handoff_ack_timeout` é retriable — mapeados à taxonomia fixa de D-18, sem classe nova. Sem broker externo (D-02).
+Compaction is lossy by design, with recovery through `source_refs = {ledger_id, seq_start, seq_end}`; ledger entries gain an optional monotonic `seq` (additive; `schemaVersion` stays 1, ADR-0002). Handoff errors use stable codes — `handoff_target_not_found`, `handoff_mismatch`, `handoff_artifact_mismatch` are non-retryable; `handoff_ack_timeout` is retryable — mapped to the fixed taxonomy of D-18, with no new class. No external broker (D-02).
 
-CAS de via única (F-26): `handoff.created`/`handoff.received` existentes com o mesmo `handoff_id` são devolvidos sem duplicar (idempotentes). O CAS depende do append atômico do ledger; a seção crítica checar-then-append é serializada entre processos por lock de arquivo (`<ledger>.lock`, exclusivo com timeout) — se o lock estiver quebrado além do timeout, o CAS segue em melhor esforço. O verifier de identidade na recepção compara `run|from|to|taskHash` exatos e tolera `source_step ± 1` como desempate, sem re-derivar step do ledger; divergência → `handoff_mismatch` não retentável (I-18).
+Single-lane CAS (F-26): existing `handoff.created`/`handoff.received` with the same `handoff_id` are returned without duplicating (idempotent). The CAS depends on the ledger's atomic append; the check-then-append critical section is serialized across processes by a file lock (`<ledger>.lock`, exclusive with timeout) — if the lock is held beyond the timeout, the CAS proceeds best-effort. The identity verifier on reception compares exact `run|from|to|taskHash` and tolerates `source_step ± 1` as a tie-break, without re-deriving step from the ledger; divergence → non-retryable `handoff_mismatch` (I-18).
 
-## Consequências
+## Consequences
 
-- Ganho: entrega garantida (I-19), trilha auditável (I-04), idempotência por `handoff_id`.
-- Custo: handoff exige artefato válido (`ToolError` com código estável caso contrário); ledger ganha quatro kinds de evento e `seq`.
-- Invariantes afetadas: I-03 (payload sanitizado antes de gravar), I-04, I-18, I-19.
+- Gain: guaranteed delivery (I-19), auditable trail (I-04), idempotence via `handoff_id`.
+- Cost: handoff requires a valid artifact (`ToolError` with a stable code otherwise); the ledger gains four event kinds and `seq`.
+- Invariants affected: I-03 (payload sanitized before writing), I-04, I-18, I-19.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- Envelope em memória (status quo): perde contexto em queda; sem ack; sem dedup.
-- Broker externo (Redis/fila): viola D-02; o ledger append-only resolve durabilidade e CAS.
-- Compactação sem perda: custo alto; `source_refs` recupera o detalhe da fonte.
+- In-memory envelope (status quo): loses context on crash; no ack; no dedup.
+- External broker (Redis/queue): violates D-02; the append-only ledger provides durability and CAS.
+- Lossless compaction: high cost; `source_refs` recovers the source detail.
