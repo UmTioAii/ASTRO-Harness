@@ -62,8 +62,8 @@ const AMBIGUOUS = /[·•…→▸▀▄█✓✔✗❯]/;
 
 /**
  * Columns one character takes under this renderer's conservative convention: East-Asian
- * wide and ambiguous glyphs count two. Exported so a width guard measures with the same
- * rule the renderer clips with, instead of a second copy of the glyph set that can drift.
+ * wide and ambiguous glyphs count two. Exported so the width guard prices rows with the
+ * rule the renderer clips with, rather than a private copy of the glyph set.
  */
 export function cellWidth(char: string): number {
   return WIDE.test(char) || AMBIGUOUS.test(char) ? 2 : 1;

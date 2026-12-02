@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
 import type { SendTurnOptions, TurnResult } from "../src/chat/agent-session";
 import type { ChatSession } from "../src/chat/repl";
-import type { TurnEvent } from "../src/chat/turn-events";
-import { TuiApp } from "../src/tui/app";
+import { TuiApp, WELCOME } from "../src/tui/app";
 import { createApprovalBridge } from "../src/tui/approvals";
 import { cellWidth, displayWidth, isAmbiguous } from "../src/tui/timeline";
 import { TurnGate, waitFor } from "./helpers/wait";
@@ -11,6 +10,7 @@ import { TurnGate, waitFor } from "./helpers/wait";
 /** A fixed cwd: the frame prints it, and a random path would make the report useless. */
 const CWD = "/tmp/astro";
 const at = (): string => new Date().toISOString();
+const TIMELINE_ROW = /^(> |  ▸ |  └ |  ├ )/;
 
 class ParkedSession implements ChatSession {
   model = "p/m1";
@@ -49,11 +49,12 @@ class ParkedSession implements ChatSession {
 }
 
 /**
- * Width the terminal really uses: Ink lays the East-Asian-Ambiguous glyphs out as one
- * column, while the renderer's own `displayWidth` counts them as two for clipping. A guard
- * that asserted the renderer's number would report every composer row one column over (#751),
- * so it re-prices each character with the renderer's rule and then gives back the column Ink
- * draws. The glyph rule comes from `src/tui/timeline.ts` itself, never a second copy.
+ * Width the terminal really uses. Ink lays East-Asian-Ambiguous glyphs out as one column
+ * (`string-width` 8 with `ambiguousIsNarrow`), while the renderer's `displayWidth` counts them
+ * as two for its clipping budget. The issue's acceptance criterion is what the terminal draws,
+ * so this guard prices with Ink's measure and gives back the column the renderer reserved.
+ * `ADR-0035` defines the convention and its residual limitation; the glyph rule itself is
+ * imported from the renderer, never copied here.
  */
 function inkWidth(text: string): number {
   let total = 0;
@@ -61,36 +62,54 @@ function inkWidth(text: string): number {
   return total;
 }
 
+/** The composer border: the one row drawn at exactly the terminal width. */
+function composerTop(lines: readonly string[]): number {
+  return lines.findIndex((line) => line.startsWith("\u256d"));
+}
+
+function composerBottom(lines: readonly string[]): number {
+  const top = composerTop(lines);
+  return top < 0 ? -1 : lines.findIndex((line, index) => index > top && line.startsWith("\u2570"));
+}
+
 /**
  * Rows this guard can price. Two families are excluded, both for a harness reason rather than a
- * product one: the identity line and the wordmark live in `<Static>`, which ink-testing-library
+ * product one: `WELCOME` and the block wordmark live in `<Static>`, which ink-testing-library
  * prints once at its default 100 columns before the test resizes the stream, so at 40 they
- * carry pre-resize text. In production `useWindowSize` reports the real width at mount, so
- * they are clipped there. The wordmark is also documented as never clipped (ADR-0035).
+ * carry pre-resize text. In production `useWindowSize` reports the real width at mount. The
+ * exclusion names the identity row exactly, never a prefix, so a product row that happens to
+ * start with the product name is still priced.
  */
-function printableRows(rows: readonly string[]): string[] {
-  // The wordmark row is made only of block and space characters; the identity line starts
-  // with the product name. Everything else is product output this guard can price.
-  return rows.filter((row) => !row.startsWith("astro") && !/^[\s\u2580\u2584\u2588\u2590\u258c\u2591\u2592\u2593]*$/.test(row));
+function printableRows(lines: readonly string[]): string[] {
+  return lines.filter((line) => line !== WELCOME && !/^[\s\u2580\u2584\u2588\u2590\u258c\u2591\u2592\u2593]*$/.test(line));
 }
 
 /** The frame as one line: a wrapped question still reads as one sentence. */
-function oneLine(rows: readonly string[]): string {
-  return rows.join(" ").replace(/\s+/g, " ");
+function oneLine(lines: readonly string[]): string {
+  return lines.join(" ").replace(/\s+/g, " ");
 }
 
 /**
- * True when the frame carries a line that spans the whole terminal. The composer border is
- * drawn at exactly the measured width, so this is the readiness gate: a frame captured before
- * the `resize` lands (ink-testing-library defaults to 100 columns) can never be priced under a
+ * True once the composer border is drawn at exactly the requested width. The border is the one
+ * row drawn at the measured width, so this is the readiness gate: a frame captured before the
+ * `resize` lands (ink-testing-library defaults to 100 columns) can never be priced under a
  * width label it does not have.
  */
-function spansWidth(frame: string, width: number): boolean {
-  return frame.split("\n").some((line) => inkWidth(line) === width || displayWidth(line) === width);
+function borderNear(frame: string, width: number): boolean {
+  const lines = frame.split("\n");
+  const top = composerTop(lines);
+  return top >= 0 && displayWidth(lines[top]!) === width;
+}
+
+interface FrameOptions {
+  /** Text typed into the composer and submitted, leaving a turn in flight. */
+  prompt?: string;
+  /** Text typed into the composer and left unsubmitted, so the input row is measured. */
+  typed?: string;
 }
 
 /** Rows the app really draws, with the composer and the status line settled. */
-async function rows(width: number, prompt?: string): Promise<string[]> {
+async function rows(width: number, options: FrameOptions = {}): Promise<string[]> {
   const session = new ParkedSession();
   const gate = new TurnGate();
   session.gate = gate;
@@ -101,24 +120,33 @@ async function rows(width: number, prompt?: string): Promise<string[]> {
   Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
   instance.stdout.emit("resize");
   try {
-    await waitFor(() => spansWidth(instance.lastFrame() ?? "", width), "frame at the requested width");
-    await waitFor(() => (instance.lastFrame() ?? "").includes("enter envia"), "composer ready");
-    if (prompt !== undefined) {
-      instance.stdin.write(prompt);
+    await waitFor(
+      () => borderNear(instance.lastFrame() ?? "", width),
+      `frame at ${width} columns`,
+      15_000,
+      () => {
+        const frame = instance.lastFrame() ?? "";
+        const top = composerTop(frame.split("\n"));
+        return top < 0 ? "no composer border" : `composer border is ${displayWidth(frame.split("\n")[top]!)} columns`;
+      },
+    );
+    if (options.typed !== undefined) {
+      instance.stdin.write(options.typed);
+      await waitFor(() => (instance.lastFrame() ?? "").includes(options.typed!), "typed text on the input row");
+    }
+    if (options.prompt !== undefined) {
+      instance.stdin.write(options.prompt);
       instance.stdin.write("\r");
       await waitFor(() => (instance.lastFrame() ?? "").includes("enter responde"), "approval question on screen");
-      // The question owns the composer while the timeline keeps running: that is the row
-      // the issue asks to keep in place, so the frame is read exactly here.
+      // The question owns the composer while the timeline keeps running: that is the frame the
+      // issue asks to keep in place, so it is read exactly here.
       const frame = (instance.lastFrame() ?? "").split("\n");
       bridge.answer("a");
       await waitFor(() => gate.parked === 1, "turn parked after the approval");
       gate.release();
       await waitFor(() => (instance.lastFrame() ?? "").includes("eco:"), "turn answered");
-      await waitFor(() => (instance.lastFrame() ?? "").includes("modo: ask"), "status line settled");
-      void frame;
       return frame;
     }
-    await waitFor(() => (instance.lastFrame() ?? "").includes("modo: ask"), "status line settled");
     return (instance.lastFrame() ?? "").split("\n");
   } finally {
     void bridge.approveTool({ name: "run_command", action: "shell", mode: "ask" });
@@ -126,34 +154,81 @@ async function rows(width: number, prompt?: string): Promise<string[]> {
   }
 }
 
-/** Every width the issue asks for, plus the band above 120 that the report measured by hand. */
-const WIDTHS = [40, 60, 80, 100, 120, 140, 160, 200];
+/** Every width the issue asks for: the whole 40-200 band, boundaries included. */
+const ALL_WIDTHS = Array.from({ length: 161 }, (_, index) => 40 + index);
+/** The band boundaries plus the ends, for the slower approval frames. */
+const EDGE_WIDTHS = [40, 59, 60, 79, 80, 119, 120, 199, 200];
 
 test("no rendered line exceeds the terminal width (#751)", async () => {
-  for (const width of WIDTHS) {
+  for (const width of ALL_WIDTHS) {
     const drawn = printableRows(await rows(width));
     expect(drawn.length, `rows at ${width}`).toBeGreaterThan(0);
     for (const row of drawn) {
       expect(inkWidth(row), `@${width}: ${row}`).toBeLessThanOrEqual(width);
     }
   }
+}, 300_000);
+
+test("the renderer's own clip budget holds on the conservative measure (#751)", async () => {
+  // The timeline zone clips by `displayWidth` to `contentWidth` and then indents, so its rows
+  // fit the terminal under *both* conventions. The composer is padded by Ink instead, which is
+  // why it is priced by `inkWidth` above; this assertion keeps the conservative guarantee
+  // pinned for the part the renderer actually clips (ADR-0035).
+  for (const width of EDGE_WIDTHS) {
+    const drawn = printableRows(await rows(width, { prompt: "oi" }));
+    const timeline = drawn.filter((row) => TIMELINE_ROW.test(row));
+    expect(timeline.length, `timeline rows at ${width}`).toBeGreaterThan(0);
+    for (const row of timeline) {
+      expect(displayWidth(row), `@${width}: ${row}`).toBeLessThanOrEqual(width);
+    }
+  }
 }, 180_000);
 
-test("the approval row keeps its own place inside the terminal width (#751)", async () => {
-  for (const width of WIDTHS) {
-    const drawn = printableRows(await rows(width, "oi"));
-    expect(oneLine(drawn).includes("enter responde"), `approval hint at ${width}`).toBe(true);
+test("the approval question replaces the composer in place (#751)", async () => {
+  for (const width of EDGE_WIDTHS) {
+    const drawn = printableRows(await rows(width, { prompt: "oi" }));
+    const top = composerTop(drawn);
+    const bottom = composerBottom(drawn);
+    expect(top, `composer top at ${width}`).toBeGreaterThanOrEqual(0);
+    expect(bottom, `composer bottom at ${width}`).toBeGreaterThan(top);
+
+    // The question and its hint live inside the box, not somewhere in the frame.
+    const question = drawn.findIndex((row, index) => index > top && index < bottom && row.includes("run_command"));
+    const hint = drawn.findIndex((row, index) => index > top && index < bottom && row.includes("enter responde"));
+    expect(question, `question inside the box at ${width}`).toBeGreaterThan(top);
+    expect(hint, `hint inside the box at ${width}`).toBeGreaterThan(top);
+
+    // The timeline stays above the composer, and the status line stays below it: the approval
+    // takeover moves no zone. Moving `<Composer>` above `<Static>` fails here.
+    for (const [index, row] of drawn.entries()) {
+      if (TIMELINE_ROW.test(row)) expect(index, `timeline row "${row}" at ${width}`).toBeLessThan(top);
+    }
+    const lastNonEmpty = drawn.reduce((last, row, index) => (row.trim() === "" ? last : index), -1);
+    expect(lastNonEmpty, `status line at ${width}`).toBeGreaterThan(bottom);
+
     for (const row of drawn) {
       expect(inkWidth(row), `@${width}: ${row}`).toBeLessThanOrEqual(width);
     }
   }
 }, 180_000);
 
+test("a typed input row stays inside the terminal width (#751)", async () => {
+  for (const width of [40, 79, 80, 120]) {
+    const drawn = printableRows(await rows(width, { typed: "uma linha digitada no composer" }));
+    const input = drawn.find((row) => row.includes("uma linha digitada no composer"));
+    expect(input, `input row at ${width}`).toBeDefined();
+    expect(oneLine(drawn).includes("enter envia"), `idle hint at ${width}`).toBe(true);
+    for (const row of drawn) {
+      expect(inkWidth(row), `@${width}: ${row}`).toBeLessThanOrEqual(width);
+    }
+  }
+}, 120_000);
+
 test("a long user line is clipped to the terminal width (#751)", async () => {
   // `<Static>` prints once, so the entry has to be created after the resize lands: this is
   // the production path, where `useWindowSize` already reports the real width at mount.
   const prompt = "uma linha de prompt deliberadamente longa para estourar quarenta colunas";
-  const drawn = printableRows(await rows(40, prompt));
+  const drawn = printableRows(await rows(40, { prompt }));
   const echoed = drawn.filter((line) => line.startsWith("> "));
   expect(echoed.length, "prompt line at 40").toBeGreaterThan(0);
   for (const line of echoed) {
@@ -161,17 +236,3 @@ test("a long user line is clipped to the terminal width (#751)", async () => {
     expect(displayWidth(line), `@40: ${line}`).toBeLessThanOrEqual(40);
   }
 }, 60_000);
-
-test("the guard measures with the renderer's own glyph rule (#751)", async () => {
-  // Parity: the guard must not carry its own copy of the glyph sets, or a renderer change
-  // would drift one and not the other. Every glyph Ink draws narrower than the renderer
-  // counts is priced one column less by `inkWidth` than by `displayWidth`.
-  for (const char of ["\u00b7", "\u2022", "\u2026", "\u2192", "\u25b8", "\u2580", "\u2588", "\u2713", "\u2717", "\u276f"]) {
-    expect(isAmbiguous(char), char).toBe(true);
-    expect(displayWidth(char) - inkWidth(char), char).toBe(1);
-  }
-  // A glyph the renderer counts as wide is two columns in both conventions.
-  expect(displayWidth("\u4e2d")).toBe(inkWidth("\u4e2d"));
-  // And an ordinary character is one column in both.
-  expect(displayWidth("a")).toBe(inkWidth("a"));
-});
