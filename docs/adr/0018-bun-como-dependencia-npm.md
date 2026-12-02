@@ -1,32 +1,32 @@
-# ADR-0018: Bun como dependência npm única (`bun`) no lugar das opcionais de plataforma
+# ADR-0018: Bun as the single npm dependency (`bun`) instead of platform optionals
 
-- Status: aceita
-- Data: 2026-10-30
-- Issue: #219 (emenda ao ADR-0017; entrou no PR #245)
-- Decisões relacionadas: D-02, ADR-0001, ADR-0017
+- Status: accepted
+- Date: 2026-10-30
+- Issue: #219 (amendment to ADR-0017; landed in PR #245)
+- Related decisions: D-02, ADR-0001, ADR-0017
 
-## Contexto
+## Context
 
-O ADR-0017 empacotou o Bun em `optionalDependencies` de plataforma (`@oven/bun-<os>-<arch>`) e o launcher descobria o binário por uma lista própria. Manter a lista no `package.json` do ASTRO duplica a matriz do pacote oficial e exige atualização manual a cada release do Bun. O pacote npm `bun` já publica exatamente essa matriz (mais `postinstall` para materializar o binário) e declara `bin.bun`/`bin.bunx`.
+ADR-0017 bundled Bun in platform `optionalDependencies` (`@oven/bun-<os>-<arch>`) and the launcher discovered the binary through its own list. Keeping that list in ASTRO's `package.json` duplicates the official package's matrix and requires a manual update on every Bun release. The npm package `bun` already publishes exactly that matrix (plus a `postinstall` to materialize the binary) and declares `bin.bun`/`bin.bunx`.
 
-## Decisão
+## Decision
 
-- O ASTRO depende de **`bun@1.4.2`** em `dependencies` (não `optionalDependencies`), mantendo a versão pinada pela release.
-- O launcher resolve, nesta ordem: `ASTRO_BUN_PATH` → Bun que está executando → binário real no pacote de plataforma `@oven/bun-<os>-<cpu>` (dependência opcional pura, instalada sem `postinstall`) → binário de `bun/package.json` em `node_modules` → `bun` no `PATH` (#561).
-- O `bin/bun` do pacote `bun` é um placeholder (~450 bytes) até o `postinstall` materializar o binário; o launcher descarta candidatos com até 1 MiB (`PLACEHOLDER_MAX_BYTES`), então `allow-scripts` restrito/`--ignore-scripts` não quebra mais o runtime — o binário real vem do pacote de plataforma. Sem nenhum candidato válido, cai no `PATH`/`ASTRO_BUN_PATH`.
-- Instalar o ASTRO **não** cria nem sombreia `bun`/`bunx` globais: o `bin` de uma dependência aninhada não é linkado globalmente pelo npm. A objeção do ADR-0017 vale para `npm i -g bun`, não para este uso.
-- `--omit=optional` continua removendo os binários de plataforma (que são opcionais dentro do pacote `bun`); o runtime deixa de vir junto, como antes.
+- ASTRO depends on **`bun@1.4.2`** in `dependencies` (not `optionalDependencies`), keeping the version pinned by the release.
+- The launcher resolves, in this order: `ASTRO_BUN_PATH` → the running Bun → the real binary in the platform package `@oven/bun-<os>-<cpu>` (pure optional dependency, installed without `postinstall`) → the binary from `bun/package.json` in `node_modules` → `bun` on `PATH` (#561).
+- The `bin/bun` of the `bun` package is a placeholder (~450 bytes) until `postinstall` materializes the binary; the launcher discards candidates up to 1 MiB (`PLACEHOLDER_MAX_BYTES`), so restricted `allow-scripts`/`--ignore-scripts` no longer breaks the runtime — the real binary comes from the platform package. With no valid candidate, it falls back to `PATH`/`ASTRO_BUN_PATH`.
+- Installing ASTRO does **not** create or shadow global `bun`/`bunx`: a nested dependency's `bin` is not linked globally by npm. ADR-0017's objection applies to `npm i -g bun`, not to this use.
+- `--omit=optional` still removes the platform binaries (they are optional inside the `bun` package); the runtime no longer ships, as before.
 
-## Consequências
+## Consequences
 
-- Uma única dependência e uma única matriz de plataformas, herdada do pacote oficial.
-- `npm i -g` segue funcionando sem Bun global; agora há `postinstall` no caminho (antes não havia).
-- `--ignore-scripts` continua funcionando (o binário real vem do pacote de plataforma, sem scripts); só `--omit=optional` (ou allow-scripts restrito **mais** `--omit=optional`) deixa de garantir runtime embutido — a mensagem de erro do launcher aponta `ASTRO_BUN_PATH` (ou um Bun no `PATH`).
-- D-02 passa a citar o ADR-0018 como exceção de dependência de runtime.
-- A decisão não muda o contrato do launcher (`bun dist/cli.js <args>`, `stdio` herdado, código/sinal propagados).
+- A single dependency and a single platform matrix, inherited from the official package.
+- `npm i -g` keeps working without a global Bun; there is now a `postinstall` on the path (there was none before).
+- `--ignore-scripts` keeps working (the real binary comes from the platform package, no scripts); only `--omit=optional` (or restricted allow-scripts **plus** `--omit=optional`) stops guaranteeing an embedded runtime — the launcher's error message points at `ASTRO_BUN_PATH` (or a Bun on `PATH`).
+- D-02 now cites ADR-0018 as the runtime-dependency exception.
+- The decision does not change the launcher contract (`bun dist/cli.js <args>`, inherited `stdio`, exit code/signal propagated).
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- Manter a lista de `@oven/bun-*` no ASTRO: duplicação e drift a cada release do Bun (o problema que motivou esta emenda).
-- Fixar o Bun só por `engines`/documentação: já falhava em campo (ADR-0017, contexto).
-- Baixar o binário em `postinstall` próprio: rede e extração caseira, mais superfície de supply-chain.
+- Keep the `@oven/bun-*` list in ASTRO: duplication and drift on every Bun release (the problem that motivated this amendment).
+- Pin Bun only via `engines`/docs: already failed in the field (ADR-0017, context).
+- Download the binary in our own `postinstall`: homebrew network and extraction, more supply-chain surface.
