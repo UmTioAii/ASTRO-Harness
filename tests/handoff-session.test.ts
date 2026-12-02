@@ -113,3 +113,59 @@ describe("handoff durável na sessão multi-agent (F-23)", () => {
     expect(result.servedModels).toEqual(["pa/a1", "pb/b1"]); // RED: servedModels ausente
   });
 });
+
+describe("handoff refuses on subagent guards (#773, spec §5)", () => {
+  type GuardState = { childrenActive: boolean; checkpointMissing: boolean; closeTimedOut: boolean };
+  const guard = (state: GuardState) => ({
+    execute: async () => ({ isError: true, code: "session_missing", status: "failed", truncated: false, error: "" }) as const,
+    handoffState: () => state,
+  });
+  const twoCalls = (): { provider: Provider; requests: CompletionRequest[] } => {
+    const requests: CompletionRequest[] = [];
+    let n = 0;
+    return {
+      requests,
+      provider: { complete: async (req) => { requests.push(req); n += 1; return n === 1 ? handoffCall() : resp({ content: "ok" }); } },
+    };
+  };
+  const refusedCode = (opts: MultiAgentSessionOptions): string | undefined => {
+    const events = opts.audit.readAll().filter((e) => e.tipo === "handoff.refused");
+    return events.length === 1 ? (events[0].payload as { code?: string }).code : `expected 1 handoff.refused, got ${events.length}`;
+  };
+
+  test.each([
+    ["children_active", { childrenActive: true, checkpointMissing: false, closeTimedOut: false }],
+    ["checkpoint_missing", { childrenActive: false, checkpointMissing: true, closeTimedOut: false }],
+    ["close_timeout", { childrenActive: false, checkpointMissing: false, closeTimedOut: true }],
+  ] as const)("%s refuses before any handoff side effect", async (code, state) => {
+    const { provider, requests } = twoCalls();
+    const opts = sessionOpts(agents, provider);
+    opts.subagents = guard(state);
+    const result = await runMultiAgentSession(opts, "plan");
+    expect(result.agentsUsed).toEqual(["planner"]); // no switch, emitter untouched
+    expect(opts.ledger.readHandoffs()).toHaveLength(0); // no handoff.created
+    expect(refusedCode(opts)).toBe(code);
+    const toolMsgs = (requests[1]?.messages ?? []).filter((m) => m.role === "tool");
+    expect(toolMsgs.some((m) => m.content.includes(code))).toBe(true); // the model sees the stable code
+  });
+
+  test("preflight failure (account cap) refuses without destroying the emitter", async () => {
+    const { provider } = twoCalls();
+    const opts = sessionOpts(agents, provider);
+    opts.maxConcurrent = 1; // receiver account/scope preflight has no capacity while the emitter holds the slot
+    const result = await runMultiAgentSession(opts, "plan");
+    expect(result.agentsUsed).toEqual(["planner"]);
+    expect(opts.ledger.readHandoffs()).toHaveLength(0);
+    expect(refusedCode(opts)).toBe("preflight_failed");
+    expect(opts.audit.readAll().map((e) => e.tipo)).not.toContain("agent.destroyed");
+  });
+
+  test("no active children: handoff proceeds normally", async () => {
+    const { provider } = twoCalls();
+    const opts = sessionOpts(agents, provider);
+    opts.subagents = guard({ childrenActive: false, checkpointMissing: false, closeTimedOut: false });
+    const result = await runMultiAgentSession(opts, "plan");
+    expect(result.agentsUsed).toEqual(["planner", "coder"]);
+    expect(opts.ledger.readHandoffs().map((e) => e.kind)).toContain("handoff.created");
+  });
+});

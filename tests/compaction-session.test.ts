@@ -6,6 +6,9 @@ import { Auditor } from "../src/audit";
 import { runTask } from "../src/core/app";
 import { recordCompactionFailure } from "../src/compaction/breaker";
 import { compactionArtifactPaths } from "../src/compaction/background";
+import { compactSession } from "../src/compaction/engine";
+import { xmlSafeJson } from "../src/subagents/types";
+import type { ChatMessage } from "../src/providers/types";
 import { Ledger } from "../src/ledger";
 import type { BudgetConfig } from "../src/core/config";
 import type { CompletionResponse, Provider } from "../src/providers/types";
@@ -607,5 +610,39 @@ describe("modelo dedicado de resumo (CMP-13)", () => {
     expect(result.final).toBe("feito pelo receptor");
     expect(cheapModels).toEqual(["c1"]); // resumo no provider dedicado, id nu
     expect(mainSummaryModels).toEqual([]); // o provider ativo não vê o resumo
+  });
+});
+
+describe("subagent canaries never reach compaction persistence (#773, spec §5)", () => {
+  test("prompt/output canaries are filtered before the summary and the artifact", async () => {
+    const canaryPrompt = "CANARY-Compact-33bb44";
+    const canaryOutput = "CANARY-CompactOut-55cc66";
+    const filler: ChatMessage[] = [];
+    for (let i = 0; i < 12; i++) filler.push({ role: "user", content: `old-${i}-` + "x".repeat(3000) });
+    const messages: ChatMessage[] = [
+      { role: "system", content: "sys" },
+      ...filler,
+      { role: "assistant", content: "", toolCalls: [{ id: "s1", name: "subagent", arguments: JSON.stringify({ agent: "coder", description: "d", prompt: canaryPrompt, background: true }) }] },
+      { role: "tool", content: xmlSafeJson({ isError: false, sessionID: "sub-3", generation: 1, status: "completed", truncated: false, output: canaryOutput }), toolCallId: "s1" },
+      { role: "user", content: "final task" },
+    ];
+    let summarized: ChatMessage[] = [];
+    const result = await compactSession({
+      run: "r1",
+      messages,
+      window: 2000,
+      buffer: 500,
+      summarize: async (ms) => {
+        summarized = [...ms];
+        return "resumo";
+      },
+    });
+    const artifactJson = JSON.stringify(result.artifact);
+    expect(artifactJson).not.toContain(canaryPrompt);
+    expect(artifactJson).not.toContain(canaryOutput);
+    const summaryJson = JSON.stringify(summarized);
+    expect(summaryJson).not.toContain(canaryPrompt);
+    expect(summaryJson).not.toContain(canaryOutput);
+    expect(artifactJson).toContain("sub-3"); // ID/generation metadata survives the filter
   });
 });

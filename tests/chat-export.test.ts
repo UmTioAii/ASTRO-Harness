@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { exportPath, exportSession, renderMarkdown } from "../src/chat/export";
 import { AGENTS_TEMPLATE, initAgents } from "../src/chat/init";
 import type { SessionSnapshot } from "../src/chat/agent-session";
+import { xmlSafeJson } from "../src/subagents/types";
 
 const snapshot = (overrides: Partial<SessionSnapshot> = {}): SessionSnapshot => ({
   id: "s1",
@@ -159,5 +160,28 @@ describe("confinamento da exportação (T2, #63)", () => {
     expect(() => exportSession(snapshot(), cwd, ".ASTRO/sessions/fake.json")).toThrow(/reservado/);
     expect(() => exportSession(snapshot(), cwd, ".astro./sessions/fake.json")).toThrow(/reservado/);
     expect(() => exportSession(snapshot(), cwd, ".astro /sessions/fake.json")).toThrow(/reservado/);
+  });
+
+  test("subagent canaries never reach the export (#773, spec §5)", () => {
+    const canary = "CANARY-Export-11aa22";
+    const md = renderMarkdown(snapshot({
+      messages: [
+        { role: "assistant", content: "", toolCalls: [{ id: "s1", name: "subagent", arguments: JSON.stringify({ agent: "coder", description: "d", prompt: canary, background: true }) }] },
+        { role: "tool", content: xmlSafeJson({ isError: false, sessionID: "sub-9", generation: 1, status: "completed", truncated: false, output: canary }), toolCallId: "s1" },
+        { role: "user", content: `<background-result>${xmlSafeJson({ isError: false, sessionID: "sub-9", generation: 2, status: "completed", truncated: false, output: canary })}</background-result>` },
+      ],
+    }));
+    expect(md).not.toContain(canary);
+    expect(md).toContain("sub-9"); // ID/generation metadata survives
+    expect(md).toContain("subagent");
+    const cwd = mkdtempSync(join(tmpdir(), "astro-export-t773-"));
+    const written = readFileSync(exportSession(snapshot({
+      messages: [
+        { role: "assistant", content: "", toolCalls: [{ id: "s1", name: "subagent", arguments: JSON.stringify({ agent: "coder", description: "d", prompt: canary, background: true }) }] },
+        { role: "tool", content: xmlSafeJson({ isError: false, sessionID: "sub-9", generation: 1, status: "completed", truncated: false, output: canary }), toolCallId: "s1" },
+      ],
+    }), cwd), "utf8");
+    expect(written).not.toContain(canary);
+    expect(written).toContain("sub-9");
   });
 });
