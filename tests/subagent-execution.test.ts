@@ -10,6 +10,7 @@ import { BUILTIN_TOOLS } from "../src/core/app";
 import { Ledger } from "../src/ledger";
 import { activeLocks } from "../src/agent-lock";
 import { NoProgressError } from "../src/loop-guard";
+import { PermissionPendingError } from "../src/permissions";
 import { createSubagentRuntime, type ChildGeneration, type OpenGenerationRequest } from "../src/subagents/runtime";
 import { captureParentExecutionSnapshot } from "../src/subagents/catalog";
 import type { CompleteParentExecutionSnapshot } from "../src/subagents/types";
@@ -306,6 +307,51 @@ describe("factory/coordinator resume and current-parent revalidation (#733)", ()
       ...CONTEXT, cwd: h.cwd, currentSnapshot: snapshot(h.cwd, { maxSteps: 2 }),
     });
     expect(exhausted).toMatchObject({ isError: true, code: "spawn_limit_exceeded" });
+    await runtime.close();
+  });
+
+  test("non-TTY permission pending pauses resumably: slot released, no retry, hash-only audit (#770)", async () => {
+    const h = setup();
+    const seen: OpenGenerationRequest[] = [];
+    let runs = 0;
+    const factory = await factoryFor(h, {
+      beforeAcquire: (req: OpenGenerationRequest) => { seen.push(req); },
+      sessionRunner: (_opts: SessionOptions, task: string) => {
+        runs += 1;
+        if (runs === 1) throw new PermissionPendingError({ name: "write_file", action: "edit", mode: "ask" });
+        return final([{ role: "user", content: task }]);
+      },
+    });
+    const runtime = createSubagentRuntime({
+      auditor: h.audit, maxActive: 2, spawnLimit: 8, closeTimeoutMs: 100,
+      openGeneration: (req) => factory(req),
+    });
+    const parent = runtime.openParent({ parentSessionID: "parent", deliver: () => {} });
+    const ctx = { ...CONTEXT, cwd: h.cwd, snapshot: snapshot(h.cwd) };
+    const created = await parent.execute({ agent: "general", description: "inspect", prompt: "PROMPT_CANARY_770", background: true }, ctx);
+    const paused = await parent.execute({ action: "wait", sessionID: created.sessionID!, generation: 1, timeoutMs: 500 }, ctx);
+    expect(paused).toMatchObject({ isError: false, status: "paused", generation: 1, sessionID: created.sessionID });
+    expect((paused as { output?: string }).output).toContain("permission_pending");
+    expect(runs).toBe(1); // no automatic retry
+
+    // Slot released: with maxActive 2 (parent epoch + one child) a sibling fits right away.
+    const sibling = await parent.execute({ agent: "general", description: "sibling", prompt: "sibling prompt", background: true }, ctx);
+    expect(sibling).toMatchObject({ isError: false, status: "running" });
+
+    // Hash-only audit: the prompt canary never reaches the audit file.
+    const auditText = readFileSync(join(h.cwd, ".astro", "audit.jsonl"), "utf8");
+    expect(auditText).not.toContain("PROMPT_CANARY_770");
+    const settled = h.audit.readAll().find((e) => e.tipo === "subagent.settled" && e.payload.status === "paused");
+    expect(settled?.payload).toMatchObject({ childSessionID: created.sessionID, generation: 1 });
+
+    // Resumable only by an explicit new generation, which receives the paused checkpoint.
+    const resumed = await parent.execute({ sessionID: created.sessionID!, generation: 2, prompt: "again", background: true }, ctx);
+    expect(resumed).toMatchObject({ isError: false, status: "running" });
+    const completed = await parent.execute({ action: "wait", sessionID: created.sessionID!, generation: 2, timeoutMs: 500 }, ctx);
+    expect(completed.status).toBe("completed");
+    expect(seen.at(-1)?.resume?.checkpoint).toMatchObject({
+      executionRunID: seen[0]?.executionRunID, childSessionID: created.sessionID, generation: 1,
+    });
     await runtime.close();
   });
 });
