@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { modelFacts } from "../src/models/catalog";
+import { modelFacts, type ModelId, type ModelModality } from "../src/models/catalog";
+import type { EffortLevel } from "../src/call-profile";
 import { OPENROUTER_MODELS } from "../src/providers/openrouter/openrouter_models";
 import { effectiveCard } from "../src/providers/seed";
 import { priceLabel } from "../src/pricing";
 import { isKnownTag } from "../src/tags";
-import type { ModelId } from "../src/models/catalog";
 import type { ProviderModel } from "../src/providers/seed";
 
 /**
@@ -15,7 +15,7 @@ import type { ProviderModel } from "../src/providers/seed";
  * `minimal` is legacy and not exposed, `none` is the thinking toggle, and a
  * model whose only control is a toggle stays fixed at its default (level 2).
  */
-const CARDS: readonly { ref: ModelId; context: number; maxOutput: number; efforts: readonly string[]; modalities: readonly string[] }[] = [
+const CARDS: readonly { ref: ModelId; context: number; maxOutput: number; efforts: readonly EffortLevel[]; modalities: readonly ModelModality[] }[] = [
   { ref: "nvidia/nemotron-3-ultra-550b-a55b:free", context: 1_000_000, maxOutput: 65_536, efforts: ["1", "2"], modalities: ["text"] },
   { ref: "baidu/ernie-5.5-flash-preview:free", context: 1_024_000, maxOutput: 921_600, efforts: ["0", "1", "2"], modalities: ["text"] },
   { ref: "nvidia/nemotron-3.5-super-vl:free", context: 1_000_000, maxOutput: 131_072, efforts: ["2"], modalities: ["text", "image", "video"] },

@@ -7,7 +7,7 @@
 import type { EffortLevel } from "../call-profile";
 import type { Tag } from "../tags";
 
-export type ModelModality = "text" | "image" | "audio";
+export type ModelModality = "text" | "image" | "audio" | "video" | "file";
 
 export interface ModelModalities {
   readonly input: readonly ModelModality[];
@@ -43,6 +43,61 @@ export const MODEL_FACTS = {
     context: 128000, maxOutput: 16384, reasoning: false, efforts: [], tools: true,
     modalities: { input: ["text", "image"], output: ["text"] },
     tags: ["writing-code", "tools", "fast"],
+  },
+  // OpenRouter preset (#753): the 5 free and 5 paid models that topped the
+  // 7-day ranking on 2026-12-01, confirmed against openrouter.ai/api/v1/models
+  // and the model pages. Effort levels use the ASTRO scale (low=0..max=4);
+  // `minimal` is legacy and not exposed, `none` stays the thinking toggle, and
+  // a toggle-only model stays fixed at its documented default (level 2).
+  "nvidia/nemotron-3-ultra-550b-a55b:free": {
+    context: 1000000, maxOutput: 65536, reasoning: true, efforts: ["1", "2"], tools: true,
+    modalities: { input: ["text"], output: ["text"] },
+    tags: ["tools", "reasoning", "long-context"],
+  },
+  "baidu/ernie-5.5-flash-preview:free": {
+    context: 1024000, maxOutput: 921600, reasoning: true, efforts: ["0", "1", "2"], tools: true,
+    modalities: { input: ["text"], output: ["text"] },
+    tags: ["writing-text", "tools", "reasoning", "long-context", "fast"],
+  },
+  "nvidia/nemotron-3.5-super-vl:free": {
+    context: 1000000, maxOutput: 131072, reasoning: true, efforts: ["2"], tools: true,
+    modalities: { input: ["text", "image", "video"], output: ["text"] },
+    tags: ["tools", "reasoning", "long-context", "vision"],
+  },
+  "particle-ai/particle-1:free": {
+    context: 1048576, maxOutput: 943718, reasoning: true, efforts: ["0", "1", "2", "3", "4"], tools: true,
+    modalities: { input: ["text", "image"], output: ["text"] },
+    tags: ["tools", "reasoning", "long-context", "vision"],
+  },
+  "nvidia/nemotron-3.5-lightning:free": {
+    context: 1000000, maxOutput: 65536, reasoning: true, efforts: ["2"], tools: true,
+    modalities: { input: ["text"], output: ["text"] },
+    tags: ["tools", "reasoning", "long-context", "fast"],
+  },
+  "deepseek/deepseek-v4.1-flash-1017": {
+    context: 1048576, maxOutput: 384000, reasoning: true, efforts: ["0", "2", "4"], tools: true,
+    modalities: { input: ["text", "image"], output: ["text"] },
+    tags: ["writing-code", "tools", "reasoning", "long-context", "vision"],
+  },
+  "deepseek/deepseek-v4.1-flash": {
+    context: 1048576, maxOutput: 943718, reasoning: true, efforts: ["0", "2", "4"], tools: true,
+    modalities: { input: ["text", "image"], output: ["text"] },
+    tags: ["writing-code", "tools", "reasoning", "long-context", "vision", "fast"],
+  },
+  "tencent/hy4-flash": {
+    context: 1048576, maxOutput: 65536, reasoning: true, efforts: ["2"], tools: true,
+    modalities: { input: ["text", "image"], output: ["text"] },
+    tags: ["tools", "reasoning", "long-context", "vision", "fast"],
+  },
+  "z-ai/glm-5.3-flash": {
+    context: 1048576, maxOutput: 131072, reasoning: true, efforts: ["0", "2", "4"], tools: true,
+    modalities: { input: ["text", "image", "video"], output: ["text"] },
+    tags: ["tools", "reasoning", "long-context", "vision"],
+  },
+  "openai/gpt-6-luna": {
+    context: 1050000, maxOutput: 128000, reasoning: true, efforts: ["0", "1", "2", "3", "4"], tools: true,
+    modalities: { input: ["text", "image", "file"], output: ["text"] },
+    tags: ["writing-code", "tools", "reasoning", "long-context", "vision"],
   },
 } as const satisfies Record<string, ModelFacts>;
 
