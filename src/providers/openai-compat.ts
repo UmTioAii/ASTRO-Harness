@@ -1,7 +1,7 @@
-import { isAbortError } from "../abort";
+import { isAbortError, throwIfAborted } from "../abort";
 import { applyCallToBody, type AppliedCallProfile, type CallConfig } from "../call-profile";
 import { attachCredentialIdentity } from "./attempt";
-import { DEFAULT_PROVIDER_TIMEOUT_MS, networkCall, type NetworkCall } from "./network";
+import { DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_PROVIDER_TIMEOUT_MS, UNREACHABLE_BACKOFF_MS, networkCall, unreachableCode, type NetworkCall } from "./network";
 import { RETRYABLE_CLASSES } from "./policy";
 import { redactSecrets } from "../sanitize-external";
 import { isRedirectRefusal } from "../url-safety";
@@ -12,6 +12,7 @@ import type {
   ErrorClass,
   FetchLike,
   Provider,
+  ProviderAttemptObserver,
   ToolCall,
 } from "./types";
 import { ProviderError, streamStarted } from "./types";
@@ -27,8 +28,10 @@ interface OpenAICompatProviderOptions {
   headers?: Record<string, string>;
   retry?: RetryOptions;
   fetchFn?: FetchLike;
-  /** Timeout de rede por tentativa; default `DEFAULT_PROVIDER_TIMEOUT_MS`. */
+  /** Conexão, request e cabeçalhos; sem streaming, o corpo inteiro. Default `DEFAULT_PROVIDER_TIMEOUT_MS`. */
   timeoutMs?: number;
+  /** Silêncio máximo entre chunks SSE, incluindo o primeiro. Default `DEFAULT_CHUNK_TIMEOUT_MS`. */
+  chunkTimeoutMs?: number;
   /** Teto total opcional de uma chamada com streaming; sem default = sem teto (#519). */
   streamTimeoutMs?: number;
   /** Nome do provider na config, usado só na mensagem do timeout (#475). */
@@ -41,11 +44,15 @@ interface OpenAICompatProviderOptions {
   sleepFn?: (ms: number) => Promise<void>;
   /** Opaque vault revision of the credential when vault-backed (PL-3). */
   credentialRevision?: string;
+  /** Observador de cada tentativa (audit `provider.attempt`); sem conteúdo de prompt (I-03). */
+  onAttempt?: ProviderAttemptObserver;
 }
 
 const DEFAULT_MAX_ATTEMPTS = 3;
 const MAX_ATTEMPTS_LIMIT = 3;
 const DEFAULT_WINDOW_MS = 60_000;
+/** Teto do `retry-after` do provider: um valor hostil não segura a chamada por horas. */
+export const MAX_RETRY_AFTER_MS = 15 * 60_000;
 export const BASE_BACKOFF_MS = 250;
 const MAX_BACKOFF_MS = 10_000;
 /** Fração de jitter aplicada ao backoff (0 = desligado). */
@@ -249,15 +256,16 @@ export function parseRetryAfter(value: string | null): number | undefined {
 export function retryDelayMs(
   attempt: number,
   retryAfterMs: number | undefined,
-  remainingMs: number,
+  maxDelayMs: number,
 ): number | null {
-  if (remainingMs <= 0) return null;
+  if (maxDelayMs <= 0) return null;
 
   const baseMs = Math.min(BASE_BACKOFF_MS * 2 ** (attempt - 1), MAX_BACKOFF_MS);
   const jitter = 1 + (Math.random() * 2 - 1) * BACKOFF_JITTER;
-  const delayMs = Math.max(baseMs * jitter, retryAfterMs ?? 0);
+  const floorMs = Math.min(retryAfterMs ?? 0, MAX_RETRY_AFTER_MS);
+  const delayMs = Math.max(baseMs * jitter, floorMs);
 
-  return delayMs > remainingMs ? null : delayMs;
+  return delayMs > maxDelayMs ? null : delayMs;
 }
 
 /**
@@ -275,9 +283,11 @@ export class OpenAICompatProvider implements Provider {
   private readonly call: CallConfig | undefined;
   private readonly reasoningDeclared: boolean;
   private readonly timeoutMs: number;
+  private readonly chunkTimeoutMs: number;
   private readonly streamTimeoutMs: number | undefined;
   private readonly providerName: string | undefined;
   private readonly sleepFn: (ms: number) => Promise<void>;
+  private readonly onAttempt: ProviderAttemptObserver | undefined;
 
   constructor(opts: OpenAICompatProviderOptions) {
     this.url = `${opts.baseUrl.replace(/\/+$/, "")}/chat/completions`;
@@ -286,9 +296,11 @@ export class OpenAICompatProvider implements Provider {
     this.call = opts.call;
     this.reasoningDeclared = opts.reasoning === true;
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
+    this.chunkTimeoutMs = opts.chunkTimeoutMs ?? DEFAULT_CHUNK_TIMEOUT_MS;
     this.streamTimeoutMs = opts.streamTimeoutMs;
     this.providerName = opts.providerName;
     this.sleepFn = opts.sleepFn ?? sleep;
+    this.onAttempt = opts.onAttempt;
 
     const headers = new Headers();
     for (const [name, value] of Object.entries(opts.headers ?? {})) {
@@ -315,24 +327,44 @@ export class OpenAICompatProvider implements Provider {
   }
 
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
-    const startedAt = Date.now();
-
     for (let attempt = 1; ; attempt++) {
+      const attemptStartedAt = Date.now();
       try {
-        return await this.request(req, signal);
+        const response = await this.request(req, signal);
+        this.onAttempt?.({ attempt, durationMs: Date.now() - attemptStartedAt, outcome: "ok" });
+        return response;
       } catch (error) {
         if (!(error instanceof ProviderError)) throw error;
+        this.onAttempt?.({
+          attempt,
+          durationMs: Date.now() - attemptStartedAt,
+          outcome: "error",
+          errorClass: error.errClass,
+          ...(error.phase === undefined ? {} : { phase: error.phase }),
+        });
         // Já emitimos token: repetir duplicaria o texto no painel.
         if (streamStarted.has(req)) throw error;
-        if (!RETRYABLE_CLASSES.has(error.errClass) || attempt >= this.maxAttempts) {
+        const retryable = RETRYABLE_CLASSES.has(error.errClass);
+        if (!retryable || attempt >= this.maxAttempts) {
+          // A camada de fallback não repete a chamada: o provider já esgotou as
+          // tentativas internas (sem isso seriam 3 × (1 + maxRetries) chamadas).
+          if (retryable) error.retryExhausted = true;
           throw error;
         }
 
-        const remainingMs = this.windowMs - (Date.now() - startedAt);
-        const delayMs = retryDelayMs(attempt, retryAfterMsByError.get(error), remainingMs);
-        if (delayMs === null) throw error;
+        // A janela limita a espera entre tentativas, não a duração de uma
+        // tentativa: um timeout de 300s não pode matar o retry seguinte.
+        const floorMs = Math.max(retryAfterMsByError.get(error) ?? 0, error.retryFloorMs ?? 0);
+        const delayMs = retryDelayMs(attempt, floorMs, this.windowMs);
+        if (delayMs === null) {
+          error.retryExhausted = true;
+          throw error;
+        }
 
         await this.sleepFn(delayMs);
+        // O backoff não é abortável: sem esta checagem o cancelamento só seria
+        // visto na próxima tentativa, até 10s depois (#717 review).
+        throwIfAborted(signal);
       }
     }
   }
@@ -340,10 +372,16 @@ export class OpenAICompatProvider implements Provider {
   private async request(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
     const { body, call } = this.bodyFor(req);
     // Timeout próprio por tentativa: um servidor pendurado não segura o run (I-09).
-    // Sem streaming ele limita a chamada inteira; com streaming limita só a
-    // inatividade, porque cada chunk reinicia o prazo (#475) — e o teto total
-    // opcional `streamTimeoutMs` nunca é reiniciado (#519).
-    const net = networkCall(signal, this.timeoutMs, req.onToken !== undefined ? this.streamTimeoutMs : undefined);
+    // `headersMs` cobre conexão, request, cabeçalhos e a resposta inteira quando não
+    // há streaming; com SSE, `headers()` troca a fase depois dos cabeçalhos e cada
+    // chunk reinicia `chunkMs` (#475). O teto opcional `streamTimeoutMs` nunca reinicia (#519).
+    const wantsStream = req.onToken !== undefined || req.onReasoningDelta !== undefined || req.onAnswerDelta !== undefined;
+    const net = networkCall(signal, {
+      headersMs: this.timeoutMs,
+      chunkMs: this.chunkTimeoutMs,
+      ...(wantsStream && this.streamTimeoutMs !== undefined ? { totalMs: this.streamTimeoutMs } : {}),
+    });
+    let headersArrived = false;
     try {
       let response: Response;
       try {
@@ -355,38 +393,39 @@ export class OpenAICompatProvider implements Provider {
           signal: net.signal,
         });
       } catch (error) {
-        throw this.networkError(error, signal, net, "falha de rede ao chamar o provider", "total");
+        throw this.networkError(error, signal, net, "falha de rede ao chamar o provider");
       }
+      headersArrived = true;
 
       if (!response.ok) {
         let text = "";
         try {
           text = await response.text();
-        } catch {
+        } catch (error) {
+          // Timeout próprio durante a leitura do corpo de erro vira network_timeout
+          // (como no codex); abort do caller segue cru; resto cai no status (#735).
+          const phase = net.ownTimeout(error) ?? net.timeoutPhase();
+          if (phase !== undefined) {
+            throw this.networkError(error, signal, net, "falha ao ler a resposta de erro do provider", response.status, true);
+          }
+          if (isAbortError(error, signal)) throw error;
           // corpo de erro ilegível: mensagem usa só o status
         }
         throw this.errorFromResponse(response, text);
       }
 
       const sse = (response.headers.get("content-type") ?? "").toLowerCase().includes("text/event-stream");
-      if (req.onToken !== undefined && sse) {
-        const activity = { chunks: 0 };
+      if (wantsStream && sse) {
+        // Só aqui o silêncio medido passa a ser entre chunks: sem SSE a resposta
+        // inteira continua sob `timeoutMs`, como antes (#717).
+        net.headers();
         try {
-          const streamed = await this.streamResponse(req, response, req.onToken, net, activity);
+          const streamed = await this.streamResponse(req, response, req.onToken, net);
           return { ...streamed, call };
         } catch (error) {
           // Erros já classificados do stream (ex.: frame de erro, corpo vazio) seguem como estão.
           if (error instanceof ProviderError) throw error;
-          // O timeout próprio vence sobre o abort do caller na mesma janela (#519).
-          const own = net.ownTimeout(error);
-          if (own === undefined && isAbortError(error, signal)) throw error;
-          if (own !== undefined || net.timedOut() || net.totalTimedOut()) {
-            // Sem chunk recebido, o prazo que estorou é de fato o total da chamada (#519).
-            const fallback = activity.chunks > 0 ? "idle" : "total";
-            throw this.networkError(error, signal, net, "falha ao ler o stream do provider", fallback);
-          }
-          // Drop no meio do stream (reset/fechamento): indisponibilidade, nunca cota.
-          throw this.networkError(error, signal, net, "falha ao ler o stream do provider", "idle");
+          throw this.networkError(error, signal, net, "falha ao ler o stream do provider");
         }
       }
 
@@ -394,7 +433,7 @@ export class OpenAICompatProvider implements Provider {
       try {
         text = await response.text();
       } catch (error) {
-        throw this.networkError(error, signal, net, "falha ao ler a resposta do provider", "total", response.status);
+        throw this.networkError(error, signal, net, "falha ao ler a resposta do provider", response.status, headersArrived);
       }
 
       return { ...parseCompletion(text, this.reasoningDeclared), call };
@@ -405,45 +444,55 @@ export class OpenAICompatProvider implements Provider {
 
   /**
    * Classifica falha de rede: cancelamento do run, timeout próprio ou outage (I-09).
-   * `fallback` diz qual prazo rotula o timer de inatividade quando o erro não é
-   * identificável: o total da chamada ou a inatividade do stream (#475, #519).
+   * A fase vem do timer que disparou — cabeçalhos, chunk ou teto total —, então a
+   * mensagem nomeia o prazo e o knob certos, sem inferir pelo número de chunks.
    */
   private networkError(
     error: unknown,
     caller: AbortSignal | undefined,
     net: NetworkCall,
     label: string,
-    fallback: "idle" | "total",
     status?: number,
+    headersArrived = false,
   ): unknown {
-    const own = net.ownTimeout(error);
-    // O timer próprio disparou com esse erro: é network_timeout mesmo se o caller
-    // também tiver abortado na mesma janela (#519).
-    if (own === undefined && isAbortError(error, caller)) return error;
-    if (own === undefined && isRedirectRefusal(error)) {
+    // O timer próprio que disparou vence sobre o abort do caller: um AbortError
+    // embrulhado pelo runtime não pode virar cancelamento (#519, review B).
+    const phase = net.ownTimeout(error) ?? net.timeoutPhase();
+    if (phase === undefined && isAbortError(error, caller)) return error;
+    if (phase === undefined && isRedirectRefusal(error)) {
       return new ProviderError(
         "invalid_request",
         `${label}: redirect recusado; configure uma URL final (sem redirect) em baseUrl`,
         status,
       );
     }
-    const kind: "idle" | "total" | "streamTotal" | undefined =
-      own === "total" || (own === undefined && net.totalTimedOut())
-        ? "streamTotal"
-        : own === "idle" || net.timedOut()
-          ? fallback
-          : undefined;
-    if (kind !== undefined) {
+    if (phase !== undefined) {
       const name = this.providerName ?? "<name>";
-      const limit = kind === "streamTotal"
+      const limit = phase === "total"
         ? `stream durou mais de ${this.streamTimeoutMs}ms (timeout total do stream)`
-        : kind === "idle"
-          ? `parado por ${this.timeoutMs}ms (timeout de inatividade)`
-          : `sem resposta em ${this.timeoutMs}ms (timeout total da chamada)`;
-      const hint = kind === "streamTotal"
+        : phase === "headers"
+          ? headersArrived
+            ? `resposta incompleta em ${this.timeoutMs}ms (timeout total da chamada)`
+            : `sem resposta em ${this.timeoutMs}ms (timeout de cabeçalhos)`
+          : `parado por ${this.chunkTimeoutMs}ms (timeout de inatividade)`;
+      const hint = phase === "total"
         ? `ajuste providers.${name}.streamTimeoutMs`
-        : `aumente providers.${name}.timeoutMs ou reduza o request`;
-      return new ProviderError("network_timeout", `${label}: ${limit}; ${hint}`, status);
+        : phase === "headers"
+          ? `aumente providers.${name}.timeoutMs ou reduza o request (/compact)`
+          : `ajuste providers.${name}.chunkTimeoutMs ou reduza o request (/compact)`;
+      const timeoutError = new ProviderError("network_timeout", `${label}: ${limit}; ${hint}`, status);
+      timeoutError.phase = phase;
+      return timeoutError;
+    }
+    const unreachable = unreachableCode(error);
+    if (unreachable !== undefined) {
+      const networkFailure = new ProviderError(
+        "outage",
+        `${label}: rede inalcançável (${unreachable}); verifique DNS e conectividade`,
+        status,
+      );
+      networkFailure.retryFloorMs = UNREACHABLE_BACKOFF_MS;
+      return networkFailure;
     }
     return new ProviderError("outage", `${label}: ${this.describe(error)}`, status);
   }
@@ -451,15 +500,13 @@ export class OpenAICompatProvider implements Provider {
   /**
    * Lê SSE (`data: {...}`) e entrega cada delta; devolve a resposta consolidada.
    * Cada chunk recebido reinicia o prazo do `net`: o timeout do stream mede
-   * inatividade, não a duração total (#475). `activity.chunks` conta os chunks
-   * para rotular o timeout antes do primeiro chunk como total (#519).
+   * inatividade, não a duração total (#475).
    */
   private async streamResponse(
     req: CompletionRequest,
     response: Response,
-    onToken: (text: string) => void,
+    onToken: ((text: string) => void) | undefined,
     net: NetworkCall,
-    activity: { chunks: number },
   ): Promise<CompletionResponse> {
     if (response.body === null) {
       throw new ProviderError("outage", "resposta sem corpo para streaming", response.status);
@@ -509,12 +556,18 @@ export class OpenAICompatProvider implements Provider {
           throw new ProviderError(classifyStreamError(payload.error, raw), `stream do provider: ${detail}`);
         }
         const delta = payload.choices?.[0]?.delta;
-        // Reasoning never reaches `onToken`: the answer stream stays the only text sink.
-        if (this.reasoningDeclared && typeof delta?.reasoning_content === "string") reasoning += delta.reasoning_content;
+        // Reasoning never reaches `onToken` (#679): it streams through its own live sink.
+        if (this.reasoningDeclared && typeof delta?.reasoning_content === "string") {
+          reasoning += delta.reasoning_content;
+          req.onReasoningDelta?.(delta.reasoning_content);
+        }
         if (typeof delta?.content === "string" && delta.content !== "") {
           content += delta.content;
           streamStarted.add(req);
-          onToken(delta.content);
+          onToken?.(delta.content);
+          // Live answer channel (#729): same chunk, second consumer. Neither call sees the
+          // other's state, and the turn stream sanitizes before it emits.
+          req.onAnswerDelta?.(delta.content);
         }
         for (const call of delta?.tool_calls ?? []) {
           // Prioriza o id; sem id, index; sem ambos, ordem de chegada (ou a única call aberta).
@@ -550,7 +603,6 @@ export class OpenAICompatProvider implements Provider {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      activity.chunks++;
       net.reset();
       buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
       for (;;) {
@@ -591,7 +643,7 @@ export class OpenAICompatProvider implements Provider {
         },
       }));
     }
-    if (req.onToken !== undefined) {
+    if (req.onToken !== undefined || req.onReasoningDelta !== undefined || req.onAnswerDelta !== undefined) {
       body.stream = true;
       body.stream_options = { include_usage: true };
     }

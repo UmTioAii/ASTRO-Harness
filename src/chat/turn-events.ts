@@ -1,5 +1,5 @@
 /** Live turn events (#600): a causal, sanitized stream; the observer never changes the outcome. */
-import { sanitizeBlockText, sanitizePromptText } from "../sanitize-external";
+import { sanitizeBlockText, sanitizePromptText, secretHoldbackIndex } from "../sanitize-external";
 
 export interface TurnUsage {
   inputTokens: number;
@@ -11,6 +11,8 @@ export type TurnStatus = "done" | "failed" | "cancelled";
 export type TurnEvent =
   | { kind: "round.start"; turnId: string; roundIndex: number; at: string }
   | { kind: "reasoning"; turnId: string; text: string; at: string }
+  | { kind: "reasoning.delta"; turnId: string; text: string; at: string }
+  | { kind: "answer.delta"; turnId: string; text: string; at: string }
   | { kind: "tool.start"; turnId: string; callId: string; name: string; arguments: string; at: string }
   | { kind: "tool.end"; turnId: string; callId: string; isError: boolean; durationMs: number; resultKey: string; at: string }
   | { kind: "turn.end"; turnId: string; status: TurnStatus; usage: TurnUsage; at: string };
@@ -25,6 +27,12 @@ export const MAX_TURN_ARGUMENT_CHARS = 2048;
  * multi-megabyte block is cut with a marker instead of being retained whole.
  */
 export const MAX_REASONING_CHARS = 16_000;
+
+/**
+ * Cap of the live answer stream: the committed answer is stored by the session, so the
+ * event stream only needs enough tail to render while the turn is running.
+ */
+export const MAX_ANSWER_CHARS = 64_000;
 
 /** Sanitiza e limita os argumentos antes de qualquer observador (I-03). */
 export function sanitizeTurnArguments(argumentsJson: string): string {
@@ -70,6 +78,12 @@ export class TurnEventStream {
   #open = new Map<string, number>();
   #earlyEnds = new Map<string, PendingEnd>();
   #closed = false;
+  #reasoningRaw = "";
+  #reasoningEmitted = "";
+  #reasoningCapped = false;
+  #answerRaw = "";
+  #answerEmitted = "";
+  #answerCapped = false;
 
   constructor(opts: TurnEventStreamOptions) {
     this.#turnId = opts.turnId;
@@ -78,6 +92,14 @@ export class TurnEventStream {
   }
 
   roundStart(roundIndex: number): void {
+    // A new completion starts a fresh reasoning buffer (#679).
+    this.#reasoningRaw = "";
+    this.#reasoningEmitted = "";
+    this.#reasoningCapped = false;
+    // The answer restarts too: one live answer per completion (#729).
+    this.#answerRaw = "";
+    this.#answerEmitted = "";
+    this.#answerCapped = false;
     if (this.#closed || this.#observer === undefined) return;
     this.#deliver({ kind: "round.start", turnId: this.#turnId, roundIndex, at: this.#at() });
   }
@@ -88,6 +110,83 @@ export class TurnEventStream {
     const clean = sanitizeReasoningText(text);
     if (clean.trim() === "") return;
     this.#deliver({ kind: "reasoning", turnId: this.#turnId, text: clean, at: this.#at() });
+  }
+
+  /**
+   * Live reasoning chunk (#679): the raw buffer is sanitized as a whole (a secret
+   * may span chunks) and only the new sanitized tail is emitted, holding back any
+   * tail that could still grow into a secret (`secretHoldbackIndex`, I-03).
+   */
+  reasoningDelta(raw: string): void {
+    if (this.#closed || this.#observer === undefined || this.#reasoningCapped) return;
+    // Bound memory without inventing a cap boundary inside a possible secret:
+    // the raw buffer freezes at 2x the cap and the sanitized/emitted side is
+    // capped below, after whole-buffer redaction (I-03).
+    const rawChars = Array.from(this.#reasoningRaw);
+    const rawRoom = MAX_REASONING_CHARS * 2 - rawChars.length;
+    if (rawRoom > 0) this.#reasoningRaw += Array.from(raw).slice(0, rawRoom).join("");
+    const clean = sanitizeBlockText(this.#reasoningRaw);
+    if (clean.trim() === "") return;
+    const emittable = clean.slice(0, secretHoldbackIndex(clean));
+    // The emitted prefix is always a prefix of the sanitized buffer; if the
+    // invariant ever broke (redaction rewrote earlier text), skip instead of
+    // re-emitting or leaking.
+    if (!emittable.startsWith(this.#reasoningEmitted)) return;
+    const remaining = emittable.slice(this.#reasoningEmitted.length);
+    if (remaining === "") return;
+    const emittedChars = Array.from(this.#reasoningEmitted);
+    const emitRoom = MAX_REASONING_CHARS - emittedChars.length;
+    if (emitRoom <= 0) {
+      this.#reasoningCapped = true;
+      return;
+    }
+    const remainingChars = Array.from(remaining);
+    let tail: string;
+    if (remainingChars.length >= emitRoom) {
+      tail = `${remainingChars.slice(0, emitRoom - 1).join("")}…`;
+      this.#reasoningCapped = true;
+    } else {
+      tail = remaining;
+    }
+    this.#reasoningEmitted += tail;
+    this.#deliver({ kind: "reasoning.delta", turnId: this.#turnId, text: tail, at: this.#at() });
+  }
+
+  /**
+   * Live answer chunk (#729): the raw buffer is sanitized as a whole and only the new
+   * sanitized tail is emitted, holding back any tail that could still grow into a secret
+   * (`secretHoldbackIndex`, I-03). Same contract as `reasoningDelta`, so the streaming
+   * answer never appears twice: the timeline is its only renderer.
+   */
+  answerDelta(raw: string): void {
+    if (this.#closed || this.#observer === undefined || this.#answerCapped) return;
+    const rawChars = Array.from(this.#answerRaw);
+    const rawRoom = MAX_ANSWER_CHARS * 2 - rawChars.length;
+    if (rawRoom > 0) this.#answerRaw += Array.from(raw).slice(0, rawRoom).join("");
+    const clean = sanitizeBlockText(this.#answerRaw);
+    if (clean.trim() === "") return;
+    const emittable = clean.slice(0, secretHoldbackIndex(clean));
+    // The emitted prefix is always a prefix of the sanitized buffer; if redaction ever
+    // rewrote earlier text, skip instead of re-emitting or leaking.
+    if (!emittable.startsWith(this.#answerEmitted)) return;
+    const remaining = emittable.slice(this.#answerEmitted.length);
+    if (remaining === "") return;
+    const emittedChars = Array.from(this.#answerEmitted);
+    const emitRoom = MAX_ANSWER_CHARS - emittedChars.length;
+    if (emitRoom <= 0) {
+      this.#answerCapped = true;
+      return;
+    }
+    const remainingChars = Array.from(remaining);
+    let tail: string;
+    if (remainingChars.length >= emitRoom) {
+      tail = `${remainingChars.slice(0, emitRoom - 1).join("")}…`;
+      this.#answerCapped = true;
+    } else {
+      tail = remaining;
+    }
+    this.#answerEmitted += tail;
+    this.#deliver({ kind: "answer.delta", turnId: this.#turnId, text: tail, at: this.#at() });
   }
 
   toolStart(callId: string, name: string, argumentsJson: string): void {

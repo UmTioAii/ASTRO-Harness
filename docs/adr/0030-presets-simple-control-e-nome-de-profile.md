@@ -1,45 +1,45 @@
-# ADR-0030: presets Simple/Control e a fronteira entre `profile` e `preset`
+# ADR-0030: Simple/Control presets and the `profile` vs `preset` boundary
 
-- Status: aceita; turn/preset clauses partially superseded by ADR-0033 (#594)
-- Data: 2026-11-20
+- Status: accepted; turn/preset clauses partially superseded by ADR-0033 (#594)
+- Date: 2026-11-20
 - Issue: #478
-- Decisões relacionadas: D-07, D-24, D-28, D-31, ADR-0007, ADR-0014, ADR-0029
+- Related decisions: D-07, D-24, D-28, D-31, ADR-0007, ADR-0014, ADR-0029
 
-## Contexto
+## Context
 
-`profile` e `preset` nomeavam coisas diferentes sem fronteira registrada: o ADR-0007 usa `profile` para o pool declarativo de modelos por agent, e `preset` entrou em #515 para a forma da config sem ADR próprio. Sem essa fronteira, "perfil" também é lido como o perfil de provider (D-21) e como o perfil de chamada (ADR-0012), e o limite de trabalho foi unificado: `run.maxTurns` foi removido e `agent.maxSteps` passou a ser o único limite (#545).
+`profile` and `preset` named different things with no recorded boundary: ADR-0007 uses `profile` for the declarative per-agent model pool, and `preset` entered in #515 for the config's shape without its own ADR. Without that boundary, "perfil" is also read as the provider profile (D-21) and as the call profile (ADR-0012), and the work limit was unified: `run.maxTurns` was removed and `agent.maxSteps` became the only limit (#545).
 
-## Decisão
+## Decision
 
-`preset` é a forma da config: `simple` ou `control` (`src/core/config.ts`). `simple` fixa o teto do limite de trabalho em 500 passos por tarefa (#515) e recusa `agent.maxSteps` ou `agents.<nome>.maxSteps` acima disso, mantendo valores menores vindos de outra camada; `control` expõe `agent.maxSteps`, `agents.<nome>.maxSteps`, `agents.maxActive`, `spawn.maxActive`, `team.sessionBudgetUsd` e `team.weekBudgetUsd` (#552). O default é `control` (`DEFAULT_PRESET`); sem `agent.maxSteps`, os dois presets começam em 500 (`BASELINE_MAX_STEPS`). `preset` desconhecido falha, não cai no default.
+`preset` is the config's shape: `simple` or `control` (`src/core/config.ts`). `simple` caps the work limit at 500 steps per task (#515) and refuses `agent.maxSteps` or `agents.<name>.maxSteps` above that, keeping smaller values coming from another layer; `control` exposes `agent.maxSteps`, `agents.<name>.maxSteps`, `agents.maxActive`, `spawn.maxActive`, `team.sessionBudgetUsd` and `team.weekBudgetUsd` (#552). The default is `control` (`DEFAULT_PRESET`); without `agent.maxSteps`, both presets start at 500 (`BASELINE_MAX_STEPS`). An unknown `preset` fails, it does not fall back to the default.
 
-`profile` é a entrada do `modelPool` (ADR-0007): escolhe o modelo, as `capabilities` exigidas e o `fallback` por agent. Regra de uma linha: **`profile` escolhe o modelo; `preset` escolhe o formato da config.**
+`profile` is the `modelPool` entry (ADR-0007): it chooses the model, the required `capabilities` and the `fallback` per agent. One-line rule: **`profile` chooses the model; `preset` chooses the config's shape.**
 
-Defaults e dono de cada ajuste. O preset só decide o limite de trabalho e os knobs exclusivos do `control`; o resto tem dono próprio (D-24, I-17):
+Defaults and the owner of each knob. The preset only decides the work limit and the `control`-exclusive knobs; everything else has its own owner (D-24, I-17):
 
-| Ajuste | `simple` | `control` |
+| Setting | `simple` | `control` |
 |---|---|---|
-| `agent.maxSteps` | teto 500 (#515) | declarado; 500 quando omitido |
-| `permissions.mode` | `ask` (default, fora do preset) | `ask` (default, fora do preset) |
-| limite de turnos | não existe | não existe |
-| `budget` | ausente = sem camada | ausente = sem camada |
+| `agent.maxSteps` | cap 500 (#515) | declared; 500 when omitted |
+| `permissions.mode` | `ask` (default, outside the preset) | `ask` (default, outside the preset) |
+| turn limit | does not exist | does not exist |
+| `budget` | absent = no layer | absent = no layer |
 
-O preset não altera a superfície de tools (D-07) nem o perfil de permissão do agent (D-28): decide só limites.
+The preset does not alter the tools surface (D-07) or the agent's permission profile (D-28): it decides only limits.
 
-Turno não é limite: `run.maxTurns` não existe (#545, ADR-0014); turno é a unidade de interação da interface e do `/usage`, e o trabalho é limitado por `agent.maxSteps`.
+A turn is not a limit: `run.maxTurns` does not exist (#545, ADR-0014); a turn is the interaction unit of the UI and of `/usage`, and work is limited by `agent.maxSteps`.
 
-No `/config`, `simple` deixa os knobs de controle read-only (`agent.maxSteps`, `team.sessionBudgetUsd` e `team.weekBudgetUsd`): a gravação é recusada com a instrução de usar `"preset": "control"` (`src/core/config-edit.ts`, D-31). O teto global de passos continua valendo e o projeto só estreita (ADR-0029). `team.sessionBudgetUsd` e `team.weekBudgetUsd` declarados em qualquer camada exigem `control`: com `simple`, o valor mesclado falha no load. Um `agent.maxSteps` global acima de 500 também falha em `simple`; o projeto reafirma um valor de até 500 ou usa `control`. `permissions.mode` segue editável nos dois presets.
+In `/config`, `simple` makes the control knobs read-only (`agent.maxSteps`, `team.sessionBudgetUsd` and `team.weekBudgetUsd`): saving is refused with the instruction to use `"preset": "control"` (`src/core/config-edit.ts`, D-31). The global step cap still applies and the project only narrows it (ADR-0029). `team.sessionBudgetUsd` and `team.weekBudgetUsd` declared in any layer require `control`: with `simple`, the merged value fails at load. A global `agent.maxSteps` above 500 also fails in `simple`; the project re-asserts a value up to 500 or uses `control`. `permissions.mode` stays editable in both presets.
 
-## Consequências
+## Consequences
 
-- Ganho: um nome por conceito e um dono por knob; o projeto reduz o teto, mas não amplia a política global (ADR-0029).
-- Custo: `simple` não sobe o teto; acima de 500 exige `control` no projeto e o teto declarado na camada global, porque o projeto só estreita (ADR-0029).
-- Follow-up de vocabulário, sem mudança de código: `docs/providers.md` e `docs/config-parity.md` chamam de "perfil" a entrada do store de provider (D-21) e o ADR-0012 chama de "call profile" o esforço/thinking do modelo. São conceitos distintos do `profile` do pool; os nomes ficam, a distinção passa a ser esta.
-- Invariantes afetados: nenhum. O preset só decide o teto de passos; não toca a allowlist (I-01), o confinamento de caminho (I-11), o custo (I-17), o modo/aprovação (D-24) nem o perfil de permissão do agent (D-28).
+- Gain: one name per concept and one owner per knob; the project narrows the cap but does not widen the global policy (ADR-0029).
+- Cost: `simple` cannot raise the cap; above 500 it requires `control` in the project and the cap declared in the global layer, because the project only narrows (ADR-0029).
+- Vocabulary follow-up, no code change: `docs/providers.md` and `docs/config-parity.md` call the provider-store entry "perfil" (D-21) and ADR-0012 calls the model's effort/thinking "call profile". They are concepts distinct from the pool's `profile`; the names stay, the distinction is now this one.
+- Invariants affected: none. The preset only decides the step cap; it does not touch the allowlist (I-01), path confinement (I-11), cost (I-17), mode/approval (D-24) or the agent's permission profile (D-28).
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- Knob `mode` separado de `preset`: dois nomes para a mesma escolha e precedência ambígua.
-- `preset` com limite de turnos: turno não é orçamento de trabalho (#545); reintroduz a ambiguidade removida.
-- `permissions.mode` variando por preset: o modo é decisão de risco do usuário (D-24, D-28), não atalho de preset.
-- Preset inferido do formato da config: silencioso; explícito falha cedo em valor inválido.
+- A `mode` knob separate from `preset`: two names for the same choice and ambiguous precedence.
+- `preset` with a turn limit: a turn is not a work budget (#545); reintroduces the removed ambiguity.
+- `permissions.mode` varying by preset: the mode is the user's risk decision (D-24, D-28), not a preset shortcut.
+- Preset inferred from the config's shape: silent; explicit fails early on an invalid value.

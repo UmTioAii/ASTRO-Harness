@@ -188,7 +188,12 @@ describe("PL-7 (#668): served models de completions primárias", () => {
         ? resp({ content: "resumo", provider: "pa", model: "sum-1" })
         : resp({ content: "ok", provider: "pa", model: "a1" }),
     };
-    compacting.opts.compaction = { buffer: null, summaryModel: "sum-1" };
+    // CMP-13: the dedicated summary model is resolved through the registry by
+    // `provider/id`; the same provider keeps the active provider instance.
+    compacting.opts.resolveModel = (ref) => ref === "pa/sum-1"
+      ? { provider: "pa", id: "sum-1", tags: ["fast"], context: 8_000, status: "active" }
+      : undefined;
+    compacting.opts.compaction = { buffer: null, summaryModel: "pa/sum-1" };
     compacting.opts.history = [
       { role: "user", content: "a".repeat(40_000) },
       { role: "assistant", content: "b".repeat(40_000) },

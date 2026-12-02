@@ -102,7 +102,7 @@ test("same-provider retries reuse their attempt", async () => {
     expect(pair).toEqual(["http://127.0.0.1:9/v1/chat/completions", "Bearer k-one"]);
   }
 
-  // (b) outer C6 retries: the vault rotates during the backoff; the
+  // (b) same logical call: the vault rotates during the backoff; the
   // destination is captured once and every retry reuses endpoint + credential.
   const vdir = mkdtempSync(join(tmpdir(), "astro-attempt-c6-"));
   const vpath = join(vdir, "vault.json");
@@ -133,7 +133,7 @@ test("same-provider retries reuse their attempt", async () => {
               if (c6Calls === 2) return rateLimited();
               return okJson(completion);
             },
-            retry: { maxAttempts: 1, windowMs: 60_000 },
+            retry: { maxAttempts: 3, windowMs: 60_000 },
           });
         },
       },
@@ -143,7 +143,7 @@ test("same-provider retries reuse their attempt", async () => {
   });
   expect((await fb.complete(req)).provider).toBe("a");
   expect(creates).toBe(1); // one capture per destination for the whole logical call
-  expect(c6Calls).toBe(3); // 1 + 2 C6 retries on the same captured adapter
+  expect(c6Calls).toBe(3); // every retry of the same logical call reuses the captured adapter
   for (const pair of seenC6) {
     expect(pair).toEqual(["http://127.0.0.1:9/v1/chat/completions", "Bearer vault-one"]);
   }

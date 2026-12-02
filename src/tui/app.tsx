@@ -10,19 +10,20 @@ import type { CommandState, Entry } from "./commands";
 import { COMMANDS, completionItems, suggestionWindow } from "./editor";
 import type { ApprovalBridge, ApprovalQuestion } from "./approvals";
 import type { ShellRunner } from "./shell";
-import { budgetColor, footerBase, footerModel, modeColor, packageVersion } from "./footer";
+import { budgetColor, footerBase, footerModel, modeBanner, modeColor, packageVersion } from "./footer";
 import { appendLog, laneLine, sessionHeaderLine, tailLog } from "./log";
 import { errorLine } from "./error-hint";
 import { indexFiles } from "./files";
 import { providerHealth } from "./health";
-import { loadTuiConfig, saveTuiConfig, getThemeColors, type Theme } from "./theme";
+import { loadTuiConfig, saveTuiConfig, getThemeColors, type Theme, type TimelineVerbosity } from "./theme";
 import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, toastLine, type Toast } from "./toasts";
 import { STREAM_THROTTLE_MS } from "./stream";
 import { budgetSegment } from "../chat/usage";
 import { HISTORY_LIMIT, visibleWindow } from "./history";
-import { renderTimelineZones, type TimelineView } from "./timeline";
+import { COMPOSER_ROWS, approvalRows, estimateRows, liveAreaBudget } from "./viewport";
+import { renderTimelineZones, type TimelineState, type TimelineView } from "./timeline";
 import { TimelineZone } from "./timeline-zones";
-import { EntryLine, messageOf, statusOf, type Status } from "./entries";
+import { EntryLine, entryTextOf, messageOf, statusOf, type Status } from "./entries";
 import { renderScreen } from "./screens";
 import { useTurn } from "./turn";
 import { useTuiKeys } from "./keys";
@@ -52,10 +53,11 @@ export interface TuiAppProps {
   discardSecret?: (ref: string) => void;
 }
 
-const WELCOME = "astro · /help para comandos · /exit para sair";
+/** The identity row. Exported so a width guard can name the one row <Static> prints before a resize. */
+export const WELCOME = "astro · /help para comandos · /exit para sair";
 
 export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, manager, onExit, toastTtlMs = TOAST_TTL_MS, streamThrottleMs = STREAM_THROTTLE_MS, historyLimit = HISTORY_LIMIT, saveSecret, discardSecret, onTimelineEntry }: TuiAppProps): ReactElement {
-  const { columns } = useWindowSize();
+  const { columns, rows } = useWindowSize();
   const width = columns !== undefined && columns > 0 ? columns : 80;
   const [entries, setEntries] = useState<Entry[]>([{ kind: "info", text: WELCOME }]);
   /** Session state appears once per session (#480): only marked entries dedupe. */
@@ -80,11 +82,18 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   };
   const [initialConfig] = useState(() => loadTuiConfig(cwd));
   const [theme, setTheme] = useState<Theme>(initialConfig.theme);
+  /** Runtime timeline verbosity (#679); `/timeline` switches and persists it. */
+  const [verbosity, setVerbosity] = useState<TimelineVerbosity>(initialConfig.verbosity ?? "standard");
   const colors = getThemeColors(theme);
   const persistTheme = (next: Theme): void => {
     // persist before applying: a write failure never leaves the TUI in a theme that does not survive a restart
     saveTuiConfig(cwd, { theme: next });
     setTheme(next);
+  };
+  const persistVerbosity = (next: TimelineVerbosity): void => {
+    // same order as the theme: persist first, then apply the live state
+    saveTuiConfig(cwd, { verbosity: next });
+    setVerbosity(next);
   };
   const [status, setStatus] = useState<Status>(() => statusOf(session.snapshot()));
   const syncStatus = (): void => setStatus(statusOf(session.snapshot()));
@@ -215,6 +224,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
     commandState,
     theme,
     setTheme: persistTheme,
+    verbosity,
+    setVerbosity: persistVerbosity,
     refreshHealth: () => { void refreshHealth(); },
     logSessionHeader,
     openLog: (n) => setLogScreen(n === undefined ? {} : { n }),
@@ -262,6 +273,25 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
     cwd,
     setFiles,
   });
+
+  // The activity line prices the pre-answer phase (#729): the renderer holds no clock, so
+  // the app ticks once a second while a turn is live. Resolution is one second. These hooks
+  // sit below `const turn` and above the `screenView` return: above it, `turn` does not exist
+  // yet, and below it the hook order breaks whenever a modal renders first.
+  const [clockTick, setClockTick] = useState(0);
+  const [pricedTurn, setPricedTurn] = useState<typeof turn.liveTimeline>(undefined);
+  // A new turn is a new price. Adjusting the state during render, not inside an effect, is
+  // what keeps the *first* frame of the turn correct: an effect runs after that frame has
+  // already committed, so the user would see one flash of the previous turn's seconds.
+  if (turn.busy && turn.liveTimeline !== undefined && pricedTurn !== turn.liveTimeline) {
+    setPricedTurn(turn.liveTimeline);
+    setClockTick(0);
+  }
+  useEffect(() => {
+    if (!turn.busy) return;
+    const id = setInterval(() => setClockTick((tick) => tick + 1), 1000);
+    return () => clearInterval(id);
+  }, [turn.busy]);
 
   const screenView = renderScreen(
     {
@@ -314,9 +344,41 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   // Four TUIX zones (#635): the components only render `renderTimelineZones` lines.
   const timelineStatus = { model: status.model, mode, costUsd: status.costUsd };
   const timelineExpanded: TimelineView["expanded"] = { tools: turn.toolsExpanded, reasoning: turn.reasoningExpanded };
-  const liveView = turn.liveTimeline?.view({ kind: "done" }, timelineStatus, timelineExpanded);
+  // Zone 2 is one line (#729): `▸ thinking` before the turn produces content, `▸ responding`
+  // while the answer streams. Both live in the timeline, never in a separate box.
+  const liveState: TimelineState = !turn.busy
+    ? { kind: "done" }
+    : turn.liveTimeline !== undefined && turn.liveTimeline.turn.entries.length > 0
+      ? { kind: "streaming", partial: "" }
+      : { kind: "thinking", elapsedMs: clockTick * 1000 };
+  const liveView = turn.liveTimeline?.view(liveState, timelineStatus, timelineExpanded);
+  const liveViewWithVerbosity = liveView === undefined ? undefined : { ...liveView, verbosity };
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";
   const inputLines = input.split("\n");
+  // Live-area cap (#726): the body never grows past the rows left after the chrome this
+  // component really draws. Each term is priced in rows, not in entries: the composer grows
+  // with the input, the completions and an approval, the status line wraps on a long path, the
+  // committed `<Static>` scrollback is measured as the rows it draws, and the thinking box is
+  // drawn on every busy turn whether or not its body shows.
+  const statusText = [
+    footerModel(status.model),
+    footerBase({ place, tokensIn: status.tokensIn, tokensOut: status.tokensOut, costUsd: status.costUsd }),
+    ...(budget === undefined ? [] : [budgetSegment(budget)]),
+    `modo: ${mode}`,
+  ].join(" · ");
+  // Each committed entry text, as `EntryLine` prints it: the model counts the rows those lines
+  // occupy, not the number of entries (a timeline entry is a whole turn).
+  const staticText = entries.map((entry) => entryTextOf(entry, timelineExpanded, verbosity));
+  const liveRows = liveAreaBudget(rows, {
+    composerLines: question === undefined
+      ? COMPOSER_ROWS + Math.max(0, inputLines.length - 1) + suggestions.length
+      : approvalRows(question.text, width, question.diff !== undefined),
+    statusLines: estimateRows(statusText, width),
+    toastLines: toasts.reduce((total, toast) => total + estimateRows(toastLine(toast), width), 0),
+    extraLines: staticText.reduce((total, text) => total + estimateRows(text, width), 0)
+      + (turn.queued > 0 ? 1 : 0)
+      + (hiddenEntries > 0 ? 1 : 0),
+  });
   return (
     <Box flexDirection="column">
       {turn.liveTimeline === undefined && entries.every((entry) => entry.kind === "info")
@@ -324,26 +386,19 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
         : null}
       {hiddenEntries > 0 ? <Text dimColor>{`… ${hiddenEntries} mensagens anteriores`}</Text> : null}
       <Static items={entries}>
-        {(entry, index) => <EntryLine key={index} entry={entry} colors={colors} expanded={timelineExpanded} />}
+        {(entry, index) => <EntryLine key={index} entry={entry} colors={colors} expanded={timelineExpanded} verbosity={verbosity} />}
       </Static>
-      {liveView === undefined ? null : <TimelineZone view={liveView} width={width} zone="timeline" />}
-      {turn.busy ? (
-        // Thinking block (#560): label with the partial stream, collapsible with ctrl+t
-        <Box flexDirection="column" borderStyle="round" borderColor={colors.warning} paddingX={1}>
-          <Text color={colors.warning}>
-            {turn.thinkingCollapsed
-              ? "pensando… recolhido (ctrl+t mostra)"
-              : "pensando…"}
-          </Text>
-          {turn.thinkingCollapsed || turn.partial === undefined ? null : <Text>{sanitizeBlockText(turn.partial)}</Text>}
-        </Box>
-      ) : null}
+      {liveViewWithVerbosity === undefined ? null : <TimelineZone view={liveViewWithVerbosity} width={width} zone="timeline" maxLiveRows={liveRows} />}
       {toasts.map((toast) => (
         <Text key={toast.id} color={toast.kind === "error" ? colors.error : toast.kind === "warning" ? colors.warning : colors.accent}>
           {toastLine(toast)}
         </Text>
       ))}
       {turn.queued > 0 ? <Text color={colors.warning}>{`fila: ${turn.queued} na fila (enviada ao fim do turno)`}</Text> : null}
+      {modeBanner(mode) === undefined ? null : (
+        // Persistent alert banner (#270, #714): the risk stays visible while bypass is on.
+        <Text color={modeColor(mode, colors)}>{modeBanner(mode)}</Text>
+      )}
       <Composer
         colors={colors}
         mode={mode}

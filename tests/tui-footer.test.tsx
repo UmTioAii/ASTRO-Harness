@@ -3,7 +3,7 @@ import { render } from "ink-testing-library";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { budgetColor, footerBase, modeColor, packageVersion } from "../src/tui/footer";
+import { budgetColor, footerBase, modeBanner, modeColor, packageVersion } from "../src/tui/footer";
 import { TuiApp } from "../src/tui/app";
 import { getThemeColors } from "../src/tui/theme";
 import { waitFor } from "./helpers/wait";
@@ -28,6 +28,15 @@ test("modeColor: só bypass usa cor de alerta (#270)", () => {
   expect(modeColor("allow-edits", colors)).toBeUndefined();
   expect(modeColor("ask", colors)).toBeUndefined();
   expect(modeColor(undefined, colors)).toBeUndefined();
+});
+
+test("modeBanner: only bypass names the host risk, in English (#270, #714)", () => {
+  const banner = modeBanner("bypass");
+  expect(banner).toMatch(/host/);
+  expect(banner).toMatch(/no per-command review/);
+  expect(modeBanner("allow-edits")).toBeUndefined();
+  expect(modeBanner("ask")).toBeUndefined();
+  expect(modeBanner(undefined)).toBeUndefined();
 });
 
 test("budgetColor: teto em erro, aviso em warning, resto sem cor (#480)", () => {

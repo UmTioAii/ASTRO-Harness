@@ -139,6 +139,27 @@ class EffortEscalator {
     return initial;
   }
 }
+/**
+ * Summary model/provider (CMP-13): `compaction.summaryModel` is resolved through
+ * the registry. A model from another provider uses that provider; when it cannot
+ * be resolved, the active model is kept instead of sending an invalid id that
+ * would fail every compaction.
+ */
+function summaryTarget(
+  compaction: CompactionConfig,
+  active: { provider: Provider; model: ModelEntry },
+  resolveModel?: (ref: string) => ModelEntry | undefined,
+  providerFor?: (model: ModelEntry) => Provider,
+): { provider: Provider; model: ModelEntry } {
+  const ref = compaction.summaryModel;
+  if (ref === undefined) return active;
+  const entry = resolveModel?.(ref);
+  if (entry === undefined) return active;
+  if (entry.provider === active.model.provider) return { provider: active.provider, model: entry };
+  const provider = providerFor?.(entry);
+  return provider === undefined ? active : { provider, model: entry };
+}
+
 export interface SessionOptions {
   run: string;
   agent: string;
@@ -153,6 +174,10 @@ export interface SessionOptions {
   outputLimit?: OutputLimitConfig;
   /** Compactação de sessão (S-17); ausente = default do ADR-0015. */
   compaction?: CompactionConfig;
+  /** Resolve a model configured as `provider/id` (dedicated summary model, CMP-13). */
+  resolveModel?: (ref: string) => ModelEntry | undefined;
+  /** Provider of a model different from the active one (dedicated summary model). */
+  providerFor?: (model: ModelEntry) => Provider;
   /** Recebe deltas de texto quando o provider suporta streaming (T3). */
   onToken?: (text: string) => void;
   /** Live turn observer (#600); absent = no event stream. */
@@ -637,40 +662,28 @@ export async function runSession(
           ...(opts.agentProfile === undefined ? {} : { profile: opts.agentProfile }),
           ...(callSelection === undefined ? {} : { call: callSelection }),
           ...(opts.onToken === undefined ? {} : { onToken: opts.onToken }),
+          // Live reasoning channel (#679): deltas go to the turn stream, never to onToken.
+          onReasoningDelta: (delta) => turnEvents.reasoningDelta(delta),
+          // Live answer channel (#729): the same chunk that reaches `onToken` reaches the
+          // turn stream, so the streaming answer has exactly one renderer.
+          onAnswerDelta: (delta) => turnEvents.answerDelta(delta),
         }, opts.signal),
         summarize: (input, signal) => {
           const compactionConfig = opts.compaction ?? DEFAULT_COMPACTION_CONFIG;
-          const summaryModel = compactionConfig.summaryModel;
-          const summaryProvider = compactionConfig.summaryProvider;
-          let provider = opts.provider;
-          let model = opts.model;
-          
-          if (summaryModel !== undefined) {
-            const slashIndex = summaryModel.indexOf("/");
-            if (slashIndex > 0) {
-              const modelProvider = summaryModel.substring(0, slashIndex);
-              const modelId = summaryModel.substring(slashIndex + 1);
-              
-              if (modelProvider === model.provider) {
-                model = { ...model, id: modelId } as any;
-              } else {
-                model = { ...model, id: summaryModel, provider: modelProvider } as any;
-              }
-            } else {
-              model = { ...model, id: summaryModel } as any;
-            }
-          } else if (summaryProvider !== undefined) {
-            // Provider preference noted - would need provider registry to resolve
-          }
-          
-          return provider.complete({
-            model: model.id,
+          const target = summaryTarget(
+            compactionConfig,
+            { provider: opts.provider, model: opts.model },
+            opts.resolveModel,
+            opts.providerFor,
+          );
+          return target.provider.complete({
+            model: target.model.id,
             messages: safePrompt(input),
             tools: undefined,
             purpose: "cheap",
             ...(opts.agentProfile === undefined ? {} : { profile: opts.agentProfile }),
           }, signal ?? opts.signal).then((summary) => {
-            recordAuxUsage(summary, model, opts.agent);
+            recordAuxUsage(summary, target.model, opts.agent);
             return summary.content;
           });
         },
@@ -1047,7 +1060,7 @@ export interface MultiAgentSessionOptions {
   quotaDomain: string;
   cwd: string;
   provider: Provider;
-  registry: { requireAgent(name: string): AgentEntry; getAgent(name: string): AgentEntry | undefined; listAgentNames?(): string[]; resolveModel?(agent: AgentEntry): ModelEntry };
+  registry: { requireAgent(name: string): AgentEntry; getAgent(name: string): AgentEntry | undefined; listAgentNames?(): string[]; resolveModel?(agent: AgentEntry): ModelEntry; get?(key: string): ModelEntry | undefined };
   baseModel: ModelEntry;
   baseExecutor: ToolExecutor;
   ledger: Ledger;
@@ -1540,40 +1553,27 @@ export async function runMultiAgentSession(
           ...(stepProfile === undefined ? {} : { profile: stepProfile }),
           ...(stepCall === undefined ? {} : { call: stepCall }),
           ...(opts.onToken === undefined ? {} : { onToken: opts.onToken }),
+          // Live reasoning channel (#679): deltas go to the turn stream, never to onToken.
+          onReasoningDelta: (delta) => turnEvents.reasoningDelta(delta),
+          // Live answer channel (#729): one renderer for the streaming answer.
+          onAnswerDelta: (delta) => turnEvents.answerDelta(delta),
         }, opts.signal),
         summarize: (input, signal) => {
           const compactionConfig = opts.compaction ?? DEFAULT_COMPACTION_CONFIG;
-          const summaryModel = compactionConfig.summaryModel;
-          const summaryProvider = compactionConfig.summaryProvider;
-          let provider = stepProvider;
-          let model = stepModel;
-          
-          if (summaryModel !== undefined) {
-            const slashIndex = summaryModel.indexOf("/");
-            if (slashIndex > 0) {
-              const modelProvider = summaryModel.substring(0, slashIndex);
-              const modelId = summaryModel.substring(slashIndex + 1);
-              
-              if (modelProvider === model.provider) {
-                model = { ...model, id: modelId } as any;
-              } else {
-                model = { ...model, id: summaryModel, provider: modelProvider } as any;
-              }
-            } else {
-              model = { ...model, id: summaryModel } as any;
-            }
-          } else if (summaryProvider !== undefined) {
-            // Provider preference noted - would need provider registry to resolve
-          }
-          
-          return provider.complete({
-            model: model.id,
+          const target = summaryTarget(
+            compactionConfig,
+            { provider: stepProvider, model: stepModel },
+            (ref) => opts.registry.get?.(ref),
+            opts.providerFor,
+          );
+          return target.provider.complete({
+            model: target.model.id,
             messages: safePrompt(input),
             tools: undefined,
             purpose: "cheap",
             ...(stepProfile === undefined ? {} : { profile: stepProfile }),
           }, signal ?? opts.signal).then((summary) => {
-            recordAuxUsage(summary, model, stepAgentName);
+            recordAuxUsage(summary, target.model, stepAgentName);
             return summary.content;
           });
         },

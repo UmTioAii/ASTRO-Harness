@@ -5,6 +5,7 @@
 - Status: draft (alpha.5, phase P0.5)
 - Date: 2026-11-21
 - ADR: 0034 (supersedes ADR-0031; planned for this phase, not yet written)
+- Superseded in part by ADR-0038 / `docs/superpowers/specs/2026-11-30-shell-blocked-commands-ask.md` (#714): the `ASTRO_HOST_SHELL_CONFIRM_BYPASS` env gate (§5, §9) is removed and blocked commands ask in `ask`/`allow-edits`; `bypass` is a free pass with the visible risk warning.
 - Depends on: S1 (aliases, profiles)
 - Owner files: `src/tools/run-command.ts`, `src/tools/host-shell.ts`,
   `docs/security-threat-matrix.md`

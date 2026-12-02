@@ -58,6 +58,18 @@ Flow detail in `docs/workflow.md`; review checklist in `docs/review-checklist.md
 - A security finding (secret leak, allowlist bypass, path escape) always blocks.
 - After a fix, the new review covers only the new commit, not the whole PR.
 
+## Merge gate (mandatory)
+
+No branch enters `main` without all of the following, in order:
+
+1. An issue exists with testable acceptance criteria; the PR body carries `Closes #n`, the TDD evidence and the invariants touched.
+2. RED committed before GREEN (`test:` before `feat:`/`fix:`). A docs-only change states in the PR body why RED does not apply.
+3. Two fresh-context reviewers — A: security (I-03/I-01/I-11, always blocking), B: correctness and contract — both returning `Review: APPROVE` recorded in the PR itself. A blocking finding cites `file:line` and a concrete failure scenario.
+4. CI fully green on the final reviewer-approved commit. A failing job is fixed and re-run, never retried to force a pass (an intermittent re-run follows `docs/ci.md`'s merge policy); three consecutive failures of the same job stop the task and are recorded in the tracking issue.
+5. Only then: squash merge. The PR, the merge SHA and the revert instruction (`git revert <sha>`) are recorded in the tracking issue before the next task starts.
+
+Mechanics per step: `docs/workflow.md` §5–§7 and `docs/implementation-guide.md` §5–§6 own the detail.
+
 ## Documentation
 
 These rules exist to reduce the token cost of reading the project.

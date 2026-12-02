@@ -14,7 +14,7 @@ import { OpenAICompatProvider } from "../providers/openai-compat";
 import { FallbackProvider, DEFAULT_PRIORITY } from "../providers/fallback-provider";
 import { ProfileFallbackProvider, type ProfileChainEntry } from "../providers/profile-fallback-provider";
 import { createRoutedProvider, type ModelRouting } from "../providers/model-routing";
-import type { ChatMessage, CompletionRequest, CompletionResponse, ImagePart, Provider } from "../providers/types";
+import type { ChatMessage, CompletionRequest, CompletionResponse, ImagePart, Provider, ProviderAttemptObserver } from "../providers/types";
 import type { AttachmentMeta } from "../attachments/model";
 import { Registry, type ModelEntry } from "./registry";
 import { sendTelemetry } from "../telemetry";
@@ -329,6 +329,8 @@ export function createProvider(
   pluginFactories: Map<string, PluginProviderFactory> = new Map(),
   /** Injetável em testes; default lê o cofre do `ASTRO_HOME` do env. */
   vault: Vault = new Vault(vaultPath(env)),
+  /** Observador de cada tentativa (audit `provider.attempt`); plugins não recebem. */
+  onAttempt?: ProviderAttemptObserver,
   /** Turn-scoped credential guard (PL-3) forwarded to credential-consuming leaves. */
   credentialGuard?: TurnCredentialGuard,
 ): ProviderSetup {
@@ -352,10 +354,12 @@ export function createProvider(
         ...(source?.revision === undefined ? {} : { credentialRevision: source.revision }),
         ...(providerConfig.headers === undefined ? {} : { headers: providerConfig.headers }),
         ...(providerConfig.timeoutMs === undefined ? {} : { timeoutMs: providerConfig.timeoutMs }),
+        ...(providerConfig.chunkTimeoutMs === undefined ? {} : { chunkTimeoutMs: providerConfig.chunkTimeoutMs }),
         ...(providerConfig.streamTimeoutMs === undefined ? {} : { streamTimeoutMs: providerConfig.streamTimeoutMs }),
         providerName: model.provider,
         ...(model.call === undefined ? {} : { call: model.call }),
         reasoning: cardDeclaresReasoning(model),
+        ...(onAttempt === undefined ? {} : { onAttempt }),
       }),
       ...(credentialRef === undefined ? {} : { credentialRef }),
       quotaDomain,
@@ -373,10 +377,12 @@ export function createProvider(
         ...(providerConfig.baseUrl === undefined ? {} : { baseUrl: providerConfig.baseUrl }),
         ...(providerConfig.headers === undefined ? {} : { headers: providerConfig.headers }),
         ...(providerConfig.timeoutMs === undefined ? {} : { timeoutMs: providerConfig.timeoutMs }),
+        ...(providerConfig.chunkTimeoutMs === undefined ? {} : { chunkTimeoutMs: providerConfig.chunkTimeoutMs }),
         ...(providerConfig.streamTimeoutMs === undefined ? {} : { streamTimeoutMs: providerConfig.streamTimeoutMs }),
         providerName: model.provider,
         ...(model.call === undefined ? {} : { call: model.call }),
         reasoning: cardDeclaresReasoning(model),
+        ...(onAttempt === undefined ? {} : { onAttempt }),
         ...(credentialGuard === undefined ? {} : { credentialGuard }),
       }),
       credentialRef,
@@ -441,7 +447,24 @@ function createGuardedProvider(
   /** PL-3: leaves are recaptured per logical call, so `credential.acquired` is logged once per destination per run. */
   acquiredLog?: Set<string>,
 ): Provider {
-  const setup = createProvider(config, model, env, pluginFactories, undefined, credentialGuard);
+  const onAttempt: ProviderAttemptObserver = (event) => {
+    audit.append({
+      run,
+      agent: agentName?.() ?? AGENT_NAME,
+      tipo: "provider.attempt",
+      payload: {
+        provider: model.provider,
+        model: model.id,
+        attempt: event.attempt,
+        durationMs: event.durationMs,
+        outcome: event.outcome,
+        ...(event.errorClass === undefined ? {} : { errorClass: event.errorClass }),
+        ...(event.phase === undefined ? {} : { phase: event.phase }),
+        ...(profile === undefined ? {} : { profile }),
+      },
+    });
+  };
+  const setup = createProvider(config, model, env, pluginFactories, undefined, onAttempt, credentialGuard);
   const acquiredKey = `${run}|${model.provider}|${profile ?? ""}`;
   if (acquiredLog === undefined || !acquiredLog.has(acquiredKey)) {
     acquiredLog?.add(acquiredKey);
@@ -1630,8 +1653,8 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     config.permissions.mode,
   );
   taskPermissionMode = permissionMode;
-  // #474: o host depende do modo resolvido (bypass exige confirmação extra);
-  // `sandbox: true` continua sem tocar no caminho Docker.
+  // #474/#714: the host follows the resolved mode; in `bypass` the gate is a
+  // free pass (no env confirmation). `sandbox: true` still keeps the Docker path.
   configureRunCommand({
     mode: runCommandMode,
     ...(config.shell?.default === undefined ? {} : { shellDefault: config.shell.default }),
@@ -1640,12 +1663,12 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     configPath: opts.runtime === undefined ? opts.configPath : opts.approvalConfigPath,
     ...(config.shell?.externalDirectory === undefined ? {} : { externalDirectory: config.shell.externalDirectory }),
   });
-  // `bypass` é perigoso: avisa uma vez e deixa a ativação no audit sanitizado (I-04, #268).
+  // `bypass` is dangerous: warn once and leave the activation in the sanitized audit (I-04, #268).
   audit.append({ run, agent: AGENT_NAME, tipo: "mode.changed", payload: { mode: permissionMode } });
   if (permissionMode === "bypass") {
     console.warn(
-      "aviso: modo de permissão bypass — tools executam sem aprovação; " +
-      "escrita em .astro/protectedPaths, redação e confinamento no cwd continuam valendo",
+      "warning: permission mode bypass — every command runs on the host with your authority and no per-command review; " +
+      "writes to .astro/protectedPaths, redaction and cwd confinement still apply",
     );
   }
 
@@ -1871,6 +1894,10 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
           ...(opts.call === undefined ? {} : { call: opts.call }),
           ...(config.outputLimit === undefined ? {} : { outputLimit: config.outputLimit }),
         ...(config.compaction === undefined ? {} : { compaction: config.compaction }),
+        // Dedicated summary model (CMP-13): resolve it through the registry and
+        // build the provider of the chosen model, not the active model's.
+        resolveModel: (ref) => registry.get(ref),
+        providerFor: (m) => providerForModel(m),
         },
         task,
       );

@@ -19,6 +19,9 @@ predictable place. No step, round or tool counter in any state.
    Afterwards the screen is content; no permanent header repeats the model.
 2. **The conversation is text, not a box.** No border, no gutter, no right-aligned column.
    Selecting with the mouse and pasting into an issue must yield clean text.
+   Exceção (D1, #719): blocos de execução — `run_command`, `write_file`, `edit` e o `!cmd` do
+   usuário — podem usar contêiner com borda, com o comando completo e o corpo limitado por
+   altura e marcador de corte; a mensagem do usuário segue sem caixa, com barra de acento.
 3. **State lives in the footer.** Activity, composer and context line keep the same
    position on every frame, so the eye never searches.
 
@@ -32,6 +35,11 @@ zone 4  status       one dim line: model · mode · cost (control only)
 ```
 
 Zone 1 is `<Static>`: nothing above the streaming line ever moves.
+
+A zona 2 continua **uma linha só** (#719): `▸ thinking · 3.2s` ou `▸ responding`, nunca um
+box de várias linhas. O conteúdo vivo da resposta e do raciocínio pertence à timeline da
+zona 1, não a uma zona extra. A área viva é limitada pela altura do terminal menos a reserva
+de composer, rodapé e toasts; bloco cortado carrega um marcador `… N lines above`.
 
 ## 4. Turn model
 
@@ -88,7 +96,9 @@ are not progress counters.
 | 60–79 | full width, 2-column indent | durations hidden, model shortened to last segment |
 | <60 | full width, no indent | logo becomes the single word `ASTRO`, truncation keeps the tail (file name) |
 
-The logo is three lines of half-block letters (`█▀▄`), all ASCII-safe for Windows terminals.
+O logo é um lockup de cinco linhas (D4, #719): emblema e a palavra `ASTRO` dividem a mesma
+linha de base e são desenhados numa grade de pixels com os meios-blocos `▀ ▄ █`. Abaixo de
+60 colunas só a palavra `ASTRO` é desenhada.
 Nothing is centered by terminal width alone; centering is computed from the measured logo
 width so a 60-column window never wraps it.
 
@@ -121,6 +131,8 @@ exit · `!cmd` shell · `/` commands. No new binding outside this list; all of t
 
 - [ ] Snapshots at 120, 80 and 60 columns for the six states.
 - [ ] Property test: no rendered line exceeds the given width, for widths 40–200.
+- [ ] Área viva limitada: com rows = 40, 200 linhas de raciocínio mantêm a área viva abaixo
+      de 40 linhas e um stream simulado de 300 deltas nunca limpa a tela inteira (#719).
 - [ ] No rendered state contains a step, round or tool counter (asserted on the rendered
       output, not on the source).
 - [ ] A turn with 3 tools shows each line moving `running → ok/failed` without reflow above.

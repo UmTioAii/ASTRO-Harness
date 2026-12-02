@@ -22,7 +22,7 @@ import { errorLine } from "./error-hint";
 import { laneLine } from "./log";
 import type { ApprovalBridge } from "./approvals";
 import type { ProfileManager } from "../providers/profile-manager";
-import { saveTuiConfig, type Theme } from "./theme";
+import { saveTuiConfig, type Theme, type TimelineVerbosity } from "./theme";
 import type { ShellRunner } from "./shell";
 import { runCommand, type CommandState, type Entry } from "./commands";
 import { createThrottledSink } from "./stream";
@@ -49,6 +49,9 @@ export interface TuiTurnOptions {
   commandState: RefObject<CommandState>;
   theme: Theme;
   setTheme(theme: Theme): void;
+  /** Live timeline verbosity and the persisting applier for `/timeline` (#679). */
+  verbosity: TimelineVerbosity;
+  setVerbosity(verbosity: TimelineVerbosity): void;
   refreshHealth(): void;
   logSessionHeader(): void;
   openLog(n?: number): void;
@@ -61,9 +64,7 @@ export interface TuiTurnOptions {
 
 export interface TuiTurn {
   busy: boolean;
-  partial: string | undefined;
   queued: number;
-  thinkingCollapsed: boolean;
   toolsExpanded: boolean;
   reasoningExpanded: boolean;
   /** Live turn of the running prompt; history entries keep completed turns. */
@@ -82,12 +83,9 @@ export interface TuiTurn {
 export function useTurn(options: TuiTurnOptions): TuiTurn {
   const { session, cwd, shell, approvals, streamThrottleMs, onTimelineEntry } = options;
   const [busy, setBusy] = useState(false);
-  const [partial, setPartial] = useState<string | undefined>(undefined);
   /** Messages typed during the turn (#560): sent when it ends. */
   const queueRef = useRef<string[]>([]);
   const [queued, setQueued] = useState(0);
-  /** Thinking block collapsed with ctrl+t during the stream (#560). */
-  const [thinkingCollapsed, setThinkingCollapsed] = useState(false);
   /** Tool output is collapsed by default (ADR-0035); ctrl+o reveals it. */
   const [toolsExpanded, setToolsExpanded] = useState(false);
   /** Reasoning is collapsed by default (ADR-0035); ctrl+t reveals it when emitted. */
@@ -115,9 +113,8 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
     setToolsExpanded((current) => !current);
   };
 
-  /** ctrl+t collapses the thinking block and toggles the reasoning body (#600). */
+  /** ctrl+t reveals the reasoning body in the timeline; no box is left to collapse (#729). */
   const toggleThinking = (): void => {
-    setThinkingCollapsed((current) => !current);
     setReasoningExpanded((current) => !current);
   };
 
@@ -270,9 +267,11 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       return;
     }
     if (command.kind !== "prompt") {
-      // `/theme` needs the live theme and the applier that persists TUI state in `$ASTRO_HOME` (#64, #468)
+      // `/theme` and `/timeline` need the live values and the appliers that persist TUI state in `$ASTRO_HOME` (#64, #468, #679)
       options.commandState.current.theme = options.theme;
       options.commandState.current.setTheme = options.setTheme;
+      options.commandState.current.verbosity = options.verbosity;
+      options.commandState.current.setVerbosity = options.setVerbosity;
       const outcome = await runCommand(command, session, options.commandState.current, { cwd, sessionApi: options.sessionApi });
       if (outcome.openLog !== undefined) {
         // /log opens the screen with the buffer; null = everything, n = last n lines (#514)
@@ -320,7 +319,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       }
       // Only session state dedupes (#480): /help, /usage and /save repeat.
       const stateful = command.kind === "model" || command.kind === "provider"
-        || command.kind === "resume" || command.kind === "theme" || command.kind === "mode";
+        || command.kind === "resume" || command.kind === "theme" || command.kind === "timeline" || command.kind === "mode";
       options.append(stateful ? added.map((entry) => (entry.kind === "info" ? { ...entry, state: true } : entry)) : added);
       options.syncStatus();
       if (outcome.exit) finish();
@@ -335,12 +334,14 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
     const controller = new AbortController();
     turn.current = controller;
     setBusy(true);
-    // provider deltas pass through the throttle: leading edge + trailing (#64)
-    const sink = createThrottledSink({
+    // One sink for the whole turn (#729): the answer and the reasoning both arrive on the
+    // turn-event stream, so the sink only coalesces the re-render, and the store is the
+    // single place where either text accumulates.
+    const answerRefresh = createThrottledSink({
       intervalMs: streamThrottleMs,
       now: () => Date.now(),
       schedule: (cb, ms) => { setTimeout(cb, ms); },
-      emit: (delta) => setPartial((current) => (current ?? "") + delta),
+      emit: () => refreshTimeline(),
     });
     /** Commits the live turn to history with every tool body available at that point. */
     const commitTimeline = (status: TimelineTurnStatus): Entry => {
@@ -356,20 +357,28 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       const prompt = materializePrompt(command.text, pendingAttachments.current);
       const attachments = pendingAttachments.current;
       const turnOptions: SendTurnOptions = {
-        // Live timeline (#635): the observer only updates rendered state.
-        observer: (event) => { if (timeline.apply(event)) refreshTimeline(); },
+        // Live timeline (#635, #729): the observer only updates rendered state, and the
+        // store is the single place where the answer and the reasoning accumulate.
+        observer: (event) => {
+          if (event.kind === "answer.delta") {
+            // The answer text lives in the store; the sink only decides when to redraw.
+            timeline.apply(event);
+            answerRefresh.add("answer");
+            return;
+          }
+          if (timeline.apply(event)) refreshTimeline();
+        },
         ...(attachments.length === 0 ? {} : { attachments, approveAttachment }),
       };
       const result = await session.send(
         prompt,
         controller.signal,
-        (delta) => sink.add(delta),
+        undefined,
         undefined,
         turnOptions,
       );
       pendingAttachments.current = [];
-      sink.flush();
-      setPartial(undefined);
+      answerRefresh.flush();
       // Turn summary leaves the conversation and goes to /log (#514, docs/tui-layout.md), lane [turno] (#560)
       options.log(laneLine("turno", "turno concluído"));
       options.log(laneLine("turno", statusLine(result)));
@@ -398,8 +407,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       if (liveTimeline.current === timeline) {
         options.append([commitTimeline(timeline.status === "running" ? "failed" : timeline.status)]);
       }
-      sink.flush(); // invalidate a pending timer: no delta emits after the turn
-      setPartial(undefined);
+      answerRefresh.flush(); // invalidate a pending timer: no redraw after the turn
       const saved = options.persist(true);
       if (saved.failed) options.commandState.current.lastFile = undefined;
       else if (saved.path !== undefined) options.commandState.current.lastFile = saved.path;
@@ -439,9 +447,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
 
   return {
     busy,
-    partial,
     queued,
-    thinkingCollapsed,
     toolsExpanded,
     reasoningExpanded,
     liveTimeline: liveTimeline.current,

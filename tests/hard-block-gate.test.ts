@@ -1,7 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { Auditor } from "../src/audit";
 import { classifyPath } from "../src/path-class";
 import {
   PATH_HARD_BLOCKED,
@@ -11,6 +12,15 @@ import {
   resolveArtifactRoot,
   resolveAstroHome,
 } from "../src/permissions";
+import { ToolExecutor } from "../src/tools/executor";
+import { writeFileTool } from "../src/tools/write-file";
+import { installNoDockerSpawnMock, isolatedRunCommand, type DockerMock } from "./helpers/docker-mock";
+
+let spawnMock: DockerMock | undefined;
+afterEach(() => {
+  spawnMock?.restore();
+  spawnMock = undefined;
+});
 
 describe("helpers do gate de hard-block (ADR-0027, #391 slice 1)", () => {
   test("PATH_HARD_BLOCKED é o reason code estável do deny", () => {
@@ -90,5 +100,43 @@ describe("helpers do gate de hard-block (ADR-0027, #391 slice 1)", () => {
     expect(resolveArtifactRoot({})).toBeNull();
     expect(resolveArtifactRoot({ ASTRO_ARTIFACT_ROOT: "  " })).toBeNull();
     expect(resolveArtifactRoot({ ASTRO_ARTIFACT_ROOT: "/tmp/arts" })).toBe("/tmp/arts");
+  });
+});
+
+describe("hardBlockGate skips run_command; stays final for file tools (#714)", () => {
+  test("write_file on .env is a final gate deny (no prompt); run_command cat .env is asked instead", async () => {
+    spawnMock = installNoDockerSpawnMock({ stdout: "ran\n" });
+    const mod = await isolatedRunCommand("gate-skip-run-command");
+    mod.configureRunCommand({ mode: "host" });
+    const cwd = mkdtempSync(join(tmpdir(), "astro-hb-gate-"));
+    const requests: unknown[] = [];
+    const executor = new ToolExecutor({
+      tools: [writeFileTool, mod.runCommandTool],
+      allow: ["write_file", "run_command"],
+      audit: new Auditor(join(cwd, ".astro", "audit.jsonl")),
+      permissionMode: "ask",
+      approveTool: (request) => {
+        requests.push(request);
+        return true;
+      },
+    });
+    const ctx = { cwd, run: "r1", agent: "a", env: { ...process.env } };
+
+    // File tools keep ADR-0027 immutable: the gate denies before any prompt.
+    const wf = await executor.run(ctx, {
+      id: "w1", name: "write_file", arguments: JSON.stringify({ path: ".env", content: "X=1" }),
+    });
+    expect(wf.isError).toBe(true);
+    expect(wf.code).toBe("path_hard_blocked");
+
+    // run_command path tokens moved to the tool hint: the gate asks, and the
+    // approved command runs instead of being denied by the gate.
+    const rc = await executor.run(ctx, {
+      id: "c1", name: "run_command", arguments: JSON.stringify({ command: "cat .env" }),
+    });
+    expect(rc.isError).toBeFalsy();
+    expect(rc.code).toBeUndefined();
+    expect(requests.map((request) => (request as { name: string }).name)).toEqual(["run_command"]);
+    expect(spawnMock.calls.filter((cmd) => cmd[0] !== "docker")).toHaveLength(1);
   });
 });

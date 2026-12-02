@@ -1,43 +1,38 @@
-# ADR-0017: Bun empacotado como dependência opcional e launcher Node
+# ADR-0017: Bun bundled as an optional dependency and a Node launcher
 
-- Status: aceita; empacotamento revisto pelo ADR-0018
-- Data: 2026-10-29
+- Status: accepted; packaging revised by ADR-0018
+- Date: 2026-10-29
 - Issue: #219
-- Decisões relacionadas: D-02, ADR-0001, ADR-0018
+- Related decisions: D-02, ADR-0001, ADR-0018
 
-## Contexto
+## Context
 
-O `bin` apontava para `dist/cli.js` com `#!/usr/bin/env bun`. Numa máquina com Node/npm e sem Bun
-global, `npm i -g @umtioai/astro-harness@alpha` instala e cria o shim, mas `astro` falha com
-`bun.exe não reconhecido`. `engines.bun` não é verificado pelo npm; o usuário precisava instalar o
-Bun manualmente, o que quebra a promessa de instalação em um comando.
+The `bin` pointed at `dist/cli.js` with `#!/usr/bin/env bun`. On a machine with Node/npm but no global Bun, `npm i -g @umtioai/astro-harness@alpha` installs and creates the shim, but `astro` fails with `bun.exe not recognized`. `engines.bun` is not enforced by npm; the user had to install Bun manually, which breaks the one-command install promise.
 
-## Decisão
+## Decision
 
-> Empacotamento revisto pelo ADR-0018: o Bun agora vem do pacote npm `bun@1.4.2` em `dependencies`, com a mesma ordem de resolução no launcher. As consequências abaixo descrevem a decisão original.
+> Packaging revised by ADR-0018: Bun now comes from the npm package `bun@1.4.2` in `dependencies`, with the same resolution order in the launcher. The consequences below describe the original decision.
 
-- `bin.astro` aponta para `dist/launcher.js`, um launcher Node (`#!/usr/bin/env node`).
-- O Bun vai como `optionalDependencies` de plataforma, fixado em 1.4.2:
-  `@oven/bun-<os>-<arch>` (com variantes `-musl` e `-android`). O npm instala só a compatível.
-- O launcher resolve, nesta ordem: `ASTRO_BUN_PATH` → Bun que está executando (`bun add -g`) →
-  binário da dependência de plataforma → `bun` no `PATH`.
-- O launcher executa `bun dist/cli.js <args>` com `stdio` herdado e propaga código de saída/sinal.
-- Sem argumentos em TTY, o CLI abre a TUI; sem TTY, imprime o help.
+- `bin.astro` points at `dist/launcher.js`, a Node launcher (`#!/usr/bin/env node`).
+- Bun ships as a platform `optionalDependencies`, pinned at 1.4.2:
+  `@oven/bun-<os>-<arch>` (with `-musl` and `-android` variants). npm installs only the compatible one.
+- The launcher resolves, in this order: `ASTRO_BUN_PATH` → the running Bun (`bun add -g`) →
+  the platform dependency's binary → `bun` on `PATH`.
+- The launcher runs `bun dist/cli.js <args>` with inherited `stdio` and propagates exit code/signal.
+- With no arguments on a TTY, the CLI opens the TUI; without a TTY, it prints the help.
 
-## Consequências
+## Consequences
 
-- `npm i -g` funciona sem Bun global, inclusive com `--ignore-scripts` (não há `postinstall`).
-- O install não cria nem sobrescreve `bun`/`bunx` globais; o runtime fica aninhado no pacote.
-- Custo: ~100 MB instalados e versão do Bun fixada pela release do ASTRO. Para trocar, use
-  `ASTRO_BUN_PATH` ou atualize a dependência.
-- `--omit=optional` remove o runtime: o launcher falha com instrução explícita.
-- O caminho npm exige Node 18+ (só para o launcher); no caminho `bun add -g`, o próprio Bun o executa.
-- Binários compilados (`bun build --compile`) continuam como alternativa futura para remover o Node.
+- `npm i -g` works without a global Bun, including with `--ignore-scripts` (there is no `postinstall`).
+- The install does not create or overwrite global `bun`/`bunx`; the runtime stays nested in the package.
+- Cost: ~100 MB installed and the Bun version pinned by the ASTRO release. To change it, use
+  `ASTRO_BUN_PATH` or update the dependency.
+- `--omit=optional` removes the runtime: the launcher fails with an explicit instruction.
+- The npm path requires Node 18+ (launcher only); on the `bun add -g` path, Bun itself runs it.
+- Compiled binaries (`bun build --compile`) remain a future alternative to drop Node.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- Pacote meta `bun`: traz `postinstall` e cria shims globais `bun`/`bunx`, podendo sombrear o Bun do
-  usuário.
-- Downloader próprio no `postinstall`/primeira execução: rede e extração caseira, mais superfície de
-  supply-chain e falha com `--ignore-scripts`/offline.
-- Manter só a documentação “instale o Bun antes”: foi exatamente o defeito observado em campo.
+- Meta package `bun`: brings `postinstall` and creates global `bun`/`bunx` shims, possibly shadowing the user's Bun.
+- Own downloader in `postinstall`/first run: homebrew network and extraction, more supply-chain surface, and fails with `--ignore-scripts`/offline.
+- Keep only the docs "install Bun first": that was exactly the field defect observed.

@@ -1,38 +1,38 @@
-# ADR-0014: loop de segmento com checkpoint e guarda de não-progresso
+# ADR-0014: segment loop with checkpoint and no-progress guard
 
-- Status: aceita
-- Data: 2026-10-28
+- Status: accepted
+- Date: 2026-10-28
 - Issue: #120, #450
-- Decisões relacionadas: D-12, ADR-0010, ADR-0013
+- Related decisions: D-12, ADR-0010, ADR-0013
 
-## Contexto
+## Context
 
-`maxSteps` existe (`src/session.ts`); F-06 (S-10) dá cancelamento e F-22 (S-14) resume determinístico. Falta o loop de segmento com presets, checkpoint e guarda de não-progresso (L1–L7) para runs longos sob budget.
+`maxSteps` exists (`src/session.ts`); F-06 (S-10) gives cancellation and F-22 (S-14) deterministic resume. What is missing is the segment loop with presets, checkpoint and no-progress guard (L1–L7) for long runs under budget.
 
-## Decisão
+## Decision
 
-**Presets (L1).** Config `run {checkpointAt: 0.8, noProgressSegments: 3, judge: "off"}`; o limite de trabalho é `agent.maxSteps`, contado em passos por tarefa/agente. `run.maxTurns` foi removido (P4): turno é unidade de interação, não de limite.
+**Presets (L1).** Config `run {checkpointAt: 0.8, noProgressSegments: 3, judge: "off"}`; the work limit is `agent.maxSteps`, counted in steps per task/agent. `run.maxTurns` was removed (P4): a turn is a unit of interaction, not of limit.
 
-**Passo (L3).** Um passo = uma chamada de modelo + as tool calls que ela pede; completion sem tool calls encerra o loop, salvo quando o juiz (L4) devolve `continue` — aí o run segue por mais um passo, limitado por `maxSteps` e pelo teto físico (B10).
+**Step (L3).** A step = one model call + the tool calls it requests; a completion without tool calls ends the loop, unless the judge (L4) returns `continue` — then the run goes one more step, bounded by `maxSteps` and the physical ceiling (B10).
 
-**Checkpoint (L5).** A 80% do limite de passos OU do gasto do escopo do budget (D-27), grava `{summary, changed files, next step}` sanitizado (I-03) no store do ADR-0010 (PS-2). Bater o limite para em estado seguro (I-19, via S-10); retomar o run pelo ledger é replay determinístico com `astro resume <run> --task <...>`; retomar do checkpoint é `astro continue <run> [--task] [--agent]` (run novo, D-27), com os limites da config (S-14). Subir budget em runtime com aprovação foi entregue em D-30 (#372/#388): `budget.raised` no ledger, teto físico exige `CONFIRMAR`; sem TTY ou `onExceed: stop` continua a parada segura. O B4 decide depois do estouro: `continue_same`/`lower_effort`/`stop` no chat/TUI e mais `raise` (D-30) na CLI. O prompt de não-progresso (`onNoProgress`) é o ponto de "continuar" em runtime.
+**Checkpoint (L5).** At 80% of the step limit OR of the budget scope spend (D-27), it writes a sanitized `{summary, changed files, next step}` (I-03) to the ADR-0010 store (PS-2). Hitting the limit stops in a safe state (I-19, via S-10); resuming the run from the ledger is deterministic replay with `astro resume <run> --task <...>`; resuming from the checkpoint is `astro continue <run> [--task] [--agent]` (new run, D-27), with the config limits (S-14). Raising the budget at runtime with approval was delivered in D-30 (#372/#388): `budget.raised` in the ledger, the physical ceiling requires `CONFIRMAR`; without a TTY or with `onExceed: stop` the safe stop continues. B4 decides after the overflow: `continue_same`/`lower_effort`/`stop` in chat/TUI and additionally `raise` (D-30) in the CLI. The no-progress prompt (`onNoProgress`) is the runtime "continue" point.
 
-**Escopo multi-agent (L5/L6).** No loop multi-agent cada agente ativo grava o próprio checkpoint, uma vez, na fração do limite dele (passos do agente) ou do gasto do escopo, depois das tools do passo; o não-progresso é contado por agente, inclusive no passo que faz handoff. A gravação é best-effort: falha de I/O/encoding vira audit `loop.checkpoint_error` com `{step, code}` (sem path nem conteúdo) e o run continua — não queima o handoff já recebido. O filho do `task` recebe o mesmo `config.run` e o decider do pai. Nome de agente/run com `_` ou `.` vira segmento reversível do path (`x_` + base64url); nome que não pode virar segmento (separador, `..`, controle/formatação ou >120 caracteres) é recusado no load da config.
+**Multi-agent scope (L5/L6).** In the multi-agent loop each active agent writes its own checkpoint, once, at the fraction of its own limit (agent steps) or of the scope spend, after the step's tools; no-progress is counted per agent, including in the step that does handoff. Writing is best-effort: an I/O/encoding failure becomes an audit `loop.checkpoint_error` with `{step, code}` (no path nor content) and the run continues — it does not burn the handoff already received. The `task` child receives the same `config.run` and the parent's decider. An agent/run name with `_` or `.` becomes a reversible path segment (`x_` + base64url); a name that cannot become a segment (separator, `..`, control/format or >120 chars) is refused at config load.
 
-**Não-progresso (L6).** Sinais por segmento: hash dos caminhos tocados pelas tools + número de falhas de tool (um teste que falha vira erro de tool). O tamanho do histórico não entra no hash porque cresce a cada passo e mascararia o loop. 3 segmentos sem mudança → pausa e pergunta.
+**No-progress (L6).** Signals per segment: hash of the paths touched by the tools + number of tool failures (a failing test becomes a tool error). History size is not in the hash because it grows every step and would mask the loop. 3 segments without change → pause and ask.
 
-**Judge (L4, #450).** `run.judge` aceita `off` (default), `on` e `auto`. Antes de declarar sucesso, o juiz recebe só o objetivo e a última saída do assistente (limitados, redigidos e com `<`/`>` escapados, I-03) e devolve `{"verdict":"done|continue|stop","reason":"..."}` por uma chamada única ao provider existente (`purpose: "cheap"`, sem tools). `on` julga toda completion; `auto` só com sinal: primeira completion, checkpoint gravado, não-progresso retomado ou `continue` anterior — nunca a cada passo. `done` segue o sucesso; `continue` injeta o motivo redigido e volta ao loop, limitado por `maxSteps` e pelo teto físico (B10), não por `noProgressSegments`; sem passo disponível, para em `judge_continue_exhausted` (I-19). `stop` para em ponto seguro (`judge_stop`, I-19). Sem retry: saída malformada ou erro de provider voltam ao caminho normal, e budget, quota ou limite de time esgotados não fazem a chamada extra; o uso do juiz entra no ledger e um cruzamento do teto físico encerra em `budget_exceeded` com `budget.ceiling_hit` (B10/I-17). O audit guarda `judge.verdict {step, verdict, reasonHash}`, `judge.failed {reason}` e `judge.skipped {reason}`, nunca prompt nem saída (I-03/I-04); `reasonHash` cobre o mesmo motivo sanitizado que o loop recebe. O multi-agent não implementa o estágio e audita `judge.skipped {reason: "unsupported"}`; o filho do `task` herda `run.judge`.
+**Judge (L4, #450).** `run.judge` accepts `off` (default), `on` and `auto`. Before declaring success, the judge receives only the goal and the assistant's last output (limited, redacted and with `<`/`>` escaped, I-03) and returns `{"verdict":"done|continue|stop","reason":"..."}` through a single call to the existing provider (`purpose: "cheap"`, no tools). `on` judges every completion; `auto` only on a signal: first completion, checkpoint written, resumed no-progress or a previous `continue` — never every step. `done` follows success; `continue` injects the redacted reason and returns to the loop, bounded by `maxSteps` and the physical ceiling (B10), not by `noProgressSegments`; with no step available, it stops at `judge_continue_exhausted` (I-19). `stop` stops at a safe point (`judge_stop`, I-19). No retry: malformed output or a provider error return to the normal path, and budget, quota or team limit exhausted does not make the extra call; the judge's usage goes to the ledger and a physical-ceiling crossing ends in `budget_exceeded` with `budget.ceiling_hit` (B10/I-17). The audit records `judge.verdict {step, verdict, reasonHash}`, `judge.failed {reason}` and `judge.skipped {reason}`, never prompt nor output (I-03/I-04); `reasonHash` covers the same sanitized reason the loop receives. Multi-agent does not implement the stage and audits `judge.skipped {reason: "unsupported"}`; the `task` child inherits `run.judge`.
 
-**Paradas físicas (L7).** O loop para por: conclusão, teto físico (`ceiling_hit`, ADR-0013) ou não-progresso — nunca roda sem parada física (golden §11.8).
+**Physical stops (L7).** The loop stops on: completion, physical ceiling (`ceiling_hit`, ADR-0013) or no-progress — it never runs without a physical stop (golden §11.8).
 
-## Consequências
+## Consequences
 
-- Ganho: runs longos supervisionados, com estado seguro e retomável; sem loop infinito sem corte.
-- Custo: S-18 (#135) implementa; apresentação no REPL/TUI fica em T1/T2. Com `judge` diferente de `off`, uma chamada extra por completion julgada, auditada só pelo hash do motivo (#450).
-- Invariantes afetadas: I-19 (estado seguro e retomável), I-03 (checkpoint sanitizado).
+- Gain: supervised long runs, with safe and resumable state; no infinite loop without a cut.
+- Cost: S-18 (#135) implements; REPL/TUI presentation lands in T1/T2. With `judge` different from `off`, one extra call per judged completion, audited only by the reason hash (#450).
+- Invariants affected: I-19 (safe and resumable state), I-03 (sanitized checkpoint).
 
-## Alternativas descartadas
+## Alternatives discarded
 
-- Sem checkpoint: trabalho longo perdido no esgotamento do limite.
-- Judge `on` por default: custo extra e não determinismo — v2.
-- Parar apenas em `maxSteps`: deixa o loop sem corte quando não há progresso.
+- No checkpoint: long work lost on limit exhaustion.
+- Judge `on` by default: extra cost and non-determinism — v2.
+- Stopping only at `maxSteps`: leaves the loop without a cut when there is no progress.

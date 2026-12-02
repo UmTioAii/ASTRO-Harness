@@ -556,6 +556,17 @@ describe("REPL do chat (T1, #62)", () => {
     expect(session.closed).toBe(1);
   });
 
+  test("/timeline no REPL avisa que é da TUI e nunca cai no send (#679)", async () => {
+    const session = new FakeSession();
+    const io = new ScriptedIO(["/timeline", "/timeline full", "/exit"]);
+    await runRepl(session, io);
+    const text = io.outputs.join("\n");
+    expect(text).toContain("/timeline");
+    expect(text).toContain("TUI only");
+    expect(session.sent).toEqual([]);
+    expect(session.closed).toBe(1);
+  });
+
   test("/log no REPL avisa que o log é da TUI e nunca cai no send (#514)", async () => {
     const session = new FakeSession();
     const io = new ScriptedIO(["/log", "/log 10", "/exit"]);

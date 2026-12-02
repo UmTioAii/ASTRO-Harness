@@ -1,4 +1,4 @@
-# ADR-0038: provider, model and credential lifecycle
+# ADR-0041: provider, model and credential lifecycle
 
 One-line summary: define atomic configuration and attempt boundaries together with safe reference, removal, diagnostic, reporting and credential-export policies.
 

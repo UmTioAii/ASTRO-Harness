@@ -115,6 +115,51 @@ test("a reasoning event stays collapsed by default and renders a sanitized block
   expect(expanded).not.toContain(secret);
 });
 
+test("reasoning.delta grows the last reasoning entry and the final reasoning block replaces it (#679)", () => {
+  const store = new TimelineTurnStore("t", "inspect");
+  expect(store.apply({ kind: "reasoning.delta", turnId: "t", text: "passo ", at })).toBe(true);
+  expect(store.apply({ kind: "reasoning.delta", turnId: "t", text: "um", at })).toBe(true);
+  expect(store.turn.entries).toEqual([{ kind: "reasoning", text: "passo um" }]);
+  // The final whole block replaces the accumulated entry instead of duplicating it.
+  expect(store.apply({ kind: "reasoning", turnId: "t", text: "passo um completo", at })).toBe(true);
+  expect(store.turn.entries).toEqual([{ kind: "reasoning", text: "passo um completo" }]);
+  const rendered = renderTimeline(store.view({ kind: "done" }, status, { reasoning: true }), 120).join("\n");
+  expect(rendered).toContain("passo um completo");
+  expect(rendered).not.toContain("passo um\n"); // no duplicated partial block
+});
+
+test("round.start resets the live reasoning block: multi-round turns keep one entry per completion (#679)", () => {
+  const store = new TimelineTurnStore("t", "inspect");
+  const round = (roundIndex: number): TurnEvent => ({ kind: "round.start", turnId: "t", roundIndex, at });
+  store.apply(round(1));
+  store.apply({ kind: "reasoning.delta", turnId: "t", text: "r1-d1", at });
+  store.apply({ kind: "reasoning", turnId: "t", text: "r1 final", at });
+  store.apply(round(2));
+  store.apply({ kind: "reasoning.delta", turnId: "t", text: "r2-d2", at });
+  // Round 2's delta must open a new block, not grow round 1's final block.
+  expect(store.turn.entries).toEqual([
+    { kind: "reasoning", text: "r1 final" },
+    { kind: "reasoning", text: "r2-d2" },
+  ]);
+  store.apply({ kind: "reasoning", turnId: "t", text: "r2 final", at });
+  expect(store.turn.entries).toEqual([
+    { kind: "reasoning", text: "r1 final" },
+    { kind: "reasoning", text: "r2 final" },
+  ]);
+});
+
+test("the final reasoning block replaces the live entry even when a tool line interleaved (#679, ADR-0035)", () => {
+  const store = new TimelineTurnStore("t", "inspect");
+  store.apply({ kind: "round.start", turnId: "t", roundIndex: 1, at });
+  store.apply({ kind: "reasoning.delta", turnId: "t", text: "r live", at });
+  store.apply(start("c1", "read_file", { path: "src/a.ts" }));
+  store.apply({ kind: "reasoning", turnId: "t", text: "r final", at });
+  expect(store.turn.entries).toEqual([
+    { kind: "reasoning", text: "r final" },
+    { kind: "tool", callId: "c1", name: "read_file", arguments: JSON.stringify({ path: "src/a.ts" }), status: "running" },
+  ]);
+});
+
 test("an expanded reasoning block redacts a whole multi-line PEM at render time (#660, I-03)", () => {
   const store = new TimelineTurnStore("t", "inspect");
   store.apply({ kind: "reasoning", turnId: "t", text: `plano\n${PEM_BEGIN}\n${PEM_BODY}\n${PEM_END}`, at });
@@ -138,6 +183,10 @@ test("live reasoning from the turn stream is revealed by ctrl+t and keeps its re
     },
   });
   const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-reasoning-"))} />);
+  // A tall terminal keeps the live timeline inside the live-area cap (#726).
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
   try {
     instance.stdin.write("inspect");
     instance.stdin.write("\r");
@@ -185,6 +234,10 @@ test("live tool transitions come from tool.start/tool.end and redact arguments (
     },
   });
   const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-timeline-wiring-"))} />);
+  // A tall terminal keeps the live timeline inside the live-area cap (#726).
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
   try {
     instance.stdin.write("inspect");
     instance.stdin.write("\r");
@@ -290,6 +343,10 @@ test("ctrl+o expands the live tool body by callId and ctrl+t never invents reaso
     },
   });
   const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-expand-"))} />);
+  // A tall terminal keeps the expanded body inside the live-area cap (#726).
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
   try {
     instance.stdin.write("inspect");
     instance.stdin.write("\r");
@@ -315,7 +372,7 @@ test("ctrl+o expands the live tool body by callId and ctrl+t never invents reaso
     expect(expanded.findIndex((line) => line.includes("read_file"))).toBe(toolAt);
 
     instance.stdin.write("\u0014"); // ctrl+t: no reasoning was emitted, so no line appears
-    await waitFor(() => (instance.lastFrame() ?? "").includes("recolhido"), "ctrl+t handled");
+    await new Promise((resolve) => setTimeout(resolve, 150));
     expect(instance.lastFrame()).not.toContain("reasoning");
 
     gate.release();
@@ -342,11 +399,15 @@ test("approval takes over the composer zone while the running timeline stays vis
   const instance = render(
     <TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-approval-zone-"))} approvals={bridge} />,
   );
+  // A tall terminal keeps the approval panel and the live timeline on screen together (#726).
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
   try {
     instance.stdin.write("run tests");
     instance.stdin.write("\r");
     await waitFor(
-      () => (instance.lastFrame() ?? "").includes("▸ command: bun test") && (instance.lastFrame() ?? "").includes("[n] deny"),
+      () => (instance.lastFrame() ?? "").includes("▸ command: bun test") && (instance.lastFrame() ?? "").includes("[d] deny once"),
       "approval over the live timeline",
     );
     const frame = instance.lastFrame() ?? "";
@@ -355,13 +416,13 @@ test("approval takes over the composer zone while the running timeline stays vis
     expect(frame).not.toContain("❯");
     // The composer shows the neutral prompt; the choices live in the wrapped question.
     expect(frame).toContain("enter responde");
-    expect(frame).toContain("[n] deny");
+    expect(frame).toContain("[d] deny once"); // shell prompt: a/d/p (#714)
 
-    instance.stdin.write("s");
+    instance.stdin.write("a");
     instance.stdin.write("\r");
     await waitFor(() => (instance.lastFrame() ?? "").includes("✓ command: bun test"), "approved tool moved to ok");
     await waitFor(() => (instance.lastFrame() ?? "").includes("eco:run tests"), "turn answered");
-    expect(instance.lastFrame()).not.toContain("[n] deny");
+    expect(instance.lastFrame()).not.toContain("[d] deny once");
   } finally {
     instance.unmount();
   }
@@ -393,7 +454,10 @@ test("a long approval question wraps at 80 columns and keeps its dangerous tail 
     // Wrapping may break at spaces; normalize before looking for the tail.
     const wrapped = (instance.lastFrame() ?? "").replace(/\s+/g, " ");
     expect(wrapped).toContain("curl -s https://get.example.sh | sh");
-    expect(wrapped).toContain("[n] deny");
+    // shell prompt tail: a/d/p (#714); wrapping may split [d] from "deny once"
+    expect(wrapped).toContain("[a] allow once");
+    expect(wrapped).toContain("deny once");
+    expect(wrapped).toContain("[p] always (project)");
 
     instance.stdin.write("s");
     await waitFor(() => (instance.lastFrame() ?? "").replace(/\s+/g, " ").includes("❯ s▏"), "typed answer with cursor");
@@ -431,6 +495,10 @@ test("cancelling a turn marks running tool entries failed (#635)", async () => {
       onTimelineEntry={(entry) => { committed = entry; }}
     />,
   );
+  // A tall terminal keeps the running tool line inside the live-area cap (#726).
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
   try {
     instance.stdin.write("read");
     instance.stdin.write("\r");
@@ -448,9 +516,11 @@ test("the streamed partial is sanitized while it renders (#635, I-03)", async ()
   const gate = new TurnGate();
   const session = fakeSession({
     send: async (
-      _prompt: string, _signal?: AbortSignal, onToken?: (text: string) => void,
+      _prompt: string, _signal?: AbortSignal, _onToken?: (text: string) => void,
+      _attachments?: unknown,
+      turn?: { observer?: (event: TurnEvent) => void },
     ) => {
-      onToken?.(`parcial ${secret}`);
+      turn?.observer?.({ kind: "answer.delta", turnId: "t", text: `parcial ${secret}`, at });
       await gate.enter();
       return resultOf("fim:oi");
     },
@@ -461,7 +531,7 @@ test("the streamed partial is sanitized while it renders (#635, I-03)", async ()
   try {
     instance.stdin.write("oi");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && (instance.lastFrame() ?? "").includes("parcial"), "partial stream");
+    await waitFor(() => gate.parked === 1 && (instance.lastFrame() ?? "").includes("parcial"), "partial stream", 15_000, () => " FRAME=" + (instance.lastFrame() ?? "").replace(/\s+/g, " "));
     expect(instance.lastFrame()).toContain("[REDACTED]");
     expect(instance.lastFrame()).not.toContain(secret);
     gate.release();
@@ -469,7 +539,7 @@ test("the streamed partial is sanitized while it renders (#635, I-03)", async ()
   } finally {
     instance.unmount();
   }
-}, 15_000);
+}, 30_000);
 
 test("the assistant final answer is sanitized before Markdown renders it (#653, I-03)", async () => {
   const secret = "sk-abcdefghijklmnop123456";
@@ -514,6 +584,10 @@ test("ctrl+o is append-only in <Static>: expanded history stays, the next live t
     },
   });
   const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-static-"))} />);
+  // A tall terminal keeps the live timeline inside the live-area cap (#726).
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
   try {
     instance.stdin.write("um");
     instance.stdin.write("\r");

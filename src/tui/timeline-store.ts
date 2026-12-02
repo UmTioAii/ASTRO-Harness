@@ -11,6 +11,8 @@ export class TimelineTurnStore {
   #entries: TimelineEntry[] = [];
   #results: Record<string, string> = {};
   #status: TimelineTurnStatus = "running";
+  /** True while the current round's reasoning is being streamed as deltas (#679). */
+  #liveReasoning = false;
 
   constructor(id: string, prompt: string) {
     this.id = id;
@@ -21,15 +23,64 @@ export class TimelineTurnStore {
   get status(): TimelineTurnStatus { return this.#status; }
   get results(): Readonly<Record<string, string>> { return this.#results; }
 
+  /** Last reasoning slot of the live completion; -1 when none is open (#679). */
+  #lastReasoningIndex(): number {
+    for (let index = this.#entries.length - 1; index >= 0; index--) {
+      if (this.#entries[index]!.kind === "reasoning") return index;
+    }
+    return -1;
+  }
+
   /** Returns true when a rendered line changed; `round.start` only orders. */
   apply(event: TurnEvent): boolean {
     switch (event.kind) {
       case "round.start":
+        // A new completion starts a new reasoning block (#679) and a new live answer (#729).
+        this.#liveReasoning = false;
+        this.#entries = this.#entries.filter((entry) => entry.kind !== "answer");
         return false;
       case "reasoning": {
         // One block per completion; empty text never becomes a placeholder line.
         if (event.text.trim() === "") return false;
-        this.#entries = [...this.#entries, { kind: "reasoning", text: event.text }];
+        // A streamed delta of this same completion may already hold the block (even
+        // if a tool line interleaved): replace that slot instead of appending.
+        const index = this.#liveReasoning ? this.#lastReasoningIndex() : -1;
+        if (index >= 0) {
+          const next = [...this.#entries];
+          next[index] = { kind: "reasoning", text: event.text };
+          this.#entries = next;
+        } else {
+          this.#entries = [...this.#entries, { kind: "reasoning", text: event.text }];
+        }
+        this.#liveReasoning = false;
+        return true;
+      }
+      case "reasoning.delta": {
+        // Live tail (#679): grow the current round's reasoning block, or open a new one.
+        const index = this.#liveReasoning ? this.#lastReasoningIndex() : -1;
+        if (index >= 0) {
+          const current = this.#entries[index] as Extract<TimelineEntry, { kind: "reasoning" }>;
+          const next = [...this.#entries];
+          next[index] = { ...current, text: current.text + event.text };
+          this.#entries = next;
+        } else {
+          this.#entries = [...this.#entries, { kind: "reasoning", text: event.text }];
+        }
+        this.#liveReasoning = true;
+        return true;
+      }
+      case "answer.delta": {
+        // Live answer (#729): one entry per turn, grown by the streamed tail. The
+        // committed answer still arrives through the session's final text, so
+        // `complete` drops this entry instead of printing the answer twice.
+        const index = this.#entries.findIndex((item) => item.kind === "answer");
+        const next = [...this.#entries];
+        if (index < 0) next.push({ kind: "answer", markdown: event.text });
+        else {
+          const current = next[index] as Extract<TimelineEntry, { kind: "answer" }>;
+          next[index] = { ...current, markdown: current.markdown + event.text };
+        }
+        this.#entries = next;
         return true;
       }
       case "tool.start": {
@@ -66,6 +117,9 @@ export class TimelineTurnStore {
   complete(status: TimelineTurnStatus): void {
     this.#status = status;
     if (status === "running") return;
+    // The live answer entry is dropped on commit (#729): the session's final answer is
+    // committed by the caller, so keeping the streamed copy would print it twice.
+    this.#entries = this.#entries.filter((entry) => entry.kind !== "answer");
     this.#entries = this.#entries.map((entry) =>
       entry.kind === "tool" && entry.status === "running" ? { ...entry, status: "failed" } : entry,
     );

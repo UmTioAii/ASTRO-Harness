@@ -6,15 +6,20 @@
 /**
  * Bounded poll: the deadline is the only failure bound, so a slow runner stretches the wait
  * instead of failing an assertion whose observable simply had not arrived yet.
+ * `detail` is read only on the failure path, so a frame is captured when it explains the miss.
  */
 export async function waitFor(
   check: () => boolean,
   label = "condition",
   timeoutMs = 15_000,
+  detail?: () => string,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!check()) {
-    if (Date.now() >= deadline) throw new Error(`timed out after ${timeoutMs}ms waiting for ${label}`);
+    if (Date.now() >= deadline) {
+      const context = detail?.() ?? "";
+      throw new Error(`timed out after ${timeoutMs}ms waiting for ${label}${context === "" ? "" : ` — ${context}`}`);
+    }
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }

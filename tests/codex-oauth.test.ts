@@ -268,3 +268,81 @@ test("stream sem summaries não emite reasoning nem placeholder (#661)", async (
   expect(r.reasoning).toBeUndefined();
   expect(r.content).toBe("ok");
 });
+
+test("classifies HTTP 408/425 as network_timeout (#686)", async () => {
+  const cases = [
+    { status: 408, body: "request timeout", errClass: "network_timeout" },
+    { status: 425, body: "too early", errClass: "network_timeout" },
+    { status: 400, body: "bad request", errClass: "invalid_request" },
+  ] as const;
+
+  for (const entry of cases) {
+    const fetchFn = async () => new Response(entry.body, { status: entry.status });
+    const p = new CodexOAuthProvider({ credentialsPath: authPath(4102444800), fetchFn });
+    const err = (await p
+      .complete({ model: "m", messages: [{ role: "user", content: "oi" }] })
+      .catch((e) => e)) as ProviderError;
+    expect(err).toBeInstanceOf(ProviderError);
+    expect(err.errClass).toBe(entry.errClass);
+  }
+});
+
+test("classifies unmapped HTTP statuses by body text, matching openai-compat (#702)", async () => {
+  const cases = [
+    { status: 402, body: '{"error":{"message":"quota exceeded for this key"}}', errClass: "hard_quota" },
+    { status: 418, body: "unauthorized session token", errClass: "auth" },
+    { status: 451, body: "invalid api key provided", errClass: "auth" },
+    { status: 409, body: "bad request: malformed field", errClass: "invalid_request" },
+    // Mapped statuses keep winning over the body text (same as the openai-compat HTTP path).
+    { status: 400, body: "unauthorized", errClass: "invalid_request" },
+    { status: 500, body: "insufficient_quota", errClass: "outage" },
+  ] as const;
+
+  for (const entry of cases) {
+    const fetchFn = async () => new Response(entry.body, { status: entry.status });
+    const p = new CodexOAuthProvider({ credentialsPath: authPath(4102444800), fetchFn });
+    const err = (await p
+      .complete({ model: "m", messages: [{ role: "user", content: "oi" }] })
+      .catch((e) => e)) as ProviderError;
+    expect(err).toBeInstanceOf(ProviderError);
+    expect(err.errClass).toBe(entry.errClass);
+  }
+});
+
+test("classifies SSE response.failed/error frames by code and message (#686)", async () => {
+  const cases = [
+    { event: { type: "response.failed", response: { error: { code: "model_not_found", message: "model nope does not exist" } } }, errClass: "invalid_request" },
+    { event: { type: "response.failed", response: { error: { code: "context_length_exceeded", message: "request too large for the model" } } }, errClass: "invalid_request" },
+    { event: { type: "response.failed", response: { error: { message: "maximum context length exceeded" } } }, errClass: "invalid_request" },
+    { event: { type: "response.failed", response: { error: { code: "unauthorized", message: "bad credentials" } } }, errClass: "auth" },
+    { event: { type: "error", error: { code: "rate_limit_exceeded", message: "slow down" } }, errClass: "transient_rate_limit" },
+    { event: { type: "response.failed", response: { error: { message: "rate limit reached" } } }, errClass: "transient_rate_limit" },
+    { event: { type: "response.failed", response: { error: { code: "insufficient_quota", message: "quota exceeded" } } }, errClass: "hard_quota" },
+    { event: { type: "response.failed", response: { error: { code: "server_error", message: "boom" } } }, errClass: "outage" },
+    { event: { type: "error", message: "something weird" }, errClass: "outage" },
+  ] as const;
+
+  for (const entry of cases) {
+    const fetchFn = async () => sse([entry.event]);
+    const p = new CodexOAuthProvider({ credentialsPath: authPath(4102444800), fetchFn });
+    const err = (await p
+      .complete({ model: "m", messages: [{ role: "user", content: "oi" }] })
+      .catch((e) => e)) as ProviderError;
+    expect(err).toBeInstanceOf(ProviderError);
+    expect(err.errClass).toBe(entry.errClass);
+  }
+});
+
+test("SSE error frame does not leak the access token (#686)", async () => {
+  const path = authPath(4102444800);
+  const token = (JSON.parse(readFileSync(path, "utf8")) as { tokens: { access_token: string } }).tokens.access_token;
+  const fetchFn = async () =>
+    sse([{ type: "response.failed", response: { error: { code: "unauthorized", message: `token ${token} rejected` } } }]);
+  const p = new CodexOAuthProvider({ credentialsPath: path, fetchFn });
+  const err = (await p
+    .complete({ model: "m", messages: [{ role: "user", content: "oi" }] })
+    .catch((e) => e)) as ProviderError;
+  expect(err).toBeInstanceOf(ProviderError);
+  expect(err.errClass).toBe("auth");
+  expect(err.message).not.toContain(token);
+});

@@ -192,4 +192,13 @@ describe("comandos do chat (T1, #62)", () => {
     expect(suggestCommand("mod")).toBe("/mode");
     expect(suggestCommand("xyzzy")).toBeUndefined();
   });
+
+  test("/timeline parses the optional level and enters help/names (#679)", () => {
+    expect(parseCommand("/timeline")).toEqual({ kind: "timeline" });
+    expect(parseCommand("/timeline FULL")).toEqual({ kind: "timeline", verbosity: "full" });
+    expect(parseCommand("/timeline minimal")).toEqual({ kind: "timeline", verbosity: "minimal" });
+    expect(COMMAND_NAMES).toContain("timeline");
+    expect(HELP_TEXT).toContain("/timeline");
+    expect(suggestCommand("timelin")).toBe("/timeline");
+  });
 });

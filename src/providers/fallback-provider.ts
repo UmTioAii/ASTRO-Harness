@@ -230,11 +230,15 @@ export class FallbackProvider implements Provider {
            * C6 usa o mesmo `maxRetries` (config) para as duas classes: aqui a
            * matriz contribui apenas o bit retryable/não-retryable. Os limites
            * por classe (10/3) valem no roteador (`errorPolicy`, profile-fallback).
+           * Provider que já esgotou as tentativas internas não é repetido:
+           * a marca evita 3 × (1 + maxRetries) chamadas HTTP.
            */
-          const cap = maxRetriesFor(errorClass, {
-            maxRateLimitRetries: this.#maxRetries,
-            maxOutageRetries: this.#maxRetries,
-          });
+          const cap = error instanceof ProviderError && error.retryExhausted
+            ? 0
+            : maxRetriesFor(errorClass, {
+              maxRateLimitRetries: this.#maxRetries,
+              maxOutageRetries: this.#maxRetries,
+            });
           if (cap === 0 || attempt > cap) break; // próximo da cadeia
           await sleep(this.#retryBackoffMs * attempt);
         }

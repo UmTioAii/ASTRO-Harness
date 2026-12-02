@@ -28,6 +28,7 @@ export type ReplCommand =
   | { kind: "memory"; pathsOnly?: boolean }
   | { kind: "terms" }
   | { kind: "theme"; theme?: string }
+  | { kind: "timeline"; verbosity?: string }
   | { kind: "attach"; path?: string; range?: string }
   | { kind: "paste" }
   | { kind: "detach"; target?: string }
@@ -62,13 +63,14 @@ export const HELP_TEXT = [
   "  /memory [path]  memória injetada (blocos, arquivos e orçamento); com path, só os caminhos",
   "  /terms          termos de uso por inteiro e a versão aceita (#479)",
   "  /theme [tema]   lista ou troca o tema da TUI (dark, light, contrast; alias /themes)",
+  "  /timeline [level] list or switch timeline verbosity (minimal, standard, full)",
   "  /attach <path> [ini:fim]  anexa arquivo ou diretório (fora do cwd pede confirmação)",
   "  /paste          anexa o texto do clipboard",
   "  /detach [n|all] lista ou remove anexos pendentes",
   "  /clear | /new   limpa o histórico (mantém o system)",
   "  /exit | /quit | /q  encerra a sessão",
   "Atalhos da TUI:",
-  "  enter           envia; durante o turno enfileira; com completion aberta, aplica primeiro",
+  "  enter           decide uma vez: envia, ou aplica a completion e envia; no turno, enfileira",
   "  shift+enter     nova linha (kitty CSI 13;2u; linefeed legado também)",
   "  tab             completa comando ou @arquivo; ↑/↓ escolhem a sugestão; backspace apaga",
   "  ctrl+c ctrl+d   cancela o turno e encerra (de novo: encerra sem esperar)",
@@ -90,7 +92,7 @@ export const HELP_TEXT = [
 /** Nomes de comando (sem a barra), com aliases, na ordem do /help. */
 export const COMMAND_NAMES = [
   "help", "model", "mode", "shell", "config", "providers", "provider", "session", "details", "compact", "summarize",
-  "save", "sessions", "resume", "export", "init", "usage", "log", "memory", "terms", "theme", "attach", "paste", "detach",
+  "save", "sessions", "resume", "export", "init", "usage", "log", "memory", "terms", "theme", "timeline", "attach", "paste", "detach",
   "clear", "new", "exit", "quit", "q",
 ] as const;
 
@@ -292,6 +294,8 @@ export function parseCommand(line: string): ReplCommand {
     case "theme":
     case "themes":
       return { kind: "theme", ...(arg === "" ? {} : { theme: arg.toLowerCase() }) };
+    case "timeline":
+      return { kind: "timeline", ...(arg === "" ? {} : { verbosity: arg.toLowerCase() }) };
     case "attach":
       return parseAttach(arg);
     case "paste":

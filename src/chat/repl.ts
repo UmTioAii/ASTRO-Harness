@@ -541,7 +541,7 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
         } else if (action.kind === "invalid") {
           io.write(`modo inválido: ${action.mode} (use ${PERMISSION_MODES.join(", ")})`);
         } else if (action.kind === "needs-confirm") {
-          io.write("modo bypass não ativado: tools executariam sem aprovação — confirme com /mode bypass confirm");
+          io.write("bypass not enabled: every command would run on the host with your authority and no per-command review — confirm with /mode bypass confirm");
         } else if (action.kind === "unsupported") {
           io.write("esta sessão não aceita trocar o modo de permissão");
         } else {
@@ -649,6 +649,11 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
       }
       if (command.kind === "theme") {
         io.write("tema: disponível só na TUI (astro · /theme)");
+        continue;
+      }
+      if (command.kind === "timeline") {
+        // timeline verbosity lives in the TUI project config; the REPL has no timeline (#679)
+        io.write("timeline verbosity: TUI only (astro · /timeline)");
         continue;
       }
       if (command.kind === "attach") {

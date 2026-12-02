@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync, type Dirent } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, parse, resolve, relative, isAbsolute, sep } from "node:path";
-import { createLexicalHardBlockPrefilter, createPathClassifier, type PathClassifier } from "../path-class";
-import { PATH_HARD_BLOCKED, resolveArtifactRoot, resolveAstroHome, setPerCallApproval, type ApprovalDetail, type PermissionMode } from "../permissions";
+import { AllowlistInvalidError, createLexicalHardBlockPrefilter, createPathClassifier, type PathClassifier } from "../path-class";
+import { PATH_HARD_BLOCKED, denyDisplayPath, pathCandidatesOf, resolveArtifactRoot, resolveAstroHome, setPerCallApproval, type ApprovalDetail, type PermissionMode } from "../permissions";
 import { redactSecrets } from "../sanitize-external";
 import { isSecretEnvName } from "../secrets";
 import { detectHostShells, hostShellArgv, selectHostShell } from "./host-shell";
 import { realpathPreservingDots, isWithin } from "./paths";
-import { evaluateShellPolicy, approvalPattern, shellCommandHash, EXTERNAL_DIRECTORY, type ShellExternalDirectory, type ShellPolicyResult, type ShellRule } from "./shell-policy";
+import { evaluateShellPolicy, approvalPattern, scanShellCommand, shellCommandHash, EXTERNAL_DIRECTORY, type ShellExternalDirectory, type ShellPolicyResult, type ShellRule } from "./shell-policy";
 import { approvalSaveProblem, persistShellApproval } from "./shell-approvals";
 import { ToolError, type ApprovalSave, type AuditLike, type Tool, type ToolContext, type ToolDecisionAudit, type ToolPermissionHint, type ToolResult } from "./types";
 
@@ -225,13 +225,6 @@ export function resolveRunCommandMode(configured: boolean | "auto" | "docker" | 
   if (configured === true || configured === "docker") return "docker";
   return "host";
 }
-
-/**
- * Confirmação extra para o host em `bypass` (#474). Em `bypass` o gate não
- * pergunta nada; sem esta variável o host recusa, porque o comando rodaria sem
- * nenhuma revisão humana. O modelo nunca controla o ambiente do processo.
- */
-export const HOST_SHELL_BYPASS_CONFIRMATION_ENV = "ASTRO_HOST_SHELL_CONFIRM_BYPASS";
 
 /**
  * Shell ligado salvo opt-out explícito (`sandbox: false`, I-19). O default é
@@ -646,11 +639,13 @@ function failureCode(message: string, code: string): ToolResult {
 }
 
 /**
- * Executa no host (#474) depois de: allowlist/ceiling (executor), gate de
- * permissão com o comando no prompt (executor) e hard-block de path (executor).
- * Piso próprio: em `bypass` exige confirmação explícita; env sanitizado;
- * saída redigida antes do truncamento. O que se perde em relação ao Docker está
- * no ADR-0031: rede do host, FS do host e processos já em execução.
+ * Runs on the host (#474) after: allowlist/ceiling (executor), permission gate
+ * with the command in the prompt (executor) and path hard-block tokens (tool
+ * hint, #714). Own floor: sanitized env; output redacted before truncation.
+ * In `bypass` the gate already decided — being in the mode is the approval, so
+ * no prompt and no env var (#714); the risk stays visible in the banner. What is
+ * lost compared to Docker is in ADR-0031: host network, host FS, running
+ * processes.
  */
 interface ProcessOutcome {
   output: string;
@@ -717,23 +712,14 @@ async function runOnHost(
   ctx: ToolContext,
   timeoutMs: number,
 ): Promise<ToolResult> {
-  const env = ctx.env ?? process.env;
   // Sem executor não houve allowlist/gate: o host só existe atrás do gate (#474).
+  // The mode comes from the EXECUTOR that authorized the call, never from global
+  // state (#474); in `bypass` the gate is a free pass, so no env confirmation (#714).
   const executorMode = ctx.executor?.permissionMode;
   if (ctx.executor === undefined || executorMode === undefined) {
     return failureCode(
       "host_shell_requires_gate: shell no host só executa via ToolExecutor com modo de permissão resolvido",
       "host_shell_requires_gate",
-    );
-  }
-  // `bypass` não abre prompt: sem a confirmação explícita o host recusa (fail-closed).
-  // O modo vem do EXECUTOR que autorizou a chamada, nunca de estado global (#474).
-  if (executorMode === "bypass" && env[HOST_SHELL_BYPASS_CONFIRMATION_ENV] !== "1") {
-    auditHostDecision(ctx, executorMode, "deny", "run_command", command, { reason: "bypass_confirmation_required" });
-    return failureCode(
-      `host_shell_confirmation_required: em modo bypass o shell no host exige confirmação explícita ` +
-        `(${HOST_SHELL_BYPASS_CONFIRMATION_ENV}=1); use o Docker ou o modo ask`,
-      "host_shell_confirmation_required",
     );
   }
 
@@ -774,34 +760,171 @@ const shellPolicyFor = (command: string, cwd: string): ShellPolicyResult =>
     externalDirectory: shellExternalDirectory,
   });
 
+/** Path classifier of the call context (ADR-0027); an invalid allowlist entry throws `AllowlistInvalidError`. */
+const pathClassifierOf = (ctx: ToolContext): PathClassifier =>
+  createPathClassifier({
+    cwd: ctx.cwd,
+    astroHome: resolveAstroHome(),
+    artifactRoot: resolveArtifactRoot(),
+    protectedPaths: ctx.protectedPaths ?? [],
+    allowCritical: ctx.allowCritical ?? [],
+    allowSensitive: ctx.allowSensitive ?? [],
+  });
+
+/** Fail-closed: a token that cannot be classified counts as hard-blocked (ADR-0027). */
+const isHardBlocked = (classify: PathClassifier, candidate: string): boolean => {
+  try {
+    return classify(candidate) === "hard-block";
+  } catch {
+    return true;
+  }
+};
+
+/**
+ * First hard-blocked path token of the command, displayed like the old gate
+ * denial (#714). The executor's `hardBlockGate` skips `run_command`; this tool
+ * owns its tokens as an ask-with-reason.
+ */
+function hardBlockedTokenOf(command: string, ctx: ToolContext): string | undefined {
+  const candidates = pathCandidatesOf({ name: "run_command", input: { command } });
+  if (candidates.length === 0) return undefined;
+  const classify = pathClassifierOf(ctx);
+  for (const candidate of candidates) {
+    if (isHardBlocked(classify, candidate)) return denyDisplayPath(ctx.cwd, candidate);
+  }
+  return undefined;
+}
+
+/**
+ * Subcommands of `command` that carry a hard-blocked path token (#714): the
+ * part the prompt names for a path-token block and the only prefix `always`
+ * may persist for it.
+ */
+function hardBlockedPartsOf(command: string, ctx: ToolContext): readonly string[] {
+  const scan = scanShellCommand(command);
+  if (!scan.ok) return [];
+  const classify = pathClassifierOf(ctx);
+  const blocked: string[] = [];
+  for (const part of scan.parts) {
+    const candidates = pathCandidatesOf({ name: "run_command", input: { command: part } });
+    if (candidates.some((candidate) => isHardBlocked(classify, candidate))) blocked.push(part);
+  }
+  return blocked;
+}
+
+/**
+ * The subcommand(s) whose prefix `always` may persist (#650/#714): the part
+ * carrying a hard-blocked path token first (the hint reports `path_hard_blocked`
+ * before any rule), then the trigger of a blocked rule `deny`, then the
+ * uncovered parts. More than one part refuses to save — a prefix for a part the
+ * user never saw would grant the wrong command.
+ */
+function approvalTriggerParts(command: string, policy: ShellPolicyResult, ctx: ToolContext): readonly string[] {
+  let blockedParts: readonly string[] = [];
+  try {
+    blockedParts = hardBlockedPartsOf(command, ctx);
+  } catch (error) {
+    // An invalid allowlist entry is a final deny, not a prompt: no path trigger.
+    if (!(error instanceof AllowlistInvalidError)) throw error;
+  }
+  if (blockedParts.length > 0) return blockedParts;
+  if (policy.blocked === true && policy.origin === "rule" && policy.trigger !== undefined) {
+    return [policy.trigger];
+  }
+  return policy.uncovered ?? [];
+}
+
 /** Policy before the permission matrix (#599); `default` keeps the matrix in charge. */
 function runCommandPolicyHint(input: unknown, ctx: ToolContext): ToolPermissionHint | undefined {
   if (shellConsent === "declined") return consentDenied();
   const command = commandOf(input);
-  const policy = command === undefined ? undefined : shellPolicyFor(command, ctx.cwd);
-  if (policy === undefined || policy.origin === "default") return undefined;
-  return policy.decision === "deny"
-    ? {
+  if (command === undefined) return undefined;
+  // #714: path tokens of the command move here from the executor's
+  // hardBlockGate (which skips run_command); a hard-block is an ask that
+  // carries its reason, so the prompt shows the full command + the block.
+  let blockedPath: string | undefined;
+  try {
+    blockedPath = hardBlockedTokenOf(command, ctx);
+  } catch (error) {
+    if (error instanceof AllowlistInvalidError) {
+      // Same typed denial the gate produced for a bad allowlist entry (I-03: entry only).
+      return {
         decision: "deny",
-        origin: policy.origin,
-        ...(policy.code === undefined ? {} : { code: policy.code }),
-        ...(policy.message === undefined ? {} : { message: policy.message }),
-      }
-    : { decision: policy.decision, origin: policy.origin };
+        code: error.code,
+        message: `entrada de allowlist inválida (${error.code}): ${error.entry}`,
+      };
+    }
+    // Fail-closed: a classifier error never lets the command run unreviewed.
+    return {
+      decision: "ask",
+      origin: "path_hard_blocked",
+      code: PATH_HARD_BLOCKED,
+      message: `the command could not be classified; ask before running (${PATH_HARD_BLOCKED})`,
+    };
+  }
+  if (blockedPath !== undefined) {
+    return {
+      decision: "ask",
+      origin: "path_hard_blocked",
+      code: PATH_HARD_BLOCKED,
+      message: `the command targets a hard-blocked path (${blockedPath}) (${PATH_HARD_BLOCKED})`,
+    };
+  }
+  const policy = shellPolicyFor(command, ctx.cwd);
+  if (policy.origin === "default") return undefined;
+  // Dead at HEAD: evaluateShellPolicy no longer returns "deny" (#714); blocks are the ask-with-reason below.
+  if (policy.decision === "deny") {
+    return {
+      decision: "deny",
+      origin: policy.origin,
+      ...(policy.code === undefined ? {} : { code: policy.code }),
+      ...(policy.message === undefined ? {} : { message: policy.message }),
+    };
+  }
+  // A block (#714) is an ask that carries its reason: the executor audits it
+  // as `reason` and the prompt shows it.
+  if (policy.blocked === true) {
+    return {
+      decision: "ask",
+      origin: policy.origin,
+      code: policy.code,
+      ...(policy.message === undefined ? {} : { message: policy.message }),
+    };
+  }
+  return { decision: policy.decision, origin: policy.origin };
 }
 
-/** Prompt detail: the whole command, plus the part that triggered a compound ask (#599). */
+/** Prompt detail: the whole command (never elided, #474), the block reason and the triggering part (#599, #714). */
 function runCommandDetail(input: unknown, ctx?: ToolContext): ApprovalDetail | undefined {
   const command = commandOf(input);
   if (command === undefined) return undefined;
   const policy = ctx === undefined ? undefined : shellPolicyFor(command, ctx.cwd);
-  const part = policy?.trigger;
-  // #650: name the prefix only when `persistShellApproval` would save it.
-  const candidate = commandMode === "host" && policy !== undefined
-    && policy.origin !== "unparsable" && policy.origin !== "external_directory"
-    && policy.uncovered?.length === 1
-    ? approvalPattern(policy.uncovered[0]!)
-    : undefined;
+  // #714: the block reason rides in the detail so the prompt can show it next to the command.
+  let reason: string | undefined;
+  let blockedParts: readonly string[] = [];
+  if (ctx !== undefined) {
+    try {
+      blockedParts = hardBlockedPartsOf(command, ctx);
+      if (blockedParts.length > 0) reason = PATH_HARD_BLOCKED;
+    } catch (error) {
+      if (!(error instanceof AllowlistInvalidError)) {
+        reason = PATH_HARD_BLOCKED; // fail-closed
+        blockedParts = [command];
+      }
+    }
+  }
+  if (reason === undefined && policy?.blocked === true) reason = policy.code;
+  // The triggering part: the hard-blocked one for a path-token block, else the policy trigger.
+  const part = blockedParts.length === 1 ? blockedParts[0] : policy?.trigger;
+  // #650/#714: name the exact prefix `always` would save, only when
+  // `persistShellApproval` would persist it.
+  let candidate: string | undefined;
+  if (commandMode === "host" && policy !== undefined && ctx !== undefined
+    && policy.origin !== "unparsable" && policy.origin !== "external_directory") {
+    const parts = blockedParts.length > 0 ? blockedParts : approvalTriggerParts(command, policy, ctx);
+    const [first] = parts;
+    if (parts.length === 1) candidate = approvalPattern(first);
+  }
   const configPath = ctx === undefined || projectConfigPath === undefined
     ? undefined
     : resolve(ctx.cwd, projectConfigPath);
@@ -809,7 +932,12 @@ function runCommandDetail(input: unknown, ctx?: ToolContext): ApprovalDetail | u
     ? candidate
     : undefined;
   const value = part !== undefined && part !== command.trim() ? `${command} (part: ${part})` : command;
-  return { kind: "command", value: redactSecrets(value), ...(saves === undefined ? {} : { saves }) };
+  return {
+    kind: "command",
+    value: redactSecrets(value),
+    ...(reason === undefined ? {} : { reason }),
+    ...(saves === undefined ? {} : { saves }),
+  };
 }
 
 /** Executa um comando de shell no diretório de trabalho, com timeout do manifesto. */
@@ -846,7 +974,7 @@ export const runCommandTool: Tool = {
     return shellDecisionAudit(commandOf(input), outcome);
   },
 
-  /** `always` (#599): a prefix rule in the project layer; deny rules still win. */
+  /** `always` (#599/#714): a prefix rule in the project layer; saved approvals are evaluated before the rules and lift a covered deny. */
   rememberApproval(input: unknown, ctx: ToolContext): ApprovalSave {
     if (commandMode !== "host") {
       return { ok: false, reason: "transport (always only saves a prefix rule on the host)" };
@@ -854,13 +982,16 @@ export const runCommandTool: Tool = {
     const command = commandOf(input);
     if (command === undefined) return { ok: false, reason: "invalid_input (no command to derive a prefix from)" };
     const policy = shellPolicyFor(command, ctx.cwd);
-    // Save the subcommand that actually triggered the ask, and only when it is
-    // the single uncovered part: a prefix for a part the user never saw would
-    // grant the wrong command.
+    // `unparsable` and `external_directory` stay call-scoped: there is no single
+    // literal subcommand whose prefix could be saved (#714).
     if (policy.origin === "unparsable" || policy.origin === "external_directory") {
       return { ok: false, reason: `${policy.origin} (always cannot save this decision)` };
     }
-    const parts = policy.uncovered ?? [];
+    // Save the subcommand that actually triggered the ask (#714): the part
+    // carrying a hard-blocked path token, or the trigger of a blocked rule
+    // deny — and only when it is the single trigger: a prefix for a part the
+    // user never saw would grant the wrong command (#650).
+    const parts = approvalTriggerParts(command, policy, ctx);
     if (parts.length !== 1) {
       return {
         ok: false,
@@ -869,7 +1000,8 @@ export const runCommandTool: Tool = {
           : "multiple_parts (always saves one subcommand; approve once and run it again)",
       };
     }
-    const pattern = approvalPattern(parts[0] as string);
+    const [first] = parts;
+    const pattern = approvalPattern(first);
     if (pattern === undefined) {
       return {
         ok: false,
@@ -902,12 +1034,14 @@ export const runCommandTool: Tool = {
       return { ...failure(error.message), code: error.code };
     }
 
-    // A deny rule or an unparsable command never reaches a transport, even on a
-    // direct call or in bypass (#599, I-01/I-11); the gate already refused it.
+    // Fail-closed on a direct call without the gate: a blocked command (rule
+    // deny, external directory, unparsable — #714) never reaches a transport
+    // (I-01/I-11). Behind the executor the decision was already made: prompt in
+    // ask/allow-edits, free pass in bypass.
     const policy = shellPolicyFor(command, ctx.cwd);
-    if (policy.decision === "deny") {
+    if (policy.blocked === true && ctx.executor === undefined) {
       return failureCode(
-        policy.message ?? "shell_denied: the command was refused before execution",
+        policy.message ?? "shell_blocked: the command was refused before execution",
         policy.code ?? "shell_rule_denied",
       );
     }
@@ -1265,17 +1399,7 @@ export function createRunTestsTool(deps: RunTestsDeps): Tool {
             "host_shell_requires_gate",
           );
         }
-        const env = ctx.env ?? process.env;
-        if (executorMode === "bypass" && env[HOST_SHELL_BYPASS_CONFIRMATION_ENV] !== "1") {
-          auditHostDecision(ctx, executorMode, "deny", "run_tests", argv.join(" "), {
-            reason: "bypass_confirmation_required",
-          });
-          return failureCode(
-            `host_shell_confirmation_required: em modo bypass run_tests no host exige confirmação explícita ` +
-              `(${HOST_SHELL_BYPASS_CONFIRMATION_ENV}=1)`,
-            "host_shell_confirmation_required",
-          );
-        }
+        // #714: in `bypass` the gate is a free pass — no prompt, no env var.
         if (filter !== undefined) {
           const blocked = filterOutsideProject(filter, ctx);
           if (blocked !== undefined) {

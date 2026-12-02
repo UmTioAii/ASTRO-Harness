@@ -18,6 +18,8 @@ import type { PermissionMode } from "../src/permissions";
 import { canonicalFolder, TrustedFolders } from "../src/trust";
 import { createApprovalBridge } from "../src/tui/approvals";
 import { ProviderError } from "../src/providers/types";
+import type { TurnEvent } from "../src/chat/turn-events";
+import { saveTuiConfig } from "../src/tui/theme";
 import { TurnGate, waitFor } from "./helpers/wait";
 
 class FakeSession implements ChatSession {
@@ -103,6 +105,11 @@ function frameHas(instance: ReturnType<typeof render>, text: string): boolean {
   return (instance.lastFrame() ?? "").replace(/\s+/g, " ").includes(text);
 }
 
+/** The frame as it stands when a wait fails (#721): the failure message carries it. */
+function lastFrameOf(instance: ReturnType<typeof render>): string {
+  return (instance.lastFrame() ?? "").replace(/\s+/g, " ").trim();
+}
+
 test("o banner saiu: a identidade vem da zona vazia da timeline (#595)", async () => {
   const session = new FakeSession();
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-identity-"));
@@ -131,12 +138,14 @@ class BypassSession extends FakeSession {
   }
 }
 
+// The timeout matches the `waitFor` default: a slower runner stretches the wait
+// instead of killing the test before the frame arrives (#721).
 test("footer mostra o modo de permissão ativo; bypass aparece só no footer (#270, #480)", async () => {
   const session = new BypassSession();
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-mode-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
-    await waitFor(() => frameHas(instance, "modo: bypass"));
+    await waitFor(() => frameHas(instance, "modo: bypass"), "modo: bypass", 15_000, () => lastFrameOf(instance));
     const frame = (instance.lastFrame() ?? "").replace(/\s+/g, " ");
     expect(frame).toContain("modo: bypass");
     // o header não repete o modo (#480)
@@ -145,19 +154,19 @@ test("footer mostra o modo de permissão ativo; bypass aparece só no footer (#2
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("sessão sem permissionMode cai no default ask no footer (#270)", async () => {
   const session = new FakeSession();
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-mode-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
-    await waitFor(() => frameHas(instance, "modo: ask"));
+    await waitFor(() => frameHas(instance, "modo: ask"), "footer frame", 15_000, () => lastFrameOf(instance));
     expect((instance.lastFrame() ?? "").replace(/\s+/g, " ")).toContain("modo: ask");
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("mostra boas-vindas, status e responde um turno", async () => {
   const session = new FakeSession();
@@ -176,7 +185,7 @@ test("mostra boas-vindas, status e responde um turno", async () => {
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("a saúde do provider vai para o /log após troca de provider (#514)", async () => {
   const session = new FakeSession();
@@ -276,7 +285,7 @@ test("ctrl+c durante o turno aborta e encerra depois", async () => {
   try {
     instance.stdin.write("demora");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("pensando…") === true);
+    await waitFor(() => instance.lastFrame()?.includes("▸ responding") === true || instance.lastFrame()?.includes("▸ thinking") === true);
     expect(exits).toBe(0);
 
     instance.stdin.write("\u0003");
@@ -304,7 +313,7 @@ test("erro fatal de sessão encerra a TUI", async () => {
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("enfileira Enter durante o turno (#560) e atualiza o status após /model", async () => {
   const session = new FakeSession();
@@ -315,7 +324,7 @@ test("enfileira Enter durante o turno (#560) e atualiza o status após /model", 
   try {
     instance.stdin.write("demora");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && frameHas(instance, "pensando…"), "first turn in flight");
+    await waitFor(() => gate.parked === 1 && (frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking")), "first turn in flight");
     instance.stdin.write("outra");
     instance.stdin.write("\r");
     // #560: semântica nova — Enter durante o turno entra na fila em vez de ser descartado
@@ -361,13 +370,13 @@ test("the conversation carries no turn, round or tool counter in any profile (#5
   try {
     instance.stdin.write("conte");
     instance.stdin.write("\r");
-    await waitFor(() => session.stepped && gate.parked === 1 && frameHas(instance, "pensando…"), "turn in flight");
+    await waitFor(() => session.stepped && gate.parked === 1 && (frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking")), "turn in flight");
     expect(frameHas(instance, "passo")).toBe(false);
     gate.release();
     await waitFor(() => frameHas(instance, "eco:conte"), "turn answered");
     expect(frameHas(instance, "passo")).toBe(false);
     expect(frameHas(instance, "step(s)")).toBe(false);
-    expect(frameHas(instance, "pensando…")).toBe(false);
+    expect(frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking")).toBe(false);
   } finally {
     instance.unmount();
   }
@@ -376,7 +385,7 @@ test("the conversation carries no turn, round or tool counter in any profile (#5
   const defaultInstance = render(<TuiApp session={defaultSession} cwd="/tmp/astro" />);
   try {
     defaultInstance.stdin.write("conte"); defaultInstance.stdin.write("\r");
-    await waitFor(() => defaultSession.stepped && defaultGate.parked === 1 && frameHas(defaultInstance, "pensando…"), "turn in flight");
+    await waitFor(() => defaultSession.stepped && defaultGate.parked === 1 && (frameHas(defaultInstance, "▸ responding") || frameHas(defaultInstance, "▸ thinking")), "turn in flight");
     expect(frameHas(defaultInstance, "passo")).toBe(false);
     defaultGate.release();
     await waitFor(() => frameHas(defaultInstance, "eco:conte"), "turn answered");
@@ -392,7 +401,7 @@ test("progresso sem evento de passo fica no estado neutro, sem número (#508)", 
   try {
     instance.stdin.write("conte");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && frameHas(instance, "pensando…"), "turn in flight");
+    await waitFor(() => gate.parked === 1 && (frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking")), "turn in flight");
     expect(frameHas(instance, "passo")).toBe(false);
     gate.release();
     await waitFor(() => frameHas(instance, "eco:conte"), "turn answered");
@@ -422,11 +431,11 @@ test("progresso não fica visível depois de um turno com erro (#508)", async ()
   try {
     instance.stdin.write("conte");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && frameHas(instance, "pensando…"), "turn in flight");
+    await waitFor(() => gate.parked === 1 && (frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking")), "turn in flight");
     gate.release();
     await waitFor(() => frameHas(instance, "erro: falhou"), "failed turn reported");
     expect(frameHas(instance, "passo")).toBe(false);
-    expect(frameHas(instance, "pensando…")).toBe(false);
+    expect(frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking")).toBe(false);
   } finally {
     instance.unmount();
   }
@@ -458,7 +467,7 @@ test("falha de gravação limpa o caminho mostrado por /session", async () => {
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("/exit encerra e erro de turno não fecha a TUI", async () => {
   const session = new FakeSession();
@@ -490,11 +499,11 @@ test("pergunta de aprovação aparece no painel e libera o turno", async () => {
     const decision = bridge.approveSwap({
       run: "r", from: { provider: "a", model: "m1" }, to: { provider: "b", model: "m2" }, reason: "fallback",
     });
-    await waitFor(() => instance.lastFrame()?.includes("aprovar? [s/N]") === true);
+    await waitFor(() => instance.lastFrame()?.includes("approve? [s/N]") === true);
     instance.stdin.write("s");
     instance.stdin.write("\r");
     expect(await decision).toBe(true);
-    expect(instance.lastFrame()?.includes("aprovar? [s/N]")).toBe(false);
+    expect(instance.lastFrame()?.includes("approve? [s/N]")).toBe(false);
   } finally {
     instance.unmount();
   }
@@ -527,20 +536,32 @@ test("pergunta de aprovação de edit abre o overlay de diff com tab e a respost
   }
 });
 
-test("pergunta nova sem diff fecha o overlay e libera a entrada (#64 D2)", async () => {
+test("pergunta nova sem diff entra na fila FIFO e fecha o overlay ao virar a cabeça (#64 D2, #770)", async () => {
   const bridge = createApprovalBridge();
   const instance = render(<TuiApp session={new FakeSession()} cwd="/tmp/astro" approvals={bridge} />);
   try {
     // primeira pergunta com diff abre o overlay via tab
-    void bridge.approveTool({
+    const first = bridge.approveTool({
       name: "edit", action: "edit", mode: "ask",
       diff: { path: "src/a.ts", content: "@@ -1 +1 @@\n-old\n+new\n" },
     });
     await waitFor(() => instance.lastFrame()?.includes("tab ver diff") === true);
     instance.stdin.write("\t");
     await waitFor(() => instance.lastFrame()?.includes("diff · src/a.ts") === true);
-    // ask sobrescreve pending sem passar por undefined: pergunta nova sem diff
+    // a segunda pergunta entra na fila: a cabeça continua a primeira (overlay do diff continua aberto)
     const second = bridge.askText("confiar nesta pasta?");
+    await waitFor(() => instance.lastFrame()?.includes("diff · src/a.ts") === true);
+    expect(instance.lastFrame()).not.toContain("confiar nesta pasta?");
+    // esc fecha o overlay e volta para a pergunta da cabeça
+    instance.stdin.write("\u001b");
+    await waitFor(() => {
+      const frame = instance.lastFrame() ?? "";
+      return frame.includes("tab ver diff") && !frame.includes("diff · src/a.ts");
+    });
+    // responder a cabeça revela a segunda, sem diff: o overlay não reabre
+    instance.stdin.write("s");
+    instance.stdin.write("\r");
+    expect(await first).toBe("once");
     await waitFor(() => {
       const frame = instance.lastFrame() ?? "";
       return frame.includes("confiar nesta pasta?") && !frame.includes("diff · src/a.ts");
@@ -573,7 +594,7 @@ test("/exit grava a sessão sanitizada antes de fechar", async () => {
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("segundo ctrl+c força a saída mesmo com o provider travado", async () => {
   class Stuck extends FakeSession {
@@ -586,7 +607,7 @@ test("segundo ctrl+c força a saída mesmo com o provider travado", async () => 
   try {
     instance.stdin.write("trava");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("pensando…") === true);
+    await waitFor(() => instance.lastFrame()?.includes("▸ responding") === true || instance.lastFrame()?.includes("▸ thinking") === true);
     instance.stdin.write("\u0003");
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(exits).toBe(0);
@@ -629,7 +650,7 @@ test("/sessions abre o painel e /resume por id retoma a sessão vista (#64)", as
     instance.unmount();
     sessionApi.close();
   }
-});
+}, 20_000);
 test("Tab completa comando e @arquivo no painel", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-complete-"));
   writeFileSync(join(cwd, "notas.md"), "# notas", "utf8");
@@ -728,11 +749,19 @@ test("/model persiste o último modelo no estado do projeto em $ASTRO_HOME", asy
 });
 
 test("mostra deltas e substitui pela resposta final", async () => {
+  // The live answer arrives on the turn-event channel (#729), never on `onToken`.
   class Streamer extends FakeSession {
-    override async send(prompt: string, signal?: AbortSignal, onToken?: (text: string) => void): Promise<TurnResult> {
-      onToken?.("par");
+    override async send(
+      prompt: string,
+      signal?: AbortSignal,
+      _onToken?: (text: string) => void,
+      _attachments?: Parameters<ChatSession["send"]>[3],
+      turn?: SendTurnOptions,
+    ): Promise<TurnResult> {
+      const at = new Date().toISOString();
+      turn?.observer?.({ kind: "answer.delta", turnId: "t", text: "par", at });
       await new Promise((resolve) => setTimeout(resolve, 40));
-      onToken?.("cial");
+      turn?.observer?.({ kind: "answer.delta", turnId: "t", text: "cial", at });
       await new Promise((resolve) => setTimeout(resolve, 60));
       return super.send(prompt, signal);
     }
@@ -817,7 +846,7 @@ test("/config abre a tela de configuração e trocar o modo atualiza o footer (#
   const session = new ConfigSession();
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
-    await waitFor(() => frameHas(instance, "modo: ask"));
+    await waitFor(() => frameHas(instance, "modo: ask"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/config");
     instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("Configuração") === true);
@@ -840,7 +869,7 @@ test("/config abre a tela de configuração e trocar o modo atualiza o footer (#
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 class TrustScreenSession extends FakeSession {
   constructor(readonly store: TrustedFolders) {
@@ -930,7 +959,7 @@ test("/config sem configSummary na sessão mostra erro e não abre tela (#273)",
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 class BudgetSession extends FakeSession {
   budgetStatus(): BudgetStatus {
@@ -947,46 +976,46 @@ test("footer mostra segmento de budget quando a sessão expõe budgetStatus (#63
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-budget-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
-    await waitFor(() => frameHas(instance, "budget: 20% · US$ 1.000000/US$ 5.000000"));
+    await waitFor(() => frameHas(instance, "budget: 20% · US$ 1.000000/US$ 5.000000"), "budget segment", 15_000, () => lastFrameOf(instance));
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("footer sem budgetStatus não mostra segmento de budget (#63)", async () => {
   const session = new FakeSession();
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-nobudget-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     expect(frameHas(instance, "budget:")).toBe(false);
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("/usage na TUI imprime uso da sessão e budget no painel (#63)", async () => {
   const session = new BudgetSession();
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-usage-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/usage");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "uso da sessão:"));
+    await waitFor(() => frameHas(instance, "uso da sessão:"), "footer frame", 15_000, () => lastFrameOf(instance));
     const frame = (instance.lastFrame() ?? "").replace(/\s+/g, " ");
     expect(frame).toContain("uso da sessão: in 0 / out 0 tokens · custo US$ 0.001000");
     expect(frame).toContain("budget day: gasto US$ 1.000000 / limite US$ 5.000000 (20%) · restante US$ 4.000000 · aviso em 80%");
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("editor multi-linha: linefeed (\n) quebra linha, enter (\r) envia o texto inteiro (#63)", async () => {
   const session = new FakeSession();
   const instance = render(<TuiApp session={session} cwd="/tmp/astro" />);
   try {
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     expect(frameHas(instance, "shift+enter")).toBe(true); // dica visível no editor
     instance.stdin.write("linha1");
     instance.stdin.write("\n"); // shift+enter em terminal legado
@@ -1000,11 +1029,11 @@ test("editor multi-linha: linefeed (\n) quebra linha, enter (\r) envia o texto i
     instance.stdin.write("\r");
     await waitFor(() => session.sent.length === 1);
     expect(session.sent).toEqual(["linha1\nlinha2"]);
-    await waitFor(() => frameHas(instance, "eco:linha1"));
+    await waitFor(() => frameHas(instance, "eco:linha1"), "footer frame", 15_000, () => lastFrameOf(instance));
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("editor multi-linha: shift+enter via protocolo kitty (CSI 13;2u) quebra linha (#63)", async () => {
   const session = new FakeSession();
@@ -1070,17 +1099,17 @@ test("turno concluído não gera toast e o footer não repete contadores (#480, 
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-toast-ok-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("oi");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "eco:oi"));
+    await waitFor(() => frameHas(instance, "eco:oi"), "footer frame", 15_000, () => lastFrameOf(instance));
     expect(frameHas(instance, "turno concluído")).toBe(false);
     expect(frameHas(instance, "turno(s)")).toBe(false);
     expect(frameHas(instance, "tokens")).toBe(true);
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 class WarningBudgetSession extends FakeSession {
   warned = false;
@@ -1103,15 +1132,15 @@ test("toast de custo alto aparece quando o budget entra em aviso (#64)", async (
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-toast-cost-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     expect(frameHas(instance, "⚠ custo alto")).toBe(false);
     instance.stdin.write("oi");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "⚠ custo alto · budget: 90% · US$ 4.500000/US$ 5.000000"));
+    await waitFor(() => frameHas(instance, "⚠ custo alto · budget: 90% · US$ 4.500000/US$ 5.000000"), "footer frame", 15_000, () => lastFrameOf(instance));
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 class WarningQuotaSession extends FakeSession {
   warned = false;
@@ -1174,24 +1203,24 @@ test("/sessions abre o picker: r renomeia e enter retoma a sessão (#64)", async
   const session = new FakeSession();
   const instance = render(<TuiApp session={session} cwd={cwd} sessionApi={sessionApi} />);
   try {
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/sessions");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "Sessões"));
+    await waitFor(() => frameHas(instance, "Sessões"), "footer frame", 15_000, () => lastFrameOf(instance));
     await new Promise((resolve) => setTimeout(resolve, 50)); // assenta os hooks do modal
     instance.stdin.write("r");
-    await waitFor(() => frameHas(instance, "nome: _"));
+    await waitFor(() => frameHas(instance, "nome: _"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("nova");
     instance.stdin.write("\r");
     await waitFor(() => sessionApi.list()[0]?.name === "nova");
     expect(store.list()[0]?.name).toBeUndefined(); // o store JSON não é modificado (#366)
-    await waitFor(() => frameHas(instance, "nova (abc)"));
+    await waitFor(() => frameHas(instance, "nova (abc)"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("\u001b"); // fecha o picker
     await waitFor(() => frameHas(instance, "Sessões") === false);
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("oi");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "eco:oi"));
+    await waitFor(() => frameHas(instance, "eco:oi"), "footer frame", 15_000, () => lastFrameOf(instance));
     expect(store.list().find((item) => item.id === "abc")?.name).toBeUndefined();
     expect(sessionApi.list().find((item) => item.id === "abc")?.name).toBe("nova");
   } finally {
@@ -1204,7 +1233,7 @@ test("/sessions abre o picker: r renomeia e enter retoma a sessão (#64)", async
   } finally {
     reopened.close();
   }
-});
+}, 20_000);
 
 test("/sessions renomeia a sessão atual e o auto-save preserva o nome (#428)", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-current-rename-"));
@@ -1212,18 +1241,18 @@ test("/sessions renomeia a sessão atual e o auto-save preserva o nome (#428)", 
   const session = new FakeSession();
   const instance = render(<TuiApp session={session} cwd={cwd} sessionApi={sessionApi} />);
   try {
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("oi");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "eco:oi"));
+    await waitFor(() => frameHas(instance, "eco:oi"), "footer frame", 15_000, () => lastFrameOf(instance));
     await waitFor(() => sessionApi.list().some((item) => item.id === "s1"));
 
     instance.stdin.write("/sessions");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "Sessões"));
+    await waitFor(() => frameHas(instance, "Sessões"), "footer frame", 15_000, () => lastFrameOf(instance));
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("r");
-    await waitFor(() => frameHas(instance, "nome: _"));
+    await waitFor(() => frameHas(instance, "nome: _"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("nova");
     instance.stdin.write("\r");
     await waitFor(() => sessionApi.list().find((item) => item.id === "s1")?.name === "nova");
@@ -1233,7 +1262,7 @@ test("/sessions renomeia a sessão atual e o auto-save preserva o nome (#428)", 
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("segundo");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "eco:segundo"));
+    await waitFor(() => frameHas(instance, "eco:segundo"), "footer frame", 15_000, () => lastFrameOf(instance));
 
     expect(sessionApi.load("s1").name).toBe("nova");
     expect(existsSync(join(cwd, ".astro", "sessions"))).toBe(false);
@@ -1241,7 +1270,7 @@ test("/sessions renomeia a sessão atual e o auto-save preserva o nome (#428)", 
     instance.unmount();
     sessionApi.close();
   }
-});
+}, 20_000);
 
 test("/sessions: d exclui a sessão selecionada e recusa a atual (#366)", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-delete-"));
@@ -1254,44 +1283,44 @@ test("/sessions: d exclui a sessão selecionada e recusa a atual (#366)", async 
   const session = new FakeSession();
   const instance = render(<TuiApp session={session} cwd={cwd} sessionApi={sessionApi} />);
   try {
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("oi");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "eco:oi"));
+    await waitFor(() => frameHas(instance, "eco:oi"), "footer frame", 15_000, () => lastFrameOf(instance));
     await waitFor(() => sessionApi.list().some((item) => item.id === "s1"));
 
     instance.stdin.write("/sessions");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "Sessões"));
+    await waitFor(() => frameHas(instance, "Sessões"), "footer frame", 15_000, () => lastFrameOf(instance));
     await new Promise((resolve) => setTimeout(resolve, 50)); // assenta os hooks do modal
 
     // a primeira linha é a sessão atual (s1): exclusão recusada
     instance.stdin.write("d");
-    await waitFor(() => frameHas(instance, "excluir s1? (s/n)"));
+    await waitFor(() => frameHas(instance, "excluir s1? (s/n)"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("s");
-    await waitFor(() => frameHas(instance, "não é possível excluir a sessão atual"));
+    await waitFor(() => frameHas(instance, "não é possível excluir a sessão atual"), "footer frame", 15_000, () => lastFrameOf(instance));
     expect(sessionApi.list().some((item) => item.id === "s1")).toBe(true);
 
     instance.stdin.write("\u001b[B"); // seleciona abc
     instance.stdin.write("d");
-    await waitFor(() => frameHas(instance, "excluir abc? (s/n)"));
+    await waitFor(() => frameHas(instance, "excluir abc? (s/n)"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("s");
     await waitFor(() => !sessionApi.list().some((item) => item.id === "abc"));
     expect(store.list()).toEqual([]); // a cópia JSON legada foi purgada (#428)
-    await waitFor(() => frameHas(instance, "Sessões") && !frameHas(instance, "abc"));
+    await waitFor(() => frameHas(instance, "Sessões") && !frameHas(instance, "abc"), "footer frame", 15_000, () => lastFrameOf(instance));
 
     instance.stdin.write("\u001b"); // fecha o picker
     await waitFor(() => frameHas(instance, "Sessões") === false);
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("segundo");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "eco:segundo"));
+    await waitFor(() => frameHas(instance, "eco:segundo"), "footer frame", 15_000, () => lastFrameOf(instance));
     expect(sessionApi.load("s1").turns).toBe(2); // a sessão atual continua viva no auto-save
   } finally {
     instance.unmount();
     sessionApi.close();
   }
-});
+}, 20_000);
 
 test("/sessions: recusa excluir a sessão retomada que segue viva (#366)", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-delete-resumed-"));
@@ -1304,10 +1333,10 @@ test("/sessions: recusa excluir a sessão retomada que segue viva (#366)", async
   const session = new FakeSession();
   const instance = render(<TuiApp session={session} cwd={cwd} sessionApi={sessionApi} />);
   try {
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/sessions");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "Sessões"));
+    await waitFor(() => frameHas(instance, "Sessões"), "footer frame", 15_000, () => lastFrameOf(instance));
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("\r"); // retoma abc
     await waitFor(() => session.resumed.length === 1);
@@ -1315,12 +1344,12 @@ test("/sessions: recusa excluir a sessão retomada que segue viva (#366)", async
 
     instance.stdin.write("/sessions");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "Sessões"));
+    await waitFor(() => frameHas(instance, "Sessões"), "footer frame", 15_000, () => lastFrameOf(instance));
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("d");
-    await waitFor(() => frameHas(instance, "excluir abc? (s/n)"));
+    await waitFor(() => frameHas(instance, "excluir abc? (s/n)"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("s");
-    await waitFor(() => frameHas(instance, "não é possível excluir a origem retomada (a conversa continua a partir dela)"));
+    await waitFor(() => frameHas(instance, "não é possível excluir a origem retomada (a conversa continua a partir dela)"), "footer frame", 15_000, () => lastFrameOf(instance));
 
     expect(sessionApi.list().map(({ id }) => id)).toContain("abc");
     expect(store.list().map(({ id }) => id)).toContain("abc");
@@ -1328,7 +1357,7 @@ test("/sessions: recusa excluir a sessão retomada que segue viva (#366)", async
     instance.unmount();
     sessionApi.close();
   }
-});
+}, 20_000);
 
 test("80x24 e resize encolhem o picker sem quebrar o input (#64)", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-viewport-"));
@@ -1376,20 +1405,20 @@ test("picker: enter retoma a sessão selecionada pelo id (#64)", async () => {
   const session = new FakeSession();
   const instance = render(<TuiApp session={session} cwd={cwd} sessionApi={sessionApi} />);
   try {
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/sessions");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "Sessões"));
+    await waitFor(() => frameHas(instance, "Sessões"), "footer frame", 15_000, () => lastFrameOf(instance));
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("\u001b[B"); // segunda linha: id "7"
     instance.stdin.write("\r");
     await waitFor(() => session.resumed.length === 1);
     expect(session.resumed[0]).toBe("7");
-    await waitFor(() => frameHas(instance, "sessão retomada: 7"));
+    await waitFor(() => frameHas(instance, "sessão retomada: 7"), "footer frame", 15_000, () => lastFrameOf(instance));
     expect(JSON.parse(readFileSync(projectTuiConfigPath(cwd), "utf8")).lastModel).toBe("p/m1");
     expect(frameHas(instance, "Sessões")).toBe(false);
   } finally { instance.unmount(); sessionApi.close(); }
-});
+}, 20_000);
 
 
 
@@ -1397,7 +1426,7 @@ test("picker: enter retoma a sessão selecionada pelo id (#64)", async () => {
 test("footer não mostra zero nem custo n/d antes do primeiro turno (#480)", async () => {
   const instance = render(<TuiApp session={new FakeSession()} cwd="/tmp/astro" branch="main" />);
   try {
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     const frame = instance.lastFrame() ?? "";
     const footer = frame.trimEnd().split("\n").at(-1) ?? "";
     expect(frame).toContain("/tmp/astro (main)");
@@ -1408,7 +1437,7 @@ test("footer não mostra zero nem custo n/d antes do primeiro turno (#480)", asy
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 class AuthFailSession extends FakeSession {
   async send(): Promise<TurnResult> {
@@ -1432,23 +1461,23 @@ test("erro de provider mostra o próximo passo na mesma linha (#480)", async () 
 test("estado repetido aparece uma vez só na sessão (#480)", async () => {
   const instance = render(<TuiApp session={new FakeSession()} cwd="/tmp/astro" />);
   try {
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/model p/m2");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "modelo: p/m2"));
+    await waitFor(() => frameHas(instance, "modelo: p/m2"), "footer frame", 15_000, () => lastFrameOf(instance));
     // volta para m1 e depois para m2: a terceira mensagem é idêntica à primeira
     instance.stdin.write("/model p/m1");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "modelo: p/m1"));
+    await waitFor(() => frameHas(instance, "modelo: p/m1"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/model p/m2");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "p/m2 · /tmp/astro"));
+    await waitFor(() => frameHas(instance, "p/m2 · /tmp/astro"), "footer frame", 15_000, () => lastFrameOf(instance));
     const frame = instance.lastFrame() ?? "";
     expect(frame.split("modelo: p/m2").length - 1).toBe(1);
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("comando comum repete a saída: só estado deduplica (#480)", async () => {
   const instance = render(<TuiApp session={new FakeSession()} cwd="/tmp/astro" />);
@@ -1520,18 +1549,18 @@ test("budget: 1ª faixa de aviso sai só no toast e não entra no /log (#514, re
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-log-budget-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("oi");
     instance.stdin.write("\r");
     await waitFor(() => frameHas(instance, "custo alto")); // efeito do budget já rodou
     instance.stdin.write("/log");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "log da sess"));
+    await waitFor(() => frameHas(instance, "log da sess"), "footer frame", 15_000, () => lastFrameOf(instance));
     expect((instance.lastFrame() ?? "").includes("custo alto")).toBe(false);
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("quota: 1ª faixa de aviso sai só no toast e não entra no /log (#514, revisão B)", async () => {
   const session = new WarningQuotaSession();
@@ -1567,49 +1596,49 @@ test("aviso de contexto inline traz o percentual real e aparece uma vez (#480)",
 test("/log abre a tela com o cabeçalho da sessão (endpoint incluso) e o buffer; esc volta (#514)", async () => {
   const instance = render(<TuiApp session={new FakeSession()} cwd="/tmp/astro" />);
   try {
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/log");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "log da sess"));
+    await waitFor(() => frameHas(instance, "log da sess"), "footer frame", 15_000, () => lastFrameOf(instance));
     const frame = (instance.lastFrame() ?? "").replace(/\s+/g, " ");
     expect(frame).toMatch(/ASTRO v\S+ · p\/m1 · endpoint/);
     // o header principal continua sem endpoint (#520)
     instance.stdin.write("\u001b");
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     const back = instance.lastFrame() ?? "";
     expect(back.split("\n")[0] ?? "").not.toContain("endpoint");
     expect(frameHas(instance, "modo:")).toBe(true);
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("turno concluído e a linha por turno vão para o buffer; /log <n> mostra só as últimas n (#514)", async () => {
   const instance = render(<TuiApp session={new FakeSession()} cwd="/tmp/astro" />);
   try {
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("oi");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "eco:oi"));
+    await waitFor(() => frameHas(instance, "eco:oi"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/log 2");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "log da sess"));
+    await waitFor(() => frameHas(instance, "log da sess"), "footer frame", 15_000, () => lastFrameOf(instance));
     let frame = (instance.lastFrame() ?? "").replace(/\s+/g, " ");
     expect(frame).toContain("turno conclu");
     expect(frame).toContain("[p/m1] 10/5 tokens");
     expect(frame).not.toContain("step(s)");
     instance.stdin.write("\u001b");
-    await waitFor(() => frameHas(instance, "enter envia"));
+    await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/log 1");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "log da sess"));
+    await waitFor(() => frameHas(instance, "log da sess"), "footer frame", 15_000, () => lastFrameOf(instance));
     frame = (instance.lastFrame() ?? "").replace(/\s+/g, " ");
     expect(frame).toContain("[p/m1] 10/5 tokens");
     expect(frame).not.toContain("turno conclu");
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("/provider abre a tela, seta direita lista modelos e enter troca o modelo da sessao (#555)", async () => {
   const session = new FakeSession();
@@ -1628,25 +1657,25 @@ test("/provider abre a tela, seta direita lista modelos e enter troca o modelo d
   try {
     instance.stdin.write("/provider");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "enter ativar"));
+    await waitFor(() => frameHas(instance, "enter ativar"), "footer frame", 15_000, () => lastFrameOf(instance));
     // a tela monta após o comando; espera o useInput registrar antes de enviar teclas
     await new Promise((r) => setTimeout(r, 150));
     instance.stdin.write("\u001B[C");
-    await waitFor(() => frameHas(instance, "Modelos de"));
-    await waitFor(() => frameHas(instance, "p/m2 active contexto 4096"));
+    await waitFor(() => frameHas(instance, "Modelos de"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "p/m2 active contexto 4096"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("\u001B[B");
-    await waitFor(() => frameHas(instance, "> p/m2"));
+    await waitFor(() => frameHas(instance, "> p/m2"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("\r");
     await waitFor(() => session.model === "p/m2");
     await waitFor(() => frameHas(instance, "enter ativar")); // voltou à lista de providers
     instance.stdin.write("\u001b"); // esc fecha a tela
-    await waitFor(() => frameHas(instance, "modelo: p/m2"));
+    await waitFor(() => frameHas(instance, "modelo: p/m2"), "footer frame", 15_000, () => lastFrameOf(instance));
     const config = JSON.parse(readFileSync(projectTuiConfigPath(cwd), "utf8")) as { lastModel?: string };
     expect(config.lastModel).toBe("p/m2");
   } finally {
     instance.unmount();
   }
-});
+}, 20_000);
 
 test("digitar durante o turno enfileira e envia ao fim do turno (#560)", async () => {
   const session = new FakeSession();
@@ -1657,7 +1686,7 @@ test("digitar durante o turno enfileira e envia ao fim do turno (#560)", async (
   try {
     instance.stdin.write("demora");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && frameHas(instance, "pensando…"), "first turn in flight");
+    await waitFor(() => gate.parked === 1 && (frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking")), "first turn in flight");
     instance.stdin.write("outra");
     instance.stdin.write("\r");
     // RED: hoje o input durante o turno é descartado; com a fila aparece o indicador
@@ -1702,10 +1731,12 @@ test("bloco thinking (stream) é visível durante o turno e recolhe com ctrl+t (
     override async send(
       prompt: string,
       signal?: AbortSignal,
-      onToken?: (text: string) => void,
+      _onToken?: (text: string) => void,
+      _attachments?: Parameters<ChatSession["send"]>[3],
+      turn?: SendTurnOptions,
     ): Promise<TurnResult> {
-      onToken?.("raciocínio parcial");
-      return super.send(prompt, signal); // parks on the gate (#628): the thinking block stays observable
+      turn?.observer?.({ kind: "reasoning.delta", turnId: "t", text: "raciocínio parcial\n", at: at() });
+      return super.send(prompt, signal); // parks on the gate (#628): the live turn stays observable
     }
   }
   const session = new Stream();
@@ -1716,10 +1747,11 @@ test("bloco thinking (stream) é visível durante o turno e recolhe com ctrl+t (
   try {
     instance.stdin.write("oi");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && frameHas(instance, "raciocínio parcial"), "thinking stream visible");
-    instance.stdin.write("\u0014"); // ctrl+t recolhe o bloco thinking
-    await waitFor(() => frameHas(instance, "recolhido"), "thinking block collapsed by ctrl+t");
+    await waitFor(() => gate.parked === 1 && frameHas(instance, "▸ reasoning"), "live reasoning as one collapsed line");
+    // Collapsed by default: the body is not on screen until the user asks for it.
     expect(instance.lastFrame()).not.toContain("raciocínio parcial");
+    instance.stdin.write("\u0014"); // ctrl+t revela o corpo do raciocínio
+    await waitFor(() => frameHas(instance, "raciocínio parcial"), "reasoning body revealed by ctrl+t");
     gate.release();
     await waitFor(() => frameHas(instance, "eco:oi"), "turn answered");
   } finally {
@@ -1727,23 +1759,19 @@ test("bloco thinking (stream) é visível durante o turno e recolhe com ctrl+t (
   }
 }, 20_000); // deterministic waits; the budget only bounds a regression fail (#628)
 
-test("Enter aplica a completion e o próximo Enter roda; linha exata roda no 1º (#471, #560)", async () => {
+test("Enter decides once: applies the highlighted completion and runs it (#741, #560)", async () => {
   const session = new FakeSession();
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-enter-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     instance.stdin.write("/re");
     await waitFor(() => instance.lastFrame()?.includes("/resume") === true);
-    instance.stdin.write("\r"); // 1º Enter: aplica "/resume" na linha, não roda
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    const frame1 = instance.lastFrame() ?? "";
-    expect(frame1).toContain("/resume");
-    expect(frame1).not.toContain("desconhecido"); // RED: hoje o 1º Enter já submete "/re"
-    instance.stdin.write("\r"); // 2º Enter: roda o comando completado
+    // One press applies the completion and runs it: no second Enter (#741).
+    instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("sem persistência configurada") === true);
 
     instance.stdin.write("/clear");
-    instance.stdin.write("\r"); // linha já exata: 1º Enter roda direto
+    instance.stdin.write("\r"); // exact line: the first Enter runs it
     await waitFor(() => instance.lastFrame()?.includes("contexto limpo") === true);
     expect(session.cleared).toBe(1);
   } finally {
@@ -1778,7 +1806,7 @@ test("turno com erro não fatal não engole a fila: drena ao fim do turno (#561)
   try {
     instance.stdin.write("falha");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && frameHas(instance, "pensando…"), "first turn in flight");
+    await waitFor(() => gate.parked === 1 && (frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking")), "first turn in flight");
     instance.stdin.write("depois");
     instance.stdin.write("\r");
     await waitFor(() => frameHas(instance, "fila: 1"), "queued line counted");
@@ -1804,7 +1832,7 @@ test("fila com comando de barra + prompt drena em ordem FIFO após o turno (#561
   try {
     instance.stdin.write("um");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && frameHas(instance, "pensando…"), "first turn in flight");
+    await waitFor(() => gate.parked === 1 && (frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking")), "first turn in flight");
     instance.stdin.write("/clear");
     instance.stdin.write("\r"); // linha exata: entra na fila (não roda durante o turno)
     instance.stdin.write("dois");
@@ -1839,7 +1867,7 @@ test("erro fatal com item na fila encerra a sessão sem enviar o enfileirado (#5
   try {
     instance.stdin.write("vai falhar");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && frameHas(instance, "pensando…"), "first turn in flight");
+    await waitFor(() => gate.parked === 1 && (frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking")), "first turn in flight");
     instance.stdin.write("nao envia");
     instance.stdin.write("\r");
     await waitFor(() => frameHas(instance, "fila: 1"), "queued line counted");
@@ -1847,6 +1875,146 @@ test("erro fatal com item na fila encerra a sessão sem enviar o enfileirado (#5
     await waitFor(() => exits === 1 && frameHas(instance, "erro: budget"), "fatal turn closed the session");
     expect(session.sent).toEqual(["vai falhar"]); // fila descartada junto com a sessão
     expect(instance.lastFrame()).toContain("erro: budget");
+  } finally {
+    instance.unmount();
+  }
+}, 20_000);
+
+const at = (): string => new Date().toISOString();
+const reasoningDeltaEvent = (text: string): TurnEvent => ({ kind: "reasoning.delta", turnId: "t", text, at: at() });
+const reasoningEvent = (text: string): TurnEvent => ({ kind: "reasoning", turnId: "t", text, at: at() });
+const toolStartEvent = (): TurnEvent => ({
+  kind: "tool.start", turnId: "t", callId: "c1", name: "read_file", arguments: JSON.stringify({ path: "src/a.ts" }), at: at(),
+});
+
+class ReasoningSession extends FakeSession {
+  park: TurnGate | undefined;
+  override async send(
+    prompt: string,
+    signal?: AbortSignal,
+    onToken?: (text: string) => void,
+    _attachments?: Parameters<ChatSession["send"]>[3],
+    turn?: SendTurnOptions,
+  ): Promise<TurnResult> {
+    void signal;
+    this.sent.push(prompt);
+    onToken?.("parcial");
+    turn?.observer?.(reasoningDeltaEvent("pensando um"));
+    turn?.observer?.(reasoningDeltaEvent(" dois"));
+    turn?.observer?.(toolStartEvent());
+    turn?.observer?.(reasoningEvent("pensando um dois completo"));
+    if (this.park !== undefined) await this.park.enter();
+    return {
+      final: `eco:${prompt}`, model: this.model, steps: 1, tokensIn: 10, tokensOut: 5, costUsd: 0.001,
+      totalTokensIn: 10, totalTokensOut: 5, totalCostUsd: 0.001, contextTokens: 10, contextLimit: 100,
+      contextRatio: 0.1, warning: false, trimmed: false, servedModels: [],
+    };
+  }
+}
+
+test("live reasoning deltas grow the timeline entry while busy and the final block commits once (#679)", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-reasoning-live-"));
+  const session = new ReasoningSession();
+  const park = new TurnGate();
+  session.park = park;
+  const instance = render(<TuiApp session={session} cwd={cwd} />);
+  try {
+    instance.stdin.write("olá");
+    instance.stdin.write("\r");
+    await waitFor(() => park.parked === 1 && frameHas(instance, "▸ reasoning"), "live reasoning in the timeline");
+    // Collapsed while busy: one header line, and the body only after ctrl+t.
+    expect(instance.lastFrame()).not.toContain("completo");
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    instance.stdin.write("\u0014");
+    await waitFor(() => frameHas(instance, "completo"), "reasoning body revealed by ctrl+t");
+    park.release();
+    await waitFor(() => frameHas(instance, "eco:olá"), "turn answered");
+    const frame = instance.lastFrame() ?? "";
+    expect(frame).not.toContain("pensando…"); // no busy block survives the turn (#729)
+    expect(frame).toContain("▸ reasoning"); // one collapsed entry in the committed timeline
+  } finally {
+    instance.unmount();
+  }
+}, 20_000);
+
+test("verbosity minimal renders only the thinking word while busy and no reasoning/tool lines (#679)", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-verbosity-minimal-"));
+  saveTuiConfig(cwd, { verbosity: "minimal" });
+  const session = new ReasoningSession();
+  const park = new TurnGate();
+  session.park = park;
+  const instance = render(<TuiApp session={session} cwd={cwd} />);
+  try {
+    instance.stdin.write("olá");
+    instance.stdin.write("\r");
+    await waitFor(() => park.parked === 1 && (frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking")), "thinking word");
+    const busy = instance.lastFrame() ?? "";
+    expect(busy).not.toContain("pensando um dois");
+    expect(busy).not.toContain("parcial");
+    expect(busy).not.toContain("▸ reasoning");
+    expect(busy).not.toContain("read_file");
+    park.release();
+    await waitFor(() => frameHas(instance, "eco:olá"), "turn answered");
+    const done = instance.lastFrame() ?? "";
+    expect(done).not.toContain("▸ reasoning");
+    expect(done).not.toContain("read_file");
+  } finally {
+    instance.unmount();
+  }
+});
+
+test("verbosity full expands reasoning and tool lines live and in the committed turn (#679)", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-verbosity-full-"));
+  saveTuiConfig(cwd, { verbosity: "full" });
+  const session = new ReasoningSession();
+  const park = new TurnGate();
+  session.park = park;
+  const instance = render(<TuiApp session={session} cwd={cwd} />);
+  // The live area is capped to the terminal height (#726): a tall terminal keeps the
+  // expanded body on screen, which is what this test observes.
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
+  try {
+    instance.stdin.write("olá");
+    instance.stdin.write("\r");
+    await waitFor(() => park.parked === 1 && frameHas(instance, "▸ reasoning"), "expanded live reasoning");
+    expect(instance.lastFrame()).toContain("read_file");
+    park.release();
+    await waitFor(() => frameHas(instance, "eco:olá"), "turn answered");
+    const done = instance.lastFrame() ?? "";
+    expect(done).toContain("pensando um dois completo");
+    expect(done).toContain("read_file");
+  } finally {
+    instance.unmount();
+  }
+});
+
+test("/timeline full switches runtime verbosity live and persists tui.json (#679)", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-timeline-cmd-"));
+  const session = new ReasoningSession();
+  const park = new TurnGate();
+  session.park = park;
+  const instance = render(<TuiApp session={session} cwd={cwd} />);
+  // A tall terminal keeps the expanded body visible inside the live-area cap (#726).
+  Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
+  instance.stdout.emit("resize");
+  try {
+    instance.stdin.write("/timeline full");
+    instance.stdin.write("\r");
+    await waitFor(() => frameHas(instance, "timeline: full"), "/timeline confirms the new level");
+    const saved = JSON.parse(readFileSync(projectTuiConfigPath(cwd), "utf8")) as { verbosity?: string };
+    expect(saved.verbosity).toBe("full");
+    instance.stdin.write("olá");
+    instance.stdin.write("\r");
+    await waitFor(
+      () => park.parked === 1 && frameHas(instance, "▸ reasoning"),
+      "full expands live reasoning after the command",
+    );
+    expect(instance.lastFrame()).toContain("read_file");
+    park.release();
+    await waitFor(() => frameHas(instance, "eco:olá"), "turn answered");
   } finally {
     instance.unmount();
   }

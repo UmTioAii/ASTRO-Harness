@@ -1,38 +1,38 @@
-# ADR-0031: shell em `auto` - Docker quando disponível, host com aprovação
+# ADR-0031: shell in `auto` — Docker when available, host with approval
 
-- Status: substituída por ADR-0034 (#599)
-- Data: 2026-11-20
+- Status: superseded by ADR-0034 (#599)
+- Date: 2026-11-20
 - Issue: #474
-- Decisões relacionadas: D-24, I-03, I-11, I-19, ADR-0027
+- Related decisions: D-24, I-03, I-11, I-19, ADR-0027
 
-## Contexto
+## Context
 
-`run_command` só executava em container Docker (ADR-0027) e `sandbox: false` desligava o shell por completo. Em máquina sem Docker o shell ficava inutilizável, mesmo com o usuário disposto a aprovar cada comando. A issue #474 pede um modo `"auto"`: usar o sandbox quando existir e, quando não existir, o host com aprovação por comando.
+`run_command` only executed in a Docker container (ADR-0027) and `sandbox: false` disabled the shell entirely. On a machine without Docker the shell was unusable, even with the user willing to approve every command. Issue #474 asks for an `"auto"` mode: use the sandbox when it exists and, when it does not, the host with per-command approval.
 
-## Decisão
+## Decision
 
-`tools.run_command.sandbox` aceita três valores; o **default é `"auto"`** (ausente = `"auto"`, e `astro.config.example.json` documenta o valor):
+`tools.run_command.sandbox` accepts three values; the **default is `"auto"`** (absent = `"auto"`, and `astro.config.example.json` documents the value):
 
-- `"auto"` (default): **Docker quando disponível**; sem Docker, **host com aprovação por comando**.
-- `true`/`"docker"`: **só Docker**; sem Docker recusa (`sandbox_required_for_shell`), sem fallback.
-- `false`: shell desligado (I-19).
+- `"auto"` (default): **Docker when available**; without Docker, **host with per-command approval**.
+- `true`/`"docker"`: **Docker only**; without Docker it refuses (`sandbox_required_for_shell`), no fallback.
+- `false`: shell off (I-19).
 
-Docker continua sendo o caminho preferido e o recomendado para repositório não confiável; o host é o fallback que mantém o shell utilizável sem daemon.
+Docker remains the preferred and recommended path for untrusted repositories; the host is the fallback that keeps the shell usable without a daemon.
 
-Todo comando no host passa por: allowlist/ceiling e gate de permissão do executor (o prompt mostra o comando inteiro, sem elisão, e sem reutilizar grant de sessão), hard-block de path sobre os tokens path-like (I-11), env sanitizado (`secrets.ts`), redação ANTES do truncamento (I-03) e audit `host_shell.decision` só com decisão/modo/shell - nunca comando ou saída. O host só executa atrás do `ToolExecutor`; chamada direta recusa `host_shell_requires_gate`. Em `bypass` o host recusa com `host_shell_confirmation_required` salvo `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1`, porque `bypass` não abre prompt e o modo lido é o do executor que autorizou a chamada. O `!cmd` da TUI segue a mesma regra em `bypass`: mesmo digitado pelo humano, exige a env - o canal `!` não carrega confirmação por escrito; a recusa é explícita.
+Every host command goes through: allowlist/ceiling and the executor's permission gate (the prompt shows the whole command, no elision, and no session-grant reuse), a hard-block of path-like tokens (I-11), sanitized env (`secrets.ts`), redaction BEFORE truncation (I-03) and audit `host_shell.decision` with only decision/mode/shell — never the command or output. The host only executes behind the `ToolExecutor`; a direct call refuses `host_shell_requires_gate`. In `bypass` the host refuses with `host_shell_confirmation_required` unless `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1`, because `bypass` does not open a prompt and the mode read is the one of the executor that authorized the call. The TUI's `!cmd` follows the same rule in `bypass`: even typed by the human, it requires the env var — the `!` channel carries no written confirmation; the refusal is explicit.
 
-`shell.default` (gravado por `/shell` após `confirm`) só vale se o shell existir na máquina; ausente = `shell_not_available`, sem troca silenciosa. O projeto pode endurecer o global (Docker ou desligado), nunca reabrir o host com `"auto"` quando o global força Docker; `"auto"` herdado do global permanece `"auto"` se o projeto não declarar nada. `run_tests` mantém a regra própria: exige Docker explícito.
+`shell.default` (written by `/shell` after `confirm`) only applies if a shell exists on the machine; absent = `shell_not_available`, no silent swap. The project may harden the global (Docker or off), never reopen the host with `"auto"` when the global forces Docker; an `"auto"` inherited from the global stays `"auto"` if the project declares nothing. `run_tests` keeps its own rule: it requires explicit Docker.
 
-## Consequências
+## Consequences
 
-- Ganho: shell utilizável com ou sem Docker; Docker é preferido quando existe e pode ser forçado por config.
-- O que o host **perde** em relação ao Docker: isolamento de rede (`--network none`), rootfs read-only, máscaras `:ro` de `.git`/hard-blocks, `HOME=/tmp` e neutralização de git. O comando vê o FS e a rede do usuário e pode alcançar processos/credenciais fora do alcance das tools; o hard-block só casa tokens literais, então expansão como `$HOME/.astro/...` não é pega lexicalmente.
-- O que **compensa**: aprovação por comando com o comando no prompt, allowlist/ceiling, hard-block no dispatch, env sanitizado, redação antes do truncamento, audit sem saída e confirmação extra em `bypass`. Não é equivalente ao Docker: use `sandbox: true` em repositório não confiável.
-- Invariantes afetados: I-11 (Docker é preferido, host é fallback), I-03, I-19.
+- Gain: a usable shell with or without Docker; Docker is preferred when it exists and can be forced by config.
+- What the host **loses** compared to Docker: network isolation (`--network none`), a read-only rootfs, `:ro` masks for `.git`/hard-blocks, `HOME=/tmp` and git neutralization. The command sees the user's FS and network and can reach processes/credentials outside the tools' reach; the hard-block only matches literal tokens, so expansion like `$HOME/.astro/...` is not caught lexically.
+- What **compensates**: per-command approval with the command in the prompt, allowlist/ceiling, hard-block at dispatch, sanitized env, redaction before truncation, audit without output and an extra confirmation in `bypass`. It is not equivalent to Docker: use `sandbox: true` in an untrusted repository.
+- Invariants affected: I-11 (Docker preferred, host is the fallback), I-03, I-19.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- Host sempre: ignora o Docker disponível e perde o isolamento sem necessidade.
-- Docker como default: falha em máquina sem daemon e mantém o shell inutilizável.
-- `sandbox: false` como host: silencioso e sem prompt por comando; mantido como shell desligado.
-- Auto-aprovar em `bypass`: comando arbitrário sem revisão humana.
+- Always host: ignores available Docker and loses isolation for no reason.
+- Docker as the default: fails on a machine without a daemon and keeps the shell unusable.
+- `sandbox: false` as host: silent and without a per-command prompt; kept as "shell off".
+- Auto-approving in `bypass`: arbitrary commands without human review.

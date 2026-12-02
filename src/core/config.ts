@@ -9,6 +9,7 @@ import { PROTECTED_FORBIDDEN_ROOTS, DEFAULT_EFFORT_ESCALATION, MAX_AUTO_JUMP, MA
 import { DEFAULT_OUTPUT_LIMIT, type OutputLimitConfig } from "../output-limit";
 import { DEFAULT_COMPACTION_CONFIG, type CompactionConfig } from "../compaction/engine";
 import type { ModelRouting } from "../providers/model-routing";
+import { MAX_TIMEOUT_MS } from "../providers/network";
 import { DEFAULT_RUN_TESTS_TIMEOUT_MS, MAX_RUN_TESTS_TIMEOUT_MS, type RunTestsConfig } from "../tools/run-command";
 import { HOST_SHELLS, isHostShell } from "../tools/host-shell";
 import type { ShellExternalDirectory, ShellRule, ShellRuleEffect } from "../tools/shell-policy";
@@ -39,8 +40,10 @@ interface ProviderConfigBase {
   maxRetries?: number;
   /** Base do backoff linear entre retries em ms (C6). Default 1000. */
   retryBackoffMs?: number;
-  /** Timeout de rede por tentativa em ms; default 120000 (I-09). */
+  /** Conexão, request e cabeçalhos em ms; sem streaming, o corpo inteiro. Default 300000 (I-09). */
   timeoutMs?: number;
+  /** Silêncio máximo entre chunks SSE, incluindo o primeiro, em ms; default 900000 (#475). */
+  chunkTimeoutMs?: number;
   /** Teto total opcional de uma chamada com streaming em ms; ausente = sem teto (#519). */
   streamTimeoutMs?: number;
 }
@@ -254,7 +257,7 @@ export interface ShellConfig {
   mode?: "host" | "off";
   /** Ordered prefix rules; the last match wins (#599). */
   rules?: ShellRule[];
-  /** Saved `always` approvals (#599); they never override a `deny` rule. */
+  /** Saved `always` approvals (#599, #714); evaluated per part BEFORE `rules` — a matching `allow` lifts a covered `deny` (ADR-0038). */
   approvals?: ShellRule[];
   /** Decision when the command or an inferred target leaves the project (#599). */
   externalDirectory?: ShellExternalDirectory;
@@ -632,6 +635,15 @@ function expectPositiveInteger(value: unknown, field: string): number {
   return value;
 }
 
+/** Timeout de provider: inteiro positivo e dentro do alcance de `setTimeout`. */
+function expectProviderTimeout(value: unknown, field: string): number {
+  const n = expectPositiveInteger(value, field);
+  if (n > MAX_TIMEOUT_MS) {
+    fail(`config inválida: "${field}" deve ser no máximo ${MAX_TIMEOUT_MS}ms`);
+  }
+  return n;
+}
+
 function expectNonNegativeInteger(value: unknown, field: string): number {
   const n = expectNonNegativeNumber(value, field);
   if (!Number.isInteger(n)) {
@@ -716,8 +728,9 @@ function validateProvider(name: string, value: unknown): ProviderConfig {
     ...(raw.fallback === undefined ? {} : { fallback: expectStringArray(raw.fallback, `${field}.fallback`) }),
     ...(raw.maxRetries === undefined ? {} : { maxRetries: expectNonNegativeInteger(raw.maxRetries, `${field}.maxRetries`) }),
     ...(raw.retryBackoffMs === undefined ? {} : { retryBackoffMs: expectPositiveInteger(raw.retryBackoffMs, `${field}.retryBackoffMs`) }),
-    ...(raw.timeoutMs === undefined ? {} : { timeoutMs: expectPositiveInteger(raw.timeoutMs, `${field}.timeoutMs`) }),
-    ...(raw.streamTimeoutMs === undefined ? {} : { streamTimeoutMs: expectPositiveInteger(raw.streamTimeoutMs, `${field}.streamTimeoutMs`) }),
+    ...(raw.timeoutMs === undefined ? {} : { timeoutMs: expectProviderTimeout(raw.timeoutMs, `${field}.timeoutMs`) }),
+    ...(raw.chunkTimeoutMs === undefined ? {} : { chunkTimeoutMs: expectProviderTimeout(raw.chunkTimeoutMs, `${field}.chunkTimeoutMs`) }),
+    ...(raw.streamTimeoutMs === undefined ? {} : { streamTimeoutMs: expectProviderTimeout(raw.streamTimeoutMs, `${field}.streamTimeoutMs`) }),
   };
 
   if (kind === "openai-compat") {
@@ -2116,7 +2129,7 @@ const PRICE_KEYS: readonly string[] = ["inputPerM", "outputPerM", "fonte", "veri
 const QUOTA_KEYS: readonly string[] = ["dailyTokens", "monthlyCostUsd"];
 const PROVIDER_COMMON_KEYS: readonly string[] = [
   "kind", "name", "quotaDomain", "headers", "priority", "fallback",
-  "maxRetries", "retryBackoffMs", "timeoutMs", "streamTimeoutMs",
+  "maxRetries", "retryBackoffMs", "timeoutMs", "chunkTimeoutMs", "streamTimeoutMs",
 ];
 const OPENAI_PROVIDER_KEYS: readonly string[] = [...PROVIDER_COMMON_KEYS, "baseUrl", "credentialRef"];
 const CODEX_PROVIDER_KEYS: readonly string[] = [...PROVIDER_COMMON_KEYS, "credentialsPath", "baseUrl"];
