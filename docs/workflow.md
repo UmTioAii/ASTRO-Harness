@@ -50,6 +50,7 @@ Resumo obrigatório em `AGENTS.md`. Este arquivo tem o detalhe.
 ## 7. Depois do merge
 
 - Nenhum passo manual se `Closes #n` estiver no corpo.
+- Exceção (merge gate, `AGENTS.md`): a issue de rastreio registra o PR, o SHA do merge e a instrução de reversão (`git revert <sha>`) antes da próxima tarefa.
 - Se a issue tinha um ADR pendente, o ADR entra no mesmo PR, não depois.
 
 ## 8. Setup do GitHub (uma vez)
