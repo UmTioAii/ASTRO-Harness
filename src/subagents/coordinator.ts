@@ -5,8 +5,8 @@
  */
 import { createHash } from "node:crypto";
 import { redactSecrets } from "../sanitize-external";
-import type { ParentExecutionSnapshot, SubagentCallContext, SubagentErrorCode, SubagentResult } from "./types";
-import type { ChildGeneration, ChildResumeState, ChildTurn } from "./runtime";
+import type { ParentExecutionSnapshot, SubagentCallContext, SubagentErrorCode, SubagentGenerationScope, SubagentGenerationUsage, SubagentResult } from "./types";
+import type { ChildGeneration, ChildResumeState, ChildTurn, OwnedChildGeneration } from "./runtime";
 
 const DEFAULT_FOREGROUND_TIMEOUT_MS = 30_000;
 
@@ -28,6 +28,8 @@ export interface GenerationStart {
   readonly description: string;
   readonly promptHash: string;
   readonly resume?: ChildResumeState;
+  /** Cumulative original scope of the lineage, supplied by the last admitted generation (spec §3). */
+  readonly original?: SubagentGenerationScope;
 }
 
 export interface GenerationHandle {
@@ -117,6 +119,8 @@ export class ChildCoordinator {
   readonly #states = new Map<number, GenerationState>();
   #current?: GenerationState;
   #resume?: ChildResumeState;
+  /** Worker of the last admitted generation; its execution/usage become the next generation's `original`. */
+  #lastWorker?: ChildGeneration;
   #closed = false;
   #closePromise?: Promise<void>;
 
@@ -211,7 +215,11 @@ export class ChildCoordinator {
     }
 
     if (current !== undefined && "sessionID" in input && input.generation !== undefined && input.generation !== current.generation) {
-      return this.#identifiedFailure("generation_stale", input.generation);
+      // A settled generation accepts exactly the next explicit generation (spec §5);
+      // anything older or further ahead never cancels, enqueues or admits work.
+      if (!(current.settled && input.generation === current.generation + 1)) {
+        return this.#identifiedFailure("generation_stale", input.generation);
+      }
     }
     if (current === undefined && "sessionID" in input && typeof input.sessionID === "string") {
       return this.#identifiedFailure("generation_stale", input.generation ?? 1);
@@ -240,19 +248,27 @@ export class ChildCoordinator {
   #startAdmission(state: GenerationState, prompt: string, context: SubagentCallContext): Promise<SubagentResult | undefined> {
     return (async (): Promise<SubagentResult | undefined> => {
       try {
+        // New generations revalidate against the CURRENT parent snapshot (spec §3);
+        // a running generation keeps the scope frozen at its own admission.
+        const owned = this.#lastWorker as OwnedChildGeneration | undefined;
         const start: GenerationStart = {
           childSessionID: this.childSessionID,
           generation: state.generation,
           controller: state.controller,
-          context: { ...context, snapshot: this.#snapshot },
+          context: { ...context, snapshot: context.currentSnapshot ?? this.#snapshot },
           agent: this.#agent,
           description: this.#description,
           promptHash: this.#hash(prompt),
           ...(this.#resume === undefined ? {} : { resume: this.#resume }),
+          ...(owned?.execution === undefined ? {} : { original: {
+            snapshot: owned.execution,
+            usage: owned.usage ?? { steps: 0, turns: 0, rounds: 0, costUsd: 0 } as SubagentGenerationUsage,
+          } }),
         };
         state.admission = this.#host.admit(start);
         const handle = await state.admission;
         state.handle = handle;
+        this.#lastWorker = handle.worker;
         state.admissionCleanup?.();
         state.admissionCleanup = undefined;
         if (state.settled) return state.result;
