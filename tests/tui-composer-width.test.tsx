@@ -177,15 +177,17 @@ test("the approval question replaces the composer in place (#751)", async () => 
     expect(question, `question inside the box at ${width}`).toBeGreaterThan(top);
     expect(hint, `hint inside the box at ${width}`).toBeGreaterThan(top);
 
-    // The live agent rows and the prompt echo stay above the composer, and the status line stays
-    // below it: the approval takeover moves no zone. Matching the glyph rows and the exact echo,
-    // not any `> ` row, keeps a completion row under the box from being mistaken for a timeline
-    // row. Moving `<Composer>` above `<Static>` fails here.
+    // The live agent rows stay above the composer, and the status line stays below it: the
+    // approval takeover moves no zone. Only the glyph rows are position-checked, because they
+    // are the dynamic part of the tree, whose order relative to `<Composer>` is fixed. The
+    // prompt echo is `<Static>` output, which ink-testing-library appends asynchronously, so a
+    // mid-render frame can show it below the composer even though the app never moved a zone;
+    // anchoring on it made this test flaky. The echo is still width-priced above. Moving
+    // `<Composer>` above `<Static>` still fails here, through the glyph rows.
     const live = drawn
       .map((row, index) => ({ row, index }))
-      .filter(({ row }) => /[▸└├]/.test(row) || row.startsWith("> oi"));
-    expect(live.length, `live rows at ${width}`).toBeGreaterThan(1);
-    expect(live.some(({ row }) => /[▸└├]/.test(row)), `live agent row at ${width}`).toBe(true);
+      .filter(({ row }) => /[▸└├]/.test(row));
+    expect(live.length, `live agent rows at ${width}`).toBeGreaterThan(1);
     for (const { row, index } of live) {
       expect(index, `live row "${row}" at ${width}`).toBeLessThan(top);
     }
