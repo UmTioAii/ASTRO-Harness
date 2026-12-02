@@ -5,7 +5,7 @@
 - Issue: #384
 - Related decisions: ADR-0019, ADR-0023, ADR-0026, ADR-0031, I-01, I-03, I-11
 - Superseded by ADR-0038 (#714) in the command path-token clause only: hard-block path tokens inside a `run_command` command are an askable prompt in `ask`/`allow-edits` (a free pass in `bypass`); the immutable hard-block for file tools stays final in all modes.
-- Amendment: `tools.run_command.sandbox: "auto"` (#474, ADR-0031) is the default — Docker when available, otherwise host with per-command approval; `true`/`"docker"` forces Docker and `false` keeps it off.
+- Amendment: `tools.run_command.sandbox: "auto"` (#474, ADR-0031) was the default — Docker when available, otherwise host with per-command approval; amended by ADR-0034/#599: `"auto"`/absent now means `host` with per-command approval, `true`/`"docker"` still requires Docker (`sandbox_required_for_shell` without a Docker binary) and `false` = `off`.
 
 ## Context
 
