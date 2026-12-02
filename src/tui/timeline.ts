@@ -161,7 +161,7 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
   const addBlock = (text: string, pad = "", priority = -1): void => { push(`${layout.indent}${pad}${clipLine(sanitizeBlockLine(text), layout.contentWidth - pad.length)}`, priority);
   };
   const time = (ms: number | undefined): string =>
-    layout.durations && ms !== undefined ? ` · ${formatDuration(ms)}` : "";
+    layout.durations && ms !== undefined && ms > 0 ? ` · ${formatDuration(ms)}` : "";
   
   // Determine expansion based on verbosity and explicit expanded flags
   const reasoningExpanded = verbosity === "full" || view.expanded?.reasoning === true;
@@ -213,7 +213,13 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
       for (const item of view.turn.entries) entry(item);
     }
     if (view.state.kind === "thinking") add(`▸ thinking${time(view.state.elapsedMs)}`);
-    if (view.state.kind === "streaming") for (const line of answerLines(view.state.partial)) addBlock(line);
+    if (view.state.kind === "streaming") {
+      // One activity line. The live answer itself arrives as a turn entry above this line,
+      // because the app streams `partial: ""` and lets the store hold the text (#729);
+      // `partial` is only non-empty for direct renderer calls.
+      add("▸ responding");
+      for (const line of answerLines(view.state.partial)) addBlock(line);
+    }
     if (view.state.kind === "error") {
       // Same contract as an error entry: a refusal and its hint are pinned.
       add(`✗ ${view.state.message}`, 0);

@@ -1,36 +1,36 @@
-# ADR-0020: event bus — contrato e modelo de eventos da timeline
+# ADR-0020: event bus — contract and timeline event model
 
-- Status: aceita
-- Data: 2026-11-05
+- Status: accepted
+- Date: 2026-11-05
 - Issue: #369
-- Decisões relacionadas: ADR-0002, ADR-0010, ADR-0014, ADR-0021 (a abrir), ADR-0022 (a abrir), I-03, I-18, I-19
+- Related decisions: ADR-0002, ADR-0010, ADR-0014, ADR-0021 (to open), ADR-0022 (to open), I-03, I-18, I-19
 
-## Contexto
+## Context
 
-A TUI atual mantém uma lista própria de entradas (user/assistant/info/error) e o runtime devolve só `{final, steps, messages}`; tool calls, comandos, diffs e eventos de sistema não chegam à timeline. O plano v3.0 precisa de uma timeline única, sem segunda fonte de verdade e sem acoplar a UI ao runtime.
+The current TUI keeps its own list of entries (user/assistant/info/error) and the runtime returns only `{final, steps, messages}`; tool calls, commands, diffs and system events never reach the timeline. The v3.0 plan needs a single timeline, without a second source of truth and without coupling the UI to the runtime.
 
-## Decisão
+## Decision
 
-**Envelope.** Todo evento é `{v: 1, id, seq, sessionId?, runId, agentId, kind, at, durability, payload}`. `id` é único; `seq` é monotônico por sessão/processo e é de entrega, distinto do `seq` do ledger; `sessionId` é null em run one-shot; `durability` é `ledger|session|ephemeral` (o mapeamento por kind é do ADR-0021). `payload` é JSON-safe, com cap de tamanho; o emissor nunca bloqueia o runtime.
+**Envelope.** Every event is `{v: 1, id, seq, sessionId?, runId, agentId, kind, at, durability, payload}`. `id` is unique; `seq` is monotonic per session/process and is delivery-order, distinct from the ledger's `seq`; `sessionId` is null in a one-shot run; `durability` is `ledger|session|ephemeral` (the kind mapping is ADR-0021's). `payload` is JSON-safe, with a size cap; the emitter never blocks the runtime.
 
-**Eventos da timeline.** `turn.started`, `message.user`, `message.assistant.delta` (efêmero), `message.assistant.done`, `reasoning.delta` (efêmero), `command.started`, `command.finished`, `tool.call`, `tool.result`, `file.diff`, `system`, `turn.finished`, `error`. `system.payload.type` cobre `model.changed`, `billing.changed`, `effort.jump`, `compaction.completed`, `checkpoint.written`, `config.changed`, `config.migrated`; `subagent.*` fica para a extensão multi-agente.
+**Timeline events.** `turn.started`, `message.user`, `message.assistant.delta` (ephemeral), `message.assistant.done`, `reasoning.delta` (ephemeral), `command.started`, `command.finished`, `tool.call`, `tool.result`, `file.diff`, `system`, `turn.finished`, `error`. `system.payload.type` covers `model.changed`, `billing.changed`, `effort.jump`, `compaction.completed`, `checkpoint.written`, `config.changed`, `config.migrated`; `subagent.*` waits for the multi-agent extension.
 
-**Entrega e ordem.** O transporte 2a é in-process (`onEvent` em `runTask`/`runAgentSession`); o 2b é um servidor local que transporta o mesmo envelope. Subscribers recebem em ordem de `seq`; exceção de subscriber é isolada. Deltas efêmeros podem ser coalescidos/descartados sob backpressure; eventos finais (`done`/`result`/`error`/`system`) e persistidos não são descartados. A TUI reconcilia por `id` e `seq`, sem estado próprio; em reconexão/restart, recarrega session store + ledger (ADR-0010/0002) e ignora eventos abaixo do high-water mark.
+**Delivery and ordering.** Transport 2a is in-process (`onEvent` in `runTask`/`runAgentSession`); 2b is a local server carrying the same envelope. Subscribers receive in `seq` order; a subscriber exception is isolated. Ephemeral deltas may be coalesced/dropped under backpressure; final events (`done`/`result`/`error`/`system`) and persisted ones are never dropped. The TUI reconciles by `id` and `seq`, without state of its own; on reconnect/restart it reloads the session store + ledger (ADR-0010/0002) and ignores events below the high-water mark.
 
-**Persistência e replay.** O bus não é fonte de verdade: `ledger` é decisão/uso/sistema (ADR-0002), `session` é mensagem/tool (ADR-0010), `ephemeral` vive só em memória. `file.diff` persistido é referência/hash ou artefato com cap; `config.changed` nunca carrega valor de segredo; `reasoning.delta` nunca persiste. Replay reconstrói a decisão do ledger sem o stream (ADR-0022); a timeline 2a não depende do servidor.
+**Persistence and replay.** The bus is not a source of truth: `ledger` is decision/usage/system (ADR-0002), `session` is message/tool (ADR-0010), `ephemeral` lives only in memory. A persisted `file.diff` is a reference/hash or a capped artifact; `config.changed` never carries a secret value; `reasoning.delta` never persists. Replay rebuilds the decision from the ledger without the stream (ADR-0022); the 2a timeline does not depend on the server.
 
-**Segurança.** `message.user` é exibido como digitado ao vivo; a persistência no session store aplica sanitize-on-write e audit/ledger guardam só `taskHash` (D-11, I-03). Payload de evento persistido ou entregue fora do processo é sanitizado; `file.diff` segue a classe do path (hard-block omitido, sensível redigido). O bus é de UI/observabilidade, não canal entre agentes (I-18); transporte local e auth ficam no ADR de segurança.
+**Security.** `message.user` is displayed as typed live; persistence to the session store applies sanitize-on-write and audit/ledger keep only `taskHash` (D-11, I-03). A persisted event payload or one delivered outside the process is sanitized; `file.diff` follows the path class (hard-block omitted, sensitive redacted). The bus is for UI/observability, not a channel between agents (I-18); local transport and auth live in the security ADR.
 
-## Consequências
+## Consequences
 
-- Ganho: uma timeline única, com deltas ao vivo e estado reconstruível, sem segunda fonte.
-- Custo: `onEvent` no runtime e no `AgentSession`; coalescência de deltas; schema do envelope versionado.
-- Invariantes afetadas: I-03 (payload sanitizado/persistido), I-18 (sem canal peer-to-peer), I-19 (não bloquear a parada segura).
+- Gain: a single timeline, with live deltas and rebuildable state, without a second source.
+- Cost: `onEvent` in the runtime and in `AgentSession`; delta coalescing; a versioned envelope schema.
+- Invariants affected: I-03 (payload sanitized/persisted), I-18 (no peer-to-peer channel), I-19 (never block safe shutdown).
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- TUI ler o ledger diretamente: não tem deltas ao vivo e cria acoplamento/segundo estado.
-- Persistir todos os eventos no ledger: inflaria o ledger com stream e conteúdo sensível.
-- Um evento genérico `update` para tudo: perde semântica e dificulta replay/render.
-- Deltas bloqueantes (backpressure no runtime): atrasaria o run por causa da UI.
-- Servidor no 2a: atrasaria a timeline; o mesmo envelope permite trocar o transporte depois.
+- TUI reading the ledger directly: no live deltas and creates coupling/a second state.
+- Persisting all events in the ledger: would bloat the ledger with stream and sensitive content.
+- A single generic `update` event for everything: loses semantics and complicates replay/render.
+- Blocking deltas (backpressure on the runtime): would delay the run because of the UI.
+- A server in 2a: would delay the timeline; the same envelope lets us swap the transport later.

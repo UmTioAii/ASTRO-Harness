@@ -1,35 +1,35 @@
-# ADR-0010: repositório de sessão por session_id com subdiretório por agent_id
+# ADR-0010: session repository per session_id with a subdirectory per agent_id
 
-- Status: aceita
-- Data: 2026-10-28
+- Status: accepted
+- Date: 2026-10-28
 - Issue: #120
-- Decisões relacionadas: D-11, D-12, ADR-0006, ADR-0008, ADR-0009
+- Related decisions: D-11, D-12, ADR-0006, ADR-0008, ADR-0009
 
-## Contexto
+## Context
 
-T1 (#62) persiste a conversa do REPL num JSON plano `.astro/sessions/<ts>.json`. O REPL é o escopo, mas a mesma base precisa acomodar subagentes (ADR-0008) e a migração para SQLite da T4 (#65). Há ainda a colisão D-12: a decisão do repo define "sessão single-agent com loop de steps" e a trilha de planejamento usa "D-12" para a swap ladder.
+T1 (#62) persists the REPL conversation in a flat JSON `.astro/sessions/<ts>.json`. The REPL is the scope, but the same base must accommodate subagents (ADR-0008) and the T4 migration to SQLite (#65). There is also the D-12 collision: the repo decision defines "single-agent session with a step loop" and the planning track uses "D-12" for the swap ladder.
 
-## Decisão
+## Decision
 
-**Layout (PS-1, PS-3).** O store vive em `.astro/sessions/<session_id>/<agent_id>/`: `messages.jsonl` (histórico sanitizado, PS-2) e `checkpoint.json` (L5, ADR-0014), ambos com schema versionado. T1 entrega o subdiretório do agente único (`planner`, Q-03); o subdiretório por `agent_id` prepara o multi-agent sem custo extra. T4 migra JSON→SQLite (`bun:sqlite`) preservando o layout lógico.
+**Layout (PS-1, PS-3).** The store lives at `.astro/sessions/<session_id>/<agent_id>/`: `messages.jsonl` (sanitized history, PS-2) and `checkpoint.json` (L5, ADR-0014), both with a versioned schema. T1 delivers the single-agent subdirectory (`planner`, Q-03); the per-`agent_id` subdirectory prepares multi-agent at no extra cost. T4 migrates JSON→SQLite (`bun:sqlite`) preserving the logical layout.
 
-**Artigo funcional, não fonte de verdade.** O arquivo de sessão é artefato funcional local sanitizado na escrita (I-03); D-11 (só `taskHash`) segue valendo para audit/ledger. A árvore de agentes, placement e escolhas NÃO vivem no store: o ledger é a fonte (`agent` events, M4/#131); árvore quebrada → `replay_incomplete`, nunca resume parcial silencioso.
+**Functional artifact, not source of truth.** The session file is a local functional artifact, sanitized on write (I-03); D-11 (only `taskHash`) still holds for audit/ledger. The agent tree, placement and choices do NOT live in the store: the ledger is the source (`agent` events, M4/#131); a broken tree → `replay_incomplete`, never a silent partial resume.
 
-**Q-13 e a colisão D-12.** O D-12 do repo permanece: a sessão é um loop single-agent determinístico. A swap ladder da trilha mapeia para a cadeia de handoff (ADR-0006, F-23..F-26): troca de agente é handoff para outro agent declarado, com CAS e registro no ledger — nunca mutação do loop em execução. REPL T1 fica single-agent. Troca de identidade (credencial, provider, modelo) não é a escada deste ADR: permanece com ADR-0009 e o gate F-19 (S-12, #129).
+**Q-13 and the D-12 collision.** The repo's D-12 stands: the session is a deterministic single-agent loop. The track's swap ladder maps to the handoff chain (ADR-0006, F-23..F-26): swapping agents is a handoff to another declared agent, with CAS and a ledger record — never a mutation of the running loop. The T1 REPL stays single-agent. Identity swap (credential, provider, model) is not this ADR's ladder: it remains with ADR-0009 and the F-19 gate (S-12, #129).
 
-## Consequências
+## Consequences
 
-- Ganho: T1/T4 desbloqueadas com um único modelo de dados; colisão D-12 resolvida sem quebrar o determinismo.
-- Custo: T1 muda do `<ts>.json` plano para o layout por `session_id`; resume depende do ledger intacto.
-- Invariantes afetadas: I-03 (sanitize na escrita), I-19 (resume determinístico via ledger, não via store).
-- Transição T4 (concluída em #366): o runtime grava só no SQLite - o JSON v1 é import/export-only e o REPL e a TUI não gravam mais `.astro/sessions/*.json`. `SessionApi.list()`/`load()` reconciliam apenas arquivos JSON alterados, mantendo no cache metadados, não mensagens. `save()` preserva o nome dado no rename quando o snapshot não o traz (o snapshot do runtime não carrega `name`), e `save()` e rename de sessão sem cópia JSON marcam o SQLite como autoritativo; quando o JSON já contém o nome solicitado, o rename não cria override novo, para que os autosaves seguintes sejam reconciliados. Exclusões purgam a cópia JSON legada (texto plano) e deixam tombstones (a sessão não volta no próximo open); falha de unlink é avisada e a purga é retentada no próximo delete; `save` recusa id tombstoned e `create` é a recriação explícita; cópias inválidas ou ilegíveis permanecem porque seu `id` não pode ser verificado. IDs JSON duplicados colapsam para a sessão de `startedAt` mais recente (empate: caminho lexical); remover externamente a cópia mais nova faz a próxima cópia mais recente prevalecer. UI e rename identificam a sessão pelo `id`. O REPL (`/sessions delete <n|id>`) e o picker da TUI (`d`) chamam `SessionApi.delete` com confirmação e recusam a sessão atual e a origem retomada (#366); a retomada mantém um id novo, então o auto-save não regrava a origem, mas `resumedFrom`/`lineage` da conversa viva seguem apontando para ela — a recusa evita deixar uma origem órfã na linhagem.
+- Gain: T1/T4 unblocked with a single data model; the D-12 collision resolved without breaking determinism.
+- Cost: T1 moves from flat `<ts>.json` to the per-`session_id` layout; resume depends on an intact ledger.
+- Invariants affected: I-03 (sanitize on write), I-19 (deterministic resume via the ledger, not the store).
+- T4 transition (completed in #366): the runtime writes only to SQLite — the v1 JSON is import/export-only and the REPL and TUI no longer write `.astro/sessions/*.json`. `SessionApi.list()`/`load()` reconcile only changed JSON files, keeping metadata in cache, not messages. `save()` preserves the given name on rename when the snapshot does not carry it (the runtime snapshot has no `name`), and `save()` plus session rename without a JSON copy mark SQLite as authoritative; when the JSON already has the requested name, the rename creates no new override, so later autosaves are reconciled. Deletes purge the legacy JSON copy (plaintext) and leave tombstones (the session does not come back on the next open); unlink failure is warned and the purge retried on the next delete; `save` refuses a tombstoned id and `create` is the explicit recreation; invalid or unreadable copies remain because their `id` cannot be verified. Duplicate JSON IDs collapse to the session with the most recent `startedAt` (tie: lexical path); removing the newest copy externally makes the next-newest copy prevail. UI and rename identify the session by `id`. The REPL (`/sessions delete <n|id>`) and the TUI picker (`d`) call `SessionApi.delete` with confirmation and refuse the current session and a resumed origin (#366); resume keeps a new id, so autosave does not rewrite the origin, but the live conversation's `resumedFrom`/`lineage` still point at it — the refusal avoids leaving an orphaned origin in the lineage.
 
-## Hooks de sessão (#367)
+## Session hooks (#367)
 
-O runtime expõe dois observadores opcionais, sem consumidor neste slice: `onMessage({sessionId, message, at})` dispara uma vez por mensagem `user`/`assistant` gravada, e `onToolResult({sessionId, toolCallId, name, result, at})` uma vez por resultado de tool. Os hooks são síncronos e disparam ao fim do turno de `send`, na ordem do store; compactação e resume não emitem. Os payloads são sanitizados na origem (I-03; `redactSecrets` em todo texto, sem `images`) e o resultado da tool é limitado a 16.384 caracteres; o store mantém o conteúdo completo. Erro do observador nunca aborta o turno, e nenhum hook dispara após abort/close (I-19). O contrato fica em `src/chat/hooks.ts`.
+The runtime exposes two optional observers, with no consumer in this slice: `onMessage({sessionId, message, at})` fires once per recorded `user`/`assistant` message, and `onToolResult({sessionId, toolCallId, name, result, at})` once per tool result. The hooks are synchronous and fire at the end of the `send` turn, in store order; compaction and resume emit nothing. Payloads are sanitized at the source (I-03; `redactSecrets` on all text, no `images`) and the tool result is capped at 16,384 characters; the store keeps the full content. An observer error never aborts the turn, and no hook fires after abort/close (I-19). The contract lives in `src/chat/hooks.ts`.
 
-## Alternativas descartadas
+## Rejected alternatives
 
-- Manter `<ts>.json` plano: sem espaço para o multi-agent de ADR-0008; colisão de nomes por timestamp.
-- Swap ladder in-place no loop: quebra o determinismo auditável e o replay (M4).
-- Store como fonte da árvore de agentes: duplicaria o ledger (D-10) com duas verdades.
+- Keep flat `<ts>.json`: no room for ADR-0008's multi-agent; timestamp name collisions.
+- In-place swap ladder in the loop: breaks the auditable determinism and replay (M4).
+- Store as the source of the agent tree: would duplicate the ledger (D-10) with two truths.
