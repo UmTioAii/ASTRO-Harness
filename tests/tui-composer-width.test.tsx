@@ -10,8 +10,6 @@ import { TurnGate, waitFor } from "./helpers/wait";
 /** A fixed cwd: the frame prints it, and a random path would make the report useless. */
 const CWD = "/tmp/astro";
 const at = (): string => new Date().toISOString();
-/** Timeline rows, indent optional: `timelineLayout` drops it below 60 and again at 80-119. */
-const TIMELINE_ROW = /^ {0,2}(?:> |▸ |└ |├ )/;
 
 class ParkedSession implements ChatSession {
   model = "p/m1";
@@ -158,7 +156,7 @@ const EDGE_WIDTHS = [40, 59, 60, 79, 80, 119, 120, 199, 200];
 test("no rendered line exceeds the terminal width (#751)", async () => {
   for (const width of ALL_WIDTHS) {
     const drawn = printableRows(await rows(width));
-    expect(drawn.length, `rows at ${width}`).toBeGreaterThan(0);
+    expect(drawn.some((row) => row.trim() !== ""), `non-blank rows at ${width}`).toBe(true);
     for (const row of drawn) {
       expect(inkWidth(row), `@${width}: ${row}`).toBeLessThanOrEqual(width);
     }
@@ -173,23 +171,23 @@ test("the approval question replaces the composer in place (#751)", async () => 
     expect(top, `composer top at ${width}`).toBeGreaterThanOrEqual(0);
     expect(bottom, `composer bottom at ${width}`).toBeGreaterThan(top);
 
-    // At least one live agent row must be present and matched, or the zone order below would
-    // silently degrade to the prompt echo alone at the widths where the indent is dropped.
-    expect(
-      drawn.some((row) => TIMELINE_ROW.test(row) && /[▸└├]/.test(row)),
-      `live agent row at ${width}`,
-    ).toBe(true);
-
     // The question and its hint live inside the box, not somewhere in the frame.
     const question = drawn.findIndex((row, index) => index > top && index < bottom && row.includes("run_command"));
     const hint = drawn.findIndex((row, index) => index > top && index < bottom && row.includes("enter responde"));
     expect(question, `question inside the box at ${width}`).toBeGreaterThan(top);
     expect(hint, `hint inside the box at ${width}`).toBeGreaterThan(top);
 
-    // The timeline stays above the composer, and the status line stays below it: the approval
-    // takeover moves no zone. Moving `<Composer>` above `<Static>` fails here.
-    for (const [index, row] of drawn.entries()) {
-      if (TIMELINE_ROW.test(row)) expect(index, `timeline row "${row}" at ${width}`).toBeLessThan(top);
+    // The live agent rows and the prompt echo stay above the composer, and the status line stays
+    // below it: the approval takeover moves no zone. Matching the glyph rows and the exact echo,
+    // not any `> ` row, keeps a completion row under the box from being mistaken for a timeline
+    // row. Moving `<Composer>` above `<Static>` fails here.
+    const live = drawn
+      .map((row, index) => ({ row, index }))
+      .filter(({ row }) => /[▸└├]/.test(row) || row.startsWith("> oi"));
+    expect(live.length, `live rows at ${width}`).toBeGreaterThan(1);
+    expect(live.some(({ row }) => /[▸└├]/.test(row)), `live agent row at ${width}`).toBe(true);
+    for (const { row, index } of live) {
+      expect(index, `live row "${row}" at ${width}`).toBeLessThan(top);
     }
     const lastNonEmpty = drawn.reduce((last, row, index) => (row.trim() === "" ? last : index), -1);
     expect(lastNonEmpty, `status line at ${width}`).toBeGreaterThan(bottom);
@@ -201,7 +199,7 @@ test("the approval question replaces the composer in place (#751)", async () => 
 }, 180_000);
 
 test("a typed input row stays inside the terminal width (#751)", async () => {
-  for (const width of [40, 79, 80, 120]) {
+  for (const width of EDGE_WIDTHS) {
     const drawn = printableRows(await rows(width, { typed: "uma linha digitada no composer" }));
     const input = drawn.findIndex((row) => row.includes("uma linha digitada no composer"));
     expect(input, `input row at ${width}`).toBeGreaterThanOrEqual(0);
