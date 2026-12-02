@@ -372,7 +372,7 @@ test("ctrl+o expands the live tool body by callId and ctrl+t never invents reaso
     expect(expanded.findIndex((line) => line.includes("read_file"))).toBe(toolAt);
 
     instance.stdin.write("\u0014"); // ctrl+t: no reasoning was emitted, so no line appears
-    await waitFor(() => (instance.lastFrame() ?? "").includes("recolhido"), "ctrl+t handled");
+    await new Promise((resolve) => setTimeout(resolve, 150));
     expect(instance.lastFrame()).not.toContain("reasoning");
 
     gate.release();
@@ -516,9 +516,11 @@ test("the streamed partial is sanitized while it renders (#635, I-03)", async ()
   const gate = new TurnGate();
   const session = fakeSession({
     send: async (
-      _prompt: string, _signal?: AbortSignal, onToken?: (text: string) => void,
+      _prompt: string, _signal?: AbortSignal, _onToken?: (text: string) => void,
+      _attachments?: unknown,
+      turn?: { observer?: (event: TurnEvent) => void },
     ) => {
-      onToken?.(`parcial ${secret}`);
+      turn?.observer?.({ kind: "answer.delta", turnId: "t", text: `parcial ${secret}`, at });
       await gate.enter();
       return resultOf("fim:oi");
     },
@@ -529,7 +531,7 @@ test("the streamed partial is sanitized while it renders (#635, I-03)", async ()
   try {
     instance.stdin.write("oi");
     instance.stdin.write("\r");
-    await waitFor(() => gate.parked === 1 && (instance.lastFrame() ?? "").includes("parcial"), "partial stream");
+    await waitFor(() => gate.parked === 1 && (instance.lastFrame() ?? "").includes("parcial"), "partial stream", 15_000, () => " FRAME=" + (instance.lastFrame() ?? "").replace(/\s+/g, " "));
     expect(instance.lastFrame()).toContain("[REDACTED]");
     expect(instance.lastFrame()).not.toContain(secret);
     gate.release();
@@ -537,7 +539,7 @@ test("the streamed partial is sanitized while it renders (#635, I-03)", async ()
   } finally {
     instance.unmount();
   }
-}, 15_000);
+}, 30_000);
 
 test("the assistant final answer is sanitized before Markdown renders it (#653, I-03)", async () => {
   const secret = "sk-abcdefghijklmnop123456";

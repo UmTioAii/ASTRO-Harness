@@ -9,7 +9,7 @@ import type { Auditor } from "../audit";
 import { redactSecrets } from "../sanitize-external";
 import { ChildCoordinator, CoordinatorAdmissionError, type CoordinatorHost, type GenerationHandle, type GenerationStart } from "./coordinator";
 import { createParentInbox, type ParentInbox } from "./delivery";
-import { SETTLED_STATUSES, type ParentExecutionSnapshot, type SubagentCallContext, type SubagentErrorCode, type SubagentOperation, type SubagentResult } from "./types";
+import { CODE_SET, SETTLED_STATUSES, type CompleteParentExecutionSnapshot, type ParentExecutionSnapshot, type SubagentCallContext, type SubagentErrorCode, type SubagentGenerationScope, type SubagentGenerationUsage, type SubagentOperation, type SubagentResult } from "./types";
 
 /** One child generation turn (spec §4/§5). */
 export interface ChildTurn {
@@ -23,6 +23,16 @@ export interface ChildTurn {
 export interface ChildGeneration {
   run(prompt: string, signal: AbortSignal): Promise<ChildTurn>;
   close(): Promise<void>;
+}
+
+/**
+ * Generation-owned resources exposed by the Task 7 factory (spec §4): the
+ * coordinator threads them as the cumulative `original` scope of the next
+ * generation. Optional so fake workers in Tasks 2-4 stay assignable.
+ */
+export interface OwnedChildGeneration extends ChildGeneration {
+  readonly execution?: CompleteParentExecutionSnapshot;
+  readonly usage?: SubagentGenerationUsage;
 }
 
 /** Immutable process-local resume state (spec §5); the factory never mutates it. */
@@ -40,6 +50,8 @@ export interface OpenGenerationRequest {
   promptHash: string;
   signal: AbortSignal;
   resume?: ChildResumeState;
+  /** Cumulative original scope of the child lineage; a new generation can only narrow it (spec §3). */
+  original?: SubagentGenerationScope;
 }
 
 export interface SubagentRuntimeDeps {
@@ -269,6 +281,7 @@ class Runtime implements SubagentRuntime {
       promptHash: start.promptHash,
       signal: start.controller.signal,
       ...(start.resume === undefined ? {} : { resume: start.resume }),
+      ...(start.original === undefined ? {} : { original: start.original }),
     };
     const aborted = new Promise<never>((_, reject) => {
       const rejectAbort = (): void => { reject(new AdmissionAborted(abortCode)); };
@@ -315,7 +328,12 @@ class Runtime implements SubagentRuntime {
       this.#spawnReserved -= 1;
       detach();
       start.controller.abort();
-      const code = error instanceof AdmissionAborted ? error.code : "child_failed";
+      // A factory refusal with a closed code (unknown_agent, account_locked,
+      // spawn_limit_exceeded, ...) keeps its code; anything else is child_failed.
+      const rawCode = (error as { code?: unknown } | null | undefined)?.code;
+      const code = error instanceof AdmissionAborted ? error.code
+        : typeof rawCode === "string" && CODE_SET.has(rawCode) ? (rawCode as SubagentErrorCode)
+        : "child_failed";
       this.#audit(start.context, "subagent.refused", {
         parentSessionID: parent.parentSessionID,
         childSessionID: start.childSessionID,
