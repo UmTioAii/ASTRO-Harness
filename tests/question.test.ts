@@ -9,8 +9,6 @@ import {
   MIN_OPTIONS,
   QUESTION_INVALID_INPUT,
 } from "../src/tools/question";
-import type { ToolResult } from "../src/tools/types";
-import { testEnv } from "./setup";
 
 const SECRET = ["s", "k", "-"].join("") + "live-question-secret-987654";
 
@@ -31,7 +29,7 @@ const questionInput = (overrides: Record<string, unknown> = {}): unknown => ({
 });
 
 describe("question manifesto (Q1, #809)", () => {
-  test("declara a tool com class leitura, sem efeitos, permissão `question`", () => {
+  test("declares the tool with read_common class, no side effects, `question` permission", () => {
     const { tool } = setup();
     expect(tool.manifest.name).toBe("question");
     expect(validateManifest(tool.manifest)).toEqual(tool.manifest);
@@ -45,16 +43,10 @@ describe("question manifesto (Q1, #809)", () => {
   });
 });
 
-describe("question validação estrita (nada muda no erro)", () => {
-  test("questions ausente, vazio ou não-lista é inválido", async () => {
+describe("question strict validation (errors change nothing)", () => {
+  test("questions absent, empty or non-list is invalid", async () => {
     const { tool } = setup();
-    const cases: unknown[] = [
-      {},
-      { questions: [] },
-      { questions: "x" },
-      { questions: null },
-      { questions: 42 },
-    ];
+    const cases: unknown[] = [{}, { questions: [] }, { questions: "x" }, { questions: null }, { questions: 42 }];
     for (const input of cases) {
       const result = await tool.execute(input, ctx());
       expect(result).toMatchObject({ isError: true, code: QUESTION_INVALID_INPUT });
@@ -62,68 +54,21 @@ describe("question validação estrita (nada muda no erro)", () => {
     }
   });
 
-  test("question sem options, com 1 ou com 5 options é inválido", async () => {
-    const { tool } = setup();
-    const base: unknown = { questions: [{ question: "qual?", options: [] }] };
-    const oneOption: unknown = { questions: [{ question: "qual?", options: [{ label: "a", description: "x" }] }] };
-    const fiveOptions: unknown = {
-      questions: [{
-        question: "qual?",
-        options: [
-          { label: "a", description: "x" },
-          { label: "b", description: "x" },
-          { label: "c", description: "x" },
-          { label: "d", description: "x" },
-          { label: "e", description: "x" },
-        ],
-      }],
-    };
-    for (const input of [base, oneOption, fiveOptions]) {
-      const result = await tool.execute(input, ctx());
-      expect(result).toMatchObject({ isError: true, code: QUESTION_INVALID_INPUT });
-    }
-  });
-
-  test("header acima de 30 colunas de exibição é inválido", async () => {
-    const { tool } = setup();
-    const tooLong = { questions: [{ question: "qual?", header: "x".repeat(MAX_HEADER_COLUMNS + 1), options: [{ label: "a", description: "x" }, { label: "b", description: "x" }] }] };
-    const result = await tool.execute(tooLong, ctx());
-    expect(result).toMatchObject({ isError: true, code: QUESTION_INVALID_INPUT });
-  });
-
-  test("header com exatamente 30 colunas (incluindo glifos largos) é aceito", async () => {
-    const { tool } = setup();
-    // "漢" é um glifo largo (2 colunas); 15 × 2 = 30 colunas exatamente.
-    const ok = { questions: [{ question: "qual?", header: "漢".repeat(15), options: [{ label: "a", description: "x" }, { label: "b", description: "x" }] }] };
-    const result = await tool.execute(ok, ctx());
-    expect(result.isError).not.toBe(true);
-  });
-
-  test("label acima de 5 palavras é inválido; exatamente 5 é aceito", async () => {
-    const { tool } = setup();
-    const tooMany = { questions: [{ question: "qual?", options: [{ label: "um dois três quatro cinco seis", description: "x" }, { label: "b", description: "x" }] }] };
-    const exactlyFive = { questions: [{ question: "qual?", options: [{ label: "um dois três quatro cinco", description: "x" }, { label: "b", description: "x" }] }] };
-    expect((await tool.execute(tooMany, ctx())).isError).toBe(true);
-    expect((await tool.execute(exactlyFive, ctx())).isError).not.toBe(true);
-  });
-
-  test("campos desconhecidos na question e na opção são recusados", async () => {
-    const { tool } = setup();
-    const badQuestion = { questions: [{ question: "qual?", options: [{ label: "a", description: "x" }, { label: "b", description: "x" }], extra: 1 }] };
-    const badOption = { questions: [{ question: "qual?", options: [{ label: "a", description: "x", junk: 2 }, { label: "b", description: "x" }] }] };
-    for (const input of [badQuestion, badOption]) {
-      const result = await tool.execute(input, ctx());
-      expect(result).toMatchObject({ isError: true, code: QUESTION_INVALID_INPUT });
-    }
-  });
-
-  test("tipos errados em qualquer campo viram invalid_input", async () => {
+  test("zero, one or five options is invalid", async () => {
     const { tool } = setup();
     const cases: unknown[] = [
-      { questions: [{ question: 42, options: [{ label: "a", description: "x" }, { label: "b", description: "x" }] }] },
-      { questions: [{ question: "q", options: [{ label: 42, description: "x" }, { label: "b", description: "x" }] }] },
-      { questions: [{ question: "q", options: [{ label: "a", description: 42 }, { label: "b", description: "x" }] }] },
-      { questions: [{ question: "q", options: [{ label: "a", description: "x" }, { label: "b", description: "x" }], multiple: "sim" }] },
+      { questions: [{ question: "qual?", options: [] }] },
+      { questions: [{ question: "qual?", options: [{ label: "a", description: "x" }] }] },
+      {
+        questions: [{
+          question: "qual?",
+          options: [
+            { label: "a", description: "x" }, { label: "b", description: "x" },
+            { label: "c", description: "x" }, { label: "d", description: "x" },
+            { label: "e", description: "x" },
+          ],
+        }],
+      },
     ];
     for (const input of cases) {
       const result = await tool.execute(input, ctx());
@@ -131,23 +76,77 @@ describe("question validação estrita (nada muda no erro)", () => {
     }
   });
 
-  test("segredo no texto da pergunta não vaza na saída de erro (I-03)", async () => {
+  test("header above 30 display columns is invalid", async () => {
     const { tool } = setup();
+    const tooLong = { questions: [{ question: "qual?", header: "x".repeat(MAX_HEADER_COLUMNS + 1), options: [{ label: "a", description: "x" }, { label: "b", description: "x" }] }] };
+    const result = await tool.execute(tooLong, ctx());
+    expect(result).toMatchObject({ isError: true, code: QUESTION_INVALID_INPUT });
+  });
+
+  test("header at exactly 30 columns (wide glyphs included) is accepted", async () => {
+    const { tool } = setup();
+    // "漢" is a wide glyph (2 columns); 15 x 2 = 30 columns exactly.
+    const ok = { questions: [{ question: "qual?", header: "漢".repeat(15), options: [{ label: "a", description: "x" }, { label: "b", description: "x" }] }] };
+    const result = await tool.execute(ok, ctx());
+    expect(result.isError).not.toBe(true);
+  });
+
+  test("label above 5 words is invalid; exactly 5 is accepted", async () => {
+    const { tool } = setup();
+    const tooMany = { questions: [{ question: "qual?", options: [{ label: "one two three four five six", description: "x" }, { label: "b", description: "x" }] }] };
+    const exactlyFive = { questions: [{ question: "qual?", options: [{ label: "one two three four five", description: "x" }, { label: "b", description: "x" }] }] };
+    expect((await tool.execute(tooMany, ctx())).isError).toBe(true);
+    expect((await tool.execute(exactlyFive, ctx())).isError).not.toBe(true);
+  });
+
+  test("unknown fields on question or option are rejected", async () => {
+    const { tool } = setup();
+    const cases: unknown[] = [
+      { questions: [{ question: "qual?", options: [{ label: "a", description: "x" }, { label: "b", description: "x" }], extra: 1 }] },
+      { questions: [{ question: "qual?", options: [{ label: "a", description: "x", junk: 2 }, { label: "b", description: "x" }] }] },
+    ];
+    for (const input of cases) {
+      const result = await tool.execute(input, ctx());
+      expect(result).toMatchObject({ isError: true, code: QUESTION_INVALID_INPUT });
+    }
+  });
+
+  test("wrong types in any field become invalid_input", async () => {
+    const { tool } = setup();
+    const cases: unknown[] = [
+      { questions: [{ question: 42, options: [{ label: "a", description: "x" }, { label: "b", description: "x" }] }] },
+      { questions: [{ question: "q", options: [{ label: 42, description: "x" }, { label: "b", description: "x" }] }] },
+      { questions: [{ question: "q", options: [{ label: "a", description: 42 }, { label: "b", description: "x" }] }] },
+      { questions: [{ question: "q", options: [{ label: "a", description: "x" }, { label: "b", description: "x" }], multiple: "yes" }] },
+    ];
+    for (const input of cases) {
+      const result = await tool.execute(input, ctx());
+      expect(result).toMatchObject({ isError: true, code: QUESTION_INVALID_INPUT });
+    }
+  });
+
+  test("secret in question text does not leak into error output (I-03)", async () => {
+    const { tool } = setup();
+    // Trigger a validation error while a secret is in question text: error
+    // messages cite only index/field, never question text, so the secret
+    // never reaches the output, redacted or otherwise.
     const input = {
       questions: [{
-        question: `token é ${SECRET}`,
-        options: [{ label: "sim", description: "x" }, { label: "não", description: "x" }],
+        question: `token is ${SECRET}`,
+        header: "x".repeat(MAX_HEADER_COLUMNS + 1),
+        options: [{ label: "yes", description: "x" }, { label: "no", description: "x" }],
       }],
     };
     const result = await tool.execute(input as unknown, ctx());
-    // A pergunta é válida (sem header longo, 2 options), então não dá erro de validação.
-    // Este teste apenas garante que, se houver erro, o segredo não aparece.
+    expect(result).toMatchObject({ isError: true, code: QUESTION_INVALID_INPUT });
     expect(result.output).not.toContain(SECRET);
+    // The error message cites only the field name and index, never the question text.
+    expect(result.output).not.toContain(`token is`);
   });
 });
 
-describe("question executa e devolve a forma de respostas", () => {
-  test("uma questão devolve { answers: [[]] }", async () => {
+describe("question executes and returns the answers shape", () => {
+  test("one question returns { answers: [[]] }", async () => {
     const { tool } = setup();
     const result = await tool.execute(questionInput(), ctx());
     expect(result.isError).not.toBe(true);
@@ -155,11 +154,11 @@ describe("question executa e devolve a forma de respostas", () => {
     expect(parsed).toEqual({ answers: [[]] });
   });
 
-  test("várias questões devolvem um array de respostas por questão", async () => {
+  test("several questions return one answer array per question", async () => {
     const { tool } = setup();
     const input: unknown = {
       questions: [
-        { question: "Docker?", options: [{ label: "sim", description: "x" }, { label: "não", description: "x" }] },
+        { question: "Docker?", options: [{ label: "yes", description: "x" }, { label: "no", description: "x" }] },
         { question: "Runtime?", options: [{ label: "node", description: "x" }, { label: "bun", description: "x" }], multiple: true },
       ],
     };
@@ -169,7 +168,7 @@ describe("question executa e devolve a forma de respostas", () => {
     expect(parsed.answers).toEqual([[], []]);
   });
 
-  test("múltiplas chamadas são independentes (idem-potente)", async () => {
+  test("multiple calls are independent (idempotent)", async () => {
     const { tool } = setup();
     const first = await tool.execute(questionInput(), ctx("r1"));
     const second = await tool.execute(questionInput(), ctx("r1"));
@@ -177,8 +176,8 @@ describe("question executa e devolve a forma de respostas", () => {
   });
 });
 
-describe("question texto puro do resultado (Q1, testável isoladamente)", () => {
-  test("monta a frase com respostas escolhidas e Unanswered", () => {
+describe("question pure result text (Q1, tested in isolation)", () => {
+  test("builds the sentence with chosen answers and Unanswered", () => {
     const questions = [
       { question: "Use Docker?", options: [{ label: "yes", description: "x" }, { label: "no", description: "x" }] },
       { question: "Runtime?", options: [{ label: "node", description: "x" }, { label: "bun", description: "x" }] },
@@ -190,10 +189,10 @@ describe("question texto puro do resultado (Q1, testável isoladamente)", () => 
     expect(text).toEndWith("You can now continue with the user's answers in mind.");
   });
 
-  test("multi-resposta junta rótulos com vírgula", () => {
-    const questions = [{ question: "Quais?", options: [{ label: "a", description: "x" }, { label: "b", description: "x" }] }];
+  test("multi-answer joins labels with comma", () => {
+    const questions = [{ question: "Which?", options: [{ label: "a", description: "x" }, { label: "b", description: "x" }] }];
     const text = buildResultText(questions, [["a", "b"]]);
-    expect(text).toContain('"Quais?"="a, b"');
+    expect(text).toContain('"Which?"="a, b"');
   });
 });
 

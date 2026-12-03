@@ -64,6 +64,7 @@ import { createWebSearchTool, webSearchSecretEnvNames } from "../tools/web-searc
 import { createSearchAndReadTool } from "../tools/web-search-read";
 import { createWebFetchTool } from "../tools/web-fetch";
 import { TodoPlanStore, createTodoWriteTool } from "../tools/todo-write";
+import { createQuestionTool } from "../tools/question";
 import { createSpawnAgentTool, readAgentsMd, spawnLimitFromConfig, spawnDeclaredChild, SpawnConcurrencyError, SpawnLimitError, SpawnRefusedError, SpawnRegistry, type SpawnToolDeps } from "../spawn";
 import { matchDeclaredAgent } from "../agent-rules";
 import type { ModelCandidate } from "../model-choice";
@@ -1336,12 +1337,14 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
   }
   // web_fetch (#57): sem config; allowlist e permissão continuam valendo (I-01).
   toolsByName.set("web_fetch", createWebFetchTool({ audit }));
-  // todo_write (#539): plano do run em memória, por `ctx.run`. O store vem da
-  // sessão no chat (um turno = um runTask) e é novo em run isolado; nada em disco.
+  // todo_write (#539): run plan in memory, per `ctx.run`. The store comes from
+  // the session chat (one turn = one runTask) and is new in an isolated run; nothing on disk.
   const todoPlans = opts.todoPlans ?? new TodoPlanStore();
   toolsByName.set("todo_write", createTodoWriteTool({ audit, store: todoPlans }));
-  // run_tests (#538): o comando de teste vem de `run.tests.command`, nunca do
-  // modelo; sem a seção a tool devolve tests_not_configured em vez de adivinhar.
+  // question (#739, Q1): schema + validation + `question` permission; no panel yet (Q3).
+  toolsByName.set("question", createQuestionTool({ audit }));
+  // run_tests (#538): the test command comes from `run.tests.command`, never from
+  // the model; without the section the tool returns tests_not_configured instead of guessing.
   const runTestsConfig = config.run?.tests;
   toolsByName.set("run_tests", createRunTestsTool({
     audit,
