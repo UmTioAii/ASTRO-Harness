@@ -106,7 +106,7 @@ conversation.
 
 Default and Control show input, output and written tokens and the accumulated cost of the model
 and the session. Control adds turns/rounds, windows (session/week/month) and remaining budget;
-Default never shows counters. A model without a registered price shows `n/a`, without breaking
+Default never shows counters. A model without a registered price shows `n/d`, without breaking
 the sum.
 
 ## 5. References and what we adapt
