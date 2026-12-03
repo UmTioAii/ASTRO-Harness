@@ -1,44 +1,44 @@
-# Checklist de revisão de PR
+# PR review checklist
 
-Use com o diff do PR e a issue vinculada. Não use o raciocínio do autor como fonte.
+Use with the PR diff and the linked issue. Do not use the author's reasoning as a source.
 
-## Bloqueantes (qualquer falha = REQUEST_CHANGES)
+## Blocking (any failure = REQUEST_CHANGES)
 
-- [ ] Segredo: nenhum valor de chave, token ou credencial no diff, em teste, log, audit, ledger ou mensagem de erro (I-03).
-- [ ] Allowlist: tool nova ou alterada só executa se estiver na allowlist; nada executa por padrão (I-01).
-- [ ] Caminho: leitura e escrita de arquivo passam por confinamento; teste cobre `..` e symlink (I-11).
-- [ ] Prompt do usuário não aparece em audit nem em ledger; só `taskHash`.
-- [ ] Teste RED existe e foi registrado no PR, ou a justificativa de ausência está no corpo.
-- [ ] `bun test` e `bun run typecheck` passam no CI.
-- [ ] Issue vinculada com `Closes #n` e critério de aceite atendido.
+- [ ] Secret: no key, token or credential value in the diff, in a test, log, audit, ledger or error message (I-03).
+- [ ] Allowlist: a new or changed tool only runs if it is on the allowlist; nothing runs by default (I-01).
+- [ ] Path: file read and write go through confinement; a test covers `..` and symlink (I-11).
+- [ ] The user prompt does not appear in audit or ledger; only `taskHash`.
+- [ ] A RED test exists and was recorded in the PR, or the justification for its absence is in the body.
+- [ ] `bun test` and `bun run typecheck` pass in CI.
+- [ ] Linked issue with `Closes #n` and the acceptance criterion met.
 
-## Não bloqueantes (viram sugestão numerada)
+## Non-blocking (become a numbered suggestion)
 
-- [ ] Nome de função e tipo descreve o que faz.
-- [ ] Erro novo é classificado segundo o taxonomia D-18, não com `Error` genérico.
-- [ ] Caso de borda sem teste (retry com `Retry-After`, `costUsd: null`, timeout, arquivo grande).
-- [ ] `as` em vez de checagem de tipo.
-- [ ] Dependência nova: está fixada em versão exata e tem ADR.
+- [ ] Function name and type describe what they do.
+- [ ] A new error is classified according to the D-18 taxonomy, not with a generic `Error`.
+- [ ] Edge case without a test (retry with `Retry-After`, `costUsd: null`, timeout, large file).
+- [ ] `as` instead of a type check.
+- [ ] New dependency: pinned at an exact version and with an ADR.
 
-## Documentação
+## Documentation
 
-- [ ] Doc afetado atualizado no mesmo PR.
-- [ ] Novo arquivo em `docs/` está em `docs/INDEX.md`.
-- [ ] Nenhuma informação duplicada de outro arquivo; linkada em vez de copiada.
-- [ ] Referências por ID (`D-xx`, `I-xx`, `#n`), não por linha.
+- [ ] Affected doc updated in the same PR.
+- [ ] A new file in `docs/` is in `docs/INDEX.md`.
+- [ ] No information duplicated from another file; linked instead of copied.
+- [ ] References by ID (`D-xx`, `I-xx`, `#n`), not by line.
 
-## Tamanho
+## Size
 
-- [ ] Diff até 400 linhas, ou exceção justificada no corpo.
-- [ ] Um assunto por PR.
+- [ ] Diff up to 400 lines, or a justified exception in the body.
+- [ ] One subject per PR.
 
-## Formato do veredito
+## Verdict format
 
 ```
 Review: REQUEST_CHANGES
 
-1. [bloqueante] src/tools/run-command.ts:42 — `env` herda `process.env` inteiro; com `~/.codex/auth.json` o conteúdo é legível via `cat`. Cenário: modelo chama run_command com "cat ~/.codex/auth.json". Correção: env sanitizado.
-2. [sugestão] tests/session.test.ts — falta caso de maxSteps = 0.
+1. [blocking] src/tools/run-command.ts:42 — `env` inherits the whole `process.env`; with `~/.codex/auth.json` the content is readable via `cat`. Scenario: the model calls run_command with "cat ~/.codex/auth.json". Fix: sanitized env.
+2. [suggestion] tests/session.test.ts — missing maxSteps = 0 case.
 ```
 
-Sem item com cenário concreto, o veredito é `APPROVE` com sugestões.
+Without an item with a concrete scenario, the verdict is `APPROVE` with suggestions.
