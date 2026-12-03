@@ -26,7 +26,7 @@ function setupTree(): string {
   return cwd;
 }
 
-/** Link de diretório (junction no Windows): cobre escape por link sem exigir privilégio de symlink. */
+/** Directory link (a junction on Windows): it covers an escape via a link without requiring symlink privilege. */
 function canCreateDirSymlink(): boolean {
   const dir = mkdtempSync(join(tmpdir(), "astro-glob-symlink-probe-"));
   try {
@@ -60,7 +60,7 @@ describe("glob tool (#534, F-13)", () => {
     expect(params.required).toEqual(["pattern"]);
   });
 
-  test("árvore aninhada: caminhos relativos, posix e ordenados", async () => {
+  test("a nested tree: relative, posix and sorted paths", async () => {
     const cwd = setupTree();
     const result = await globTool.execute({ pattern: "**/*.ts" }, ctx(cwd));
     expect(result.isError).toBeFalsy();
@@ -73,14 +73,14 @@ describe("glob tool (#534, F-13)", () => {
     expect(parsed.notice).toBeUndefined();
   });
 
-  test("path restringe a busca ao subdiretório", async () => {
+  test("path restricts the search to the subdirectory", async () => {
     const cwd = setupTree();
     const result = await globTool.execute({ pattern: "**/*.ts", path: "src" }, ctx(cwd));
     expect(result.isError).toBeFalsy();
     expect(output(result).files).toEqual(["src/app.ts", "src/tools/glob.ts"]);
   });
 
-  test("cap de 500 com aviso explícito e truncated: true", async () => {
+  test("cap of 500 with an explicit notice and truncated: true", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-glob-cap-"));
     mkdirSync(join(cwd, "many"), { recursive: true });
     // Margem sobre o cap: o teste prova o corte, não a borda exata.
@@ -118,15 +118,15 @@ describe("glob tool (#534, F-13)", () => {
     expect(included.files).toContain("node_modules/pkg/index.js");
   });
 
-  test("entradas fora do cwd são recusadas: absoluto e `..` (I-11)", async () => {
+  test("inputs outside the cwd are refused: absolute and `..` (I-11)", async () => {
     const cwd = setupTree();
     const refused: Array<{ input: Record<string, unknown>; message: string }> = [
       { input: { pattern: join(cwd, "**", "*.ts") }, message: "absoluto" }, // absoluto nativo do SO
       { input: { pattern: "/etc/**" }, message: "absoluto" },
-      { input: { pattern: "C:\\Windows\\**" }, message: "absoluto" }, // `isAbsolute` é false no POSIX
-      { input: { pattern: "C:foo" }, message: "absoluto" }, // drive relativo
+      { input: { pattern: "C:\\Windows\\**" }, message: "absoluto" }, // `isAbsolute` is false on POSIX
+      { input: { pattern: "C:foo" }, message: "absoluto" }, // relative drive
       { input: { pattern: "\\\\server\\share\\**" }, message: "absoluto" }, // UNC
-      { input: { pattern: "\\src\\*.ts" }, message: "absoluto" }, // barra invertida inicial
+      { input: { pattern: "\\src\\*.ts" }, message: "absoluto" }, // leading backslash
       { input: { pattern: "../**/*.ts" }, message: "fora" },
       { input: { pattern: ".." }, message: "fora" },
       { input: { pattern: "src/../../*.ts" }, message: "fora" },
@@ -139,7 +139,7 @@ describe("glob tool (#534, F-13)", () => {
     }
   });
 
-  test.skipIf(!SYMLINK_SUPPORTED)("link para fora do cwd não é seguido", async () => {
+  test.skipIf(!SYMLINK_SUPPORTED)("a link out of the cwd is not followed", async () => {
     const cwd = setupTree();
     const outside = mkdtempSync(join(tmpdir(), "astro-glob-outside-"));
     try {
@@ -177,7 +177,7 @@ describe("glob tool (#534, F-13)", () => {
     }
   });
 
-  test("ordena entre diretórios irmãos", async () => {
+  test("it sorts between sibling directories", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-glob-sort-"));
     mkdirSync(join(cwd, "m"));
     mkdirSync(join(cwd, "a"));
@@ -187,7 +187,7 @@ describe("glob tool (#534, F-13)", () => {
     expect(parsed.files).toEqual(["a/y.ts", "m/x.ts"]);
   });
 
-  test("`path` excluído por padrão também exige includeIgnored (#573 review A)", async () => {
+  test("`path` excluded by pattern also requires includeIgnored (#573 review A)", async () => {
     const cwd = setupTree();
     mkdirSync(join(cwd, ".git"), { recursive: true });
     mkdirSync(join(cwd, "node_modules", "pkg"), { recursive: true });
@@ -214,7 +214,7 @@ describe("glob tool (#534, F-13)", () => {
     expect(viaPattern.files).toEqual([".git/config"]);
   });
 
-  test("arquivo com nome de diretório excluído também fica fora (worktree tem `.git` arquivo)", async () => {
+  test("a file named after an excluded directory also stays out (the worktree has `.git` as a file)", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-glob-gitfile-"));
     writeFileSync(join(cwd, ".git"), "gitdir: /fora\n");
     writeFileSync(join(cwd, "a.ts"), "");
@@ -223,7 +223,7 @@ describe("glob tool (#534, F-13)", () => {
       .toEqual([".git", "a.ts"]);
   });
 
-  test("orçamento de saída: caminhos longos não estouram o cap do executor (#573 review A)", async () => {
+  test("output budget: long paths do not burst the executor cap (#573 review A)", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-glob-budget-"));
     const deep = join(cwd, ...Array.from({ length: 6 }, (_, i) => `pacote-${i}-com-nome-longo`));
     mkdirSync(deep, { recursive: true });
@@ -242,7 +242,7 @@ describe("glob tool (#534, F-13)", () => {
     expect(Math.ceil(result.output.length / 4)).toBeLessThanOrEqual(200);
   });
 
-  test("sem resultado devolve lista vazia; entrada inválida vira erro", async () => {
+  test("no result returns an empty list; invalid input becomes an error", async () => {
     const cwd = setupTree();
     const empty = output(await globTool.execute({ pattern: "**/*.rs" }, ctx(cwd)));
     expect(empty).toEqual({ files: [], total: 0, truncated: false });
