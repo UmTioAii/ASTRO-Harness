@@ -84,7 +84,7 @@ test("tool MCP fora da allowlist não executa nem aparece em defs (I-01)", async
     { id: "c1", name: "mcp__fs__read_file", arguments: "{}" },
   );
   expect(result.isError).toBe(true);
-  expect(result.output).toContain("não permitida");
+  expect(result.output).toContain("not allowed");
   expect(calls).toEqual([]);
 });
 

@@ -27,32 +27,32 @@ interface PipelineInput {
 
 function parseInput(input: unknown): PipelineInput {
   if (typeof input !== "object" || input === null) {
-    throw new ToolError("entrada inválida: esperado objeto com { steps }");
+    throw new ToolError("invalid input: expected an object with { steps }");
   }
   const raw = input as { steps?: unknown };
   if (!Array.isArray(raw.steps)) {
-    throw new ToolError('"steps" deve ser uma lista de { tool, input }');
+    throw new ToolError('"steps" must be a list of { tool, input }');
   }
   if (raw.steps.length === 0) {
-    throw new ToolError('"steps" não pode ser vazio');
+    throw new ToolError('"steps" cannot be empty');
   }
   if (raw.steps.length > MAX_STEPS) {
-    throw new ToolError(`"steps" aceita no máximo ${MAX_STEPS} steps (recebido: ${raw.steps.length})`);
+    throw new ToolError(`"steps" accepts at most ${MAX_STEPS} steps (received: ${raw.steps.length})`);
   }
 
   const steps: PipelineStep[] = raw.steps.map((step, index) => {
     if (typeof step !== "object" || step === null) {
-      throw new ToolError(`steps[${index}] deve ser um objeto { tool, input }`);
+      throw new ToolError(`steps[${index}] must be an object { tool, input }`);
     }
     const s = step as { tool?: unknown; input?: unknown };
     if (typeof s.tool !== "string" || s.tool.length === 0) {
-      throw new ToolError(`steps[${index}].tool deve ser uma string não vazia`);
+      throw new ToolError(`steps[${index}].tool must be a non-empty string`);
     }
     if (s.tool === "pipeline") {
-      throw new ToolError("pipeline não pode ser sub-tool de pipeline (sem recursão)");
+      throw new ToolError("pipeline cannot be a sub-tool of a pipeline (no recursion)");
     }
     if (typeof s.input !== "object" || s.input === null || Array.isArray(s.input)) {
-      throw new ToolError(`steps[${index}].input deve ser um objeto`);
+      throw new ToolError(`steps[${index}].input must be an object`);
     }
     return { tool: s.tool, input: s.input as Record<string, unknown> };
   });
@@ -60,25 +60,25 @@ function parseInput(input: unknown): PipelineInput {
   return { steps };
 }
 
-/** Composição de tools em sequência; sub-tools passam pela allowlist do agent. */
+/** Composition of tools in sequence; sub-tools go through the agent's allowlist. */
 export const pipelineTool: Tool = {
   manifest: {
     name: "pipeline",
     description:
-      "Executa uma sequência de tools numa única call. O output de cada step vira o campo " +
-      "'stdin' do input do step seguinte. Falha em qualquer step interrompe o pipeline. " +
-      "Sub-tools precisam estar na allowlist do agent; pipeline não pode ser aninhado.",
+      "Runs a sequence of tools in a single call. The output of each step becomes the field " +
+      "'stdin' of the next step's input. A failure in any step interrupts the pipeline. " +
+      "Sub-tools must be on the agent's allowlist; pipeline cannot be nested.",
     parameters: {
       type: "object",
       properties: {
         steps: {
           type: "array",
-          description: "Steps sequenciais: [{ tool, input }]. Máximo de 10.",
+          description: "Sequential steps: [{ tool, input }]. Maximum of 10.",
           items: {
             type: "object",
             properties: {
-              tool: { type: "string", description: "Nome da tool a executar." },
-              input: { type: "object", description: "Input da tool; recebe 'stdin' do step anterior." },
+              tool: { type: "string", description: "Name of the tool to run." },
+              input: { type: "object", description: "Input of the tool; it receives 'stdin' from the previous step." },
             },
             required: ["tool", "input"],
           },
@@ -101,7 +101,7 @@ export const pipelineTool: Tool = {
 
       const executor = ctx.executor;
       if (executor === undefined) {
-        return failure("pipeline requer executor no contexto (sessão deve executar via ToolExecutor)");
+        return failure("pipeline requires an executor in the context (the session must run it via ToolExecutor)");
       }
 
       const outputs: { step: number; tool: string; isError: boolean }[] = [];
@@ -114,7 +114,7 @@ export const pipelineTool: Tool = {
         if (ctx.signal?.aborted === true) {
           return {
             output: JSON.stringify({
-              pipeline: "cancelado",
+              pipeline: "cancelled",
               cancelledStep: i,
               tool: step.tool,
               steps: outputs,
@@ -172,7 +172,7 @@ export const pipelineTool: Tool = {
     } catch (error) {
       if (error instanceof ToolError) return failure(error.message);
       const message = error instanceof Error ? error.message : String(error);
-      return failure(`erro no pipeline: ${message}`);
+      return failure(`error in the pipeline: ${message}`);
     }
   },
 };

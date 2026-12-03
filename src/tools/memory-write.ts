@@ -25,16 +25,16 @@ import { assertConfinedPath } from "./paths";
 import type { Tool, ToolContext, ToolResult } from "./types";
 import { ToolError } from "./types";
 
-/** Código estável de entrada inválida (D-18: erro classificado). */
+/** Stable code of invalid input (D-18: classified error). */
 export const MEMORY_INVALID_INPUT = "invalid_input";
-/** Código estável do confinamento recusado (I-11). */
+/** Stable code of the refused confinement (I-11). */
 export const MEMORY_PATH_DENIED = "path_denied";
 
-/** Teto de uma escrita: acima disso não é memória, é despejo de arquivo. */
+/** Ceiling of one write: above it is not memory, it is a file dump. */
 export const MAX_MEMORY_TEXT_CHARS = 4000;
-/** Teto do nome da seção, contado em code points. */
+/** Ceiling of the section name, counted in code points. */
 export const MAX_MEMORY_SECTION_CHARS = 60;
-/** Nome de seção aceito: uma linha, sem `#`/quebra, com letras/números. */
+/** Accepted section name: one line, no `#`/line break, with letters/numbers. */
 const SECTION_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N} _.-]*$/u;
 
 export interface MemoryWriteDeps {
@@ -56,39 +56,39 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** Valida o input inteiro antes de qualquer efeito; mensagens nunca ecoam texto. */
 function parseInput(input: unknown): MemoryWriteInput {
   if (!isRecord(input)) {
-    throw new ToolError('entrada inválida: esperado objeto { scope, section, text }');
+    throw new ToolError('invalid input: expected an object { scope, section, text }');
   }
   const unknownField = Object.keys(input).find((key) => !["scope", "section", "text"].includes(key));
   if (unknownField !== undefined) {
-    throw new ToolError(`entrada inválida: campo desconhecido "${unknownField}" (permitidos: scope, section, text)`);
+    throw new ToolError(`invalid input: unknown field "${unknownField}" (allowed: scope, section, text)`);
   }
   if (typeof input.scope !== "string" || !(MEMORY_SCOPES as readonly string[]).includes(input.scope)) {
-    throw new ToolError('entrada inválida: "scope" deve ser "global" ou "project"');
+    throw new ToolError('invalid input: "scope" must be "global" or "project"');
   }
   if (typeof input.section !== "string") {
-    throw new ToolError('entrada inválida: "section" deve ser uma string');
+    throw new ToolError('invalid input: "section" must be a string');
   }
   const section = input.section.trim();
   if (section.length === 0 || section.length > MAX_MEMORY_SECTION_CHARS || !SECTION_PATTERN.test(section)) {
     throw new ToolError(
-      `entrada inválida: "section" deve ter até ${MAX_MEMORY_SECTION_CHARS} caracteres em uma linha ` +
-        "(letras, números, espaço, '.', '-' ou '_')",
+      `invalid input: "section" must have at most ${MAX_MEMORY_SECTION_CHARS} characters on one line ` +
+        "(letters, numbers, space, '.', '-' or '_')",
     );
   }
   if (typeof input.text !== "string") {
-    throw new ToolError('entrada inválida: "text" deve ser uma string');
+    throw new ToolError('invalid input: "text" must be a string');
   }
   const text = input.text.trim();
   if (text.length === 0) {
-    throw new ToolError('entrada inválida: "text" não pode ser vazio');
+    throw new ToolError('invalid input: "text" cannot be empty');
   }
   if (Array.from(text).length > MAX_MEMORY_TEXT_CHARS) {
-    throw new ToolError(`entrada inválida: "text" excede ${MAX_MEMORY_TEXT_CHARS} caracteres`);
+    throw new ToolError(`invalid input: "text" exceeds ${MAX_MEMORY_TEXT_CHARS} characters`);
   }
   // `## ` de nível 2 no texto criaria uma seção nova e quebraria o contrato de
   // "uma seção por chamada"; dentro de fence é conteúdo legítimo.
   if (hasTopLevelHeading(text)) {
-    throw new ToolError('entrada inválida: "text" não pode conter heading de nível 2 ("## ") fora de code fence');
+    throw new ToolError('invalid input: "text" cannot contain a level-2 heading ("## ") outside a code fence');
   }
   return { scope: input.scope as MemoryScope, section, text };
 }
@@ -140,30 +140,30 @@ export function applyMemorySection(existing: string, section: string, text: stri
   return output.replace(/(?:\r?\n)+$/, "") + newline;
 }
 
-/** Cria a tool; o audit e o env vêm do run (mesmo `Auditor` das outras tools). */
+/** Creates the tool; the audit and the env come from the run (the same `Auditor` as the other tools). */
 export function createMemoryWriteTool(deps: MemoryWriteDeps): Tool {
   return {
     manifest: {
       name: "memory_write",
       description:
-        "Acrescenta ou substitui uma seção '## <section>' na memória persistida. " +
-        "scope 'project' escreve em <cwd>/.astro/memory.md; scope 'global' em $ASTRO_HOME/memory.md. " +
-        "O texto é redigido antes de gravar; a mudança só vale no próximo run.",
+        "Appends or replaces a '## <section>' section in the persisted memory. " +
+        "scope 'project' writes to <cwd>/.astro/memory.md; scope 'global' writes to $ASTRO_HOME/memory.md. " +
+        "The text is redacted before saving; the change only applies on the next run.",
       parameters: {
         type: "object",
         properties: {
           scope: {
             type: "string",
             enum: [...MEMORY_SCOPES],
-            description: "project (esta pasta) ou global (todas as pastas).",
+            description: "project (this folder) or global (all folders).",
           },
           section: {
             type: "string",
-            description: `Nome da seção, uma linha, até ${MAX_MEMORY_SECTION_CHARS} caracteres.`,
+            description: `Section name, one line, up to ${MAX_MEMORY_SECTION_CHARS} characters.`,
           },
           text: {
             type: "string",
-            description: `Conteúdo markdown da seção, até ${MAX_MEMORY_TEXT_CHARS} caracteres.`,
+            description: `Markdown content of the section, up to ${MAX_MEMORY_TEXT_CHARS} characters.`,
           },
         },
         required: ["scope", "section", "text"],
@@ -212,7 +212,7 @@ export function createMemoryWriteTool(deps: MemoryWriteDeps): Tool {
         if (parsed.scope === "global") {
           mkdirSync(targetDir, { recursive: true, mode: 0o700 });
           if (process.platform !== "win32") {
-            try { chmodSync(targetDir, 0o700); } catch { /* melhor esforço */ }
+            try { chmodSync(targetDir, 0o700); } catch { /* best effort */ }
           }
         } else {
           mkdirSync(targetDir, { recursive: true });
@@ -228,7 +228,7 @@ export function createMemoryWriteTool(deps: MemoryWriteDeps): Tool {
           writeFileSync(tmp, content, { encoding: "utf8", flag: "wx" });
           renameSync(tmp, target);
         } catch (error) {
-          try { unlinkSync(tmp); } catch { /* tmp já não existe */ }
+          try { unlinkSync(tmp); } catch { /* tmp no longer exists */ }
           throw error;
         }
         // Só contagem e identificação da seção: o texto nunca vai ao audit (I-03).
@@ -240,12 +240,12 @@ export function createMemoryWriteTool(deps: MemoryWriteDeps): Tool {
         });
         return {
           output:
-            `memória escrita: ${parsed.scope} "${parsed.section}" ` +
-            `(${chars} caracteres, delta ${delta >= 0 ? "+" : ""}${delta}) em ${target}`,
+            `memory written: ${parsed.scope} "${parsed.section}" ` +
+            `(${chars} characters, delta ${delta >= 0 ? "+" : ""}${delta}) in ${target}`,
         };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        return { output: `memory_write: falha ao gravar: ${redactSecrets(message)}`, isError: true };
+        return { output: `memory_write: failure while saving: ${redactSecrets(message)}`, isError: true };
       }
     },
   };
