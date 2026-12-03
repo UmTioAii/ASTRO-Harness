@@ -40,9 +40,9 @@ describe("completions do editor (T2, #63)", () => {
     }
     expect(commandDescription("/model")).toContain("modelo");
     expect(commandDescription("/sessions")).toContain("exclui");
-    // `/terms` é anunciado pelo /help; a sugestão da TUI não pode omiti-lo (#591).
+    // `/terms` is announced by /help; the TUI suggestion cannot omit it (#591).
     expect(COMMANDS.map((command) => command.name)).toContain("/terms");
-    expect(commandDescription("/terms")).toContain("termos");
+    expect(commandDescription("/terms")).toContain("terms");
   });
 
   test("suggestionWindow rola mantendo o selecionado visível (#276)", () => {
