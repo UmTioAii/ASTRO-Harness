@@ -8,7 +8,7 @@ import type { AuditLike, Tool, ToolContext, ToolResult } from "./types";
 
 export type TodoStatus = "pending" | "in_progress" | "done";
 
-/** Vocabulário fechado de status do item. */
+/** Closed vocabulary of the item's status. */
 export const TODO_STATUSES: readonly TodoStatus[] = ["pending", "in_progress", "done"];
 
 export interface TodoItem {
@@ -16,11 +16,11 @@ export interface TodoItem {
   status: TodoStatus;
 }
 
-/** Teto do plano: acima disso o run está usando a tool como bloco de notas. */
+/** Plan ceiling: above it the run is using the tool as a notepad. */
 export const MAX_TODO_ITEMS = 50;
-/** Teto de um item; o restante é cortado antes de voltar ao modelo. */
+/** Ceiling of one item; the rest is cut before returning to the model. */
 export const MAX_TODO_CONTENT_LENGTH = 200;
-/** Código estável do erro de entrada (D-18: erro classificado, nunca `throw` cru). */
+/** Stable code of the input error (D-18: classified error, never a raw `throw`). */
 export const TODO_INVALID_INPUT = "invalid_input";
 
 /**
@@ -37,7 +37,7 @@ export class TodoPlanStore {
     return this.#plans.get(run) ?? [];
   }
 
-  /** Plano vazio não ocupa entrada: limpar libera a chave do run. */
+  /** An empty plan takes no input: clearing frees the run's key. */
   set(run: string, items: readonly TodoItem[]): void {
     if (items.length === 0) this.#plans.delete(run);
     else this.#plans.set(run, items);
@@ -48,7 +48,7 @@ export class TodoPlanStore {
   }
 }
 
-/** Erro de validação do input; convertido em `ToolResult` antes de sair da tool. */
+/** Input validation error; converted into a `ToolResult` before leaving the tool. */
 class TodoInputError extends Error {
   constructor(message: string) {
     super(message);
@@ -80,17 +80,17 @@ function truncateCodePoints(value: string, limit: number): string {
  */
 function parsePlan(input: unknown): TodoItem[] {
   if (!isRecord(input)) {
-    throw new TodoInputError('entrada inválida: esperado objeto { items: [...] }');
+    throw new TodoInputError('invalid input: expected an object { items: [...] }');
   }
   if (hasUnknownField(input, ["items"])) {
-    throw new TodoInputError('entrada inválida: campo desconhecido (permitido apenas "items")');
+    throw new TodoInputError('invalid input: unknown field (only "items" is allowed)');
   }
   const raw = input.items;
   if (!Array.isArray(raw)) {
-    throw new TodoInputError('entrada inválida: "items" deve ser uma lista');
+    throw new TodoInputError('invalid input: "items" must be a list');
   }
   if (raw.length > MAX_TODO_ITEMS) {
-    throw new TodoInputError(`plano grande demais: ${raw.length} itens (máximo ${MAX_TODO_ITEMS})`);
+    throw new TodoInputError(`plan too large: ${raw.length} items (maximum ${MAX_TODO_ITEMS})`);
   }
 
   const items: TodoItem[] = [];
@@ -98,28 +98,28 @@ function parsePlan(input: unknown): TodoItem[] {
   raw.forEach((value, index) => {
     const position = index + 1;
     if (!isRecord(value)) {
-      throw new TodoInputError(`item ${position}: esperado objeto { content, status }`);
+      throw new TodoInputError(`item ${position}: expected an object { content, status }`);
     }
     if (hasUnknownField(value, ["content", "status"])) {
-      throw new TodoInputError(`item ${position}: campo desconhecido (permitidos: "content" e "status")`);
+      throw new TodoInputError(`item ${position}: unknown field (allowed: "content" and "status")`);
     }
     if (typeof value.content !== "string") {
-      throw new TodoInputError(`item ${position}: "content" deve ser uma string`);
+      throw new TodoInputError(`item ${position}: "content" must be a string`);
     }
     const trimmed = value.content.trim();
     if (trimmed.length === 0) {
-      throw new TodoInputError(`item ${position}: "content" não pode ser vazio`);
+      throw new TodoInputError(`item ${position}: "content" cannot be empty`);
     }
     if (trimmed.length > MAX_TODO_CONTENT_LENGTH) {
-      throw new TodoInputError(`item ${position}: "content" excede ${MAX_TODO_CONTENT_LENGTH} caracteres`);
+      throw new TodoInputError(`item ${position}: "content" exceeds ${MAX_TODO_CONTENT_LENGTH} characters`);
     }
     if (typeof value.status !== "string" || !(TODO_STATUSES as readonly string[]).includes(value.status)) {
-      throw new TodoInputError(`item ${position}: "status" inválido (use "pending", "in_progress" ou "done")`);
+      throw new TodoInputError(`item ${position}: invalid "status" (use "pending", "in_progress" or "done")`);
     }
     // Duplicata é comparada no texto trimado, antes da redação: duas chaves
     // diferentes caem no mesmo `[REDACTED]` e não podem virar o mesmo item.
     if (seen.has(trimmed)) {
-      throw new TodoInputError(`item ${position}: "content" repete um item anterior`);
+      throw new TodoInputError(`item ${position}: "content" repeats a previous item`);
     }
     seen.add(trimmed);
     // Redige antes de guardar: o plano alimenta a UI e o próximo prompt (I-03).
@@ -128,7 +128,7 @@ function parsePlan(input: unknown): TodoItem[] {
   return items;
 }
 
-/** Contagem por status: é tudo o que a auditoria pode saber do plano (I-03). */
+/** Count per status: it is all the audit can know about the plan (I-03). */
 function countByStatus(items: readonly TodoItem[]): Record<string, number> {
   return {
     total: items.length,
@@ -140,7 +140,7 @@ function countByStatus(items: readonly TodoItem[]): Record<string, number> {
 
 export interface TodoWriteDeps {
   audit: AuditLike;
-  /** Estado do run; injetado pela sessão para sobreviver aos turnos do chat. */
+  /** State of the run; injected by the session to survive the chat's turns. */
   store?: TodoPlanStore;
 }
 
@@ -158,26 +158,26 @@ export function createTodoWriteTool(deps: TodoWriteDeps): Tool {
     manifest: {
       name: "todo_write",
       description:
-        "Substitui o plano do run por uma lista de itens {content, status: pending|in_progress|done}. " +
-        "Devolve o plano atual com contagens; items: [] limpa. Não escreve arquivo.",
+        "Replaces the run plan with a list of items {content, status: pending|in_progress|done}. " +
+        "Returns the current plan with counts; items: [] clears it. It writes no file.",
       parameters: {
         type: "object",
         properties: {
           items: {
             type: "array",
             maxItems: MAX_TODO_ITEMS,
-            description: `Plano completo do run (substitui o anterior; [] limpa). Máximo ${MAX_TODO_ITEMS} itens.`,
+            description: `Full plan of the run (replaces the previous one; [] clears it). Maximum ${MAX_TODO_ITEMS} items.`,
             items: {
               type: "object",
               properties: {
                 content: {
                   type: "string",
-                  description: `O que precisa ser feito (até ${MAX_TODO_CONTENT_LENGTH} caracteres).`,
+                  description: `What needs to be done (up to ${MAX_TODO_CONTENT_LENGTH} characters).`,
                 },
                 status: {
                   type: "string",
                   enum: [...TODO_STATUSES],
-                  description: "Estado do item.",
+                  description: "State of the item.",
                 },
               },
               required: ["content", "status"],
@@ -214,7 +214,7 @@ export function createTodoWriteTool(deps: TodoWriteDeps): Tool {
           return { output: `todo_write: ${redactSecrets(error.message)}`, isError: true, code: TODO_INVALID_INPUT };
         }
         const message = error instanceof Error ? error.message : String(error);
-        return { output: `todo_write: falha interna: ${redactSecrets(message)}`, isError: true };
+        return { output: `todo_write: internal failure: ${redactSecrets(message)}`, isError: true };
       }
     },
   };
