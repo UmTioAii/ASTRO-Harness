@@ -102,7 +102,7 @@ export function EntryLine({
     return <TimelineZone view={view} width={width} zone="timeline" />;
   }
   if (entry.kind === "user") return <Text color={colors.accent}>{"> "}{entry.text}</Text>;
-  if (entry.kind === "assistant") return <Markdown text={entry.text} />;
+  if (entry.kind === "assistant") return <Markdown text={entry.text} colors={colors} />;
   if (entry.kind === "error") return <Text color={colors.error}>{entry.text}</Text>;
   if (entry.kind === "shell") {
     // Shell block (#560): header with command/cwd/exit and the body with the output.

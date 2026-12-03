@@ -66,7 +66,7 @@ export function DiffViewer({ path, diff, colors, onClose, viewport }: DiffViewer
     <Box flexDirection="column" borderStyle="round" paddingX={1}>
       <Text bold>
         {"diff · "}{safePath}{" · "}
-        <Text color="green">+{stats.adds}</Text>{" "}
+        <Text color={colors.success}>+{stats.adds}</Text>{" "}
         <Text color={colors.error}>-{stats.removes}</Text>
       </Text>
       {visible.map((line, index) => (
