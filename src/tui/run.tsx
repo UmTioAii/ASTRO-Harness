@@ -238,12 +238,12 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
     return 1;
   }
   try {
-    // #479: termos de uso antes de qualquer escrita (config, sessão, estado).
+    // #479: terms of use before any write (config, session, state).
     const terms = await bootTuiTerms({
       env: opts.env ?? process.env, ask: ttyTermsAsk(), shellAsk: ttyShellConsentAsk(),
     });
     if (terms.kind === "declined") {
-      console.error("termos de uso não aceitos — saindo sem gravar nada");
+      console.error("terms of use not accepted - exiting without writing anything");
       return 1;
     }
     const configPath = resolve(opts.configPath);

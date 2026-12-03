@@ -1,57 +1,57 @@
-# Termos de uso
+# Terms of use
 
-Cinco linhas em português, mostradas uma vez por versão, com o aceite registrado em `$ASTRO_HOME/state.json` (#479).
+Five lines in English, shown once per version, with the acceptance recorded in `$ASTRO_HOME/state.json` (#479).
 
-| Cobre | Não cobre |
+| Covers | Does not cover |
 |---|---|
-| Texto e versão, onde é perguntado, formato do registro e o caminho sem terminal | Política publicada na web, telemetria ou consentimento além dos termos (fora de escopo) |
+| Text and version, where it is asked, record format and the no-terminal path | Published web policy, telemetry or consent beyond the terms (out of scope) |
 
-## Texto (versão 1)
+## Text (version 2)
 
-Normativo em `TERMS_LINES` (`src/terms.ts`); a lista abaixo é a cópia lida na revisão jurídica e o teste falha se divergir.
+Normative in `TERMS_LINES` (`src/terms.ts`); the list below is the copy read in the legal review and the test fails if it diverges.
 
-1. O ASTRO roda na sua máquina; a conversa não é enviada a servidores do projeto.
-2. O conteúdo da conversa vai para o provider que você configurou e segue a política dele.
-3. Ferramentas executam com as permissões que você concede; revise cada aprovação.
-4. Tokens e chamadas de API são cobrados pelo provider, na sua conta.
-5. O software é fornecido no estado em que está, sem garantia de resultado.
+1. ASTRO runs on your machine; the conversation is not sent to project servers.
+2. Conversation content goes to the provider you configured and follows its policy.
+3. Tools run with the permissions you grant; review every approval.
+4. Tokens and API calls are billed by the provider, on your account.
+5. The software is provided as is, without a guarantee of results.
 
-Sem rede: o texto vive no repositório e nunca é buscado. `TERMS_VERSION` sobe quando o texto muda e faz a próxima sessão interativa perguntar de novo.
+No network: the text lives in the repository and is never fetched. `TERMS_VERSION` rises when the text changes and makes the next interactive session ask again.
 
-## Onde aparece
+## Where it appears
 
-| Superfície | Comportamento |
+| Surface | Behaviour |
 |---|---|
-| `astro` (TUI) | primeiro run: mostra as cinco linhas e **só Enter (linha vazia) aceita**; qualquer outra resposta — inclusive espaço e EOF — recusa, imprime o motivo e sai 1 sem gravar config, sessão ou estado |
-| `astro chat` com TTY | mesma pergunta, antes de qualquer escrita e do readline do REPL (`bootChat` em `src/chat/boot.ts`); recusa sai 1 sem abrir sessão |
-| `astro chat` sem TTY (stdin em pipe, CI) | não pergunta: um aviso no stderr e a sessão segue, sem registrar aceite; o readline do REPL nasce depois do portão |
-| `astro run`, `eval`, `bench`, `serve` | nunca consultam os termos: run não interativo nunca é bloqueado |
-| `astro setup` | não pergunta os termos: comando explícito de configuração (como `config migrate`); grava a camada que faltar e, sem TTY, não pergunta nem grava |
-| `/terms` (TUI e REPL) | texto completo, versão corrente e a data do aceite, ou "ainda não aceito"; `state.json` ilegível vira aviso que cita só o caminho e a sessão continua |
+| `astro` (TUI) | first run: shows the five lines and **only Enter (empty line) accepts**; any other answer — including a space and EOF — declines, prints the reason and exits 1 without writing config, session or state |
+| `astro chat` with a TTY | the same question, before any write and before the REPL readline (`bootChat` in `src/chat/boot.ts`); declining exits 1 without opening a session |
+| `astro chat` without a TTY (piped stdin, CI) | it does not ask: one warning on stderr and the session continues, without recording acceptance; the REPL readline is born after the gate |
+| `astro run`, `eval`, `bench`, `serve` | they never consult the terms: a non-interactive run is never blocked |
+| `astro setup` | it does not ask the terms: an explicit configuration command (like `config migrate`); it writes the missing layer and, without a TTY, neither asks nor writes |
+| `/terms` (TUI and REPL) | full text, current version and the acceptance date, or "not yet accepted"; an unreadable `state.json` becomes a warning that cites only the path and the session continues |
 
-Um só readline por vez em `process.stdin`: o portão dos termos pergunta antes de o REPL/TUI criar o seu, porque dois `Interface` de terminal no mesmo stream disputam o mesmo chunk e o `close()` do portão pausa o stdin.
+One readline at a time on `process.stdin`: the terms gate asks before the REPL/TUI creates its own, because two terminal `Interface`s on the same stream fight over the same chunk and the gate's `close()` pauses stdin.
 
-Sem canal interativo a escolha é **prosseguir com aviso**, não recusar: os termos são um registro de leitura, e recusar quebraria todo `run`/CI sem oferecer como aceitar. O aceite fica pendente até a primeira sessão interativa; enquanto isso `/terms` mostra o estado e a TUI pergunta.
+Without an interactive channel the choice is **continue with a warning**, not to decline: the terms are a reading record, and declining would break every `run`/CI without offering a way to accept. The acceptance stays pending until the first interactive session; meanwhile `/terms` shows the state and the TUI asks.
 
-## Registro
+## Record
 
-`$ASTRO_HOME/state.json` (estado, não configuração), ao lado de `trust` e `migrations`:
+`$ASTRO_HOME/state.json` (state, not configuration), next to `trust` and `migrations`:
 
 ```json
-{ "terms": { "version": "1", "acceptedAt": "2026-11-20T12:00:00.000Z" } }
+{ "terms": { "version": "2", "acceptedAt": "2026-11-20T12:00:00.000Z" } }
 ```
 
-| Campo | Regra |
+| Field | Rule |
 |---|---|
-| `version` | versão curta aceita (`TERMS_VERSION`); ausente = nunca aceito |
-| `acceptedAt` | data ISO (`toISOString()`) do aceite |
+| `version` | accepted short version (`TERMS_VERSION`); absent = never accepted |
+| `acceptedAt` | ISO date (`toISOString()`) of the acceptance |
 
-- Só a versão e a data: nenhuma credencial, caminho, nome ou identificador de máquina.
-- Escrita atômica (tmp + rename) com `0600`; diretório `0700` no POSIX — criado assim e, se já existia com outro modo, ajustado em melhor esforço (no Windows vale a ACL do perfil); `state.json` ausente ou sem `terms` continua válido.
-- O aceite fica registrado só aqui: não gera linha de auditoria nesta versão — diferente de `trust.decision` (`src/trust.ts`), não há evento de aceite por decisão de escopo do #479.
-- A mesma versão não pergunta de novo; a versão nova pergunta e substitui o registro. A recusa nunca escreve: um `state.json` existente fica byte a byte igual; o aceite preserva `trust` e `migrations`.
-- Registro inválido (campo desconhecido, versão vazia, data fora do ISO) é erro que cita só o caminho, nunca o conteúdo.
-- No boot, registro inválido encerra com erro (não dá para registrar um aceite confiável); no `/terms` o mesmo erro vira aviso e a sessão continua.
+- Only the version and the date: no credential, path, name or machine identifier.
+- Atomic write (tmp + rename) with `0600`; directory `0700` on POSIX — created that way and, if it already existed with another mode, adjusted on a best-effort basis (on Windows the profile ACL applies); an absent `state.json` or one without `terms` stays valid.
+- The acceptance is recorded only here: it generates no audit line in this version — unlike `trust.decision` (`src/trust.ts`), there is no acceptance event, by scope choice of #479.
+- The same version does not ask again; a new version asks and replaces the record. A decline never writes: an existing `state.json` stays byte for byte identical; the acceptance preserves `trust` and `migrations`.
+- An invalid record (unknown field, empty version, non-ISO date) is an error that cites only the path, never the content.
+- On boot, an invalid record ends with an error (there is no way to record a trustworthy acceptance); in `/terms` the same error becomes a warning and the session continues.
 
 ## Shell risk consent (#599)
 
@@ -81,7 +81,7 @@ Only version and date. The record itself is the audit trail: no event per accept
 the same scope choice as #479, while each shell decision emits `host_shell.decision`
 with a command hash, effect and origin. Bumping `SHELL_CONSENT_VERSION` asks again.
 
-## Pendências
+## Pending items
 
-- Revisão jurídica do texto acima é obrigatória antes de publicar (checklist do PR de #479).
-- Revogar o aceite não tem comando: apagar o campo `terms` do `state.json` faz a TUI perguntar de novo.
+- A legal review of the text above is mandatory before publishing (#479 PR checklist).
+- Revoking the acceptance has no command: deleting the `terms` field from `state.json` makes the TUI ask again.

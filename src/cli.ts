@@ -1474,7 +1474,7 @@ async function main(argv: string[]): Promise<number> {
       // #599: o consentimento de risco do shell é pedido logo depois dos termos.
       const boot = await bootChat({ ask: ttyTermsAsk(), shellAsk: ttyShellConsentAsk() });
       if (boot.kind === "declined") {
-        console.error("termos de uso não aceitos — saindo sem gravar nada");
+        console.error("terms of use not accepted - exiting without writing anything");
         return 1;
       }
       io = boot.io;
@@ -1499,7 +1499,7 @@ async function main(argv: string[]): Promise<number> {
       sessionApi = openSessionApi(projectDataDir(base), { home: astroHomePath() });
       // Sem TTY o aviso dos termos só faz sentido agora: antes da config carregada
       // ele antecedia um erro de config que não o causava (#591).
-      if (boot.kind === "unattended") console.error(`aviso: ${TERMS_UNATTENDED_NOTICE}`);
+      if (boot.kind === "unattended") console.error(`notice: ${TERMS_UNATTENDED_NOTICE}`);
       await runRepl(session, io, { sessionApi, signal: io.signal, style: interactive, cwd: base, manager, interactive });
       return 0;
     } catch (error) {
