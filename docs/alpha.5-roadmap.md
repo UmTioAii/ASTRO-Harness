@@ -195,7 +195,8 @@ vault lock on read-modify-write, redaction on the first whitespace, `powershell`
 and CI without tag execution and without `bun audit`.
 
 Discarded after verification: alternative IPv4 in the URL guard (`URL` canonicalizes),
-`bypass` without prompt (requires `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1`), "AGENTS says zero
+`bypass` without prompt (later adopted by ADR-0038/#714: free pass behind the risk
+banner, env gate removed), "AGENTS says zero
 deps" (the doc already declares Ink/React as the exception).
 
 ### Existing contracts this package changes
@@ -241,8 +242,9 @@ Resolved:
 6. **Shell scanner**: own tokenizer, no dependency.
 7. **`always`**: writes the prefix rule to the **project**.
 8. **Shell and permission**: allowlist pre-approves, everything else asks (including
-   dangerous); the harness does not block, it warns; risk consent at setup; `bypass` requires
-   acceptance, persistent warning and `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1`.
+   dangerous); the harness does not block, it warns; risk consent at setup; `bypass` is a
+   free pass behind the persistent risk warning (ADR-0038/#714: the `ASTRO_HOST_SHELL_CONFIRM_BYPASS`
+   env gate is removed and `astro doctor` flags it as obsolete).
 9. **TUIX**: rewrite `src/tui` in place, no `v2` behind a flag.
 10. **Catalog**: typed TS, in three layers — `src/models/catalog.ts` (model facts, single
     file) + `src/providers/<p>/<p>_models.ts` (offer/price + `overrides`, the name that
