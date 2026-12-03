@@ -243,7 +243,7 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       env: opts.env ?? process.env, ask: ttyTermsAsk(), shellAsk: ttyShellConsentAsk(),
     });
     if (terms.kind === "declined") {
-      console.error("terms of use not accepted - exiting without writing anything");
+      console.error("terms of use not accepted — exiting without writing anything");
       return 1;
     }
     const configPath = resolve(opts.configPath);

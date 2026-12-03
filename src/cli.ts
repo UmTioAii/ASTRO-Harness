@@ -1474,7 +1474,7 @@ async function main(argv: string[]): Promise<number> {
       // #599: o consentimento de risco do shell é pedido logo depois dos termos.
       const boot = await bootChat({ ask: ttyTermsAsk(), shellAsk: ttyShellConsentAsk() });
       if (boot.kind === "declined") {
-        console.error("terms of use not accepted - exiting without writing anything");
+        console.error("terms of use not accepted — exiting without writing anything");
         return 1;
       }
       io = boot.io;
