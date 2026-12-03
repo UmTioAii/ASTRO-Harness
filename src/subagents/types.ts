@@ -184,9 +184,24 @@ export type SubagentResult =
       error: string;
     };
 
+/**
+ * Task 9 (#773, spec §5): handoff guard state of one parent epoch. Paused
+ * checkpoints are process-local and never transfer to a handoff receiver.
+ */
+export interface SubagentHandoffState {
+  /** Any owned generation non-settled or `paused`, or any undelivered notification. */
+  childrenActive: boolean;
+  /** A `paused` generation whose process-local checkpoint is missing (discarded). */
+  checkpointMissing: boolean;
+  /** The epoch close already exceeded its bounded budget (`close_timeout` audited). */
+  closeTimedOut: boolean;
+}
+
 /** The only runtime surface the tool consumes; Tasks 2-4 own the implementation. */
 export interface ParentSubagentRuntime {
   execute(operation: SubagentOperation, context: SubagentCallContext): Promise<SubagentResult>;
+  /** Task 9 (#773, spec §5) handoff guard; absent = inert (Tasks 2-4 fakes stay assignable). */
+  handoffState?(): SubagentHandoffState;
 }
 
 /** Spec §2/§5 limits shared by the tool and the envelope limiter. */

@@ -38,8 +38,12 @@ class StreamSession implements ChatSession {
     };
   }
   compact(): Promise<string> { return Promise.resolve("unused"); }
-  clear(): void {}
-  resume(): void {}
+  clear(): Promise<void> {
+    return Promise.resolve();
+  }
+  resume(): Promise<void> {
+    return Promise.resolve();
+  }
   setModel(ref: string): string { this.model = ref; return ref; }
   listModels(): string[] { return ["p/m1"]; }
   permissionMode(): "ask" { return "ask"; }

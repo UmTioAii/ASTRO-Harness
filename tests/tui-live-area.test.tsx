@@ -65,8 +65,12 @@ class LiveSession implements ChatSession {
     if (this.park !== undefined) await this.park.enter();
     return result(`eco:${prompt}`);
   }
-  clear(): void {}
-  resume(): void {}
+  clear(): Promise<void> {
+    return Promise.resolve();
+  }
+  resume(): Promise<void> {
+    return Promise.resolve();
+  }
   setModel(ref: string): string {
     this.model = ref;
     return ref;

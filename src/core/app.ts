@@ -48,6 +48,7 @@ import { MCPRegistry } from "../mcp/registry";
 import { headerEnvNames } from "../mcp/headers";
 import { mcpTools } from "../mcp/tool";
 import { ToolExecutor, type ToolApprover } from "../tools/executor";
+import type { ParentSubagentRuntime } from "../subagents/types";
 import { readFileTool } from "../tools/read-file";
 import { createRunTestsTool, runCommandTool } from "../tools/run-command";
 import { writeFileTool } from "../tools/write-file";
@@ -193,6 +194,12 @@ export interface RunOptionsCommon {
   allowCritical?: readonly string[];
   /** `allow-sensitive` da CLI (ADR-0027): promove normal para sensitive no gate/read_file. */
   allowSensitive?: readonly string[];
+  /**
+   * Task 9 (#773, spec §5): live parent subagent runtime handle from the chat
+   * session; forwarded to the multi-agent run so its handoff guard can refuse.
+   * Optional and inert until Task 10 composition.
+   */
+  subagents?: ParentSubagentRuntime;
 }
 
 export type RunOptions = RunOptionsCommon & (
@@ -1828,6 +1835,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
         ...(config.outputLimit === undefined ? {} : { outputLimit: config.outputLimit }),
         ...(config.compaction === undefined ? {} : { compaction: config.compaction }),
         spawns,
+        ...(opts.subagents === undefined ? {} : { subagents: opts.subagents }),
       };
       // L4 (#450): o juiz é estágio do runSession single-agent; no multi-agent não há
       // completion única para julgar — audita a lacuna em vez de ignorar em silêncio.

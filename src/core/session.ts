@@ -5,7 +5,7 @@ import { SwapDeniedError, type SwapApprover, type SwapRequest } from "../approva
 import { CallJournal } from "../call-id";
 import { hashToolCalls, type HandoffEventKind, type Ledger } from "../ledger";
 import { buildHandoffArtifact, HandoffError, handoffId, sanitizeHandoffArtifact, taskHash, type HandoffArtifactV1, type HandoffDraft } from "../handoff/types";
-import { ackHandoff, scanHandoffs, readSourceRefs, type HandoffStatus } from "../handoff/lifecycle";
+import { ackHandoff, firstHandoffRefusal, scanHandoffs, readSourceRefs, type HandoffStatus } from "../handoff/lifecycle";
 import { verifyHandoffIdentity } from "../handoff/verifier";
 import { compactDraft, digestArtifacts } from "../handoff/compact";
 import { DEFAULT_ACK_TIMEOUT_MS } from "./config";
@@ -21,7 +21,7 @@ import { redactSecrets } from "../sanitize-external";
 import type { SpanHandle, TracerLike } from "../tracing";
 import { assertWithinQuota, type QuotaLimit } from "../quota";
 import { assertAgentQuota, assertBudgetWindows } from "../team";
-import { DEFAULT_MAX_PER_ACCOUNT, acquireAgentLock, findAgentLock, releaseAgentLock } from "../agent-lock";
+import { accountHasCapacity, accountRefOf, DEFAULT_MAX_PER_ACCOUNT, acquireAgentLock, findAgentLock, releaseAgentLock } from "../agent-lock";
 import { initialEffortJumpState, MAX_EFFORT_LEVEL, planAutoJump, type AppliedCallProfile, type CallSelection, type EffortEscalationConfig, type EffortJumpState } from "../call-profile";
 import type { ModelRouting } from "../providers/model-routing";
 import { CompactionPausedError } from "../compaction/breaker";
@@ -30,6 +30,7 @@ import { completeWithCompaction } from "../compaction/runtime";
 import { effectiveOutputCap, type OutputLimitConfig } from "../output-limit";
 import { spawnedPermission, type SpawnRegistry } from "../spawn";
 import { mostRestrictive } from "../permissions";
+import { xmlSafeJson, type ParentSubagentRuntime } from "../subagents/types";
 import { join } from "node:path";
 import { BackgroundCompactor } from "../compaction/background";
 import { TurnEventStream, type TurnObserver } from "../chat/turn-events";
@@ -1144,6 +1145,13 @@ export interface MultiAgentSessionOptions {
   providerFor?: (model: ModelEntry, profile?: string, routing?: ModelRouting) => Provider;
   /** Nome do agente corrente compartilhado com os wrappers (atribui swap.*). */
   activeAgent?: { name: string };
+  /**
+   * Task 9 (#773, spec §5): live parent subagent runtime. Its handoff guard
+   * refuses a handoff while children are active/paused, a checkpoint is
+   * missing, the receiver preflight fails or a close timed out. Optional and
+   * inert until Task 10 composition.
+   */
+  subagents?: ParentSubagentRuntime;
 }
 
 /**
@@ -1690,6 +1698,31 @@ export async function runMultiAgentSession(
           if (toAgent === undefined) throw new HandoffError("handoff_target_not_found",
             `agent destino "${handoff.to}" não encontrado na configuração`);
           const toModel = modelFor(toAgent); // profile do receptor resolvido ANTES do swap (F-29)
+          // #773 (spec §5): refusal guards run before ANY handoff side effect — no
+          // artifact, no emitter destruction — while children are active/paused,
+          // a paused checkpoint is missing, the receiver account/scope preflight
+          // fails, or a close already timed out. Paused checkpoints never transfer.
+          const receiverIdentity = identityOf(toModel);
+          const preflightOk = accountHasCapacity(
+            opts.ledger,
+            accountRefOf({
+              provider: receiverIdentity.provider,
+              ...(receiverIdentity.credentialRef === undefined ? {} : { credentialRef: receiverIdentity.credentialRef }),
+            }),
+            { run: opts.run, agent_id: handoff.to },
+            opts.maxConcurrent ?? DEFAULT_MAX_PER_ACCOUNT,
+          );
+          const refusal = firstHandoffRefusal(opts.subagents, preflightOk);
+          if (refusal !== undefined) {
+            messages[messages.length - 1] = {
+              role: "tool",
+              content: xmlSafeJson({ isError: true, code: refusal, status: "failed", truncated: false, error: `handoff refused: ${refusal}` }),
+              toolCallId: call.id,
+            };
+            toolErrors++;
+            opts.audit.append({ run: opts.run, agent: currentAgentName, tipo: "handoff.refused", payload: { to: redactSecrets(handoff.to), code: refusal } });
+            continue;
+          }
           await approveHandoff(currentModel, currentAgent, toModel, toAgent);
           // Compactação estruturada (F-25): nível compacto + source_refs do ledger
           const compacted = compactDraft(handoff.draft);

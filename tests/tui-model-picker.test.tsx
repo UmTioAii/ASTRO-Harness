@@ -41,8 +41,12 @@ class FakeSession implements ChatSession {
   compact(): Promise<string> {
     return Promise.resolve("não usado");
   }
-  clear(): void {}
-  resume(_snapshot: SessionSnapshot): void {}
+  clear(): Promise<void> {
+    return Promise.resolve();
+  }
+  resume(_snapshot: SessionSnapshot): Promise<void> {
+    return Promise.resolve();
+  }
   snapshot(): SessionSnapshot {
     return {
       id: "s1", startedAt: "2026-10-29T00:00:00.000Z", model: this.model,
