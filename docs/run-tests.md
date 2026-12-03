@@ -1,61 +1,61 @@
-# Comando de teste do projeto (`run_tests`)
+# Project test command (`run_tests`)
 
-Resumo: `run_tests` executa o comando de teste declarado em `run.tests.command` no mesmo caminho do `run_command` — host com aprovação por comando (default) ou Docker explícito — sem shell; o modelo não escolhe binário, argumento nem flag.
+Summary: `run_tests` runs the test command declared in `run.tests.command` on the same path as `run_command` — host with per-command approval (default) or explicit Docker — without a shell; the model picks no binary, argument or flag.
 
-| Cobre | Não cobre |
+| Covers | Does not cover |
 |---|---|
-| Contrato, config, execução, saída, erros e auditoria de `run_tests` (F-15, #538) | Gate de conclusão C5, integração com golden tasks e múltiplos comandos por projeto |
+| Contract, config, execution, output, errors and audit of `run_tests` (F-15, #538) | The C5 completion gate, integration with golden tasks and multiple commands per project |
 
 ## Config
 
-| Chave | Tipo | Default | Regra |
+| Key | Type | Default | Rule |
 |---|---|---|---|
-| `run.tests.command` | `string[]` (argv) | ausente | Executável + argumentos, um item por argumento. Sem auto-detecção: sem a chave, a tool devolve `tests_not_configured` citando a chave |
-| `run.tests.timeoutMs` | inteiro > 0, até `3600000` | `120000` | Teto de execução; o timeout do sandbox usa este valor. Acima de 1h o load falha (`setTimeout` satura e dispararia em ~1 ms) |
+| `run.tests.command` | `string[]` (argv) | absent | Executable + arguments, one item per argument. No auto-detection: without the key the tool returns `tests_not_configured` citing the key |
+| `run.tests.timeoutMs` | integer > 0, up to `3600000` | `120000` | Execution ceiling; the sandbox timeout uses this value. Above 1h the load fails (`setTimeout` saturates and would fire in ~1 ms) |
 
-`["bun test"]` é recusado no load com mensagem pedindo `["bun", "test"]`: item único com espaço é a string de shell disfarçada de argv. Chave desconhecida em `run.tests` também falha.
+`["bun test"]` is refused at load with a message asking for `["bun", "test"]`: a single item with a space is a shell string disguised as argv. An unknown key in `run.tests` also fails.
 
 ```json
 "run": { "tests": { "command": ["bun", "test"], "timeoutMs": 120000 } }
 ```
 
-## Contrato
+## Contract
 
 `run_tests({ filter? })`
 
-- Sem argumentos, executa exatamente `run.tests.command`.
-- `filter` (até 200 caracteres) é **um** item de argv anexado ao fim; nunca concatenado nem interpretado. Vazio, com caractere de controle (`\n`, `\0` — checado no valor cru, antes do `trim`) ou começando com `-` é `invalid_input` — flag não vem do modelo.
-- Campo desconhecido no input é `invalid_input`: o comando só vem da config.
+- Without arguments, it runs exactly `run.tests.command`.
+- `filter` (up to 200 characters) is **one** argv item appended at the end; never concatenated nor interpreted. Empty, with a control character (`\n`, `\0` — checked on the raw value, before `trim`) or starting with `-` it is `invalid_input` — no flag comes from the model.
+- An unknown field in the input is `invalid_input`: the command only comes from config.
 
-## Execução
+## Execution
 
-| Aspecto | Comportamento |
+| Aspect | Behavior |
 |---|---|
-| Sandbox | Segue o mesmo `shell.mode`/`sandbox` do `run_command` (#599): host com aprovação por comando é o default; `true`/`"docker"` usa `docker run` efêmero, `--network none`, rootfs read-only, máscaras `:ro` de `.git`/hard-block, cwd bindado |
-| Shell | Nenhum: no host o argv configurado é spawnado item a item; no Docker ele vira o `cmd` do container (`dockerArgvNoShell`) |
-| `sandbox: false` | Recusa `sandbox_required_for_shell` sem tocar o host (I-19), igual ao `run_command` |
-| `sandbox` ausente/`"auto"` | Roda no host atrás do mesmo gate/approval do `run_command`; o `filter` é confinado ao cwd (recusa `external_directory` fora dele, inclusive por symlink/glob) e um caminho crítico (`.env*`, `.git/*`) é negado com `path_hard_blocked` |
-| `sandbox: true`/`"docker"` | Habilita o caminho Docker; sem daemon a recusa é explícita com `sandbox_required_for_shell`, sem downgrade para o host |
-| Env | No host usa `sanitizedEnv` (nomes de segredo removidos); no container, env mínima do docker CLI (I-03) |
+| Sandbox | Follows the same `shell.mode`/`sandbox` as `run_command` (#599): host with per-command approval is the default; `true`/`"docker"` uses an ephemeral `docker run`, `--network none`, read-only rootfs, `:ro` masks of `.git`/hard-block, cwd bind-mounted |
+| Shell | None: on the host the configured argv is spawned item by item; in Docker it becomes the container's `cmd` (`dockerArgvNoShell`) |
+| `sandbox: false` | Refuses with `sandbox_required_for_shell` without touching the host (I-19), same as `run_command` |
+| `sandbox` absent/`"auto"` | Runs on the host behind the same gate/approval as `run_command`; the `filter` is confined to the cwd (it refuses `external_directory` outside it, including via symlink/glob) and a critical path (`.env*`, `.git/*`) is denied with `path_hard_blocked` |
+| `sandbox: true`/`"docker"` | Enables the Docker path; without a daemon the refusal is explicit with `sandbox_required_for_shell`, without downgrading to the host |
+| Env | On the host it uses `sanitizedEnv` (secret names removed); in the container, the docker CLI's minimal env (I-03) |
 
-## Saída
+## Output
 
-JSON compacto: `{ command, exitCode, durationMs, truncated, output }`, mais `timedOut: true` ou `cancelled: true` quando for o caso. Cada item de `command` passa por `redactSecrets`, igual ao audit.
+Compact JSON: `{ command, exitCode, durationMs, truncated, output }`, plus `timedOut: true` or `cancelled: true` when applicable. Each item of `command` goes through `redactSecrets`, same as the audit.
 
-| Caso | Resultado |
+| Case | Result |
 |---|---|
-| Exit 0 | `isError` ausente; saída até o cap pela **cabeça** |
-| Exit != 0 | `isError: true` com o código e a saída até o cap pela **cauda** (onde mora o relatório) |
-| Timeout | `isError: true`, `exitCode: null`, `timedOut: true`; container removido |
-| Cancelado | `isError: true`, `exitCode: null`, `cancelled: true`; container removido. **Via executor** a tool nem entrega esse JSON: o `AbortSignal` do executor vence a corrida e o modelo recebe `cancelado: a tool "run_tests" foi interrompida` |
-| Acima do cap | `truncated: true`; o teto `MAX_OUTPUT` (10 000 caracteres) vale para o **JSON inteiro**, o mesmo do `run_command` |
+| Exit 0 | `isError` absent; output up to the cap by the **head** |
+| Exit != 0 | `isError: true` with the code and the output up to the cap by the **tail** (where the report lives) |
+| Timeout | `isError: true`, `exitCode: null`, `timedOut: true`; container removed |
+| Cancelled | `isError: true`, `exitCode: null`, `cancelled: true`; container removed. **Via executor** the tool does not even deliver that JSON: the executor's `AbortSignal` wins the race and the model receives `cancelado: a tool "run_tests" foi interrompida` (live message, kept verbatim) |
+| Above the cap | `truncated: true`; the `MAX_OUTPUT` ceiling (10 000 characters) applies to the **whole JSON**, the same as `run_command` |
 
-Caractere de controle escapa para 2–6 caracteres no JSON; por isso o envelope é medido já serializado e cortado por code point (nunca fatiando a string JSON, que viraria JSON inválido). A saída passa por `redactSecrets` **antes** de qualquer corte (ADR-0027, I-03).
+A control character escapes to 2-6 characters in the JSON; that is why the envelope is measured already serialized and cut by code point (never slicing the JSON string, which would become invalid JSON). The output goes through `redactSecrets` **before** any cut (ADR-0027, I-03).
 
-## Aprovação e auditoria
+## Approval and audit
 
-- Manifesto: `class: "shell"`, `permission: "execute"`, `sideEffects: "process"`, `retryable: false`, `idempotent: false`. A classe é `shell` porque executa um processo do projeto: a matriz (PERM-01) pede aprovação em `ask` e `allow-edits` e libera em `bypass`; perfil de agente `read-only`/`write` é negado antes da execução.
-- Prompt: a tool implementa `Tool.approvalDetail` e entrega o comando da config (com o `filter`, quando válido) como detalhe material; o executor normaliza (uma linha, redigido; comando inteiro, sem elisão). Sem essa seção, o prompt diria só `run_tests`.
-- Executa só com `run_tests` em `agent.tools` (I-01); não entra em `DEFAULT_AGENT_TOOLS`.
-- Audit: evento `tests.result` com `{ command, exitCode, durationMs, truncated, isError }` — comando redigido e **nunca** a saída dos testes. `tool.call`/`tool.result` continuam sem conteúdo.
-- Cenário de eval (`src/eval/scenario.ts`) recusa `run_tests` na allowlist e `run.tests` na config: o golden é hermético e não declara comando de teste do projeto.
+- Manifest: `class: "shell"`, `permission: "execute"`, `sideEffects: "process"`, `retryable: false`, `idempotent: false`. The class is `shell` because it runs a project process: the matrix (PERM-01) asks for approval in `ask` and `allow-edits` and releases in `bypass`; an agent profile of `read-only`/`write` is denied before execution.
+- Prompt: the tool implements `Tool.approvalDetail` and delivers the config command (with the `filter`, when valid) as the material detail; the executor normalizes (one line, redacted; whole command, no elision). Without this section, the prompt would say only `run_tests`.
+- It only runs with `run_tests` in `agent.tools` (I-01); it does not enter `DEFAULT_AGENT_TOOLS`.
+- Audit: the `tests.result` event with `{ command, exitCode, durationMs, truncated, isError }` — redacted command and **never** the test output. `tool.call`/`tool.result` stay without content.
+- An eval scenario (`src/eval/scenario.ts`) refuses `run_tests` on the allowlist and `run.tests` in the config: the golden is hermetic and declares no project test command.
