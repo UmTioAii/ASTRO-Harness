@@ -38,8 +38,8 @@ still running, so it does not rot and coverage does not drop.
 
 A legacy `tools.run_command.sandbox` keeps its schema-1 meaning for `false` and
 `true`/`"docker"`; `"auto"` and absent follow the alpha.5 change below. The alias never
-lowers a security setting below what the file asked (ADR-0033, ADR-0028 "Guardas de
-segurança"):
+lowers a security setting below what the file asked (ADR-0033, ADR-0028 "Security
+guards"):
 
 | Legacy value | Effective behavior |
 |---|---|
@@ -83,7 +83,7 @@ runtime dependency (ADR-0001).
 leaves the project. `bypass` asks nothing, so it warns: entering requires explicit consent,
 a persistent on-screen warning stays visible while active, and the switch is recorded in the
 audit log. The `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1` environment gate stays (ADR-0031,
-"Decisão"): in `bypass`, **every** host command — a model tool call or the human `!cmd`
+"Decision"): in `bypass`, **every** host command — a model tool call or the human `!cmd`
 channel — is refused with `host_shell_confirmation_required` without that variable. No
 config layer replaces the gate.
 

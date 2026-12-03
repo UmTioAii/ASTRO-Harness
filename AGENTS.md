@@ -82,7 +82,7 @@ These rules exist to reduce the token cost of reading the project.
 - Point edits. Do not rewrite a whole file to change one line.
 - Limits: a doc file up to 150 lines; an ADR up to 60 lines. Above that, split.
 - A new file in `docs/` enters `docs/INDEX.md` in the same PR.
-- Language: **English is the repository language** — docs, ADRs, README, UI strings and error messages. Portuguese is used only for chat explanations to the maintainer. Collaboration artifacts (commits and PR/issue titles, bodies, comments) are English; chat reports are Portuguese. New code and new comments are written in English; a legacy Portuguese comment is translated when you touch the file, never as a separate sweep (see `docs/alpha.5-roadmap.md`, P7). Sole tracked exception: the alpha.5 planning set (`docs/alpha.5-roadmap.md` and `docs/superpowers/specs/2026-11-21-*.md`) stays in Portuguese and is translated in P7 (#606), because a document that still changes is cheaper to translate once.
+- Language: **English is the repository language** — docs, ADRs, README, UI strings and error messages. Portuguese is used only for chat explanations to the maintainer. Collaboration artifacts (commits and PR/issue titles, bodies, comments) are English; chat reports are Portuguese. New code and new comments are written in English; a legacy Portuguese comment is translated when you touch the file, never as a separate sweep (see `docs/alpha.5-roadmap.md`, P7).
 
 ## Do not
 
