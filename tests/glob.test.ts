@@ -121,15 +121,15 @@ describe("glob tool (#534, F-13)", () => {
   test("inputs outside the cwd are refused: absolute and `..` (I-11)", async () => {
     const cwd = setupTree();
     const refused: Array<{ input: Record<string, unknown>; message: string }> = [
-      { input: { pattern: join(cwd, "**", "*.ts") }, message: "absoluto" }, // absoluto nativo do SO
-      { input: { pattern: "/etc/**" }, message: "absoluto" },
-      { input: { pattern: "C:\\Windows\\**" }, message: "absoluto" }, // `isAbsolute` is false on POSIX
-      { input: { pattern: "C:foo" }, message: "absoluto" }, // relative drive
-      { input: { pattern: "\\\\server\\share\\**" }, message: "absoluto" }, // UNC
-      { input: { pattern: "\\src\\*.ts" }, message: "absoluto" }, // leading backslash
-      { input: { pattern: "../**/*.ts" }, message: "fora" },
-      { input: { pattern: ".." }, message: "fora" },
-      { input: { pattern: "src/../../*.ts" }, message: "fora" },
+      { input: { pattern: join(cwd, "**", "*.ts") }, message: "absolute" }, // native OS absolute
+      { input: { pattern: "/etc/**" }, message: "absolute" },
+      { input: { pattern: "C:\\Windows\\**" }, message: "absolute" }, // `isAbsolute` is false on POSIX
+      { input: { pattern: "C:foo" }, message: "absolute" }, // relative drive
+      { input: { pattern: "\\\\server\\share\\**" }, message: "absolute" }, // UNC
+      { input: { pattern: "\\src\\*.ts" }, message: "absolute" }, // leading backslash
+      { input: { pattern: "../**/*.ts" }, message: "outside" },
+      { input: { pattern: ".." }, message: "outside" },
+      { input: { pattern: "src/../../*.ts" }, message: "outside" },
       { input: { pattern: join(cwd, "**", "*.ts") }, message: "absolute" }, // native OS absolute
       { input: { pattern: "/etc/**" }, message: "absolute" },
       { input: { pattern: "C:\\Windows\\**" }, message: "absolute" }, // `isAbsolute` is false on POSIX
