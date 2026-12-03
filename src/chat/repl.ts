@@ -52,8 +52,9 @@ export interface ChatSession {
   readonly model: string;
   send(prompt: string, signal?: AbortSignal, onToken?: (text: string) => void, attachments?: AttachmentMeta[], turn?: SendTurnOptions): Promise<TurnResult>;
   compact(force?: boolean): Promise<string>;
-  clear(): void;
-  resume(snapshot: SessionSnapshot): void;
+  /** Async/idempotent since #773: closes/restarts the parent subagent epoch. */
+  clear(): Promise<void>;
+  resume(snapshot: SessionSnapshot): Promise<void>;
   setModel(ref: string): string;
   listModels(): string[];
   /** Metadados para o seletor da TUI; ausente usa a lista simples. */
@@ -482,7 +483,7 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
             chosen = storeList.find((item) => item.id === command.ref);
           }
           const loaded = opts.sessionApi.load(chosen?.id ?? command.ref);
-          session.resume(loaded);
+          await session.resume(loaded);
           lastFile = undefined;
           io.write(`sessão retomada: ${loaded.id} (${loaded.turns} turnos)`);
         } catch (error) {
@@ -508,7 +509,7 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
         continue;
       }
       if (command.kind === "clear") {
-        session.clear();
+        await session.clear();
         io.write("contexto limpo");
         continue;
       }

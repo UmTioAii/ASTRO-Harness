@@ -5,6 +5,7 @@
  */
 import type { ChatMessage } from "../providers/types";
 import { redactSecrets } from "../sanitize-external";
+import { filterSubagentMessages } from "../subagents/persistence";
 import { countMessageTokens } from "../tokens";
 import { buildCompactionArtifact, renderCompactionArtifact, type CompactionArtifactV1 } from "./types";
 
@@ -236,20 +237,25 @@ export interface CompactResult {
 /** Executa uma compactação: parte recente, redução do antigo, resumo e artefato. */
 export async function compactSession(input: CompactInput): Promise<CompactResult> {
   const countOpts = input.provider === undefined ? {} : { provider: input.provider };
-  const hasSystem = input.messages[0]?.role === "system";
-  const systemTokens = hasSystem ? countMessageTokens([input.messages[0]!], countOpts).tokens : 0;
+  // Task 9 (#773, spec §5/§6): filter `subagent` calls/results to
+  // ID/generation/promptHash/delivery metadata BEFORE reduction, the summary
+  // and the artifact — otherwise child prompts/outputs would persist in the
+  // compaction artifact and reach the summarizer.
+  const source = filterSubagentMessages(input.messages);
+  const hasSystem = source[0]?.role === "system";
+  const systemTokens = hasSystem ? countMessageTokens([source[0]!], countOpts).tokens : 0;
   const recentStart = recentSliceStart(
-    input.messages,
+    source,
     effectiveRecentBudget(input.window, input.buffer, input.recentBudget, systemTokens),
   );
-  const older = input.messages.slice(hasSystem ? 1 : 0, recentStart);
-  const recent = input.messages.slice(recentStart);
+  const older = source.slice(hasSystem ? 1 : 0, recentStart);
+  const recent = source.slice(recentStart);
 
-  const originalTokens = countMessageTokens(input.messages, countOpts).tokens;
+  const originalTokens = countMessageTokens(source, countOpts).tokens;
   if (older.length === 0) {
     // Nada anterior para substituir: não chama o resumo nem reescreve o contexto.
     return {
-      messages: [...input.messages],
+      messages: [...source],
       artifact: buildCompactionArtifact({ run: input.run, older: [], recent: recent.map(redactMessage), summary: "" }),
       reduction: 1,
       originalTokens,
@@ -291,7 +297,7 @@ export async function compactSession(input: CompactInput): Promise<CompactResult
     summary: redactSecrets(summary),
   });
   const compacted: ChatMessage[] = [
-    ...(hasSystem ? [input.messages[0]!] : []),
+    ...(hasSystem ? [source[0]!] : []),
     { role: "system", content: renderCompactionArtifact(artifact) },
     ...recent,
   ];

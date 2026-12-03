@@ -6,8 +6,34 @@
  */
 import type { Ledger, LedgerAnyEntry } from "../ledger";
 import { redactSecrets } from "../sanitize-external";
+import type { ParentSubagentRuntime } from "../subagents/types";
 import { validateHandoffArtifact, handoffId as handoffIdOf, HandoffError, type HandoffArtifactV1, type HandoffSourceRefs } from "./types";
 import { validateArtifacts } from "./compact";
+
+/**
+ * Task 9 (#773, spec §5): stable handoff refusal codes. A handoff is refused
+ * while any owned child generation is non-settled or `paused`, or has an
+ * undelivered notification (`children_active`), when a paused checkpoint is
+ * missing (`checkpoint_missing` — paused checkpoints never transfer), when the
+ * receiver account/scope preflight fails (`preflight_failed`, before emitter
+ * destruction) or when the parent epoch close already reported `close_timeout`.
+ */
+export type HandoffRefusalCode = "children_active" | "checkpoint_missing" | "preflight_failed" | "close_timeout";
+
+/** First refusal code for a handoff, or `undefined` when the handoff may proceed. */
+export function firstHandoffRefusal(
+  subagents: ParentSubagentRuntime | undefined,
+  preflightOk: boolean,
+): HandoffRefusalCode | undefined {
+  const state = subagents?.handoffState?.();
+  if (state !== undefined) {
+    if (state.childrenActive) return "children_active";
+    if (state.checkpointMissing) return "checkpoint_missing";
+    if (state.closeTimedOut) return "close_timeout";
+  }
+  if (!preflightOk) return "preflight_failed";
+  return undefined;
+}
 
 /** Estado de um handoff na varredura: created sem received é retomável. */
 export type HandoffState = "pending" | "completed" | "failed";
