@@ -8,6 +8,7 @@ import type { ChatSession } from "../src/chat/repl";
 import type { TurnEvent } from "../src/chat/turn-events";
 import { TuiApp } from "../src/tui/app";
 import { renderTimeline, renderTimelineZones, type TimelineView } from "../src/tui/timeline";
+import { composerChromeRows, composerHint } from "../src/tui/composer";
 import { capLiveLines, displayWidth, estimateRows, frameOverflowsViewport, frameRows, liveAreaBudget, wrapToRows, approvalRows, COMPOSER_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS } from "../src/tui/viewport";
 import { TurnGate, waitFor } from "./helpers/wait";
 
@@ -308,9 +309,10 @@ test("the busy frame fits the terminal with both thinking bodies and committed h
         `live body capped at ${columns}x${rows}`,
         20_000,
       );
-      const frame = (instance.lastFrame() ?? "").split("\n");
-      expect(frameOverflowsViewport(frame, rows)).toBe(false);
-      expect(frame.length).toBeLessThanOrEqual(rows);
+      // #784: only the dynamic frame is bounded by the viewport; the debug frame also carries the <Static> scrollback.
+      const dynamic = dynamicLinesOf(instance.lastFrame() ?? "", "por que o frame pisca");
+      expect(frameOverflowsViewport(dynamic, rows)).toBe(false);
+      expect(dynamic.length).toBeLessThanOrEqual(rows);
       park.release();
       await waitFor(() => (instance.lastFrame() ?? "").includes("eco:por que o frame pisca"), "turn answered");
     } finally {
@@ -341,11 +343,198 @@ test("the busy frame the app really draws fits the terminal, reasoning stream in
     // frame — thinking box included — fits the terminal.
     expect(frame).toContain("ctrl+t recolhe");
     expect(frame).toContain("modo: ask");
-    expect(frame.split("\n").length).toBeLessThanOrEqual(ROWS);
-    expect(frameOverflowsViewport(frame.split("\n"), ROWS)).toBe(false);
+    // #784: the viewport bounds the dynamic frame, not the <Static> scrollback the debug frame also carries.
+    const dynamic = dynamicLinesOf(frame, "por que o frame pisca");
+    expect(dynamic.length).toBeLessThanOrEqual(ROWS);
+    expect(frameOverflowsViewport(dynamic, ROWS)).toBe(false);
     expect(frame).toContain("lines above");
     park.release();
   } finally {
     instance.unmount();
   }
 }, 20_000);
+
+// ---------------------------------------------------------------------------
+// #784 — the live-area budget prices only the dynamic chrome. Ink bounds the
+// dynamic frame alone against the viewport (`staticOutput` is separate), so the
+// committed <Static> scrollback is terminal scrollback and must not shrink the
+// live zone; the bypass banner is part of the dynamic frame and must be priced.
+// ---------------------------------------------------------------------------
+
+/**
+ * The dynamic frame of a debug render: ink-testing-library concatenates the
+ * accumulated <Static> output and the dynamic frame, and only the dynamic part is
+ * what Ink bounds by the viewport. The live zone starts at its `… N lines above`
+ * marker when capped (the `> prompt` line is the first line the cap drops), or at
+ * the `> prompt` line when the body fits; when the zone is dropped (#784) the
+ * dynamic frame starts at the banner or the composer border.
+ */
+function dynamicLinesOf(frame: string, prompt: string): string[] {
+  const lines = frame.replace(/\n$/, "").split("\n");
+  const live = lines.findIndex((line) => line.includes(`> ${prompt}`) || /^… \d+ lines above/.test(line.trim()));
+  if (live !== -1) return lines.slice(live);
+  const chrome = lines.findIndex((line) => line.includes("bypass active") || line.startsWith("╭"));
+  return chrome === -1 ? lines : lines.slice(chrome);
+}
+
+/** Turn 1 commits a long answer into the <Static>; from `streamFromCall` on, turns stream and park. */
+class TwoTurnSession implements ChatSession {
+  model = "p/m1";
+  calls = 0;
+  park: TurnGate | undefined;
+  constructor(private readonly mode: "ask" | "bypass", private readonly streamFromCall = 2) {}
+  async send(
+    prompt: string,
+    signal?: AbortSignal,
+    _onToken?: (text: string) => void,
+    _attachments?: Parameters<ChatSession["send"]>[3],
+    turn?: SendTurnOptions,
+  ): Promise<TurnResult> {
+    void signal;
+    this.calls += 1;
+    const at = new Date().toISOString();
+    if (this.calls < this.streamFromCall) {
+      return result(Array.from({ length: 40 }, (_, index) => `eco linha ${index} do turno longo`).join("\n"));
+    }
+    for (let index = 0; index < 40; index++) {
+      const event: TurnEvent = { kind: "answer.delta", turnId: "t", text: `resposta numero ${index} da resposta longa\n`, at };
+      turn?.observer?.(event);
+    }
+    if (this.park !== undefined) await this.park.enter();
+    return result(`eco:${prompt}`);
+  }
+  compact(): Promise<string> { return Promise.resolve("unused"); }
+  clear(): Promise<void> { return Promise.resolve(); }
+  resume(): Promise<void> { return Promise.resolve(); }
+  setModel(ref: string): string { this.model = ref; return ref; }
+  listModels(): string[] { return ["p/m1"]; }
+  permissionMode(): "ask" | "bypass" { return this.mode; }
+  providerName(): string { return "p"; }
+  snapshot(): ReturnType<ChatSession["snapshot"]> {
+    return { id: "s1", startedAt: new Date().toISOString(), model: "p/m1", messages: [], turns: 0, tokensIn: 10, tokensOut: 5, costUsd: 0.001 };
+  }
+  listProviders(): ProviderInfo[] {
+    return [{ name: "p", kind: "openai-compat", credentialRef: "KEY", quotaDomain: "p", models: ["m1"] }];
+  }
+  setProvider(name: string): string { return name; }
+  close(): void {}
+}
+
+function render784(session: TwoTurnSession, columns: number, rows: number) {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-784-"));
+  const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
+  Object.defineProperty(instance.stdout, "columns", { get: () => columns, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => rows, configurable: true });
+  instance.stdout.emit("resize");
+  return instance;
+}
+
+test("committed scrollback does not collapse the live zone to the marker (#784)", async () => {
+  const session = new TwoTurnSession("ask");
+  const park = new TurnGate();
+  session.park = park;
+  const instance = render784(session, 80, 24);
+  try {
+    instance.stdin.write("primeiro");
+    instance.stdin.write("\r");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("eco linha 39"), "turn 1 committed", 20_000);
+    instance.stdin.write("segundo");
+    instance.stdin.write("\r");
+    await waitFor(() => park.parked === 1, "turn 2 parked", 20_000);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const dynamic = dynamicLinesOf(instance.lastFrame() ?? "", "segundo");
+    // The streaming answer and the activity line stay on screen.
+    expect(dynamic.join("\n")).toContain("resposta numero 39");
+    expect(dynamic.join("\n")).toContain("▸ responding");
+    expect(dynamic.length).toBeLessThanOrEqual(24);
+  } finally {
+    instance.unmount();
+  }
+}, 30_000);
+
+test("the bypass banner is priced, so the dynamic frame never exceeds the viewport (#784)", async () => {
+  for (const [columns, rows] of [[80, 24], [60, 24], [80, 40]] as const) {
+    const session = new TwoTurnSession("bypass", 1);
+    const park = new TurnGate();
+    session.park = park;
+    const instance = render784(session, columns, rows);
+    try {
+      instance.stdin.write("oi");
+      instance.stdin.write("\r");
+      await waitFor(() => park.parked === 1, `turn parked at ${columns}x${rows}`, 20_000);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const frame = instance.lastFrame() ?? "";
+      expect(frame).toContain("bypass active");
+      const dynamic = dynamicLinesOf(frame, "oi");
+      expect(dynamic.length).toBeLessThanOrEqual(rows);
+      expect(frameOverflowsViewport(dynamic, rows)).toBe(false);
+      park.release();
+    } finally {
+      instance.unmount();
+    }
+  }
+}, 60_000);
+
+test("long session + bypass + queue at 80x24: live answer visible and frame fits (#784)", async () => {
+  const session = new TwoTurnSession("bypass");
+  const park = new TurnGate();
+  session.park = park;
+  const instance = render784(session, 80, 24);
+  try {
+    instance.stdin.write("primeiro");
+    instance.stdin.write("\r");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("eco linha 39"), "turn 1 committed", 20_000);
+    instance.stdin.write("segundo");
+    instance.stdin.write("\r");
+    await waitFor(() => park.parked === 1, "turn 2 parked", 20_000);
+    instance.stdin.write("na fila");
+    instance.stdin.write("\r");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("fila: 1 na fila"), "queue notice", 20_000);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const frame = instance.lastFrame() ?? "";
+    expect(frame).toContain("fila: 1 na fila");
+    expect(frame).toContain("bypass active");
+    const dynamic = dynamicLinesOf(frame, "segundo");
+    expect(dynamic.join("\n")).toContain("resposta numero 39");
+    expect(dynamic.length).toBeLessThanOrEqual(24);
+    park.release();
+  } finally {
+    instance.unmount();
+  }
+}, 30_000);
+
+test("when the dynamic chrome alone fills the viewport the live zone is dropped (#784)", async () => {
+  const session = new TwoTurnSession("bypass", 1);
+  const park = new TurnGate();
+  session.park = park;
+  const instance = render784(session, 80, 8);
+  try {
+    instance.stdin.write("oi");
+    instance.stdin.write("\r");
+    await waitFor(() => park.parked === 1, "turn parked", 20_000);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const frame = instance.lastFrame() ?? "";
+    // Contract in viewport.ts: no marker-only live zone when the chrome fills the terminal.
+    expect(frame).not.toContain("lines above");
+    expect(frame).toContain("bypass active");
+    expect(frame).toContain("❯");
+    park.release();
+  } finally {
+    instance.unmount();
+  }
+}, 30_000);
+
+test("composerChromeRows prices the cursor, the suggestion prefix and the wrapped hint (#784)", () => {
+  const width = 40;
+  const boxWidth = width - 4; // borders + paddingX
+  // One input row + one hint row, on top of the fixed box chrome (margin + two borders).
+  const base = COMPOSER_ROWS - 2 + 1 + estimateRows(composerHint(false), width);
+  // The last input row fills the box minus the `❯ ` mark; the inverse cursor adds one column and wraps it.
+  const full = "a".repeat(boxWidth - 3);
+  expect(composerChromeRows(full, false, [], { start: 0, end: 0 }, width)).toBe(base + 1);
+  // A suggestion whose bare text fits still wraps once the two-column prefix is drawn.
+  const near = "s".repeat(width - 1);
+  expect(composerChromeRows("", false, [near], { start: 0, end: 1 }, width)).toBe(base + 2);
+  // The busy hint is longer than the idle one and wraps at 40 columns.
+  expect(estimateRows(composerHint(true), width)).toBeGreaterThan(estimateRows(composerHint(false), width));
+});
