@@ -62,7 +62,7 @@ describe("webSearch backends config (#57)", () => {
 });
 
 describe("web_search brave (#57)", () => {
-  test("GET com q/count, X-Subscription-Token e normalização", async () => {
+  test("GET with q/count, X-Subscription-Token and normalization", async () => {
     let seenUrl = "";
     let seenToken = "";
     const server = Bun.serve({
@@ -168,7 +168,7 @@ describe("web_search rate limit e backoff (#57)", () => {
     }
   });
 
-  test("5xx usa backoff com jitter e desiste após 3 tentativas", async () => {
+  test("5xx uses the jittered backoff and gives up after 3 attempts", async () => {
     const server = Bun.serve({ port: 0, fetch: () => new Response(`boom ${HOST_SECRET}`, { status: 500 }) });
     try {
       const { tool, audit, sleeps, cwd } = setup({ provider: "exa", apiKeyEnv: "WEB_KEY", baseUrl: server.url.origin });
@@ -182,7 +182,7 @@ describe("web_search rate limit e backoff (#57)", () => {
     }
   });
 
-  test("não repete erro não recuperável (400)", async () => {
+  test("does not retry a non-recoverable error (400)", async () => {
     let calls = 0;
     const server = Bun.serve({
       port: 0,
@@ -224,7 +224,7 @@ describe("web_search rate limit e backoff (#57)", () => {
       );
       const result = await tool.execute({ query: "x" }, { ...ctx(cwd), signal: controller.signal });
       expect(result.isError).toBe(true);
-      expect(result.output).toContain("cancelada");
+      expect(result.output).toContain("cancelled");
     } finally {
       server.stop(true);
     }

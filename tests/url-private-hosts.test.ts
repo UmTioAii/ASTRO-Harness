@@ -11,8 +11,8 @@ function baseConfig(): Record<string, unknown> {
   };
 }
 
-describe("url-safety: hosts privados (#249)", () => {
-  test("metadados e link-local são recusados mesmo com allowPrivate", () => {
+describe("url-safety: private hosts (#249)", () => {
+  test("metadata and link-local are refused even with allowPrivate", () => {
     for (const raw of [
       "http://169.254.169.254/latest/meta-data",
       "http://[fe80::1]/",
@@ -23,7 +23,7 @@ describe("url-safety: hosts privados (#249)", () => {
     }
   });
 
-  test("metadados IPv6, IPv4 mapeado e DNS são recusados com e sem opt-in", () => {
+  test("IPv6 metadata, mapped IPv4 and DNS are refused with and without the opt-in", () => {
     const prev = process.env.ASTRO_ALLOW_PRIVATE_URLS;
     const urls = [
       "http://[fd00:ec2::23]/latest/meta-data/",
@@ -54,7 +54,7 @@ describe("url-safety: hosts privados (#249)", () => {
     }
   });
 
-  test("outbound recusa loopback e faixas privadas por padrão", () => {
+  test("outbound refuses loopback and private ranges by default", () => {
     for (const raw of [
       "http://127.0.0.1:8080/x",
       "http://localhost/",
@@ -68,50 +68,50 @@ describe("url-safety: hosts privados (#249)", () => {
     }
   });
 
-  test("outbound aceita host público", () => {
+  test("outbound accepts a public host", () => {
     expect(outboundUrlProblem("https://api.example.com/v1", { allowPrivate: false })).toBeUndefined();
   });
 
-  test("prefixos fd/feb em hostnames não são literais IPv6", () => {
+  test("fd/feb prefixes in hostnames are not IPv6 literals", () => {
     for (const raw of ["https://fdic.gov/", "https://february.com/", "https://fe80.example.com/"]) {
       expect(urlProblem(raw)).toBeUndefined();
       expect(outboundUrlProblem(raw)).toBeUndefined();
     }
   });
 
-  test("allowPrivate explícito libera loopback (dev local), nunca metadados", () => {
+  test("an explicit allowPrivate releases loopback (local dev), never metadata", () => {
     expect(outboundUrlProblem("http://127.0.0.1:11434/v1", { allowPrivate: true })).toBeUndefined();
     expect(outboundUrlProblem("http://169.254.169.254/", { allowPrivate: true })).toBeDefined();
   });
 });
 
-describe("config: URLs de saída privadas (#249)", () => {
-  test("provider baseUrl de metadados é recusado", () => {
+describe("config: private outbound URLs (#249)", () => {
+  test("a provider baseUrl of metadata is refused", () => {
     const raw = baseConfig();
     (raw.providers as Record<string, Record<string, unknown>>).p!.baseUrl = "http://169.254.169.254/v1";
-    expect(() => validateConfig(raw)).toThrow(/metadados|privado|link-local/);
+    expect(() => validateConfig(raw)).toThrow(/metadata|private|link-local/);
   });
 
-  test("MCP url de metadados é recusada", () => {
+  test("an MCP metadata url is refused", () => {
     const raw = baseConfig();
     raw.mcpServers = { api: { transport: "http", url: "http://169.254.169.254/mcp" } };
-    expect(() => validateConfig(raw)).toThrow(/metadados|privado|link-local/);
+    expect(() => validateConfig(raw)).toThrow(/metadata|private|link-local/);
   });
 
-  test("auditWebhook de metadados é recusado", () => {
+  test("an auditWebhook of metadata is refused", () => {
     const raw = baseConfig();
     raw.team = { auditWebhook: "http://169.254.169.254/hook" };
-    expect(() => validateConfig(raw)).toThrow(/metadados|privado|link-local/);
+    expect(() => validateConfig(raw)).toThrow(/metadata|private|link-local/);
   });
 
-  test("telemetry.endpoint de metadados é recusado", () => {
+  test("a telemetry.endpoint of metadata is refused", () => {
     const raw = baseConfig();
     raw.telemetry = { enabled: true, endpoint: "http://169.254.169.254/v1/runs" };
-    expect(() => validateConfig(raw)).toThrow(/metadados|privado|link-local/);
+    expect(() => validateConfig(raw)).toThrow(/metadata|private|link-local/);
   });
 });
 
-describe("config: baseUrl privado/loopback (#249)", () => {
+describe("config: private/loopback baseUrl (#249)", () => {
   const prev = process.env.ASTRO_ALLOW_PRIVATE_URLS;
   const withoutOptIn = (fn: () => void): void => {
     delete process.env.ASTRO_ALLOW_PRIVATE_URLS;
@@ -126,7 +126,7 @@ describe("config: baseUrl privado/loopback (#249)", () => {
     (raw.providers as Record<string, Record<string, unknown>>).p!.baseUrl = url;
   };
 
-  test("baseUrl loopback/RFC1918/ULA recusado sem opt-in (exfiltração via config clonada)", () => {
+  test("a loopback/RFC1918/ULA baseUrl is refused without the opt-in (exfiltration through a cloned config)", () => {
     withoutOptIn(() => {
       for (const url of [
         "http://127.0.0.1:8080/v1",
@@ -139,18 +139,18 @@ describe("config: baseUrl privado/loopback (#249)", () => {
       ]) {
         const raw = baseConfig();
         setBaseUrl(raw, url);
-        expect(() => validateConfig(raw)).toThrow(/privado|loopback/);
+        expect(() => validateConfig(raw)).toThrow(/private|loopback/);
       }
     });
   });
 
-  test("baseUrl público continua aceito sem opt-in", () => {
+  test("a public baseUrl is still accepted without the opt-in", () => {
     withoutOptIn(() => {
       expect(() => validateConfig(baseConfig())).not.toThrow();
     });
   });
 
-  test("opt-in ASTRO_ALLOW_PRIVATE_URLS=1 libera loopback, nunca metadados", () => {
+  test("opt-in ASTRO_ALLOW_PRIVATE_URLS=1 releases loopback, never metadata", () => {
     process.env.ASTRO_ALLOW_PRIVATE_URLS = "1";
     try {
       const raw = baseConfig();
@@ -158,7 +158,7 @@ describe("config: baseUrl privado/loopback (#249)", () => {
       expect(() => validateConfig(raw)).not.toThrow();
       const meta = baseConfig();
       setBaseUrl(meta, "http://169.254.169.254/v1");
-      expect(() => validateConfig(meta)).toThrow(/metadados|link-local/);
+      expect(() => validateConfig(meta)).toThrow(/metadata|link-local/);
     } finally {
       if (prev === undefined) delete process.env.ASTRO_ALLOW_PRIVATE_URLS;
       else process.env.ASTRO_ALLOW_PRIVATE_URLS = prev;

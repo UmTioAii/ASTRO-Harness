@@ -16,7 +16,7 @@ function setup(overrides: Partial<WebFetchDeps> = {}) {
 
 const ctx = (cwd: string) => ({ cwd, run: "r1", agent: "plan" });
 
-describe("web_fetch manifest e validação (#57)", () => {
+describe("web_fetch manifest and validation (#57)", () => {
   test("manifesto: risk low, permission read, timeout 15s e network", () => {
     const { tool } = setup();
     expect(tool.manifest.name).toBe("web_fetch");
@@ -27,7 +27,7 @@ describe("web_fetch manifest e validação (#57)", () => {
     expect(tool.manifest.description.toLowerCase()).toContain("untrusted");
   });
 
-  test("recusa URL inválida, maxLength fora do limite e format desconhecido", async () => {
+  test("refuses invalid URL, maxLength out of range and unknown format", async () => {
     const { tool, cwd } = setup();
     expect(await tool.execute({ url: "file:///etc/passwd" }, ctx(cwd))).toMatchObject({ isError: true });
     expect(await tool.execute({ url: "https://example.test", maxLength: 0 }, ctx(cwd))).toMatchObject({ isError: true });
@@ -35,7 +35,7 @@ describe("web_fetch manifest e validação (#57)", () => {
   });
 });
 
-describe("web_fetch sanitização (#57)", () => {
+describe("web_fetch sanitization (#57)", () => {
   const page = `<!doctype html><html><head><style>body{color:red}</style><script>alert(1)</script></head>
 <body onload="x()"><h1>Título</h1><p onclick="evil()">Olá <b>mundo</b> &amp; cia</p>
 <ul><li>um</li><li>dois</li></ul>
@@ -45,7 +45,7 @@ describe("web_fetch sanitização (#57)", () => {
 <a href="javascript&#58;alert(3)">ent</a><a href="java&#10;script:alert(4)">nl</a>
 <img src="x" onerror="alert(1)"></body></html>`;
 
-  test("markdown remove script/style/iframe/handlers e preserva estrutura", async () => {
+  test("markdown drops script/style/iframe/handlers and keeps the structure", async () => {
     const server = Bun.serve({
       port: 0,
       fetch: () => new Response(page, { headers: { "content-type": "text/html; charset=utf-8" } }),
@@ -72,7 +72,7 @@ describe("web_fetch sanitização (#57)", () => {
     }
   });
 
-  test("format text remove marcação e mantém o texto dos links", async () => {
+  test("format text drops the markup and keeps the link text", async () => {
     const server = Bun.serve({
       port: 0,
       fetch: () => new Response("<h2>Oi</h2><a href='https://ok.test'>link</a>", { headers: { "content-type": "text/html" } }),
@@ -89,7 +89,7 @@ describe("web_fetch sanitização (#57)", () => {
     }
   });
 
-  test("maxLength trunca a saída", async () => {
+  test("maxLength truncates the output", async () => {
     const server = Bun.serve({
       port: 0,
       fetch: () => new Response("x".repeat(200), { headers: { "content-type": "text/plain" } }),
@@ -103,7 +103,7 @@ describe("web_fetch sanitização (#57)", () => {
     }
   });
 
-  test("sem Content-Type trata como HTML e sanitiza", async () => {
+  test("without Content-Type it treats the body as HTML and sanitizes", async () => {
     const { tool, cwd } = setup({
       fetchImpl: async () => {
         const response = new Response("<script>alert(1)</script><p>ok</p>");
@@ -117,7 +117,7 @@ describe("web_fetch sanitização (#57)", () => {
     expect(result.output).not.toContain("<script");
   });
 
-  test("texto literal com < > não é apagado", async () => {
+  test("literal text with < > is not erased", async () => {
     const { tool, cwd } = setup({
       fetchImpl: async () => new Response(
         "<p>Use &lt;div&gt; for layout</p><p>if a &lt; b and c &gt; d then</p><pre>&lt;script&gt;alert(1)&lt;/script&gt;</pre>",
@@ -131,7 +131,7 @@ describe("web_fetch sanitização (#57)", () => {
     expect(result.output).not.toContain("<script");
   });
 
-  test("markup codificado com atributo também fica escapado", async () => {
+  test("encoded markup with attributes stays escaped", async () => {
     const { tool, cwd } = setup({
       fetchImpl: async () => new Response(
         '<p>&lt;a href="javascript:alert(1)"&gt;click&lt;/a&gt;</p>' +
@@ -150,7 +150,7 @@ describe("web_fetch sanitização (#57)", () => {
     expect(result.output).toContain("click");
   });
 
-  test("href double-encoded não vira link perigoso", async () => {
+  test("a double-encoded href never becomes a dangerous link", async () => {
     const { tool, cwd } = setup({
       fetchImpl: async () => new Response(
         '<p><a href="javascript&amp;#58;alert(1)">js</a></p>' +
@@ -180,8 +180,8 @@ describe("web_fetch sanitização (#57)", () => {
   });
 });
 
-describe("web_fetch audit e limites (#57)", () => {
-  test("audita url/status/contentLength/duration sem vazar segredo do host", async () => {
+describe("web_fetch audit and limits (#57)", () => {
+  test("audits url/status/contentLength/duration without leaking the host secret", async () => {
     const server = Bun.serve({
       port: 0,
       fetch: () => new Response("ok", { headers: { "content-type": "text/plain" } }),
@@ -201,14 +201,14 @@ describe("web_fetch audit e limites (#57)", () => {
     }
   });
 
-  test("recusa host privado literal sem opt-in", async () => {
+  test("refuses a literal private host without the opt-in", async () => {
     const { tool, cwd } = setup({ allowPrivate: false });
     const result = await tool.execute({ url: "http://localhost.:1234/" }, ctx(cwd));
     expect(result.isError).toBe(true);
-    expect(result.output).toMatch(/privado|recusada/);
+    expect(result.output).toMatch(/private|refused/);
   });
 
-  test("não segue redirect para host de metadados", async () => {
+  test("does not follow a redirect to a metadata host", async () => {
     const server = Bun.serve({
       port: 0,
       fetch: () => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest/meta-data" } }),
@@ -217,13 +217,13 @@ describe("web_fetch audit e limites (#57)", () => {
       const { tool, cwd } = setup();
       const result = await tool.execute({ url: `${server.url.origin}/` }, ctx(cwd));
       expect(result.isError).toBe(true);
-      expect(result.output).toMatch(/metadados|link-local/);
+      expect(result.output).toMatch(/metadata|link-local/);
     } finally {
       server.stop(true);
     }
   });
 
-  test("recusa conteúdo não textual e status não-2xx", async () => {
+  test("refuses non-textual content and non-2xx status", async () => {
     const pdf = Bun.serve({
       port: 0,
       fetch: () => new Response("%PDF-1.7", { headers: { "content-type": "application/pdf" } }),
@@ -240,8 +240,8 @@ describe("web_fetch audit e limites (#57)", () => {
   });
 });
 
-describe("web_fetch cap não vaza bloco aberto (#57)", () => {
-  test("script maior que o cap não devolve JS cru", async () => {
+describe("web_fetch cap never leaks an open block (#57)", () => {
+  test("a script bigger than the cap never returns raw JS", async () => {
     const body = `<html><body><p>ok</p><script>const marca = "${"A".repeat(3000)}";</script></body></html>`;
     const { tool, cwd } = setup({
       fetchImpl: async () => new Response(body, { headers: { "content-type": "text/html" } }),
@@ -252,7 +252,7 @@ describe("web_fetch cap não vaza bloco aberto (#57)", () => {
     expect(result.output).not.toContain("AAAA");
   });
 
-  test("style maior que o cap não devolve CSS cru", async () => {
+  test("a style bigger than the cap never returns raw CSS", async () => {
     const body = `<html><head><style>body{background:url("${"B".repeat(3000)}")}</style></head><body><p>ok</p></body></html>`;
     const { tool, cwd } = setup({
       fetchImpl: async () => new Response(body, { headers: { "content-type": "text/html" } }),
@@ -263,11 +263,11 @@ describe("web_fetch cap não vaza bloco aberto (#57)", () => {
   });
 });
 
-describe("web_fetch redação do corpo (ADR-0027, I-03)", () => {
-  // Segredo sintético construído em runtime (gate G6: sem literal de segredo no diff).
+describe("web_fetch body redaction (ADR-0027, I-03)", () => {
+  // Synthetic secret built at runtime (gate G6: no secret literal in the diff).
   const FETCH_SECRET = ["s", "k", "-"].join("") + "slice3a-fetch-synthetic-a1b2c3";
 
-  test("redige o corpo antes do slice/maxLength", async () => {
+  test("redacts the body before the slice/maxLength", async () => {
     const server = Bun.serve({
       port: 0,
       fetch: () => new Response(`texto token=${FETCH_SECRET} fim`, { headers: { "content-type": "text/plain" } }),
@@ -283,15 +283,15 @@ describe("web_fetch redação do corpo (ADR-0027, I-03)", () => {
     }
   });
 
-  test("redige antes do slice: segredo cortado na borda do maxLength não vaza", async () => {
+  test("redacts before the slice: a secret cut at the maxLength edge never leaks", async () => {
     const server = Bun.serve({
       port: 0,
       fetch: () => new Response(`x`.repeat(50) + ` token=${FETCH_SECRET}`, { headers: { "content-type": "text/plain" } }),
     });
     try {
       const { tool, cwd } = setup();
-      // maxLength cai no meio do valor do segredo: sem redação prévia, o
-      // prefixo cru do segredo vaza na borda do slice.
+      // maxLength lands in the middle of the secret value: without prior
+      // redaction, the raw prefix of the secret leaks at the slice edge.
       const result = await tool.execute({ url: `${server.url.origin}/`, maxLength: 70 }, ctx(cwd));
       expect(result.isError).not.toBe(true);
       expect(result.output).not.toContain(FETCH_SECRET);
