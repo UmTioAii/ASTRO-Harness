@@ -97,7 +97,7 @@ describe("glob tool (#534, F-13)", () => {
     expect(parsed.total).toBe(600);
     expect(parsed.truncated).toBe(true);
     expect(parsed.notice).toBeDefined();
-    expect(parsed.notice).toContain("truncad");
+    expect(parsed.notice).toContain("truncat");
     expect(parsed.notice).toContain("500");
   }, 60_000);
 
@@ -121,15 +121,24 @@ describe("glob tool (#534, F-13)", () => {
   test("inputs outside the cwd are refused: absolute and `..` (I-11)", async () => {
     const cwd = setupTree();
     const refused: Array<{ input: Record<string, unknown>; message: string }> = [
-      { input: { pattern: join(cwd, "**", "*.ts") }, message: "absoluto" }, // absoluto nativo do SO
-      { input: { pattern: "/etc/**" }, message: "absoluto" },
-      { input: { pattern: "C:\\Windows\\**" }, message: "absoluto" }, // `isAbsolute` is false on POSIX
-      { input: { pattern: "C:foo" }, message: "absoluto" }, // relative drive
-      { input: { pattern: "\\\\server\\share\\**" }, message: "absoluto" }, // UNC
-      { input: { pattern: "\\src\\*.ts" }, message: "absoluto" }, // leading backslash
-      { input: { pattern: "../**/*.ts" }, message: "fora" },
-      { input: { pattern: ".." }, message: "fora" },
-      { input: { pattern: "src/../../*.ts" }, message: "fora" },
+      { input: { pattern: join(cwd, "**", "*.ts") }, message: "absolute" }, // native OS absolute
+      { input: { pattern: "/etc/**" }, message: "absolute" },
+      { input: { pattern: "C:\\Windows\\**" }, message: "absolute" }, // `isAbsolute` is false on POSIX
+      { input: { pattern: "C:foo" }, message: "absolute" }, // relative drive
+      { input: { pattern: "\\\\server\\share\\**" }, message: "absolute" }, // UNC
+      { input: { pattern: "\\src\\*.ts" }, message: "absolute" }, // leading backslash
+      { input: { pattern: "../**/*.ts" }, message: "outside" },
+      { input: { pattern: ".." }, message: "outside" },
+      { input: { pattern: "src/../../*.ts" }, message: "outside" },
+      { input: { pattern: join(cwd, "**", "*.ts") }, message: "absolute" }, // native OS absolute
+      { input: { pattern: "/etc/**" }, message: "absolute" },
+      { input: { pattern: "C:\\Windows\\**" }, message: "absolute" }, // `isAbsolute` is false on POSIX
+      { input: { pattern: "C:foo" }, message: "absolute" }, // relative drive
+      { input: { pattern: "\\\\server\\share\\**" }, message: "absolute" }, // UNC
+      { input: { pattern: "\\src\\*.ts" }, message: "absolute" }, // leading backslash
+      { input: { pattern: "../**/*.ts" }, message: "outside" },
+      { input: { pattern: ".." }, message: "outside" },
+      { input: { pattern: "src/../../*.ts" }, message: "outside" },
       { input: { pattern: "**/*.ts", path: ".." }, message: "outside" }, // the `path` option goes through the path confinement (paths.ts)
     ];
     for (const { input, message } of refused) {
@@ -155,7 +164,7 @@ describe("glob tool (#534, F-13)", () => {
       for (const pattern of ["escape/**", "escape/fora.txt"]) {
         const result = await globTool.execute({ pattern }, ctx(cwd));
         expect(result.isError).toBe(true);
-        expect(result.output).toContain("fora");
+        expect(result.output).toContain("outside");
       }
     } finally {
       rmSync(outside, { recursive: true, force: true });
@@ -237,7 +246,7 @@ describe("glob tool (#534, F-13)", () => {
     expect(parsed.files.length).toBeGreaterThan(0);
     expect(parsed.files.length).toBeLessThan(40);
     expect(parsed.truncated).toBe(true);
-    expect(parsed.notice).toContain(`${parsed.files.length} de 40`);
+    expect(parsed.notice).toContain(`${parsed.files.length} of 40`);
     // O JSON inteiro, com notice, cabe no cap de 200 tokens (4 chars/token).
     expect(Math.ceil(result.output.length / 4)).toBeLessThanOrEqual(200);
   });

@@ -5,13 +5,13 @@ import { failureFrom } from "./contract";
 import { resolveWithin, canonicalize, isWithin } from "./paths";
 import { ToolDeniedError, ToolError, type Tool, type ToolResult } from "./types";
 
-/** Teto de resultados (#534): acima disso a saída é truncada com aviso explícito. */
+/** Result ceiling (#534): above it the output is truncated with an explicit notice. */
 const MAX_RESULTS = 500;
 
-/** Reserva do envelope JSON + `notice` no orçamento de caracteres da saída. */
+/** Reserve of the JSON envelope + `notice` in the output character budget. */
 const OUTPUT_RESERVE_CHARS = 256;
 
-/** Mesmos diretórios de ruído que `grep`/`list_dir` ignoram (opt-in em `includeIgnored`). */
+/** Same noise directories that `grep`/`list_dir` ignore (opt-in via `includeIgnored`). */
 const SKIP_DIRS: ReadonlySet<string> = new Set(["node_modules", ".git", ".astro", "dist", "coverage", ".worktrees"]);
 
 function failure(message: string): ToolResult {
@@ -19,8 +19,8 @@ function failure(message: string): ToolResult {
 }
 
 /**
- * `..` que subiria acima da raiz é recusado; `a/../b` continua válido. A
- * checagem é léxica, para o erro ser claro: o percurso nunca sai da raiz (I-11).
+ * A `..` that would climb above the root is refused; `a/../b` stays valid. The
+ * check is lexical, so the error is clear: the walk never leaves the root (I-11).
  */
 function escapesRoot(pattern: string): boolean {
   let depth = 0;
@@ -37,25 +37,25 @@ function escapesRoot(pattern: string): boolean {
 }
 
 /**
- * Prefixo absoluto no formato Windows (drive `C:\`/`C:x` e qualquer `\` inicial).
- * `isAbsolute` depende da plataforma: no POSIX `C:\Windows\**` viraria padrão
- * relativo literal e escaparia da recusa (CI ubuntu, #573).
+ * Absolute prefix in the Windows format (drive `C:\`/`C:x` and any leading `\`).
+ * `isAbsolute` is platform-dependent: on POSIX `C:\Windows\**` would become a
+ * literal relative pattern and escape the refusal (ubuntu CI, #573).
  */
 const WINDOWS_ABSOLUTE = /^[A-Za-z]:|^\\/;
 
 /**
- * Segmento com sintaxe de glob (`*`, `?`, `[]`, `{}`) não é literal; `..`
- * também não é, para nunca colapsar um `**` seguido de `..`.
+ * A segment with glob syntax (`*`, `?`, `[]`, `{}`) is not literal; `..`
+ * is not either, so a `**` followed by `..` never collapses.
  */
 function isLiteralSegment(segment: string): boolean {
   return segment !== ".." && !/[*?[\]{}]/.test(segment);
 }
 
 /**
- * Normaliza o padrão antes de virar `Bun.Glob` (#573 review A): `\` vira `/`,
- * `./` inicial e `/` final somem e `literal/..` colapsa. O MESMO texto alimenta
- * o matcher e o prefixo literal: o Bun não normaliza nada disso — `./src/*.ts`
- * só casaria `./src/...`, `\` é escape mesmo no Windows e `..` fica literal.
+ * Normalizes the pattern before it becomes a `Bun.Glob` (#573 review A): `\` becomes `/`,
+ * the leading `./` and the trailing `/` disappear and `literal/..` collapses. The SAME
+ * text feeds the matcher and the literal prefix: Bun normalizes none of it — `./src/*.ts`
+ * would only match `./src/...`, `\` is an escape even on Windows and `..` stays literal.
  */
 function normalizePattern(pattern: string): string {
   const segments: string[] = [];
@@ -72,18 +72,18 @@ function normalizePattern(pattern: string): string {
 
 function parseInput(input: unknown): { pattern: string; path: string; includeIgnored: boolean } {
   if (typeof input !== "object" || input === null) {
-    throw new ToolError("entrada inválida: esperado objeto com { pattern }");
+    throw new ToolError("invalid input: expected an object with { pattern }");
   }
   const raw = input as { pattern?: unknown; path?: unknown; includeIgnored?: unknown };
   if (typeof raw.pattern !== "string" || raw.pattern.length === 0) {
-    throw new ToolError('"pattern" deve ser uma string não vazia');
+    throw new ToolError('"pattern" must be a non-empty string');
   }
   if (isAbsolute(raw.pattern) || WINDOWS_ABSOLUTE.test(raw.pattern)) {
-    // S6/I-03: a policy refusal, typed and without echoing the input pattern.
-    throw new ToolDeniedError("padrão absoluto não é permitido");
+    // S6/I-03: the policy refusal is typed and does not echo the input pattern.
+    throw new ToolDeniedError("an absolute pattern is not allowed");
   }
   if (raw.pattern.startsWith("~") || escapesRoot(raw.pattern)) {
-    throw new ToolDeniedError("padrão fora do diretório de trabalho");
+    throw new ToolDeniedError("pattern outside the working directory");
   }
   return {
     pattern: normalizePattern(raw.pattern),
@@ -92,7 +92,7 @@ function parseInput(input: unknown): { pattern: string; path: string; includeIgn
   };
 }
 
-/** Prefixo literal do padrão normalizado (`src/tools/*.ts` → `src/tools`), para não varrer o resto da árvore. */
+/** Literal prefix of the normalized pattern (`src/tools/*.ts` → `src/tools`), so it does not scan the rest of the tree. */
 function literalPrefix(pattern: string): string {
   const segments = pattern.split("/").filter((segment) => segment !== "" && segment !== ".");
   const literal: string[] = [];
@@ -103,14 +103,14 @@ function literalPrefix(pattern: string): string {
   return literal.join("/");
 }
 
-/** Caminho relativo à raiz, com separador `/` (formato do padrão e da saída). */
+/** Path relative to the root, with the `/` separator (the pattern and output format). */
 function relativePosix(root: string, target: string): string {
   return relative(root, target).split(sep).join("/");
 }
 
 /**
- * Percorre a partir de `start` os arquivos cujo caminho relativo a `root` casa
- * com o padrão. Symlink não é seguido, então nada fora da raiz entra na lista.
+ * Walks from `start` the files whose path relative to `root` matches
+ * the pattern. A symlink is not followed, so nothing outside the root enters the list.
  */
 function collect(root: string, start: string, matcher: Bun.Glob, includeIgnored: boolean): string[] {
   const files: string[] = [];
@@ -118,11 +118,11 @@ function collect(root: string, start: string, matcher: Bun.Glob, includeIgnored:
   try {
     startStats = lstatSync(start);
   } catch {
-    return files; // prefixo literal inexistente: nenhum resultado
+    return files; // non-existent literal prefix: no result
   }
-  // Symlink na raiz do percurso não é seguido, mesmo apontando para dentro.
+  // A symlink at the walk root is not followed, even pointing inside.
   if (startStats.isSymbolicLink()) return files;
-  // Padrão literal apontando para um arquivo: casa com o próprio caminho.
+  // A literal pattern pointing at a file: it matches its own path.
   if (!startStats.isDirectory()) {
     const candidate = relativePosix(root, start);
     if (startStats.isFile() && matcher.match(candidate)) files.push(candidate);
@@ -136,10 +136,10 @@ function collect(root: string, start: string, matcher: Bun.Glob, includeIgnored:
     try {
       entries = readdirSync(dir, { withFileTypes: true });
     } catch {
-      continue; // diretório ilegível: pula
+      continue; // unreadable directory: skip
     }
     for (const entry of entries) {
-      // Symlink não é seguido: o alvo pode estar fora do cwd.
+      // A symlink is not followed: the target may be outside the cwd.
       if (entry.isSymbolicLink()) continue;
       const absPath = join(dir, entry.name);
       if (entry.isDirectory()) {
@@ -156,23 +156,23 @@ function collect(root: string, start: string, matcher: Bun.Glob, includeIgnored:
   return files;
 }
 
-/** Primeiro segmento excluído por padrão no caminho relativo, se houver (opt-in em `includeIgnored`). */
+/** First segment excluded by default in the relative path, if any (opt-in via `includeIgnored`). */
 function skippedSegment(relativePath: string): string | undefined {
   return relativePath.split("/").find((segment) => SKIP_DIRS.has(segment));
 }
 
 /**
- * Preenche `files` respeitando o cap de resultados e o orçamento de caracteres
- * do executor (#573 review A): 500 caminhos de monorepo podem passar de 8000
- * tokens e o `limitToolOutput` trocaria o JSON por head/tail, quebrando o
- * contrato. O mesmo orçamento cobre o envelope e o `notice`.
+ * Fills `files` respecting the result cap and the executor's character budget
+ * (#573 review A): 500 monorepo paths can exceed 8000
+ * tokens and `limitToolOutput` would swap the JSON for head/tail, breaking the
+ * contract. The same budget covers the envelope and the `notice`.
  */
 function fitResults(matches: readonly string[], capTokens: number): { files: string[]; truncated: boolean } {
   const budgetChars = Math.max(64, capTokens * 4 - OUTPUT_RESERVE_CHARS);
   const files: string[] = [];
   let used = 0;
   for (const file of matches.slice(0, MAX_RESULTS)) {
-    const cost = file.length + 3; // aspas + vírgula no array JSON
+    const cost = file.length + 3; // quotes + comma in the JSON array
     if (files.length > 0 && used + cost > budgetChars) break;
     used += cost;
     files.push(file);
@@ -180,26 +180,26 @@ function fitResults(matches: readonly string[], capTokens: number): { files: str
   return { files, truncated: files.length < matches.length };
 }
 
-/** Busca arquivos por padrão glob dentro do cwd, com caminhos relativos e cap de 500. */
+/** Searches files by glob pattern inside the cwd, with relative paths and a cap of 500. */
 export const globTool: Tool = {
   manifest: {
     name: "glob",
     description:
-      "Busca arquivos por padrão glob (ex.: \"src/**/*.ts\") dentro do diretório de trabalho; devolve caminhos relativos ordenados, no máximo 500.",
+      "Searches files by glob pattern (e.g. \"src/**/*.ts\") inside the working directory; it returns sorted relative paths, at most 500.",
     parameters: {
       type: "object",
       properties: {
         pattern: {
           type: "string",
-          description: "Padrão glob relativo ao cwd (ex.: \"src/**/*.ts\"). Padrão absoluto ou com `..` para fora do cwd é recusado.",
+          description: "Glob pattern relative to the cwd (e.g. \"src/**/*.ts\"). An absolute pattern or one with `..` outside the cwd is refused.",
         },
         path: {
           type: "string",
-          description: "Subdiretório relativo ao cwd onde buscar (default: \".\").",
+          description: "Subdirectory relative to the cwd to search (default: \".\").",
         },
         includeIgnored: {
           type: "boolean",
-          description: "Inclui .git, node_modules, .astro, dist, coverage e .worktrees (default: false).",
+          description: "Includes .git, node_modules, .astro, dist, coverage and .worktrees (default: false).",
         },
       },
       required: ["pattern"],
@@ -207,8 +207,8 @@ export const globTool: Tool = {
     risk: "low",
     permission: "read",
     class: "read_common",
-    // Como no `grep`, o walk é síncrono: este teto declara o custo máximo da
-    // chamada (o executor não consegue preemptar `readdirSync`).
+    // As in `grep`, the walk is synchronous: this ceiling declares the maximum cost of the
+    // call (the executor cannot preempt `readdirSync`).
     timeoutMs: 10_000,
     retryable: true,
     idempotent: true,
@@ -223,42 +223,42 @@ export const globTool: Tool = {
       try {
         stats = statSync(root);
       } catch {
-        return failure(`caminho não existe: ${path}`);
+        return failure(`path does not exist: ${path}`);
       }
-      if (!stats.isDirectory()) return failure(`caminho não é um diretório: ${path}`);
+      if (!stats.isDirectory()) return failure(`path is not a directory: ${path}`);
 
       const matcher = new Bun.Glob(pattern);
       const prefix = literalPrefix(pattern);
       const start = prefix.length === 0 ? root : resolve(root, prefix);
-      // Exclusão por default vale para `path` e para o prefixo do padrão: o
-      // `includeIgnored` é o único opt-in (não há exceção silenciosa).
+      // The default exclusion applies to `path` and to the pattern prefix:
+      // `includeIgnored` is the only opt-in (there is no silent exception).
       if (!includeIgnored) {
         const skipped = skippedSegment(relativePosix(ctx.cwd, root)) ?? skippedSegment(relativePosix(root, start));
         if (skipped !== undefined) {
-          return failure(`diretório excluído por padrão: ${skipped}; use includeIgnored: true`);
+          return failure(`directory excluded by default: ${skipped}; use includeIgnored: true`);
         }
       }
-      // Um prefixo literal pode atravessar um link para fora do cwd
-      // (`escape/fora.ts`); o realpath do início precisa continuar dentro da raiz.
+      // A literal prefix can cross a link out of the cwd
+      // (`escape/fora.ts`); the realpath of the start must stay inside the root.
       if (!isWithin(canonicalize(root), canonicalize(start))) {
-        return failure(`caminho fora do diretório de trabalho: ${pattern}`);
+        return failure(`path outside the working directory: ${pattern}`);
       }
 
       const matches = collect(root, start, matcher, includeIgnored)
-        // Caminhos relativos ao cwd: o modelo usa direto em read_file.
+        // Paths relative to the cwd: the model uses them directly in read_file.
         .map((file) => relativePosix(ctx.cwd, join(root, file)))
         .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
       const total = matches.length;
       const { files, truncated } = fitResults(matches, ctx.outputLimitTokens ?? DEFAULT_OUTPUT_LIMIT.maxTokens);
       const notice = truncated
-        ? `resultado truncado: exibindo ${files.length} de ${total} arquivos; refine o padrão ou use "path" para ver o resto`
+        ? `truncated result: showing ${files.length} of ${total} files; refine the pattern or use "path" to see the rest`
         : undefined;
 
       return { output: JSON.stringify({ files, total, truncated, ...(notice === undefined ? {} : { notice }) }) };
     } catch (error) {
       if (error instanceof ToolError) return failureFrom(error);
       const message = error instanceof Error ? error.message : String(error);
-      return failure(`erro no glob: ${message}`);
+      return failure(`error in glob: ${message}`);
     }
   },
 };
