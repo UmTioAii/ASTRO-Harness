@@ -481,7 +481,7 @@ describe("AgentSession.setPermissionMode (#271)", () => {
 });
 
 describe("AgentSession configSummary / savePermissionMode (#273)", () => {
-  test("configSummary reflete a config carregada (sem run = unlimited; só modelos com preço entram no custo)", () => {
+  test("configSummary reflects the loaded config (no run = unlimited; only priced models enter the cost)", () => {
     const { configPath, session, stop } = setup();
     const saved = process.env.ASTRO_PERMISSION_MODE;
     try {
@@ -491,12 +491,12 @@ describe("AgentSession configSummary / savePermissionMode (#273)", () => {
       expect(summary.configPath).toBe(configPath);
       expect(summary.maxSteps).toBe(3); // agent.maxSteps do setup
       expect(summary.permissionMode).toBe("ask");
-      // p/m1 e p/m2 têm price no setup; q/m2 não tem e fica de fora
+      // p/m1 and p/m2 have price in the setup; q/m2 has none and stays out
       expect(summary.costs).toEqual([
         { ref: "p/m1", inputPerM: 1, outputPerM: 1 },
         { ref: "p/m2", inputPerM: 1, outputPerM: 1 },
       ]);
-      expect(summary.budget).toBe("sem budget");
+      expect(summary.budget).toBe("no budget");
       chat.close();
     } finally {
       if (saved === undefined) delete process.env.ASTRO_PERMISSION_MODE;

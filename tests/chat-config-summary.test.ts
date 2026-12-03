@@ -18,7 +18,7 @@ const base = {
 };
 
 describe("configSummaryOf / configLines (#273)", () => {
-  test("resume maxSteps, modo, custos (pricing sobrescreve model.price) e budget", () => {
+  test("summarizes maxSteps, mode, costs (pricing overrides model.price) and budget", () => {
     const config = validateConfig({
       ...base,
       budget: { scope: "day", limitUsd: 5, warnAt: 0.8, onExceed: "ask" },
@@ -28,18 +28,18 @@ describe("configSummaryOf / configLines (#273)", () => {
     expect(summary.configPath).toBe("/cfg/astro.config.json");
     expect(summary.maxSteps).toBe(3);
     expect(summary.permissionMode).toBe("ask");
-    // p/m1 vem do model.price; p/m2 é sobrescrito pelo pricing global; q/m2 não tem preço
+    // p/m1 comes from model.price; p/m2 is overridden by the global pricing; q/m2 has no price
     expect(summary.costs).toEqual([
       { ref: "p/m1", inputPerM: 1, outputPerM: 2 },
       { ref: "p/m2", inputPerM: 2, outputPerM: 3 },
     ]);
-    expect(summary.budget).toBe("day · limite US$ 5.00 · aviso em 80% · ao exceder: ask");
+    expect(summary.budget).toBe("day · limit US$ 5.00 · warning at 80% · when exceeded: ask");
   });
 
-  test("maxSteps declarado aparece no resumo; sem budget exibe 'sem budget'", () => {
+  test("declared maxSteps appears in the summary; without budget shows 'no budget'", () => {
     const summary = configSummaryOf(validateConfig(base), "/cfg/astro.config.json", "bypass");
     expect(summary.maxSteps).toBe(3);
-    expect(summary.budget).toBe("sem budget");
+    expect(summary.budget).toBe("no budget");
     expect(summary.costs).toEqual([{ ref: "p/m1", inputPerM: 1, outputPerM: 2 }]);
     expect(summary.permissionMode).toBe("bypass");
   });
@@ -52,14 +52,14 @@ describe("configSummaryOf / configLines (#273)", () => {
     expect(configLines(summaries[1]!, []).join("\n")).toContain("run.maxTurns: 500\nrun.maxRoundsPerTurn: 3");
   });
 
-  test("configLines monta o texto exibido no REPL e na tela", () => {
+  test("configLines builds the text shown in the REPL and on the screen", () => {
     const summary: ConfigSummary = {
       configPath: "/cfg/astro.config.json",
       maxSteps: 5,
       permissionMode: "ask",
       approvalTimeoutMs: "300000 (default)",
       costs: [{ ref: "p/m1", inputPerM: 1, outputPerM: 2 }],
-      budget: "sem budget",
+      budget: "no budget",
       knobs: [{ key: "run.maxRoundsPerTurn", value: "5" }, { key: "permissions.mode", value: "ask" }],
     };
     expect(configLines(summary, []).join("\n")).toBe(
@@ -67,13 +67,13 @@ describe("configSummaryOf / configLines (#273)", () => {
       + "run.maxRoundsPerTurn: 5\n"
       + "permissions.mode: ask\n"
     + "permissions.approvalTimeoutMs: 300000 (default)\n"
-      + "budget: sem budget\n"
-      + "custos por modelo:\n"
+      + "budget: no budget\n"
+      + "costs per model:\n"
       + "  p/m1: in US$ 1.00/M · out US$ 2.00/M\n"
-      + "pastas confiáveis: nenhuma",
+      + "trusted folders: none",
     );
     const lines = configLines({ ...summary, costs: [] }, ["/a", "/b"]);
-    expect(lines[lines.length - 4]).toBe("custos: nenhum preço declarado");
-    expect(lines.slice(-3).join("\n")).toBe("pastas confiáveis:\n  /a\n  /b");
+    expect(lines[lines.length - 4]).toBe("costs: no declared price");
+    expect(lines.slice(-3).join("\n")).toBe("trusted folders:\n  /a\n  /b");
   });
 });
