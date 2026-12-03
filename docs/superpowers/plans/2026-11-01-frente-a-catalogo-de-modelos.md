@@ -1,48 +1,48 @@
-# Frente A — catálogo de modelos: spec de execução
+# Workstream A — model catalog: execution spec
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development or superpowers:executing-plans to implement task-by-task. Steps use checkbox (`- [ ]`) syntax.
 
-**Goal:** tornar modelo uma entidade listável, com catálogo efetivo derivado de config, perfis globais e env, sem ler valor de credencial.
+**Goal:** make the model a listable entity, with an effective catalog derived from configuration, global profiles and env, without reading any credential value.
 
-**Architecture:** `PROVIDER_CATALOG` deixa de ter OpenAI e Ollama e passa a ter quatro sementes (NVIDIA, Codex, OpenRouter, template OpenAI-compatible). Um módulo novo, `src/model-catalog.ts`, deriva `CatalogModel[]` de `EffectiveConfig` e reaproveita `providerIdentityFor` para atribuir origem. O picker agrupa por provider e o CLI ganha `astro models list`.
+**Architecture:** `PROVIDER_CATALOG` no longer has OpenAI and Ollama and instead has four seeds (NVIDIA, Codex, OpenRouter, OpenAI-compatible template). A new module, `src/model-catalog.ts`, derives `CatalogModel[]` from `EffectiveConfig` and reuses `providerIdentityFor` to assign the source. The picker groups by provider and the CLI gains `astro models list`.
 
-**Tech Stack:** Bun, TypeScript strict, Ink/React (TUI sob demanda), `bun:test`, `ink-testing-library` (devDependency existente).
+**Tech Stack:** Bun, TypeScript strict, Ink/React (TUI on demand), `bun:test`, `ink-testing-library` (existing devDependency).
 
-**Spec:** decisão da frente A do planejamento de 2026-11-01; ADR-0007 (pool), ADR-0011 (escolha), `docs/providers.md`.
+**Spec:** workstream A decision from the 2026-11-01 planning; ADR-0007 (pool), ADR-0011 (choice), `docs/providers.md`.
 
 ## Global Constraints
 
-- Zero dependência de runtime nova (D-02); `ink-testing-library` já está em `package.json:42`.
-- Toda mudança de comportamento começa com teste que falha (RED); `bun test` e `bun run typecheck` verdes antes do PR; o RED vai para o PR.
-- Nenhum valor de credencial é lido, ecoado ou persistido (I-03); só nome de variável.
-- PR alvo de 200 linhas, teto 400; commits `tipo: resumo` com rodapé `Refs #n`. Docs em português; identificadores de código em inglês.
+- Zero new runtime dependencies (D-02); `ink-testing-library` is already in `package.json:42`.
+- Every behavior change starts with a failing test (RED); `bun test` and `bun run typecheck` green before the PR; the RED goes into the PR.
+- No credential value is read, echoed or persisted (I-03); only the variable name.
+- PR target of 200 lines, ceiling 400; commits `type: summary` with footer `Refs #n`. Docs in Portuguese; code identifiers in English.
 
 ## Review Focus
 
-- Mesmo `provider/id` em projeto e perfil global: projeto vence e aparece uma linha só.
-- Prefixo de provider (`openai` vs `openai-work`): identidade é par exato, nunca prefixo.
-- Catálogo vazio: mensagem clara e exit 0, sem crash.
-- Modelo `disabled`: listado com status, nunca escondido.
-- Env com sentinela: valor não aparece em texto nem em JSON.
+- Same `provider/id` in project and global profile: the project wins and only one line appears.
+- Provider prefix (`openai` vs `openai-work`): identity is an exact pair, never a prefix.
+- Empty catalog: clear message and exit 0, no crash.
+- `disabled` model: listed with status, never hidden.
+- Env with sentinel: the value appears neither in text nor in JSON.
 
 ## File Structure
 
-- `src/provider/catalog.ts` — sementes do wizard.
-- `src/model-catalog.ts` (novo) — entidade, derivação e formatação.
-- `src/cli.ts` — comando `astro models list`.
-- `src/tui/models.ts` e `src/tui/model-picker.tsx` — agrupamento e render por provider.
-- Tests: `provider-catalog`, `provider-wizard`, `model-catalog` (novo), `models-cli` (novo), `tui-models` (novo), `model-picker` (novo), `cli-help`.
+- `src/provider/catalog.ts` — wizard seeds.
+- `src/model-catalog.ts` (new) — entity, derivation and formatting.
+- `src/cli.ts` — `astro models list` command.
+- `src/tui/models.ts` and `src/tui/model-picker.tsx` — grouping and render by provider.
+- Tests: `provider-catalog`, `provider-wizard`, `model-catalog` (new), `models-cli` (new), `tui-models` (new), `model-picker` (new), `cli-help`.
 
-## Task 1: sementes do catálogo
+## Task 1: catalog seeds
 
 **Files:**
 - Modify: `src/provider/catalog.ts:16-64`
 - Test: `tests/provider-catalog.test.ts`, `tests/provider-wizard.test.ts`
 
 **Interfaces:**
-- Produces: `PROVIDER_CATALOG` com chaves exatas `["nvidia", "codex", "openrouter", "openai-compatible"]`; `openai-compatible` sem `baseUrl`, sem `credentialRef` e com `models: []`.
+- Produces: `PROVIDER_CATALOG` with exact keys `["nvidia", "codex", "openrouter", "openai-compatible"]`; `openai-compatible` without `baseUrl`, without `credentialRef` and with `models: []`.
 
-- [ ] **Step 1: escrever o teste que falha**
+- [ ] **Step 1: write the failing test**
 
 ```ts
 test("catálogo tem as quatro entradas esperadas", () => {
@@ -56,12 +56,12 @@ test("template openai-compatible não fixa endpoint nem chave", () => {
 });
 ```
 
-- [ ] **Step 2: rodar e ver falhar** — `bun test tests/provider-catalog.test.ts` → FAIL na lista de chaves.
-- [ ] **Step 3: implementar** — remover `openai` e `ollama`; manter `nvidia`, `codex`, `openrouter`; adicionar `openai-compatible` com `quotaDomain: "openai-compatible"`. No teste de perfil válido, iterar só entradas com `models.length > 0`. No wizard, trocar o caso `openai` por `nvidia` (`fakeIO(["nvidia", "NVIDIA Work", "", "", "", "S", "S"])`, baseUrl `https://integrate.api.nvidia.com/v1`, quotaDomain `nvidia`).
-- [ ] **Step 4: rodar e ver passar** — `bun test tests/provider-catalog.test.ts tests/provider-wizard.test.ts` → PASS.
+- [ ] **Step 2: run and watch it fail** — `bun test tests/provider-catalog.test.ts` → FAIL on the key list.
+- [ ] **Step 3: implement** — remove `openai` and `ollama`; keep `nvidia`, `codex`, `openrouter`; add `openai-compatible` with `quotaDomain: "openai-compatible"`. In the valid-profile test, iterate only entries with `models.length > 0`. In the wizard, replace the `openai` case with `nvidia` (`fakeIO(["nvidia", "NVIDIA Work", "", "", "", "S", "S"])`, baseUrl `https://integrate.api.nvidia.com/v1`, quotaDomain `nvidia`).
+- [ ] **Step 4: run and watch it pass** — `bun test tests/provider-catalog.test.ts tests/provider-wizard.test.ts` → PASS.
 - [ ] **Step 5: commit** — `git commit -m "feat: seed model catalog with initial providers"`.
 
-## Task 2: entidade do modelo
+## Task 2: model entity
 
 **Files:**
 - Create: `src/model-catalog.ts`
@@ -71,7 +71,7 @@ test("template openai-compatible não fixa endpoint nem chave", () => {
 - Consumes: `EffectiveConfig`, `providerIdentityFor` (`src/provider/profiles.ts:259-277`), `ModelConfig`/`ModelStatus`/`PriceConfig` (`src/config.ts:57-79`).
 - Produces: `CatalogModel { ref, provider, id, tags, context, status, source, price? }`; `buildModelCatalog(effective): CatalogModel[]`; `formatModelCatalog(models): string`.
 
-- [ ] **Step 1: escrever os testes que falham** — `tests/model-catalog.test.ts` com config de projeto, store global e `envProfile`, cobrindo:
+- [ ] **Step 1: write the failing tests** — `tests/model-catalog.test.ts` with project config, global store and `envProfile`, covering:
 
 ```ts
 test("origem project/global/env", ...);            // proj/p1 → "project"; glob/g1 → "global"; env/e1 → "env"
@@ -81,23 +81,23 @@ test("disabled aparece com status", ...);
 test("formatação não ecoa valor de ambiente", ...); // env KEY="sentinel-xyz"; output sem "sentinel-xyz"
 ```
 
-- [ ] **Step 2: rodar e ver falhar** — `bun test tests/model-catalog.test.ts` → FAIL por módulo ausente.
-- [ ] **Step 3: implementar** — `ref = `${provider}/${id}``; `source = providerIdentityFor(effective, provider).providerSource`; `status = model.status ?? "active"`; `price = config.pricing?.[ref] ?? model.price`; dedup com `Map` como guarda (a lista de `config.models` já vem deduplicada por `mergeModels`, com projeto vencendo); ordenar por `provider` e `id` com comparação exata de string. `formatModelCatalog` devolve `"nenhum modelo"` para lista vazia e uma linha por modelo: `ref · source · status · tags · contexto · preço`.
-- [ ] **Step 4: rodar e ver passar** — `bun test tests/model-catalog.test.ts` → PASS.
+- [ ] **Step 2: run and watch it fail** — `bun test tests/model-catalog.test.ts` → FAIL due to missing module.
+- [ ] **Step 3: implement** — `ref = `${provider}/${id}``; `source = providerIdentityFor(effective, provider).providerSource`; `status = model.status ?? "active"`; `price = config.pricing?.[ref] ?? model.price`; dedup with `Map` as the guard (the `config.models` list already comes deduplicated by `mergeModels`, with the project winning); sort by `provider` and `id` with exact string comparison. `formatModelCatalog` returns `"nenhum modelo"` for an empty list and one line per model: `ref · source · status · tags · contexto · preço`.
+- [ ] **Step 4: run and watch it pass** — `bun test tests/model-catalog.test.ts` → PASS.
 - [ ] **Step 5: commit** — `git commit -m "feat: derive model catalog from effective config"`.
 
-## Task 3: comando `astro models list`
+## Task 3: the `astro models list` command
 
 **Files:**
 - Modify: `src/cli.ts` (USAGE ~93, `ParsedCommand` ~231, `parseArgs` ~278, dispatch)
 - Modify: `src/model-catalog.ts` (`formatSeedList`)
-- Test: `tests/models-cli.test.ts` (novo), `tests/cli-help.test.ts`
+- Test: `tests/models-cli.test.ts` (new), `tests/cli-help.test.ts`
 
 **Interfaces:**
 - Consumes: `buildModelCatalog`, `formatModelCatalog`, `formatSeedList`, `loadEffectiveConfig`.
 - Produces: `astro models list [--config <path>] [--seeds] [--json]`.
 
-- [ ] **Step 1: escrever os testes que falham**
+- [ ] **Step 1: write the failing tests**
 
 ```ts
 test("models list imprime modelos e não ecoa segredo", async () => {
@@ -109,42 +109,42 @@ test("models list imprime modelos e não ecoa segredo", async () => {
 test("models list --seeds lista as quatro sementes", ...);
 ```
 
-Em `tests/cli-help.test.ts`, adicionar `expect(out).toContain("astro models")`.
+In `tests/cli-help.test.ts`, add `expect(out).toContain("astro models")`.
 
-- [ ] **Step 2: rodar e ver falhar** — `bun test tests/models-cli.test.ts tests/cli-help.test.ts` → FAIL.
-- [ ] **Step 3: implementar** — adicionar comando ao USAGE e ao union; `--seeds` acrescenta `formatSeedList(PROVIDER_CATALOG)`; `--json` imprime `JSON.stringify(models, null, 2)`; lista vazia imprime `formatModelCatalog([])` e retorna 0.
-- [ ] **Step 4: rodar e ver passar** — mesmos testes → PASS.
+- [ ] **Step 2: run and watch it fail** — `bun test tests/models-cli.test.ts tests/cli-help.test.ts` → FAIL.
+- [ ] **Step 3: implement** — add the command to USAGE and to the union; `--seeds` adds `formatSeedList(PROVIDER_CATALOG)`; `--json` prints `JSON.stringify(models, null, 2)`; an empty list prints `formatModelCatalog([])` and returns 0.
+- [ ] **Step 4: run and watch it pass** — same tests → PASS.
 - [ ] **Step 5: commit** — `git commit -m "feat: add astro models list"`.
 
-## Task 4: agrupamento no picker
+## Task 4: grouping in the picker
 
 **Files:**
 - Modify: `src/tui/models.ts`, `src/tui/model-picker.tsx:71-82`
-- Test: `tests/tui-models.test.ts` (novo), `tests/model-picker.test.tsx` (novo)
+- Test: `tests/tui-models.test.ts` (new), `tests/model-picker.test.tsx` (new)
 
 **Interfaces:**
-- Produces: `ModelGroup { provider, models }`; `groupModels(models): ModelGroup[]` (providers ordenados, ordem interna preservada).
+- Produces: `ModelGroup { provider, models }`; `groupModels(models): ModelGroup[]` (providers sorted, internal order preserved).
 - Consumes: `ModelOption`, `filterModels`, `orderModels`.
 
-- [ ] **Step 1: escrever os testes que falham** — `groupModels` com dois providers e ordem interna; lista vazia → `[]`; render com `ink-testing-library` mostrando `nvidia · 1` como cabeçalho.
-- [ ] **Step 2: rodar e ver falhar** — `bun test tests/tui-models.test.ts tests/model-picker.test.tsx` → FAIL.
-- [ ] **Step 3: implementar** — agrupar por `provider`, ordenar cabeçalhos, renderizar `<Text bold>{provider} · {n}</Text>` antes do grupo mantendo o índice de seleção por `ref`. Coordenar com T2 (#63) para não conflitar em `model-picker.tsx`.
-- [ ] **Step 4: rodar e ver passar** — `bun test tests/tui-models.test.ts tests/model-picker.test.tsx tests/tui-last-model.test.ts` → PASS.
+- [ ] **Step 1: write the failing tests** — `groupModels` with two providers and internal order; empty list → `[]`; render with `ink-testing-library` showing `nvidia · 1` as the header.
+- [ ] **Step 2: run and watch it fail** — `bun test tests/tui-models.test.ts tests/model-picker.test.tsx` → FAIL.
+- [ ] **Step 3: implement** — group by `provider`, sort headers, render `<Text bold>{provider} · {n}</Text>` before the group while keeping the selection index by `ref`. Coordinate with T2 (#63) to avoid conflicting in `model-picker.tsx`.
+- [ ] **Step 4: run and watch it pass** — `bun test tests/tui-models.test.ts tests/model-picker.test.tsx tests/tui-last-model.test.ts` → PASS.
 - [ ] **Step 5: commit** — `git commit -m "feat: group model picker by provider"`.
 
-## Task 5: documentação
+## Task 5: documentation
 
 **Files:**
-- Modify: `docs/providers.md` (tabela de seeds e comandos), `docs/INDEX.md` (linha de `docs/superpowers/plans/`)
+- Modify: `docs/providers.md` (seeds table and commands), `docs/INDEX.md` (the `docs/superpowers/plans/` line)
 
-- [ ] **Step 1: atualizar** — tabela de seeds com NVIDIA, Codex, OpenRouter e OpenAI-compatible; remover OpenAI/Ollama; documentar `astro models list [--seeds] [--json]`; registrar que a descoberta `GET /models` é entrega separada.
-- [ ] **Step 2: verificar** — `bun test tests/cli-help.test.ts` → PASS.
+- [ ] **Step 1: update** — seeds table with NVIDIA, Codex, OpenRouter and OpenAI-compatible; remove OpenAI/Ollama; document `astro models list [--seeds] [--json]`; record that `GET /models` discovery is a separate deliverable.
+- [ ] **Step 2: verify** — `bun test tests/cli-help.test.ts` → PASS.
 - [ ] **Step 3: commit** — `git commit -m "docs: document model catalog seeds and command"`.
 
-## Critério de pronto
+## Done criteria
 
-- `astro models list` lista modelos de projeto, perfil global e env, com origem, sem ler credencial.
-- `astro models list --seeds` lista exatamente as quatro sementes; OpenAI e Ollama não aparecem como seed.
-- Picker agrupa por provider e mantém filtro, favoritos, recentes e seleção.
-- `bun test` e `bun run typecheck` verdes; `tests/model-choice*.test.ts` inalterados e verdes.
-- Nenhum valor de credencial em stdout, JSON, log ou erro (teste com sentinela); descoberta `GET /models`, cofre (frente B) e design system (frente C) fora deste spec.
+- `astro models list` lists project, global profile and env models, with source, without reading any credential.
+- `astro models list --seeds` lists exactly the four seeds; OpenAI and Ollama do not appear as a seed.
+- The picker groups by provider and keeps filter, favorites, recents and selection.
+- `bun test` and `bun run typecheck` green; `tests/model-choice*.test.ts` unchanged and green.
+- No credential value in stdout, JSON, log or error (sentinel test); `GET /models` discovery, vault (workstream B) and design system (workstream C) are outside this spec.
