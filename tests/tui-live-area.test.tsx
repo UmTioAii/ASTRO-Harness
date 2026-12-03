@@ -8,6 +8,7 @@ import type { ChatSession } from "../src/chat/repl";
 import type { TurnEvent } from "../src/chat/turn-events";
 import { TuiApp } from "../src/tui/app";
 import { renderTimeline, renderTimelineZones, type TimelineView } from "../src/tui/timeline";
+import { composerChromeRows, composerHint } from "../src/tui/composer";
 import { capLiveLines, displayWidth, estimateRows, frameOverflowsViewport, frameRows, liveAreaBudget, wrapToRows, approvalRows, COMPOSER_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS } from "../src/tui/viewport";
 import { TurnGate, waitFor } from "./helpers/wait";
 
@@ -522,3 +523,18 @@ test("when the dynamic chrome alone fills the viewport the live zone is dropped 
     instance.unmount();
   }
 }, 30_000);
+
+test("composerChromeRows prices the cursor, the suggestion prefix and the wrapped hint (#784)", () => {
+  const width = 40;
+  const boxWidth = width - 4; // borders + paddingX
+  // One input row + one hint row, on top of the fixed box chrome (margin + two borders).
+  const base = COMPOSER_ROWS - 2 + 1 + estimateRows(composerHint(false), width);
+  // The last input row fills the box minus the `❯ ` mark; the inverse cursor adds one column and wraps it.
+  const full = "a".repeat(boxWidth - 3);
+  expect(composerChromeRows(full, false, [], { start: 0, end: 0 }, width)).toBe(base + 1);
+  // A suggestion whose bare text fits still wraps once the two-column prefix is drawn.
+  const near = "s".repeat(width - 1);
+  expect(composerChromeRows("", false, [near], { start: 0, end: 1 }, width)).toBe(base + 2);
+  // The busy hint is longer than the idle one and wraps at 40 columns.
+  expect(estimateRows(composerHint(true), width)).toBeGreaterThan(estimateRows(composerHint(false), width));
+});

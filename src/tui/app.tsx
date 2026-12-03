@@ -377,7 +377,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
     statusLines: estimateRows(statusText, width),
     toastLines: toasts.reduce((total, toast) => total + estimateRows(toastLine(toast), width), 0),
     extraLines: (turn.queued > 0 ? estimateRows(`fila: ${turn.queued} na fila (enviada ao fim do turno)`, width) : 0)
-      + (hiddenEntries > 0 ? 1 : 0)
+      + (hiddenEntries > 0 ? estimateRows(`… ${hiddenEntries} mensagens anteriores`, width) : 0)
       + (banner === undefined ? 0 : estimateRows(banner, width)),
   });
   return (
@@ -401,7 +401,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
       {turn.queued > 0 ? <Text color={colors.warning}>{`fila: ${turn.queued} na fila (enviada ao fim do turno)`}</Text> : null}
       {banner === undefined ? null : (
         // Persistent alert banner (#270, #714): the risk stays visible while bypass is on.
-        <Text color={modeColor(mode, colors)}>{modeBanner(mode)}</Text>
+        <Text color={modeColor(mode, colors)}>{banner}</Text>
       )}
       <Composer
         colors={colors}

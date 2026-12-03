@@ -21,13 +21,18 @@ export function composerHint(busy: boolean): string {
 export function composerChromeRows(input: string, busy: boolean, suggestions: readonly string[], win: { start: number; end: number }, width: number): number {
   const boxWidth = Math.max(1, width - 4);
   const inputLines = input.split("\n");
-  const inputRows = inputLines.reduce((total, line, index) => total + estimateRows(line, Math.max(1, boxWidth - (index === 0 ? 3 : 2))), 0);
+  const inputRows = inputLines.reduce((total, line, index) => {
+    // The `❯ ` mark costs three columns on the first row; the inverse cursor adds one more on the last.
+    const reserve = (index === 0 ? 3 : 2) + (index === inputLines.length - 1 ? 1 : 0);
+    return total + estimateRows(line, Math.max(1, boxWidth - reserve));
+  }, 0);
   const hintRows = estimateRows(composerHint(busy), width);
   let rows = COMPOSER_ROWS - 2 + inputRows + hintRows;
   if (win.start > 0) rows += 1;
   for (const item of suggestions.slice(win.start, win.end)) {
     const description = commandDescription(item);
-    rows += estimateRows(`${item}${description === undefined ? "" : `  ${description}`}`, width);
+    // The component draws a two-column prefix (`"> "` or `"  "`) before the item.
+    rows += estimateRows(`${item}${description === undefined ? "" : `  ${description}`}`, Math.max(1, width - 2));
   }
   if (win.end < suggestions.length) rows += 1;
   return rows;
