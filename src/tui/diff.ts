@@ -60,11 +60,11 @@ export function diffStats(lines: readonly DiffLine[]): DiffStats {
   return { adds, removes };
 }
 
-/** Cor da linha no viewer: add verde, remove na cor de erro do tema, hunk no accent, resto sem cor (vai dim). */
+/** Cor da linha no viewer: add no success do tema (F5), remove na cor de erro, hunk no accent, resto sem cor (vai dim). */
 export function diffLineColor(line: DiffLine, colors: ThemeColors): string | undefined {
   switch (line.type) {
     case "add":
-      return "green";
+      return colors.success;
     case "remove":
       return colors.error;
     case "hunk":
