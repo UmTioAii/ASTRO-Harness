@@ -36,7 +36,7 @@ interface Location {
 }
 
 describe("lsp tool (F4-4)", () => {
-  test("manifesto correto", () => {
+  test("correct manifest", () => {
     expect(lspTool.manifest.name).toBe("lsp");
     expect(lspTool.manifest.risk).toBe("low");
     expect(lspTool.manifest.permission).toBe("read");
@@ -53,7 +53,7 @@ describe("lsp tool (F4-4)", () => {
     expect(params.required).toContain("column");
   });
 
-  test("definition: navega para definição de função em outro arquivo", async () => {
+  test("definition: navigates to the definition of a function in another file", async () => {
     const cwd = setupWorkspace();
     // `add` usado no import de main.ts: linha 1, coluna 10
     const result = await lspTool.execute(
@@ -68,7 +68,7 @@ describe("lsp tool (F4-4)", () => {
     expect(target!.file).toContain(cwd);
   });
 
-  test("definition: uso no corpo do código também resolve", async () => {
+  test("definition: usage inside the code body also resolves", async () => {
     const cwd = setupWorkspace();
     // `add(` na linha 3, coluna 10
     const result = await lspTool.execute(
@@ -80,7 +80,7 @@ describe("lsp tool (F4-4)", () => {
     expect(locations.some((l) => l.file.endsWith("utils.ts"))).toBe(true);
   });
 
-  test("references: encontra referências da função declarada", async () => {
+  test("references: finds the references of the declared function", async () => {
     const cwd = setupWorkspace();
     // declaração de `add` em utils.ts: linha 1, coluna 17
     const result = await lspTool.execute(
@@ -94,7 +94,7 @@ describe("lsp tool (F4-4)", () => {
     expect(locations.some((l) => l.file.endsWith("main.ts"))).toBe(true);
   });
 
-  test("hover: devolve informações de tipo em markdown", async () => {
+  test("hover: returns type information", async () => {
     const cwd = setupWorkspace();
     const result = await lspTool.execute(
       { command: "hover", file: "utils.ts", line: 1, column: 17 },
@@ -105,7 +105,7 @@ describe("lsp tool (F4-4)", () => {
     expect(result.output.toLowerCase()).toContain("function");
   });
 
-  test("hover redige segredo no doc/type antes de devolver (I-03)", async () => {
+  test("hover redacts the secret in the doc/type before returning (I-03)", async () => {
     const secret = ["s", "k", "-", "proj", "lspHover987654321"].join("");
     const cwd = mkdtempSync(join(tmpdir(), "astro-lsp-redact-"));
     writeFileSync(join(cwd, "utils.ts"), `/** token ${secret} */\nexport function add(a: number, b: number): number {\n  return a + b;\n}\n`);
@@ -118,7 +118,7 @@ describe("lsp tool (F4-4)", () => {
     expect(result.output).toContain("[REDACTED]");
   });
 
-  test("hover em posição vazia → resultado vazio claro", async () => {
+  test("hover on an empty position → clear empty result", async () => {
     const cwd = setupWorkspace();
     // linha 2, coluna 3: `return a + b;` — hover em espaço em branco/keyword
     const result = await lspTool.execute(
@@ -129,7 +129,7 @@ describe("lsp tool (F4-4)", () => {
     expect(result.isError).toBeFalsy();
   });
 
-  test("comando inválido → erro claro", async () => {
+  test("invalid command → clear error", async () => {
     const cwd = setupWorkspace();
     const result = await lspTool.execute(
       { command: "rename", file: "utils.ts", line: 1, column: 17 } as never,
@@ -139,14 +139,14 @@ describe("lsp tool (F4-4)", () => {
     expect(result.output).toContain("command");
   });
 
-  test("arquivo inexistente → erro claro", async () => {
+  test("missing file → clear error", async () => {
     const cwd = setupWorkspace();
     const result = await lspTool.execute(
       { command: "definition", file: "ghost.ts", line: 1, column: 1 },
       ctx(cwd),
     );
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("não existe");
+    expect(result.output).toContain("does not exist");
   });
 
   test("a path outside the cwd is an error (I-11)", async () => {
