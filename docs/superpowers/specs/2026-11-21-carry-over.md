@@ -1,36 +1,36 @@
-# P6 — Carry-over verificado
+# P6 — Verified carry-over
 
-> Objetivo: fechar os quatro gaps de segurança e CI que a auditoria confirmou e que não pertencem a nenhuma fase de produto.
+> Objective: close the four security and CI gaps that the audit confirmed and that do not belong to any product phase.
 
 - Status: draft (alpha.5, phase P6)
 - Date: 2026-11-21
-- ADR: nenhum novo; aplica I-03, I-04 e D-02
+- ADR: no new one; applies I-03, I-04 and D-02
 - Depends on: S7 (#604)
 - Owner files: `src/vault.ts`, `src/sanitize-external.ts`, `.github/workflows/`
 
-## 1. Itens
+## 1. Items
 
-| Item | Problema | Correção | Aceite |
+| Item | Problem | Fix | Acceptance |
 |---|---|---|---|
-| Lock do cofre | `src/vault.ts` faz read-modify-write sem lock; dois processos podem perder uma chave | usar `withFileLock` (já usado em `audit`, `ledger` e `agent-lock`) em toda escrita do cofre | dois processos gravando em paralelo preservam as duas chaves; teste com dois writers |
-| Redação por espaço | `src/sanitize-external.ts:54` redige o valor só até o primeiro espaço, deixando o resto visível | redigir o valor inteiro, com teste de valor com espaço e de valor com quebra de linha | nenhum fragmento do valor sobrevive à sanitização |
-| `powershell` pelo PATH | `src/vault.ts:76` resolve `powershell` pelo PATH, permitindo sequestro por binário plantado | resolver por caminho absoluto do sistema ou recusar quando não encontrado | um `powershell.exe` no `cwd` não é executado |
-| CI incompleto | workflow não roda em tag nem executa `bun audit` | job para tag de release e passo `bun audit` bloqueante | push de tag executa a suíte; vulnerabilidade conhecida reprova o CI |
+| Vault lock | `src/vault.ts` does read-modify-write without a lock; two processes can lose a key | use `withFileLock` (already used in `audit`, `ledger` and `agent-lock`) on every vault write | two processes writing in parallel preserve both keys; test with two writers |
+| Whitespace redaction | `src/sanitize-external.ts:54` redacts the value only up to the first space, leaving the rest visible | redact the whole value, with a test for a value with a space and one with a line break | no fragment of the value survives sanitization |
+| `powershell` via PATH | `src/vault.ts:76` resolves `powershell` via PATH, allowing hijack by a planted binary | resolve by absolute system path or refuse when not found | a `powershell.exe` in the `cwd` is not executed |
+| Incomplete CI | workflow does not run on tag and does not run `bun audit` | job for the release tag and a blocking `bun audit` step | tag push runs the suite; a known vulnerability fails the CI |
 
-## 2. Regras
+## 2. Rules
 
-- Cada item entra com teste RED próprio; nenhum é corrigido "de passagem".
-- Nenhuma correção pode gravar segredo em log, audit ou mensagem de erro (I-03).
-- O lock novo não pode transformar uma falha de escrita em perda silenciosa: erro sobe
-  classificado.
+- Each item enters with its own RED test; none is fixed "in passing".
+- No fix may write a secret to a log, audit or error message (I-03).
+- The new lock cannot turn a write failure into a silent loss: the error surfaces,
+  classified.
 
-## 3. Aceite da fase
+## 3. Phase acceptance
 
-- [ ] Os quatro itens têm teste que falha antes e passa depois.
-- [ ] `bun test` e `bun run typecheck` verdes nos dois SOs.
-- [ ] CI executa em tag e `bun audit` reprova vulnerabilidade conhecida.
-- [ ] `docs/security-threat-matrix.md` atualizado se algum vetor mudar de status.
+- [ ] The four items have a test that fails before and passes after.
+- [ ] `bun test` and `bun run typecheck` green on both OSes.
+- [ ] CI runs on tag and `bun audit` fails on a known vulnerability.
+- [ ] `docs/security-threat-matrix.md` updated if any vector changes status.
 
-## 4. Fora de escopo
+## 4. Out of scope
 
-Novos vetores de ataque, revisão completa do cofre, dependências de runtime.
+New attack vectors, full vault review, runtime dependencies.
