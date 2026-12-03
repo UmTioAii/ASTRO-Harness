@@ -279,6 +279,114 @@ describe("centralized persistence filter (#773, spec §5/§6)", () => {
   });
 });
 
+describe("persisted subagent field shape validation (#773 fix round, spec §5 fail-closed)", () => {
+  // A model-emitted `subagent` call with malformed arguments is appended to the
+  // assistant message before schema validation and survives as `invalid_request`,
+  // so the persistence filter itself must drop any allowlisted key whose value
+  // does not match its closed shape (object, array, wrong type, overlong or
+  // free-text string). RED: the verbatim allowlist keeps all of these.
+  const SHAPE_CANARY = "CANARY-SHAPE-773";
+
+  test("call arguments: malformed shapes under allowlisted keys are dropped, well-formed survive", async () => {
+    const { filterSubagentCallArguments } = await import("../src/subagents/persistence");
+    const malformed: Record<string, unknown> = {
+      action: SHAPE_CANARY, // free text, not a closed action
+      sessionID: { note: SHAPE_CANARY }, // nested object
+      agent: [SHAPE_CANARY], // array
+      generation: SHAPE_CANARY, // string, not an integer
+      background: SHAPE_CANARY, // string, not a boolean
+      timeoutMs: { ms: SHAPE_CANARY }, // object
+      promptHash: SHAPE_CANARY, // not a 64-char hex hash
+    };
+    const filtered = JSON.parse(filterSubagentCallArguments(JSON.stringify(malformed))) as Record<string, unknown>;
+    expect(filtered).toEqual({});
+    for (const key of Object.keys(malformed)) expect(filtered).not.toHaveProperty(key);
+    // Overlong (>64) and empty IDs, and non-integer numbers, are malformed too.
+    expect(JSON.parse(filterSubagentCallArguments(JSON.stringify({ sessionID: "x".repeat(65) })))).toEqual({});
+    expect(JSON.parse(filterSubagentCallArguments(JSON.stringify({ agent: "" })))).toEqual({});
+    expect(JSON.parse(filterSubagentCallArguments(JSON.stringify({ generation: 1.5 })))).toEqual({});
+    expect(JSON.parse(filterSubagentCallArguments(JSON.stringify({ timeoutMs: "5000" })))).toEqual({});
+    // Mixed payload: malformed keys dropped, well-formed kept, prompt hashed.
+    const mixed = JSON.parse(filterSubagentCallArguments(JSON.stringify({
+      sessionID: { note: SHAPE_CANARY },
+      agent: "coder",
+      generation: "2",
+      background: true,
+      prompt: CANARY_PROMPT,
+    }))) as Record<string, unknown>;
+    expect(mixed).toEqual({ agent: "coder", background: true, promptHash: sha256(CANARY_PROMPT) });
+    // Well-formed values survive byte-identical and re-filtering is a fixed point.
+    const wellFormed = { action: "wait", sessionID: "sub-1", generation: 2, timeoutMs: 1000, background: false, promptHash: sha256("p"), agent: "coder" };
+    const once = filterSubagentCallArguments(JSON.stringify(wellFormed));
+    expect(JSON.parse(once)).toEqual(wellFormed);
+    expect(filterSubagentCallArguments(once)).toBe(once);
+  });
+
+  test("results: malformed shapes under allowlisted keys are dropped, well-formed survive", async () => {
+    const { filterSubagentResultJson } = await import("../src/subagents/persistence");
+    const malformed: Record<string, unknown> = {
+      isError: SHAPE_CANARY, // not a boolean
+      code: { c: SHAPE_CANARY }, // object, not a closed code
+      sessionID: { note: SHAPE_CANARY }, // object
+      generation: [SHAPE_CANARY], // array
+      status: SHAPE_CANARY, // free text, not a closed status
+      truncated: "yes", // not a boolean
+      queuedFollowUpDropped: { drop: SHAPE_CANARY }, // object
+    };
+    const filtered = JSON.parse(filterSubagentResultJson(JSON.stringify(malformed))) as Record<string, unknown>;
+    expect(filtered).toEqual({});
+    for (const key of Object.keys(malformed)) expect(filtered).not.toHaveProperty(key);
+    // Free text in closed-union fields, overlong IDs and non-integer generations drop.
+    expect(JSON.parse(filterSubagentResultJson(JSON.stringify({ code: SHAPE_CANARY })))).toEqual({});
+    expect(JSON.parse(filterSubagentResultJson(JSON.stringify({ status: SHAPE_CANARY })))).toEqual({});
+    expect(JSON.parse(filterSubagentResultJson(JSON.stringify({ sessionID: "x".repeat(65) })))).toEqual({});
+    expect(JSON.parse(filterSubagentResultJson(JSON.stringify({ generation: "1" })))).toEqual({});
+    // Well-formed results survive byte-identical and re-filtering is a fixed point.
+    const wellFormed = { isError: false, sessionID: "sub-1", generation: 1, status: "completed", truncated: false, queuedFollowUpDropped: true };
+    const once = filterSubagentResultJson(JSON.stringify(wellFormed));
+    expect(JSON.parse(once)).toEqual(wellFormed);
+    expect(filterSubagentResultJson(once)).toBe(once);
+    const failure = { isError: true, code: "child_failed", sessionID: "sub-1", generation: 2, status: "failed", truncated: false };
+    expect(JSON.parse(filterSubagentResultJson(JSON.stringify(failure)))).toEqual(failure);
+    // The code-only failure envelope is itself a fixed point.
+    const safe = filterSubagentResultJson("not-json");
+    expect(filterSubagentResultJson(safe)).toBe(safe);
+  });
+
+  test("filterSubagentMessages drops malformed subagent fields end-to-end and fails closed on an unclosed envelope", async () => {
+    const { filterSubagentMessages } = await import("../src/subagents/persistence");
+    const messages: ChatMessage[] = [
+      {
+        role: "assistant",
+        content: "",
+        toolCalls: [
+          { id: "c1", name: "subagent", arguments: JSON.stringify({ sessionID: { note: SHAPE_CANARY }, agent: [SHAPE_CANARY], background: true, generation: 1, prompt: CANARY_PROMPT }) },
+        ],
+      },
+      { role: "tool", content: JSON.stringify({ isError: false, code: { c: SHAPE_CANARY }, sessionID: "sub-1", generation: 1, status: SHAPE_CANARY, truncated: false, output: SHAPE_CANARY }), toolCallId: "c1" },
+      {
+        role: "user",
+        content: `wake <background-result>${JSON.stringify({ sessionID: [SHAPE_CANARY], generation: 1, status: "completed", truncated: false })}</background-result> tail <background-result>${JSON.stringify({ sessionID: SHAPE_CANARY })}`,
+      },
+    ];
+    const filtered = filterSubagentMessages(messages);
+    const json = JSON.stringify(filtered);
+    expect(json).not.toContain(SHAPE_CANARY);
+    expect(json).toContain("sub-1");
+    expect(json).toContain(sha256(CANARY_PROMPT));
+    const call = JSON.parse(filtered[0]!.toolCalls![0]!.arguments) as Record<string, unknown>;
+    expect(call).toEqual({ background: true, generation: 1, promptHash: sha256(CANARY_PROMPT) });
+    const result = JSON.parse(filtered[1]!.content) as Record<string, unknown>;
+    expect(result).toEqual({ isError: false, sessionID: "sub-1", generation: 1, truncated: false });
+    // A closed envelope keeps its well-formed fields; an unclosed one fails closed
+    // to the stable code-only envelope instead of persisting raw content.
+    const wake = filtered[2]!.content;
+    const inners = [...wake.matchAll(/<background-result>([\s\S]*?)<\/background-result>/g)].map((m) => JSON.parse(m[1]) as Record<string, unknown>);
+    expect(inners[0]).toEqual({ generation: 1, status: "completed", truncated: false });
+    expect(inners[1]).toEqual({ isError: true, code: "child_failed", status: "failed", truncated: false });
+  });
+});
+
 describe("handoffState of a live epoch (#773, spec §5)", () => {
   const runtimeWith = (
     openGeneration: (request: OpenGenerationRequest) => Promise<ChildGeneration>,
