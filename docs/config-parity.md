@@ -39,12 +39,12 @@ The layers and merge rules come from ADR-0029; this section applies the cut to t
 
 | Setting | Persisted in | CLI | TUI | REPL | Class / why |
 |---|---|---|---|---|---|
-| providers and models | layers 2-3 | reads | reads + guided CRUD (provider/profile) | reads + guided CRUD (provider/profile) | shared: run contract |
-| pricing, quota, paths, MCP, plugins | layers 2-3 | reads | reads | reads | shared; editing only in the file. `quota` and `team.agentQuotas` are only enforced in the `control` preset (#617); in `default` they stay declared and ignored, with a warning at load |
+| providers and models | layers 2–3 | reads | reads + guided CRUD (provider/profile) | reads + guided CRUD (provider/profile) | shared: run contract |
+| pricing, quota, paths, MCP, plugins | layers 2–3 | reads | reads | reads | shared; editing only in the file. `quota` and `team.agentQuotas` are only enforced in the `control` preset (#617); in `default` they stay declared and ignored, with a warning at load |
 | `webSearch` (`provider`, `apiKeyEnv`, `baseUrl`, `fallback[]`) | layers 2-3 | reads | reads | reads | shared: run contract. Each `fallback[]` entry may declare its own `baseUrl` (same URL rules as the primary), and `custom` enters the chain only with one (#604) |
 | active provider | `activeProfileId` (legacy store today; `config.json` after #459/#492) | ephemeral `--provider` | screen; global profile only | `/provider use`; global only | shared; CLI-flag-only |
 | turn model | `agent.model`/`modelPool` (layers 2-3) | no flag | `/model` at runtime; `lastModel` only counts without a declared `agent.model` (#497) | config only; `/model` at runtime | shared; TUI-only memory |
-| `permissions.mode` | layer 3 | ephemeral `--permission-mode`/env | `/config` writes; `/mode` at runtime | `/config <key> <value>` writes; `/mode` at runtime | shared; TUI+REPL persistence (#558) |
+| `permissions.mode` | layer 3 | ephemeral `--permission-mode`/env | `/config` writes; `/mode` at runtime | `/config <chave> <valor>` writes (key/value); `/mode` at runtime | shared; TUI+REPL persistence (#558) |
 | Editable knobs (`preset`, `run.maxTurns`, `run.maxRoundsPerTurn`, `budget.*`, `team.*BudgetUsd`, `permissions.mode`, `shell.default`) | project layer | reads | `/config` screen (`e`) and `/config key value` write | `/config key value` writes | Closed `EDITABLE_CONFIG_KEYS` whitelist; validates global ceilings before writing; Default keeps advanced declarations effective but makes their edits Control-only (#558/#594) |
 | `shell.default` | layer 3 | reads | `/shell <shell> confirm` writes | `/shell <shell> confirm` writes | host shell, the default since #599 (ADR-0034 planned; ADR-0031 superseded); only `HOST_SHELLS` vocabulary and only a shell present on the machine (#474) |
 | `shell.rules` / `shell.externalDirectory` | project layer | reads | reads | reads | host-shell policy (#599): ordered prefix rules and the external-directory decision; edited in the project file, not by `/config` |
@@ -89,7 +89,7 @@ The TUI and the REPL **do not** create their own configuration store. The contra
 
 - TUI state is UI state, not config: absent or invalid falls back to defaults, the CLI/REPL never read it and it never beats explicit config. `lastModel` at TUI boot is only applied when the config does not declare `agent.model` and without `--provider` (#497): the declared model is never silently swapped (I-08).
 - #468 moved the root of that state to `$ASTRO_HOME`: global theme with per-project override, and the legacy `.astro/tui.json` is neither read nor deleted (`docs/astro-home-layout.md`); the authority stays TUI-only.
-- `activeProfileId` lives beside the providers (legacy store; `config.json` after #459/#492); `lastModel` is a UI hint. After `/model`, `●` (saved active) and `em uso` (session) may diverge — that is expected.
+- `activeProfileId` lives beside the providers (legacy store; `config.json` after #459/#492); `lastModel` is a UI hint. After `/model`, `●` (saved/active) and `em uso` (session) may diverge — that is expected.
 - The provider's display label lives in `providers.<id>.name` in `config.json` and round-trips through CRUD/dump (#492); in the project, the same field wins over the id in the list. A write to `config.json`/`astro.config.json` that is a symlink is refused with `config_write_denied` (#495). An invalid `config.json` makes the CRUD fail closed (nothing is written) until the layer is fixed.
 - In the profile list (`/provider list` in the REPL, TUI screen), the project and the environment's ephemeral profile appear with `[source]`, but are read-only; activating is runtime-only. Only a global profile writes `activeProfileId`.
 
