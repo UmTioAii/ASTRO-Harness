@@ -110,25 +110,25 @@ Management: `bun src/cli.ts providers list` (priority and chain), `providers hea
 
 Every primary completion that succeeds contributes its effective identity to an additive, ordered `servedModels: string[]` (`provider/id`) on the session-loop results, `RunReport` and `TurnResult`. `RunReport.model` / `TurnResult.model` keep the **requested** base model; `servedModels` lists who actually **served** — direct, routed, or the fallback destination that answered. Handoffs in the same multi-agent loop contribute in execution order with first-occurrence dedupe (A→B→A yields `A,B`). Auxiliary calls (compaction summarize, judge) and children created by `spawn_agent` are excluded and keep only their own ledger identity; no ledger, persisted-message or live-event schema changed. Collection validates each identity against a frozen catalog built from `RunRuntime.registry` at turn start plus the safe identifier rules (`safeReferenceDisplay`, `src/providers/references.ts`); rendering revalidates with the same safe rules, so a reload that drops a provider never erases a finished turn's served refs. Unsafe external values (opaque hex, secret-looking or control-carrying refs) are suppressed, never copied into reports or UI. REPL status and TUI `/log` show `[requested]` plus the served list: one identity in short form (`served q/b1`), several as a compact ordered summary (`served 2× q/b1 → r/c1`).
 
-## Fallback por profile (F-31)
+## Profile fallback (F-31)
 
-Profiles da model pool aceitam `fallback?: string[]` com nomes de outros profiles. A validação no startup rejeita profile inexistente, autorreferência e ciclo (a mensagem cita o caminho, ex.: `p1 -> p2 -> p1`); `[]` é aceita e equivale a não ter fallback.
+Model pool profiles accept `fallback?: string[]` with names of other profiles. Startup validation rejects a missing profile, self-reference and cycles (the message cites the path, e.g. `p1 -> p2 -> p1`); `[]` is accepted and equals no fallback.
 
-O roteador `ProfileFallbackProvider` (`src/providers/profile-fallback-provider.ts`) tenta o profile pedido e percorre `fallback` em ordem declarada (profundidade primeiro, sem repetir profile), reescrevendo `model` para o modelo de cada profile. A política é a existente (F-01/D-14): `auth`/`invalid_request` abortam, `hard_quota` (`provider_quota_exhausted` no Codex) pula e `transient_rate_limit`/`outage` caem para o próximo profile depois dos retries internos. Cada troca audita `profile.failure`/`profile.fallback`; eventos `provider.*` do C6 carregam o `profile` afetado. Pela regra A7/S-13, o destino exige conta livre: o lock do agente migra para a conta do destino (`agent.identity` + `agent.lock.moved`) e um destino ocupado é pulado (`profile.fallback_skipped`) antes do gate, sem entrar na trilha `fallbacks[]`; se nenhum destino estiver livre, o último erro sobe. A credencial do primário nunca acompanha a troca — cada profile usa o próprio `createProvider`. Após um fallback bem-sucedido, o run continua no profile que atendeu (sticky) enquanto o agente detém aquela conta; handoff/novo agente volta ao primário. A cadeia C6 de cada profile segue a mesma regra de conta (`agent.lock.moved`, `provider.fallback_skipped`) e o provider que atendeu também fica sticky pelo run.
+The `ProfileFallbackProvider` router (`src/providers/profile-fallback-provider.ts`) tries the requested profile and walks `fallback` in declared order (depth-first, without repeating a profile), rewriting `model` to each profile's model. The policy is the existing one (F-01/D-14): `auth`/`invalid_request` abort, `hard_quota` (`provider_quota_exhausted` on Codex) skips and `transient_rate_limit`/`outage` fall to the next profile after the internal retries. Each switch audits `profile.failure`/`profile.fallback`; C6's `provider.*` events carry the affected `profile`. Per the A7/S-13 rule, the destination requires a free account: the agent's lock migrates to the destination's account (`agent.identity` + `agent.lock.moved`) and an occupied destination is skipped (`profile.fallback_skipped`) before the gate, without entering the `fallbacks[]` trail; if no destination is free, the last error surfaces. The primary's credential never follows the switch — each profile uses its own `createProvider`. After a successful fallback, the run stays on the profile that served (sticky) while the agent holds that account; handoff/a new agent returns to the primary. Each profile's C6 chain follows the same account rule (`agent.lock.moved`, `provider.fallback_skipped`) and the provider that served also stays sticky for the run.
 
-O `app` monta o roteador quando a config declara `modelPool`. Providers são criados sob demanda: credencial ausente em um profile não impede o fallback. A cadeia de cada profile é sempre embrulhada pelo C6 (retry da F-01 e `profile` no audit); requisição sem `profile` segue o caminho anterior (model base e C6 só com fallback de provider declarado).
+The `app` builds the router when the config declares `modelPool`. Providers are created on demand: a missing credential in one profile does not block the fallback. Each profile's chain is always wrapped by C6 (F-01 retry and `profile` in the audit); a request without `profile` follows the previous path (base model and C6 only with a declared provider fallback).
 
-O ledger (F-31d) grava a identidade efetiva que atendeu — `provider`, `model`, `credentialRef`, `quotaDomain` e o preço do modelo de destino — e a trilha aditiva `fallbacks: [{profile, from_provider, to_provider, reason}]`; `profile` continua sendo o profile pedido, não o destino. A quota é checada por entry da cadeia, no domínio de destino e antes da chamada, então `hard_quota` na origem não bloqueia um destino saudável. `credential.acquired` só é emitido quando o provider é criado de fato, com a identidade real; cache hit não adquire credencial. `run.started` traz o `profile` do agent.
+The ledger (F-31d) records the effective identity that served — `provider`, `model`, `credentialRef`, `quotaDomain` and the destination model's price — and the additive trail `fallbacks: [{profile, from_provider, to_provider, reason}]`; `profile` remains the requested profile, not the destination. Quota is checked per chain entry, in the destination domain and before the call, so `hard_quota` at the origin does not block a healthy destination. `credential.acquired` is only emitted when the provider is actually created, with the real identity; a cache hit does not acquire a credential. `run.started` carries the agent's `profile`.
 
-`bun src/cli.ts pool health` estende `health` (F6-6): imprime `{status, profiles, providers}` em JSON, com status por profile — `ok` quando o provider primário responde, `degraded` quando ele está fora mas há fallback saudável na cadeia, `down` quando nenhum caminho responde. Sai 0 só com o agregado `ok`.
+`bun src/cli.ts pool health` extends `health` (F6-6): prints `{status, profiles, providers}` as JSON, with a per-profile status — `ok` when the primary provider responds, `degraded` when it is down but there is a healthy fallback in the chain, `down` when no path responds. Exits 0 only with the aggregate `ok`.
 
-## Roteamento barato/forte por agente (#58)
+## Cheap/strong routing per agent (#58)
 
-`agents.<nome>.modelRouting` declara `cheapModel`/`strongModel` (`provider/id` ativos, no mesmo provider do agente — troca de conta exige aprovação). A compactação (sumarização) chama com `purpose: "cheap"`; a geração usa `strong` por default, e um lado não declarado cai no `model` do agente. O roteador (`src/providers/model-routing.ts`) resolve o provider guardado do modelo de destino — quota, cache e audit ficam no modelo que atendeu — e o ledger grava a identidade efetiva. `profile` e `modelRouting` não combinam: a pool já roteia.
+`agents.<name>.modelRouting` declares `cheapModel`/`strongModel` (`provider/id` active, in the same provider as the agent — an account switch requires approval). Compaction (summarization) calls with `purpose: "cheap"`; generation uses `strong` by default, and an undeclared side falls back to the agent's `model`. The router (`src/providers/model-routing.ts`) resolves the provider saved for the destination model — quota, cache and audit land on the model that served — and the ledger records the effective identity. `profile` and `modelRouting` do not combine: the pool already routes.
 
-## Call profile por modelo (E1-E8, ADR-0012)
+## Call profile per model (E1-E8, ADR-0012)
 
-`models[].call` liga a escala uniforme `lvl` 0 (low) … 4 (ultra) ao parâmetro de cada provider, sem hardcode:
+`models[].call` binds the uniform `lvl` scale 0 (low) … 4 (ultra) to each provider's parameter, without hardcoding:
 
 ```json
 {
@@ -140,96 +140,96 @@ O ledger (F-31d) grava a identidade efetiva que atendeu — `provider`, `model`,
 }
 ```
 
-| Campo | Comportamento |
+| Field | Behavior |
 |---|---|
-| `effort.param` / `effort.map` | `lvl` 0..4 → valor aceito pelo provider; ausente `lvl` usa 2 quando o modelo declara effort (E1); o caminho não pode apontar para raiz de protocolo |
-| `thinking.mode` | `always` envia `on`; `adaptive` envia `on` (provider decide); `toggle` usa `on`/`off` conforme a escolha (default `on`); `none` não envia (E2) |
-| `forbidden` | caminhos removidos do corpo antes do envio e gravados em `usage["param.stripped"]` como `[{name, reason:"forbidden"}]`; raízes de protocolo (`model`, `messages`, `input`, `stream`, `stream_options`, `tools`, `instructions`) são recusadas na config (E8) |
-| `call` na sessão | `RunOptions.call`/`SessionOptions.call` = `{lvl?, thinking?}`; a automação E4/E5 recebe `fixed` em `planEffortChange`/`applyEffortChange`, nunca sobrescrevendo o valor fixado (E3) |
-| `effort.auto` / `effort.autoJumpMax` / `effort.maxCumulativeJump` (raiz) | escalada automática (M5, ADR-0024): `auto` default `false` e só se aplica a modelos que declaram `models[].call.effort`; no sinal de não-progresso sobe até `autoJumpMax` (1..2) por decisão e até `maxCumulativeJump` (0..4) acima do baseline, sem passar de `lvl` 4; cada salto permitido e cada negação de cap/teto vira `effort.jump` no ledger, e a negação por segmento já tentado é silenciosa |
+| `effort.param` / `effort.map` | `lvl` 0..4 → value accepted by the provider; without `lvl` it uses 2 when the model declares effort (E1); the path cannot point at a protocol root |
+| `thinking.mode` | `always` sends `on`; `adaptive` sends `on` (the provider decides); `toggle` uses `on`/`off` per the choice (default `on`); `none` sends nothing (E2) |
+| `forbidden` | paths removed from the body before sending and recorded in `usage["param.stripped"]` as `[{name, reason:"forbidden"}]`; protocol roots (`model`, `messages`, `input`, `stream`, `stream_options`, `tools`, `instructions`) are refused in the config (E8) |
+| `call` in the session | `RunOptions.call`/`SessionOptions.call` = `{lvl?, thinking?}`; the E4/E5 automation receives `fixed` in `planEffortChange`/`applyEffortChange`, never overwriting the fixed value (E3) |
+| `effort.auto` / `effort.autoJumpMax` / `effort.maxCumulativeJump` (root) | automatic escalation (M5, ADR-0024): `auto` defaults to `false` and only applies to models declaring `models[].call.effort`; on the no-progress signal it climbs up to `autoJumpMax` (1..2) per decision and up to `maxCumulativeJump` (0..4) above the baseline, never past `lvl` 4; each allowed jump and each cap/ceiling denial becomes `effort.jump` in the ledger, and a denial for an already-tried segment is silent |
 
-`planEffortChange`/`applyEffortChange` (`src/call-profile.ts`) implementam as regras E4/E5 como primitivas: descer e subir 1–2 níveis é automático; subir 3+ exige aprovação. Com `effort.auto`, `planAutoJump` sobe o nível depois que o loop guard (L6, `run.noProgressSegments`) detecta o segmento sem progresso, encolhendo o delta para o teto `lvl 4` e para o budget acumulado; cada salto permitido e cada negação por cap/teto vira `effort.jump` no ledger com `{from,to,delta,baseline,cumulative,allowed,reason,segment}`, sem prompt (I-03), e a negação por segmento já tentado não grava. O lock é por run+agente: o resume relê o último `effort.jump` válido do mesmo run, então caps e baseline não reiniciam; no multi-agent cada agente tem estado próprio e herda só a config. O `usage` grava `lvl`, `effort`, `thinking` e `param.stripped` (E7); em cache hit o `call` não é ecoado, porque nenhuma chamada foi enviada. Texto de raciocínio (`reasoning_content`) nunca é persistido: o parser lê `content`, tool calls e usage, e só quando o model card declara `reasoning` copia `reasoning_content` para um campo runtime-only que vira evento de turno, nunca mensagem, ledger ou audit (I-03, Q-08, #600). The Codex Responses adapter follows the same card gate and reads `response.reasoning_summary_text.delta` / `output_item.done` summaries per item; the final summary, including an empty one, replaces that item's deltas, and distinct items are concatenated in stream order without an added separator (#661).
+`planEffortChange`/`applyEffortChange` (`src/call-profile.ts`) implement the E4/E5 rules as primitives: going down and up 1–2 levels is automatic; going up 3+ requires approval. With `effort.auto`, `planAutoJump` raises the level after the loop guard (L6, `run.noProgressSegments`) detects a no-progress segment, shrinking the delta to the `lvl 4` ceiling and to the accumulated budget; each allowed jump and each cap/ceiling denial becomes `effort.jump` in the ledger with `{from,to,delta,baseline,cumulative,allowed,reason,segment}`, without prompting (I-03), and a denial for an already-tried segment is not recorded. The lock is per run+agent: resume re-reads the last valid `effort.jump` of the same run, so caps and baseline do not reset; in multi-agent each agent has its own state and inherits only the config. `usage` records `lvl`, `effort`, `thinking` and `param.stripped` (E7); on a cache hit the `call` is not echoed, because no call was sent. Reasoning text (`reasoning_content`) is never persisted: the parser reads `content`, tool calls and usage, and only when the model card declares `reasoning` copies `reasoning_content` into a runtime-only field that becomes a turn event, never a message, ledger or audit entry (I-03, Q-08, #600). The Codex Responses adapter follows the same card gate and reads `response.reasoning_summary_text.delta` / `output_item.done` summaries per item; the final summary, including an empty one, replaces that item's deltas, and distinct items are concatenated in stream order without an added separator (#661).
 
-Providers de plugin não recebem `models[].call`; a factory do plugin deve ler o próprio config se quiser aplicar effort/thinking. A cadeia de fallback usa a entrada `models[]` do provider de destino quando declarada e, sem ela, não herda o `call` do primário (parâmetro de outro protocolo quebraria a chamada). O cache fica acima da cadeia: mudar o `call` de um destino de fallback só invalida a entrada depois do TTL; o escopo por profile cobre o modelo resolvido do profile.
+Plugin providers do not receive `models[].call`; the plugin factory must read the config itself if it wants to apply effort/thinking. The fallback chain uses the destination provider's `models[]` entry when declared and, without it, does not inherit the primary's `call` (another protocol's parameter would break the call). The cache sits above the chain: changing a fallback destination's `call` only invalidates the entry after the TTL; the per-profile scope covers the profile's resolved model.
 
-### E6 — valores oficiais reverificados (2026-10-30)
+### E6 — official values re-verified (2026-10-30)
 
-| Provider | Effort | Thinking | Fonte |
+| Provider | Effort | Thinking | Source |
 |---|---|---|---|
-| Anthropic (4.6+) | `output_config.effort`: `low`, `medium`, `high`, `max`; default `high` (Opus/Haiku 5.5: `medium`) | `thinking.type: "adaptive"`; `enabled`+`budget_tokens` é legado e 4.7+ rejeita | `docs.claude.com` (extended thinking / effort) |
-| OpenAI (gpt-5.5/gpt-6) | `reasoning.effort`: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`; gpt-5.5 default `medium` | sem toggle; o raciocínio é do modelo | `platform.openai.com` (reasoning guide) |
-| DeepSeek | topo `reasoning_effort` (exemplo oficial: `high`) | `thinking.type: "enabled" \| "disabled"` | `api-docs.deepseek.com` |
-| Kimi K3 (`kimi-k3.1-pro`) | topo `reasoning_effort`: `low`, `high`, `max`; default `max` | sempre ligado, sem toggle | `platform.kimi.ai` (chat completions) |
-| Kimi K2.6 | — | `thinking.type: "enabled" \| "disabled"` | idem |
-| Kimi K2.7-code | — | sempre `enabled`; `disabled` retorna erro | idem |
-| NVIDIA NIM (openai-compat) | `reasoning.effort` **quando o modelo expõe**; não verificado para `meta/llama-3.3-70b-instruct` | depende do modelo | `integrate.api.nvidia.com`; omita `call` se o modelo não documentar o parâmetro |
-| GLM via NIM | não verificado | não verificado | exige config explícita; nada é hardcoded (E9) |
+| Anthropic (4.6+) | `output_config.effort`: `low`, `medium`, `high`, `max`; default `high` (Opus/Haiku 5.5: `medium`) | `thinking.type: "adaptive"`; `enabled`+`budget_tokens` is legacy and 4.7+ rejects it | `docs.claude.com` (extended thinking / effort) |
+| OpenAI (gpt-5.5/gpt-6) | `reasoning.effort`: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`; gpt-5.5 default `medium` | no toggle; reasoning is model-owned | `platform.openai.com` (reasoning guide) |
+| DeepSeek | top-level `reasoning_effort` (official example: `high`) | `thinking.type: "enabled" \| "disabled"` | `api-docs.deepseek.com` |
+| Kimi K3 (`kimi-k3.1-pro`) | top-level `reasoning_effort`: `low`, `high`, `max`; default `max` | always on, no toggle | `platform.kimi.ai` (chat completions) |
+| Kimi K2.6 | — | `thinking.type: "enabled" \| "disabled"` | same |
+| Kimi K2.7-code | — | always `enabled`; `disabled` returns an error | same |
+| NVIDIA NIM (openai-compat) | `reasoning.effort` **when the model exposes it**; not verified for `meta/llama-3.3-70b-instruct` | model-dependent | `integrate.api.nvidia.com`; omit `call` if the model does not document the parameter |
+| GLM via NIM | not verified | not verified | requires explicit config; nothing is hardcoded (E9) |
 
-Mapas sugeridos: Anthropic `{0:"low",1:"low",2:"medium",3:"high",4:"max"}`; OpenAI `{0:"minimal",1:"low",2:"medium",3:"high",4:"max"}`; DeepSeek `{0:"low",1:"low",2:"medium",3:"high",4:"high"}`; Kimi K3 `{0:"low",1:"low",2:"high",3:"high",4:"max"}`. O mapa é config, não constante do harness.
+Suggested maps: Anthropic `{0:"low",1:"low",2:"medium",3:"high",4:"max"}`; OpenAI `{0:"minimal",1:"low",2:"medium",3:"high",4:"max"}`; DeepSeek `{0:"low",1:"low",2:"medium",3:"high",4:"high"}`; Kimi K3 `{0:"low",1:"low",2:"high",3:"high",4:"max"}`. The map is config, not a harness constant.
 
-## Contagem de tokens (S-19, D-22)
+## Token counting (S-19, D-22)
 
-`src/tokens.ts` conta mensagens e requests sem chamada de rede: tokenizer nativo registrado por provider (`registerTokenizer`) ou estimativa documentada de 4 chars/token. O resultado é `{tokens, source: "measured"|"estimate", tokenizer?}`; texto não vazio nunca conta zero. `countMessageTokens`/`countRequestTokens` incluem conteúdo, tool calls e definições de tools; são determinísticos e não leem ambiente nem segredo (I-03). `sanitize-external` e `handoff/compact` reutilizam `estimateTokens`; o `context-guard` do chat mantém a própria fórmula até S-17. Compaction (S-17) e o retry de overflow consomem essa contagem.
+`src/tokens.ts` counts messages and requests without a network call: native tokenizer registered per provider (`registerTokenizer`) or the documented 4 chars/token estimate. The result is `{tokens, source: "measured"|"estimate", tokenizer?}`; non-empty text never counts zero. `countMessageTokens`/`countRequestTokens` include content, tool calls and tool definitions; they are deterministic and read neither the environment nor secrets (I-03). `sanitize-external` and `handoff/compact` reuse `estimateTokens`; the chat `context-guard` keeps its own formula until S-17. Compaction (S-17) and the overflow retry consume this count.
 
-## Judge do objetivo (L4, ADR-0014, #450)
+## Objective judge (L4, ADR-0014, #450)
 
-| `run.judge` | Chamadas | Quando |
+| `run.judge` | Calls | When |
 |---|---|---|
-| `off` (default) | nenhuma | — |
-| `on` | uma por completion | toda conclusão sem tool calls |
-| `auto` | uma por sinal | primeira completion, checkpoint gravado, não-progresso retomado ou `continue` anterior |
+| `off` (default) | none | — |
+| `on` | one per completion | every completion without tool calls |
+| `auto` | one per signal | first completion, checkpoint saved, resumed no-progress or previous `continue` |
 
-Contrato completo (prompt, fail-safe, teto, audit) em `docs/adr/0014-loop-checkpoint-e-nao-progresso.md` (L4).
+Full contract (prompt, fail-safe, ceiling, audit) in `docs/adr/0014-loop-checkpoint-e-nao-progresso.md` (L4).
 
 ## Streaming (T3)
 
-Com `CompletionRequest.onToken`, o `openai-compat` pede `stream: true` + `stream_options.include_usage` e consome SSE (`data:`), agregando conteúdo, tool calls fatiadas e usage. Resposta 200 que não é `text/event-stream` cai no parser JSON normal (sem deltas); frames de erro (`data: {"error":...}`) são classificados por `code`/texto como no caminho HTTP (#554: `hard_quota`/`auth`/`invalid_request`/`outage`, nunca `hard_quota` de timeout), e um stream sem nenhum frame vira `ProviderError("outage")`. Depois do primeiro token não há retry nem troca de provider/profile (`streamStarted`), para não duplicar texto; o custo usa o usage do chunk final (sem chunk de usage, usage fica zero).
+With `CompletionRequest.onToken`, `openai-compat` requests `stream: true` + `stream_options.include_usage` and consumes SSE (`data:`), aggregating content, sliced tool calls and usage. A 200 response that is not `text/event-stream` falls into the normal JSON parser (no deltas); error frames (`data: {"error":...}`) are classified by `code`/text as in the HTTP path (#554: `hard_quota`/`auth`/`invalid_request`/`outage`, never `hard_quota` from a timeout), and a stream with no frame at all becomes `ProviderError("outage")`. After the first token there is no retry and no provider/profile switch (`streamStarted`), to avoid duplicating text; cost uses the final chunk's usage (without a usage chunk, usage stays zero).
 
-## SDK de provider (`src/sdk/provider.ts`)
+## Provider SDK (`src/sdk/provider.ts`)
 
-Contratos: `Provider`, `CompletionRequest/Response`, `ToolDef`, `ProviderError` com `ErrorClass` (D-18). Fábrica registrável: `defineProviderFactory(kind, create)`. Harness de teste: `createMockProvider(script)` com `mockResponse`/`mockToolCall`. `Provider.complete(req, signal?)` recebe o `AbortSignal` de cancelamento (F-06): repasse-o ao `fetch` e relance abort sem classificá-lo como erro de provider. No runtime, a troca de provider/profile no fallback e no handoff multi-agent passa por `approveSwap` (F-19); sem ele a troca fica `pending` e o run para em ponto seguro. O multi-agent usa `providerFor(model)` para falar com o provider do modelo do agente (F-31d), não o da entrada.
+Contracts: `Provider`, `CompletionRequest/Response`, `ToolDef`, `ProviderError` with `ErrorClass` (D-18). Registrable factory: `defineProviderFactory(kind, create)`. Test harness: `createMockProvider(script)` with `mockResponse`/`mockToolCall`. `Provider.complete(req, signal?)` receives the cancellation `AbortSignal` (F-06): pass it to `fetch` and do not classify abort as a provider error. At runtime, provider/profile switches in fallback and multi-agent handoff go through `approveSwap` (F-19); without it the switch stays `pending` and the run stops at a safe point. Multi-agent uses `providerFor(model)` to talk to the agent model's provider (F-31d), not the entry's.
 
-Exemplo completo: `examples/provider-ollama/ollama.ts` (~90 linhas).
+Full example: `examples/provider-ollama/ollama.ts` (~90 lines).
 
-## SDK de tool (`src/sdk/tool.ts`)
+## Tool SDK (`src/sdk/tool.ts`)
 
-Contratos: `Tool`, `ToolManifest`, `ToolContext`, `ToolResult`, `ToolError`. `validateManifest` (I-12) falha cedo no load do plugin via `defineTool`. Harness: `createMockTool`. Erros voltam como resultado (`toolFailure`/`toolSuccess`), não como exceção.
+Contracts: `Tool`, `ToolManifest`, `ToolContext`, `ToolResult`, `ToolError`. `validateManifest` (I-12) fails early at plugin load via `defineTool`. Harness: `createMockTool`. Errors come back as a result (`toolFailure`/`toolSuccess`), not as an exception.
 
-Exemplo completo: `examples/tool-sql/sql.ts` (~70 linhas).
+Full example: `examples/tool-sql/sql.ts` (~70 lines).
 
-## Criando um provider
+## Creating a provider
 
-| Passo | O quê |
+| Step | What |
 |---|---|
-| 1 | Implementar `Provider.complete(req)` devolvendo `CompletionResponse` |
-| 2 | Classificar falhas com `ProviderError` (`transient_rate_limit`, `hard_quota`, `auth`, `outage`, `network_timeout`, `invalid_request`) |
-| 3 | Ler segredo de `env[credentialRef]` ou de `vault:<credentialId>` (I-03) — nunca da config em claro |
-| 4 | Envolver com `defineProviderFactory("meu-kind", create)` e exportar em plugin `definePlugin({ name, providers: [factory] })` |
-| 5 | Testar com `createMockProvider` e um servidor mock — sem rede real |
+| 1 | Implement `Provider.complete(req)` returning `CompletionResponse` |
+| 2 | Classify failures with `ProviderError` (`transient_rate_limit`, `hard_quota`, `auth`, `outage`, `network_timeout`, `invalid_request`) |
+| 3 | Read the secret from `env[credentialRef]` or `vault:<credentialId>` (I-03) — never from plaintext config |
+| 4 | Wrap with `defineProviderFactory("meu-kind", create)` and export it in a plugin `definePlugin({ name, providers: [factory] })` (`meu-kind` is a placeholder, kept verbatim) |
+| 5 | Test with `createMockProvider` and a mock server — no real network |
 
-## Confiança de plugin (I-13)
+## Plugin trust (I-13)
 
-| Entrada em `plugins` | Carrega? |
+| Entry in `plugins` | Loads? |
 |---|---|
-| Caminho local (`./x.ts`, absoluto) dentro do cwd do run | Só com o cwd confiável/aprovado no trust (#255). Pasta não confiável e sem TTY: warn e segue sem o plugin — importar executaria código do projeto antes da aprovação |
-| Pacote remoto (`meu-plugin`, `@org/plugin`) | Só se listado em `ASTRO_PLUGIN_ALLOWLIST` do env do run (separado por vírgula); fora dela, warn e segue sem o plugin |
+| Local path (`./x.ts`, absolute) inside the run's cwd | Only with the cwd trusted/approved in trust (#255). Untrusted folder and no TTY: warn and continue without the plugin — importing would run project code before approval |
+| Remote package (`meu-plugin`, `@org/plugin`) | Only if listed in the run env's `ASTRO_PLUGIN_ALLOWLIST` (comma-separated); outside it, warn and continue without the plugin |
 
-Caminho relativo resolve a partir do cwd do run, não do diretório do processo. Caminho local fora do cwd (inclusive via symlink) é ignorado: o trust da pasta não cobre código externo. `file:` URL é tratada como pacote remoto: exige `ASTRO_PLUGIN_ALLOWLIST` do env e NÃO passa pelo confinamento do cwd; prefira caminho local para herdar o trust da pasta.
+A relative path resolves from the run's cwd, not the process directory. A local path outside the cwd (including via symlink) is ignored: folder trust does not cover external code. A `file:` URL is treated as a remote package: it requires the env's `ASTRO_PLUGIN_ALLOWLIST` and does NOT go through cwd confinement; prefer a local path to inherit folder trust.
 
-O loader valida o manifesto completo da tool (I-12); tool de plugin sem os campos obrigatórios é ignorada no load com warn. O dispatch revalida e nega com `invalid_manifest` (#264).
+The loader validates the full tool manifest (I-12); a plugin tool without the required fields is ignored at load with a warn. Dispatch revalidates and denies with `invalid_manifest` (#264).
 
-`astro config push` não publica config com `plugins` sem `--allow-plugins`, e `pull` remove os plugins da config puxada sem a mesma flag (a config gravada registra `provenance.registry`). O env é o único trust anchor que uma config puxada não consegue alterar.
+`astro config push` does not publish a config with `plugins` without `--allow-plugins`, and `pull` strips plugins from the pulled config without the same flag (the saved config records `provenance.registry`). The env is the only trust anchor a pulled config cannot change.
 
-## Smoke manual por provider
+## Manual smoke per provider
 
-Os testes automatizados nunca chamam providers reais. Para validar credenciais de verdade, uma vez por provider:
+Automated tests never call real providers. To validate real credentials, once per provider:
 
-| Provider | Preparação | Comando | `agent.model` |
+| Provider | Preparation | Command | `agent.model` |
 |---|---|---|---|
-| NVIDIA NIM | exportar `NVIDIA_API_KEY` | `bun src/cli.ts run "diga oi"` | `nvidia/meta/llama-3.3-70b-instruct` |
-| OpenRouter | exportar `OPENROUTER_API_KEY` | idem | `openrouter/openai/gpt-4o-mini` |
-| Codex OAuth | sessão autenticada em `~/.codex/auth.json` | idem (sem exportar chave) | `codex/gpt-5.5` |
+| NVIDIA NIM | export `NVIDIA_API_KEY` | `bun src/cli.ts run "diga oi"` | `nvidia/meta/llama-3.3-70b-instruct` |
+| OpenRouter | export `OPENROUTER_API_KEY` | same | `openrouter/openai/gpt-4o-mini` |
+| Codex OAuth | authenticated session in `~/.codex/auth.json` | same (no key export) | `codex/gpt-5.5` |
 
-Variável ausente: falha antes de qualquer chamada, com erro tipado `credential_missing` (#510) — `erro: credential_missing: defina <NOME_DA_VARIAVEL> no ambiente (provider "<id>") · exporte a variável no shell ou salve a credencial no cofre (astro providers vault-import; /provider na TUI)`. A mensagem cita o nome, nunca o valor. Id de vault ausente segue a mesma regra: a mensagem cita só `vault:<credentialId>` e o próximo passo é salvar no cofre.
+Missing variable: fails before any call, with typed error `credential_missing` (#510) — `erro: credential_missing: defina <NOME_DA_VARIAVEL> no ambiente (provider "<id>") · exporte a variável no shell ou salve a credencial no cofre (astro providers vault-import; /provider na TUI)` (live error message, kept verbatim until the UI wave). The message cites the name, never the value. A missing vault id follows the same rule: the message cites only `vault:<credentialId>` and the next step is saving to the vault.
 
-Na TUI, a credencial do provider/modelo ativo que não resolve é detectada localmente antes do primeiro prompt (#616), sem chamada de rede: o boot nomeia só o ref e abre o passo de credencial do provider salvo, mantendo provider e modelo. A chave colada vai para o cofre e só `credentialRef` muda na camada que declarou o provider (projeto ou `$ASTRO_HOME/config.json`); um nome de variável de ambiente continua aceito e seu valor nunca é gravado. Cancelar, ou gravar uma referência que ainda não resolve, sai com a mensagem acionável e sem trocar de identidade (I-08); `--provider`/`ASTRO_PROVIDER` seguem a precedência documentada e comando não interativo não pergunta nem grava.
+In the TUI, an active provider/model credential that does not resolve is detected locally before the first prompt (#616), with no network call: boot names only the ref and opens the saved provider's credential step, keeping provider and model. The pasted key goes to the vault and only `credentialRef` changes in the layer that declared the provider (project or `$ASTRO_HOME/config.json`); an env var name remains accepted and its value is never stored. Cancelling, or saving a reference that still does not resolve, exits with an actionable message and without switching identity (I-08); `--provider`/`ASTRO_PROVIDER` follow the documented precedence and non-interactive commands neither ask nor write.
