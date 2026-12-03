@@ -1,9 +1,9 @@
 name: packed-smoke
 
-# `bun run smoke:packed` instala o tarball e abre a TUI instalada contra um mock
-# em loopback: precisa do registry e leva ~2 min, então nunca roda em PR.
-# Manual: workflow_dispatch. Nightly: schedule (Linux só; o job existe para
-# pegar regressão de pacote/registry, não para duplicar a matriz de SO do `test`).
+# `bun run smoke:packed` installs the tarball and boots the installed TUI against
+# a loopback mock: it needs the registry and takes ~2 min, so it never runs on PR.
+# Manual: workflow_dispatch. Nightly: schedule (Linux only; the job exists to
+# catch package/registry regressions, not to duplicate the `test` OS matrix).
 on:
   workflow_dispatch:
   schedule:
@@ -21,10 +21,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.2"
-      # O smoke usa `node` (launcher do pacote) e `npm` (pack/install).
+      # The smoke uses `node` (the package launcher) and `npm` (pack/install).
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
       - run: bun install --frozen-lockfile
-      - name: TUI empacotada (bun run smoke:packed)
+      - name: Packed TUI (bun run smoke:packed)
         run: bun run smoke:packed
