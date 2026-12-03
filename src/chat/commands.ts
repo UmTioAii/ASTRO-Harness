@@ -61,7 +61,7 @@ export const HELP_TEXT = [
   "  /usage          uso da sessão (turnos, tokens, custo) e budget, se houver",
   "  /log [n]        log da sessão em memória (na TUI); com n, só as últimas n linhas",
   "  /memory [path]  memória injetada (blocos, arquivos e orçamento); com path, só os caminhos",
-  "  /terms          termos de uso por inteiro e a versão aceita (#479)",
+  "  /terms          the terms of use in full and the accepted version (#479)",
   "  /theme [tema]   lista ou troca o tema da TUI (dark, light, contrast; alias /themes)",
   "  /timeline [level] list or switch timeline verbosity (minimal, standard, full)",
   "  /attach <path> [ini:fim]  anexa arquivo ou diretório (fora do cwd pede confirmação)",

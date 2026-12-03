@@ -17,7 +17,7 @@ import {
   shellConsentPrompt,
   shellConsentReport,
 } from "../src/shell-consent";
-import { saveTermsAcceptance } from "../src/terms";
+import { saveTermsAcceptance, TERMS_VERSION } from "../src/terms";
 import { ToolExecutor } from "../src/tools/executor";
 import { installNoDockerSpawnMock, isolatedRunCommand, type DockerMock } from "./helpers/docker-mock";
 import { listShellDecisions, shellHarness } from "./helpers/shell-harness";
@@ -47,7 +47,7 @@ describe("shell-risk consent (#599)", () => {
 
   test("the first run asks once and records version + date next to the terms", async () => {
     const path = stateFile();
-    saveTermsAcceptance({ version: "1", acceptedAt: ISO }, path);
+    saveTermsAcceptance({ version: TERMS_VERSION, acceptedAt: ISO }, path);
     const asked: unknown[] = [];
     const decision = await ensureShellConsent({
       path, ask: (previous) => { asked.push(previous); return shellConsentChoice(""); }, now: () => new Date(ISO),
@@ -56,7 +56,7 @@ describe("shell-risk consent (#599)", () => {
     expect(decision).toEqual({ kind: "accepted", record: { version: SHELL_CONSENT_VERSION, acceptedAt: ISO } });
     expect(loadShellConsent(path)).toEqual({ version: SHELL_CONSENT_VERSION, acceptedAt: ISO });
     // The record is only version + date, and it does not disturb the terms acceptance.
-    expect(loadHomeState(path).terms).toEqual({ version: "1", acceptedAt: ISO });
+    expect(loadHomeState(path).terms).toEqual({ version: TERMS_VERSION, acceptedAt: ISO });
     const raw = JSON.parse(readFileSync(path, "utf8")) as { shell: Record<string, unknown> };
     expect(Object.keys(raw.shell).sort()).toEqual(["acceptedAt", "version"]);
   });
@@ -140,7 +140,7 @@ describe("shell-risk consent (#599)", () => {
     boot.io.close();
     expect(asked).toEqual(["terms", "shell"]);
     const saved = loadHomeState(path);
-    expect(saved.terms).toEqual({ version: "1", acceptedAt: ISO });
+    expect(saved.terms).toEqual({ version: TERMS_VERSION, acceptedAt: ISO });
     expect(saved.shell).toEqual({ version: SHELL_CONSENT_VERSION, acceptedAt: ISO });
   });
 });

@@ -77,7 +77,11 @@ describe("/theme e alto contraste (#64)", () => {
   });
 
   test("o tema de alto contraste usa cores brilhantes", () => {
-    expect(getThemeColors("contrast")).toEqual({ accent: "whiteBright", warning: "yellowBright", error: "redBright" });
+    expect(getThemeColors("contrast")).toEqual({
+      text: "whiteBright", muted: "white", surface: "black", border: "white",
+      accent: "whiteBright", success: "greenBright", warning: "yellowBright", error: "redBright",
+      bypass: "redBright", userBar: "whiteBright", toolBar: "cyanBright", reasoning: "white",
+    });
     expect(getThemeColors("dark").accent).toBe("cyan");
   });
 });
