@@ -366,7 +366,7 @@ describe("persisted subagent field shape validation (#773 fix round, spec §5 fa
       { role: "tool", content: JSON.stringify({ isError: false, code: { c: SHAPE_CANARY }, sessionID: "sub-1", generation: 1, status: SHAPE_CANARY, truncated: false, output: SHAPE_CANARY }), toolCallId: "c1" },
       {
         role: "user",
-        content: `wake <background-result>${JSON.stringify({ sessionID: [SHAPE_CANARY], generation: 1, status: "completed", truncated: false })}</background-result> tail <background-result>${JSON.stringify({ sessionID: SHAPE_CANARY })}`,
+        content: `wake <background-result>${JSON.stringify({ sessionID: [SHAPE_CANARY], generation: 1, status: "completed", truncated: false })}</background-result> tail <background-result>not-json ${SHAPE_CANARY}`,
       },
     ];
     const filtered = filterSubagentMessages(messages);

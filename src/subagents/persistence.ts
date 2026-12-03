@@ -4,21 +4,54 @@
  * compaction or any other derived persistence, every `subagent` call argument
  * and result is rebuilt from a closed allowlist: only IDs, generation,
  * promptHash and delivery metadata survive; free prompt/description text and
- * child `output`/`error` payloads never do. `ToolResult.transient` alone is
- * insufficient — the flag never reaches persisted messages, so the filter is
- * structural, not flag-based. Notification/wait/foreground and automatic-turn
- * content stays process-local and is never reconstructed from a hash.
+ * child `output`/`error` payloads never do. Every allowlisted key is kept only
+ * when its value matches the key's closed shape — anything else (object,
+ * array, wrong type, overlong or free-text string) is dropped, never coerced.
+ * `ToolResult.transient` alone is insufficient — the flag never reaches
+ * persisted messages, so the filter is structural, not flag-based.
+ * Notification/wait/foreground and automatic-turn content stays process-local
+ * and is never reconstructed from a hash.
  */
 import { createHash } from "node:crypto";
 import type { ChatMessage } from "../providers/types";
-import { xmlSafeJson } from "./types";
+import { ACTIVE_STATUSES, CODE_SET, SETTLED_STATUSES, SUBAGENT_LIMITS, xmlSafeJson, type SubagentAction } from "./types";
 
 export const SUBAGENT_TOOL_NAME = "subagent";
 
+/** Closed action values of the `subagent` tool call (spec §2, `SubagentAction`). */
+const ACTION_VALUES: ReadonlySet<string> = new Set<SubagentAction>(["wait", "cancel"]);
+/** Closed public statuses (spec §2). */
+const STATUS_VALUES: ReadonlySet<string> = new Set<string>([...ACTIVE_STATUSES, ...SETTLED_STATUSES]);
+const PROMPT_HASH_PATTERN = /^[0-9a-f]{64}$/;
+
+/** Per-key shape validators (fail-closed): a key without a validator is not allowlisted at all. */
+const idShape = (value: unknown): boolean =>
+  typeof value === "string" && value.length >= 1 && value.length <= SUBAGENT_LIMITS.idMaxChars;
+const integerShape = (value: unknown): boolean => typeof value === "number" && Number.isInteger(value);
+const booleanShape = (value: unknown): boolean => typeof value === "boolean";
+const unionShape = (values: ReadonlySet<string>) => (value: unknown): boolean => typeof value === "string" && values.has(value);
+const hashShape = (value: unknown): boolean => typeof value === "string" && PROMPT_HASH_PATTERN.test(value);
+
 /** Closed allowlist of call arguments (spec §5): `prompt` is replaced by its hash, `description` is dropped. `promptHash` is kept so re-filtering stays idempotent. */
-const CALL_KEYS = new Set(["action", "sessionID", "agent", "generation", "background", "timeoutMs", "promptHash"]);
+const CALL_SHAPES: ReadonlyMap<string, (value: unknown) => boolean> = new Map([
+  ["action", unionShape(ACTION_VALUES)],
+  ["sessionID", idShape],
+  ["agent", idShape],
+  ["generation", integerShape],
+  ["background", booleanShape],
+  ["timeoutMs", integerShape],
+  ["promptHash", hashShape],
+]);
 /** Closed allowlist of result fields (spec §5): `output`/`error` payloads are dropped. */
-const RESULT_KEYS = new Set(["isError", "code", "sessionID", "generation", "status", "truncated", "queuedFollowUpDropped"]);
+const RESULT_SHAPES: ReadonlyMap<string, (value: unknown) => boolean> = new Map([
+  ["isError", booleanShape],
+  ["code", unionShape(CODE_SET)],
+  ["sessionID", idShape],
+  ["generation", integerShape],
+  ["status", unionShape(STATUS_VALUES)],
+  ["truncated", booleanShape],
+  ["queuedFollowUpDropped", booleanShape],
+]);
 
 /** Stable code-only envelope used when a subagent result cannot be parsed (no payload field at all). */
 const SAFE_FAILURE = { isError: true, code: "child_failed", status: "failed", truncated: false } as const;
@@ -37,31 +70,34 @@ const safeParse = (text: string): unknown => {
 const promptHashOf = (prompt: unknown): Record<string, unknown> =>
   typeof prompt === "string" ? { promptHash: createHash("sha256").update(prompt, "utf8").digest("hex") } : {};
 
-/** Rebuilds a `subagent` call-argument string from the allowlist; unparseable input fails closed to `{}`. */
+/** Rebuilds a `subagent` call-argument string from the allowlist; unparseable input fails closed to `{}`, and an allowlisted key whose value fails its shape check is dropped. */
 export function filterSubagentCallArguments(argumentsText: string): string {
   const raw = asRecord(safeParse(argumentsText));
   if (raw === undefined) return xmlSafeJson({});
   const kept: Record<string, unknown> = {};
   for (const key of Object.keys(raw)) {
-    if (CALL_KEYS.has(key) && raw[key] !== undefined) kept[key] = raw[key];
+    const shape = CALL_SHAPES.get(key);
+    if (shape !== undefined && raw[key] !== undefined && shape(raw[key])) kept[key] = raw[key];
   }
   return xmlSafeJson({ ...kept, ...promptHashOf(raw.prompt) });
 }
 
-/** Rebuilds a `subagent` result JSON string from the allowlist; unparseable input fails closed to a code-only envelope. */
+/** Rebuilds a `subagent` result JSON string from the allowlist; unparseable input fails closed to a code-only envelope, and an allowlisted key whose value fails its shape check is dropped. */
 export function filterSubagentResultJson(text: string): string {
   const raw = asRecord(safeParse(text));
   if (raw === undefined) return xmlSafeJson(SAFE_FAILURE);
   const kept: Record<string, unknown> = {};
   for (const key of Object.keys(raw)) {
-    if (RESULT_KEYS.has(key) && raw[key] !== undefined) kept[key] = raw[key];
+    const shape = RESULT_SHAPES.get(key);
+    if (shape !== undefined && raw[key] !== undefined && shape(raw[key])) kept[key] = raw[key];
   }
   return xmlSafeJson(kept);
 }
 
-const NOTIFICATION_ENVELOPE = /<background-result>([\s\S]*?)<\/background-result>/g;
+/** Matches each `<background-result>` envelope; an unclosed one runs to the end of the content and is also replaced, so no raw payload passes through unfiltered (fail-closed). */
+const NOTIFICATION_ENVELOPE = /<background-result>([\s\S]*?)(?:<\/background-result>|$)/g;
 
-/** Filters every `<background-result>` envelope of a notification/automatic-turn message in place. */
+/** Filters every `<background-result>` envelope of a notification/automatic-turn message in place; an unclosed envelope fails closed to the code-only envelope. */
 export function filterSubagentNotificationContent(content: string): string {
   if (!content.includes("<background-result>")) return content;
   return content.replace(
