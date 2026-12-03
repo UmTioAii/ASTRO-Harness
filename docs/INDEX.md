@@ -25,6 +25,7 @@ Purpose: point to the right document for each task.
 | `docs/adr/0034-host-shell-default-consent-audit.md` | Host shell as the default path: ordered rules, scanner, approvals, risk consent and hashed audit (#599); deny-final and env-gate clauses **superseded by ADR-0038** (#714) | ~60 |
 | `docs/adr/0038-blocked-shell-commands-ask.md` | Blocked shell commands ask in `ask`/`allow-edits`; `bypass` free pass; `always` prefix rules, layer fallback and audit (#714) | ~35 |
 | `docs/adr/0040-credential-export-policy.md` | Credentials never leave through a common API or diagnostic; any export is a separate explicit operation with its own consent and audit (#668) | ~21 |
+| `docs/adr/0039-config-application-boundary.md` | A config change applies at the next model call; no in-flight request is rewritten; every unrecorded model pick is recorded (#668) | ~34 |
 | `docs/adr/0041-provider-model-credential-lifecycle.md` | Atomic turn/attempt boundaries and safe provider, model and credential lifecycle policies (#668) | ~50 |
 | `docs/adr/0033-turn-round-limits-and-profiles.md` | Turn/round limits, schema 2 aliases and Default/Control precedence (#594) | ~30 |
 | `docs/adr/0035-tui-timeline.md` | Timeline contract shared by the pure renderer and turn events: entries, ordering, labels, redaction, width bands (#595) | ~45 |
