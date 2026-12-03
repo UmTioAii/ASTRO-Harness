@@ -1,131 +1,133 @@
-# Roadmap alpha.5 — realinhamento
+# alpha.5 roadmap — realignment
 
 > Current roadmap. Issues, ADRs and specs are linked in §6; the phase table is the source
-> of truth for what is open. History of F0–F7 lives in `docs/roadmap.md`.
+> of truth for what is open. The F0–F7 history lives in `docs/roadmap.md`.
 
-Este documento existe porque o harness saiu do rumo. Ele não é uma lista de tarefas: é o
-contrato do produto, e cada fase abaixo deriva dele.
+This document exists because the harness had drifted off course. It is not a task list: it is
+the product contract, and each phase below derives from it.
 
-## 1. Missão
+## 1. Mission
 
-O ASTRO é um harness de **governança**: custo, token, quota, resposta e trilha sob
-controle, com ferramentas boas e multi-agente sobre multi-modelo de multi-provider.
+ASTRO is a **governance** harness: cost, tokens, quota, response and trail under control, with
+good tools and multi-agent over multi-model, multi-provider.
 
-O diferencial não é "ter chat". É o usuário conseguir responder, a qualquer momento:
-*quanto gastei, com quem falei, o que o agente viu, o que ele fez e por quê.* Harness que
-só conversa já existe de graça.
+The differentiator is not "having chat". It is the user being able to answer, at any moment:
+*how much I spent, who I talked to, what the agent saw, what it did and why.* A harness that
+only chats already exists for free.
 
-## 2. Dois públicos, explícitos
+## 2. Two audiences, explicit
 
-O harness tem **dois** perfis de uso. Eles não são "níveis de dificuldade": são contratos
-diferentes.
+The harness has **two** usage profiles. They are not "difficulty levels": they are different
+contracts.
 
-| | **Default** (usuário normal) | **Control** (quer controle) |
+| | **Default** (regular user) | **Control** (wants control) |
 |---|---|---|
-| Quer | usar a LLM e resolver a tarefa | controlar custo, modelo, limite, conta, política |
-| Vê número de turno/rodada? | **nunca** | em `/config`, `/usage` e no relatório |
-| Custo na tela | **sim, quando o modelo tem preço cadastrado**; oculto em grátis ou preço desconhecido | sim, por turno/sessão/semana/mês, com preço e sem preço |
-| Configura em `/config` | modelo, provider, tema, permissão, pasta confiável | tudo do Default **mais** budget, quota, teto de turnos, rodadas (avançado), fallback, multi-agente |
-| Default do produto | **é ele** | precisa escolher explicitamente |
+| Wants | to use the LLM and solve the task | to control cost, model, limit, account, policy |
+| Sees turn/round numbers? | **never** | in `/config`, `/usage` and in the report |
+| Cost on screen | **yes, when the model has a registered price**; hidden when free or price unknown | yes, per turn/session/week/month, with and without price |
+| Configures in `/config` | model, provider, theme, permission, trusted folder | everything in Default **plus** budget, quota, turn ceiling, rounds (advanced), fallback, multi-agent |
+| Product default | **it is** | must be chosen explicitly |
 
-**Decisão de produto:** o default do produto é **Default**. #607 já entregou a troca
-(`DEFAULT_PRESET = "default"`, `src/core/config.ts:145`); Control é opt-in explícito, com
-aviso no `/config` de que ele expõe limites e custo.
+**Product decision:** the product default is **Default**. #607 already delivered the switch
+(`DEFAULT_PRESET = "default"`, `src/core/config.ts:145`); Control is explicit opt-in, with a
+warning in `/config` that it exposes limits and cost.
 
-### Trocar de perfil
+### Switching profiles
 
-- `/config preset control` (ou `astro config preset control`) promove o projeto para
-  Control, com confirmação que lista o que passa a existir: budget, quota, teto de turnos,
-  válvula de rodadas e custo detalhado. Reversível com `preset default`.
-- Grava no `astro.config.json` do projeto; `--global` aplica em todo lugar.
-- O perfil em uso aparece no rodapé. No Default não existe atalho para Control fora do
-  `/config` — promoção é ato explícito, não clique acidental.
+- `/config preset control` (or `astro config preset control`) promotes the project to
+  Control, with a confirmation listing what starts to exist: budget, quota, turn ceiling,
+  round valve and detailed cost. Reversible with `preset default`.
+- It is written to the project's `astro.config.json`; `--global` applies everywhere.
+- The active profile shows in the footer. In Default there is no shortcut to Control outside
+  `/config` — promotion is an explicit act, not an accidental click.
 
-### Setup inicial (primeira execução)
+### Initial setup (first run)
 
-Contrato completo e critérios de aceite em
-`docs/superpowers/specs/2026-11-21-setup-wizard.md` (#611). Resumo: roda sempre na primeira
-execução e por camada (global/projeto), absorve o `ensureFirstRunConfig` (#559), não escreve
-nada sem TTY e reusa o wizard de provider existente em vez de criar um terceiro fluxo.
+Full contract and acceptance criteria in
+`docs/superpowers/specs/2026-11-21-setup-wizard.md` (#611). Summary: it always runs on the
+first execution and per layer (global/project), absorbs `ensureFirstRunConfig` (#559), writes
+nothing without a TTY and reuses the existing provider wizard instead of creating a third flow.
 
-## 3. O modelo de limites, mastigado
+## 3. The limits model, chewed up
 
-Três coisas, três escopos. Nenhuma delas é "quantidade de trabalho": são **contadores de
-eventos**.
+Three things, three scopes. None of them is "amount of work": they are **event counters**.
 
-| Evento | Definição | Escopo | Quem conta hoje |
+| Event | Definition | Scope | Who counts it today |
 |---|---|---|---|
-| **Turno** | seu prompt → resposta final. Contém N chamadas ao modelo e M ferramentas. | sessão | `#turns` (`src/chat/agent-session.ts:200`) — **sem teto** |
-| **Rodada** | uma chamada ao modelo + as ferramentas que ela pediu | dentro de um turno | `for (let step…)` (`src/core/session.ts:503`) — **é o teto atual** |
-| **Ferramenta** | uma execução de tool | dentro de uma rodada | não tem contador próprio |
+| **Turn** | your prompt → final answer. Contains N model calls and M tools. | session | `#turns` (`src/chat/agent-session.ts:200`) — **no ceiling** |
+| **Round** | one model call + the tools it requested | within a turn | `for (let step…)` (`src/core/session.ts:503`) — **is the current ceiling** |
+| **Tool** | one tool execution | within a round | has no counter of its own |
 
-### Exemplo concreto
+### Concrete example
 
-Pedido: *"refatore o módulo X"*. O modelo chama o LLM 14 vezes e executa 31 ferramentas
-antes de responder.
+Request: *"refactor module X"*. The model calls the LLM 14 times and runs 31 tools before
+answering.
 
-- Isso é **1 turno**, com **14 rodadas** e **31 ferramentas**.
-- Hoje: `agent.maxSteps = 500` conta as 14 rodadas. Um turno que precise de 600 rodadas
-  **morre no meio do raciocínio** e a sessão pode ter turnos infinitos.
-- Novo: `run.maxTurns = 500` conta **turnos**; a válvula de rodadas só existe para dizer
-  "esse turno entrou em loop".
+- That is **1 turn**, with **14 rounds** and **31 tools**.
+- Today: `agent.maxSteps = 500` counts the 14 rounds. A turn that needs 600 rounds **dies in
+  the middle of the reasoning** and the session can have infinite turns.
+- New: `run.maxTurns = 500` counts **turns**; the round valve only exists to say "this turn
+  went into a loop".
 
-### Por que os dois não brigam
+### Why the two do not fight
 
-Eles não competem: **multiplicam**. O pior caso é `turnos × rodadas`, e nenhum delta de
-uso normal chega perto de nenhum dos dois. A regra que evita o conflito:
+They do not compete: they **multiply**. The worst case is `turns × rounds`, and no normal usage
+delta gets close to either of them. The rule that avoids the conflict:
 
-- **Turno é política** — conversa com o usuário, aparece em Control, some no Default.
-- **Rodada é válvula de segurança** — não é orçamento; dispara só quando o turno não
-  converge. A detecção principal de loop continua sendo `noProgressSegments` (ADR-0014);
-  a válvula é o último recurso.
-- Configurar rodada baixa é possível em Control, mas o `/config` avisa que aquilo corta
-  raciocínio legítimo.
+- **Turn is policy** — it talks to the user, appears in Control, disappears in Default.
+- **Round is a safety valve** — it is not a budget; it fires only when the turn does not
+  converge. The main loop detection remains `noProgressSegments` (ADR-0014); the valve is the
+  last resort.
+- Setting a low round limit is possible in Control, but `/config` warns that it cuts
+  legitimate reasoning.
 
-### Decisão de nomes no código
+### Naming decision in code
 
-`step` é o nome errado para rodada e colide com o vocabulário dos SDKs (o `max_turns` do
-OpenAI Agents SDK conta chamadas ao LLM, exatamente nossa rodada). Renomear
-`step` → `round` no código e no diagnóstico; `turn` fica reservado para o turno.
+`step` is the wrong name for round and collides with SDK vocabulary (the OpenAI Agents SDK
+`max_turns` counts LLM calls, exactly our round). Rename `step` → `round` in code and
+diagnostics; `turn` stays reserved for the turn.
 
-## 4. Nada de contador na conversa
+## 4. No counter in the conversation
 
-Decisão explícita: **a TUIX não mostra passo, rodada nem contagem de ferramentas.**
+Explicit decision: **the TUIX does not show step, round or tool counts.**
 
-O que ela mostra:
-- a timeline (prompt → raciocínio recolhível → ferramentas com estado → resposta);
-- um indicador de atividade, sem número;
-- ao **atingir** um limite, uma frase humana: *"parei aqui: esta tarefa não convergiu"*,
-  com a ação possível (`/config`, continuar, ver relatório);
-- custo no Default quando há preço cadastrado; janelas e contadores detalhados só no Control.
+What it shows:
+- the timeline (prompt → collapsible reasoning → tools with state → answer);
+- an activity indicator, without a number;
+- when a limit is **reached**, a human sentence: *"stopped here: this task did not converge"*,
+  with the possible action (`/config`, continue, see report);
+- cost in Default when there is a registered price; windows and detailed counters only in
+  Control.
 
-Números de progresso vivem em `/usage`, `/config`, no relatório e no audit — nunca na conversa.
+Progress numbers live in `/usage`, `/config`, in the report and in the audit — never in the
+conversation.
 
 ### `/usage`
 
-Default e Control mostram tokens de entrada, saída e escritos e custo acumulado do modelo e
-da sessão. Control adiciona turnos/rodadas, janelas (sessão/semana/mês) e budget restante;
-Default nunca mostra contadores. Modelo sem preço cadastrado aparece `n/d`, sem quebrar a soma.
+Default and Control show input, output and written tokens and the accumulated cost of the model
+and the session. Control adds turns/rounds, windows (session/week/month) and remaining budget;
+Default never shows counters. A model without a registered price shows `n/a`, without breaking
+the sum.
 
-## 5. Referências e o que adaptamos
+## 5. References and what we adapt
 
-| Fonte | O que tem | O que adotamos | O que **não** copiamos |
+| Source | What it has | What we adopt | What we **do not** copy |
 |---|---|---|---|
-| OpenAI Agents SDK | `max_turns` por run, `None` desliga, `MaxTurnsExceeded` com handler que devolve resposta controlada | erro tipado + handler que fecha o turno com mensagem humana em vez de stack | expor `max_turns` como knob de config do usuário |
-| opencode | config com `tool_output`, `compaction`, `subagent_depth`, `permissions`; **zero** knob de laço | a ideia: laço é do harness; o usuário configura saída, contexto e política | a forma de config (JSONC com `$schema`) — nosso ADR-0028 já define a nossa |
-| Claude Code | `--max-turns` como flag de execução não-interativa | flag para modo script/CI, onde não há humano para decidir | transformar isso em config de projeto |
-| opencode — catálogo | `providers/<vendor>.ts` só transporte; fatos vêm do snapshot do models.dev (`core/src/models-dev/snapshot.txt`) | separação transporte ≠ fato | depender de snapshot externo: queremos curadoria (effort/tools) |
-| opencode — subagente | sessão filha em background, `sessionID` devolvido na hora, aviso `<background-result>` ao ficar idle, `subagent` com o mesmo `sessionID` para follow-up, `subagent_depth` default 1 | filho não bloqueia o pai; filho retomável; profundidade 1 | rodar sempre em background: queremos foreground quando o pai depende do resultado |
-| opencode — retry | `retry-after` do 429 com teto de 15 min, exponencial 2s→10s, 10 tentativas, jitter, orçamento separado para rede inalcançável (`model-retry.ts`) | backstop reativo idêntico em espírito | — |
-| openclaude — catálogo | `src/integrations/models/<família>.ts` com `defineModel` + flags de capacidade | curadoria tipada por família | `brandId`/`classification` como eixos separados: não precisamos |
-| openclaude — agentes | `agentRouting` (tipo de agente → chave de modelo/provider) e `agentModels` (rota com ou sem credencial própria); `maxSteps` no frontmatter que, ao estourar, **pede resumo** ao filho | roteamento por agente e resumo forçado em vez de morte | chave de API em `settings.json` em texto puro |
-| openclaude — smart routing | classifica o turno em simple/strong, uma decisão por turno, off por default | "uma decisão por unidade, sem flap" | classificador heurístico por tamanho de prompt: temos `modelRouting` explícito |
-| Anthropic — multi-agente | orquestrador + workers; brief com objetivo, formato de saída, tools e fronteiras; regras de esforço por tamanho da tarefa; custo de 15× tokens vs chat; falha por "atualizações excessivas" entre agentes | brief obrigatório, escala de esforço, custo explícito e teto de mensagens entre filhos | paralelismo como padrão: no código, a maioria das tarefas não é paralelizável |
-| OpenAI Agents SDK — handoff | handoff é **tool** (`transfer_to_<agente>`), transfere a conversa, com `input_filter` para decidir o que o receptor vê | handoff como tool explícita e filtro do que atravessa | transferir o histórico inteiro: nosso filho nasce com brief, não com transcript |
-| A2A (protocolo) | `Task` (ciclo de vida), `Message`, `Part`, `Artifact`; streaming e webhook | vocabulário de artefato/tarefa; artefato é o contêiner de resultado | transporte HTTP e Agent Card: somos processo local, não federação |
+| OpenAI Agents SDK | `max_turns` per run, `None` disables it, `MaxTurnsExceeded` with a handler that returns a controlled answer | typed error + handler that closes the turn with a human message instead of a stack | exposing `max_turns` as a user config knob |
+| opencode | config with `tool_output`, `compaction`, `subagent_depth`, `permissions`; **zero** loop knobs | the idea: the loop belongs to the harness; the user configures output, context and policy | the config form (JSONC with `$schema`) — our ADR-0028 already defines ours |
+| Claude Code | `--max-turns` as a non-interactive execution flag | flag for script/CI mode, where there is no human to decide | turning that into project config |
+| opencode — catalog | `providers/<vendor>.ts` is transport only; facts come from the models.dev snapshot (`core/src/models-dev/snapshot.txt`) | the transport ≠ facts separation | depending on an external snapshot: we want curation (effort/tools) |
+| opencode — subagent | background child session, `sessionID` returned immediately, `<background-result>` notice when idle, `subagent` with the same `sessionID` for follow-up, `subagent_depth` default 1 | the child does not block the parent; the child is resumable; depth 1 | always running in background: we want foreground when the parent depends on the result |
+| opencode — retry | 429 `retry-after` with a 15 min cap, exponential 2s→10s, 10 attempts, jitter, a separate budget for unreachable network (`model-retry.ts`) | a reactive backstop identical in spirit | — |
+| openclaude — catalog | `src/integrations/models/<family>.ts` with `defineModel` + capability flags | typed curation per family | `brandId`/`classification` as separate axes: we do not need them |
+| openclaude — agents | `agentRouting` (agent type → model/provider key) and `agentModels` (route with or without its own credential); `maxSteps` in the frontmatter that, when exceeded, **asks the child for a summary** | routing per agent and forced summary instead of death | API key in `settings.json` in plain text |
+| openclaude — smart routing | classifies the turn as simple/strong, one decision per turn, off by default | "one decision per unit, no flapping" | heuristic classifier by prompt size: we have explicit `modelRouting` |
+| Anthropic — multi-agent | orchestrator + workers; brief with objective, output format, tools and boundaries; effort rules by task size; cost of 15× tokens vs chat; failure from "excessive updates" between agents | mandatory brief, effort scale, explicit cost and message ceiling between children | parallelism as the default: in code, most tasks are not parallelizable |
+| OpenAI Agents SDK — handoff | handoff is a **tool** (`transfer_to_<agent>`), transfers the conversation, with `input_filter` to decide what the receiver sees | handoff as an explicit tool and a filter of what crosses over | transferring the entire history: our child is born with a brief, not a transcript |
+| A2A (protocol) | `Task` (lifecycle), `Message`, `Part`, `Artifact`; streaming and webhook | the artifact/task vocabulary; the artifact is the result container | HTTP transport and Agent Card: we are a local process, not a federation |
 
-Regra da casa: **ideia, organização e código deles; implementação nossa**, adaptada ao
-nosso contrato (ADR, invariantes I-01/I-03/I-11, allowlist deny-by-default).
+House rule: **their idea, organization and code; our implementation**, adapted to our contract
+(ADR, invariants I-01/I-03/I-11, deny-by-default allowlist).
 
 ## 6. Fases e specs
 
