@@ -4,6 +4,34 @@ import type { ReactElement } from "react";
 import { sanitizePromptText } from "../sanitize-external";
 import { commandDescription } from "./editor";
 import type { ThemeColors } from "./theme";
+import { COMPOSER_ROWS, estimateRows } from "./viewport";
+
+/** The hint line under the input box; a busy turn queues instead of sending. */
+export function composerHint(busy: boolean): string {
+  return busy ? "  enter entra na fila · ctrl+t recolhe pensamento · shift+enter nova linha" : "  enter envia · shift+enter nova linha";
+}
+
+/**
+ * Rows the composer really draws (#784): `COMPOSER_ROWS` assumes one input row and one hint
+ * row; both wrap at narrow widths (the busy hint is longer), so they are priced with
+ * `estimateRows` like the component renders them. The completion window and its two `…`
+ * markers are priced the same way. Text inside the box wraps at `width - 4` (borders plus
+ * `paddingX`), and the `❯ ` mark costs three more columns on the first input row.
+ */
+export function composerChromeRows(input: string, busy: boolean, suggestions: readonly string[], win: { start: number; end: number }, width: number): number {
+  const boxWidth = Math.max(1, width - 4);
+  const inputLines = input.split("\n");
+  const inputRows = inputLines.reduce((total, line, index) => total + estimateRows(line, Math.max(1, boxWidth - (index === 0 ? 3 : 2))), 0);
+  const hintRows = estimateRows(composerHint(busy), width);
+  let rows = COMPOSER_ROWS - 2 + inputRows + hintRows;
+  if (win.start > 0) rows += 1;
+  for (const item of suggestions.slice(win.start, win.end)) {
+    const description = commandDescription(item);
+    rows += estimateRows(`${item}${description === undefined ? "" : `  ${description}`}`, width);
+  }
+  if (win.end < suggestions.length) rows += 1;
+  return rows;
+}
 
 export interface ComposerProps {
   colors: ThemeColors;
@@ -57,11 +85,7 @@ export function Composer({
             </>
           )}
       </Box>
-      {question === undefined ? (
-        <Text dimColor>
-          {busy ? "  enter entra na fila · ctrl+t recolhe pensamento · shift+enter nova linha" : "  enter envia · shift+enter nova linha"}
-        </Text>
-      ) : null}
+      {question === undefined ? <Text dimColor>{composerHint(busy)}</Text> : null}
       {win.start > 0 ? <Text dimColor>  …</Text> : null}
       {visibleSuggestions.map((item, offset) => {
         const index = win.start + offset;

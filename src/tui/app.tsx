@@ -20,15 +20,15 @@ import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, toastLine, type To
 import { STREAM_THROTTLE_MS } from "./stream";
 import { budgetSegment } from "../chat/usage";
 import { HISTORY_LIMIT, visibleWindow } from "./history";
-import { COMPOSER_ROWS, approvalRows, estimateRows, liveAreaBudget } from "./viewport";
+import { approvalRows, estimateRows, liveAreaBudget } from "./viewport";
 import { renderTimelineZones, type TimelineState, type TimelineView } from "./timeline";
 import { TimelineZone } from "./timeline-zones";
-import { EntryLine, entryTextOf, messageOf, statusOf, type Status } from "./entries";
+import { EntryLine, messageOf, statusOf, type Status } from "./entries";
 import { renderScreen } from "./screens";
 import { useTurn } from "./turn";
 import { useTuiKeys } from "./keys";
 import { useAlarms } from "./alarms";
-import { Composer } from "./composer";
+import { Composer, composerChromeRows } from "./composer";
 
 export interface TuiAppProps {
   session: ChatSession;
@@ -355,29 +355,30 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   const liveViewWithVerbosity = liveView === undefined ? undefined : { ...liveView, verbosity };
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";
   const inputLines = input.split("\n");
-  // Live-area cap (#726): the body never grows past the rows left after the chrome this
-  // component really draws. Each term is priced in rows, not in entries: the composer grows
-  // with the input, the completions and an approval, the status line wraps on a long path, the
-  // committed `<Static>` scrollback is measured as the rows it draws, and the thinking box is
-  // drawn on every busy turn whether or not its body shows.
+  // Live-area cap (#726, #784): the body never grows past the rows left after the chrome this
+  // component draws in the dynamic frame. Ink bounds only the dynamic frame against the
+  // viewport (`staticOutput` is separate), so the committed `<Static>` scrollback is terminal
+  // scrollback and is never priced here. Each term is priced in wrapped rows, not in entries:
+  // the composer grows with the input, the completions, an approval and the hint wrap at the
+  // terminal width (`composerChromeRows`), the status line wraps on a long path, and the queue
+  // notice, the hidden-history marker and the mode banner are occasional lines of the same
+  // dynamic frame.
   const statusText = [
     footerModel(status.model),
     footerBase({ place, tokensIn: status.tokensIn, tokensOut: status.tokensOut, costUsd: status.costUsd }),
     ...(budget === undefined ? [] : [budgetSegment(budget)]),
     `modo: ${mode}`,
   ].join(" · ");
-  // Each committed entry text, as `EntryLine` prints it: the model counts the rows those lines
-  // occupy, not the number of entries (a timeline entry is a whole turn).
-  const staticText = entries.map((entry) => entryTextOf(entry, timelineExpanded, verbosity));
+  const banner = modeBanner(mode);
   const liveRows = liveAreaBudget(rows, {
     composerLines: question === undefined
-      ? COMPOSER_ROWS + Math.max(0, inputLines.length - 1) + suggestions.length
+      ? composerChromeRows(input, turn.busy, suggestions, win, width)
       : approvalRows(question.text, width, question.diff !== undefined),
     statusLines: estimateRows(statusText, width),
     toastLines: toasts.reduce((total, toast) => total + estimateRows(toastLine(toast), width), 0),
-    extraLines: staticText.reduce((total, text) => total + estimateRows(text, width), 0)
-      + (turn.queued > 0 ? 1 : 0)
-      + (hiddenEntries > 0 ? 1 : 0),
+    extraLines: (turn.queued > 0 ? estimateRows(`fila: ${turn.queued} na fila (enviada ao fim do turno)`, width) : 0)
+      + (hiddenEntries > 0 ? 1 : 0)
+      + (banner === undefined ? 0 : estimateRows(banner, width)),
   });
   return (
     <Box flexDirection="column">
@@ -388,14 +389,17 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
       <Static items={entries}>
         {(entry, index) => <EntryLine key={index} entry={entry} colors={colors} expanded={timelineExpanded} verbosity={verbosity} />}
       </Static>
-      {liveViewWithVerbosity === undefined ? null : <TimelineZone view={liveViewWithVerbosity} width={width} zone="timeline" maxLiveRows={liveRows} />}
+      {/* #784: when the dynamic chrome alone fills the viewport the live zone is dropped (contract in viewport.ts). */}
+      {liveViewWithVerbosity !== undefined && liveRows > 0
+        ? <TimelineZone view={liveViewWithVerbosity} width={width} zone="timeline" maxLiveRows={liveRows} />
+        : null}
       {toasts.map((toast) => (
         <Text key={toast.id} color={toast.kind === "error" ? colors.error : toast.kind === "warning" ? colors.warning : colors.accent}>
           {toastLine(toast)}
         </Text>
       ))}
       {turn.queued > 0 ? <Text color={colors.warning}>{`fila: ${turn.queued} na fila (enviada ao fim do turno)`}</Text> : null}
-      {modeBanner(mode) === undefined ? null : (
+      {banner === undefined ? null : (
         // Persistent alert banner (#270, #714): the risk stays visible while bypass is on.
         <Text color={modeColor(mode, colors)}>{modeBanner(mode)}</Text>
       )}

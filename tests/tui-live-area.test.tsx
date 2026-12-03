@@ -308,9 +308,10 @@ test("the busy frame fits the terminal with both thinking bodies and committed h
         `live body capped at ${columns}x${rows}`,
         20_000,
       );
-      const frame = (instance.lastFrame() ?? "").split("\n");
-      expect(frameOverflowsViewport(frame, rows)).toBe(false);
-      expect(frame.length).toBeLessThanOrEqual(rows);
+      // #784: only the dynamic frame is bounded by the viewport; the debug frame also carries the <Static> scrollback.
+      const dynamic = dynamicLinesOf(instance.lastFrame() ?? "", "por que o frame pisca");
+      expect(frameOverflowsViewport(dynamic, rows)).toBe(false);
+      expect(dynamic.length).toBeLessThanOrEqual(rows);
       park.release();
       await waitFor(() => (instance.lastFrame() ?? "").includes("eco:por que o frame pisca"), "turn answered");
     } finally {
@@ -341,8 +342,10 @@ test("the busy frame the app really draws fits the terminal, reasoning stream in
     // frame — thinking box included — fits the terminal.
     expect(frame).toContain("ctrl+t recolhe");
     expect(frame).toContain("modo: ask");
-    expect(frame.split("\n").length).toBeLessThanOrEqual(ROWS);
-    expect(frameOverflowsViewport(frame.split("\n"), ROWS)).toBe(false);
+    // #784: the viewport bounds the dynamic frame, not the <Static> scrollback the debug frame also carries.
+    const dynamic = dynamicLinesOf(frame, "por que o frame pisca");
+    expect(dynamic.length).toBeLessThanOrEqual(ROWS);
+    expect(frameOverflowsViewport(dynamic, ROWS)).toBe(false);
     expect(frame).toContain("lines above");
     park.release();
   } finally {
@@ -360,13 +363,17 @@ test("the busy frame the app really draws fits the terminal, reasoning stream in
 /**
  * The dynamic frame of a debug render: ink-testing-library concatenates the
  * accumulated <Static> output and the dynamic frame, and only the dynamic part is
- * what Ink bounds by the viewport. `anchor` (the live turn's prompt line, or the
- * banner when the live zone is dropped) marks where the dynamic frame starts.
+ * what Ink bounds by the viewport. The live zone starts at its `… N lines above`
+ * marker when capped (the `> prompt` line is the first line the cap drops), or at
+ * the `> prompt` line when the body fits; when the zone is dropped (#784) the
+ * dynamic frame starts at the banner or the composer border.
  */
-function dynamicLinesOf(frame: string, anchor: string): string[] {
+function dynamicLinesOf(frame: string, prompt: string): string[] {
   const lines = frame.replace(/\n$/, "").split("\n");
-  const start = lines.findIndex((line) => line.includes(anchor));
-  return start === -1 ? lines : lines.slice(start);
+  const live = lines.findIndex((line) => line.includes(`> ${prompt}`) || /^… \d+ lines above/.test(line.trim()));
+  if (live !== -1) return lines.slice(live);
+  const chrome = lines.findIndex((line) => line.includes("bypass active") || line.startsWith("╭"));
+  return chrome === -1 ? lines : lines.slice(chrome);
 }
 
 /** Turn 1 commits a long answer into the <Static>; from `streamFromCall` on, turns stream and park. */
@@ -434,7 +441,7 @@ test("committed scrollback does not collapse the live zone to the marker (#784)"
     instance.stdin.write("\r");
     await waitFor(() => park.parked === 1, "turn 2 parked", 20_000);
     await new Promise((resolve) => setTimeout(resolve, 150));
-    const dynamic = dynamicLinesOf(instance.lastFrame() ?? "", "> segundo");
+    const dynamic = dynamicLinesOf(instance.lastFrame() ?? "", "segundo");
     // The streaming answer and the activity line stay on screen.
     expect(dynamic.join("\n")).toContain("resposta numero 39");
     expect(dynamic.join("\n")).toContain("▸ responding");
@@ -457,7 +464,7 @@ test("the bypass banner is priced, so the dynamic frame never exceeds the viewpo
       await new Promise((resolve) => setTimeout(resolve, 150));
       const frame = instance.lastFrame() ?? "";
       expect(frame).toContain("bypass active");
-      const dynamic = dynamicLinesOf(frame, "> oi");
+      const dynamic = dynamicLinesOf(frame, "oi");
       expect(dynamic.length).toBeLessThanOrEqual(rows);
       expect(frameOverflowsViewport(dynamic, rows)).toBe(false);
       park.release();
@@ -486,7 +493,7 @@ test("long session + bypass + queue at 80x24: live answer visible and frame fits
     const frame = instance.lastFrame() ?? "";
     expect(frame).toContain("fila: 1 na fila");
     expect(frame).toContain("bypass active");
-    const dynamic = dynamicLinesOf(frame, "> segundo");
+    const dynamic = dynamicLinesOf(frame, "segundo");
     expect(dynamic.join("\n")).toContain("resposta numero 39");
     expect(dynamic.length).toBeLessThanOrEqual(24);
     park.release();
