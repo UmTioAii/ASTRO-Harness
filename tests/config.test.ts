@@ -588,7 +588,7 @@ describe("writeConfigFileAtomic (#495)", () => {
 });
 
 describe("config mínima: allowlist e paths têm default", () => {
-  test("agent sem tools herda as 6 tools do modo zero-config", () => {
+  test("agent sem tools herda as 7 tools do modo zero-config", () => {
     const raw = structuredClone(valid) as Record<string, unknown>;
     delete (raw.agent as { tools?: string[] }).tools;
     const cfg = validateConfig(raw);
@@ -599,6 +599,7 @@ describe("config mínima: allowlist e paths têm default", () => {
       "grep",
       "list_dir",
       "run_command",
+      "question",
     ]);
   });
 
@@ -645,6 +646,7 @@ describe("config mínima: allowlist e paths têm default", () => {
       "grep",
       "list_dir",
       "run_command",
+      "question",
     ]);
   });
 });

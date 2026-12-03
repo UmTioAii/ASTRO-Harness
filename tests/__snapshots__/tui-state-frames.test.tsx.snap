@@ -86,7 +86,7 @@ exports[`streaming frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### streaming @120
 astro · /help para comandos · /exit para sair
   > oi
-  The ledger grew because every tool call appends a record.
+The ledger grew because every tool call appends a record.
   ▸ responding
 
 
@@ -112,7 +112,7 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 ### streaming @60
 astro · /help para comandos · /exit para sair
   > oi
-  The ledger grew because every tool call appends a record.
+The ledger grew because every tool call appends a record.
   ▸ responding
 
 

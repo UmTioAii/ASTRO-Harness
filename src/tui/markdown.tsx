@@ -2,63 +2,10 @@
 import { Box, Text } from "ink";
 import type { ReactElement } from "react";
 import type { ThemeColors } from "./theme";
+import { markdownBlocks } from "./markdown-model";
 
-export type MarkdownLine =
-  | { kind: "text"; text: string }
-  | { kind: "heading"; text: string }
-  | { kind: "bullet"; text: string }
-  | { kind: "code"; text: string }
-  | { kind: "blank" };
-
-const HEADING = /^#{1,6}\s+(.*)$/;
-const BULLET = /^\s*[-*]\s+(.*)$/;
-// Modelo pode devolver escapes ANSI/controle: não deixamos vazar para o terminal.
-const ANSI = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g;
-const CONTROL = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
-const FENCE = /^(`{3,}|~{3,})/;
-
-/** Converte o texto em linhas tipadas; cercas ``` viram linhas de código. */
-export function markdownLines(markdown: string): MarkdownLine[] {
-  const out: MarkdownLine[] = [];
-  let fence: { char: string; length: number } | undefined;
-  for (const raw of markdown.split(/\r?\n/)) {
-    const line = raw.replace(ANSI, "").replace(CONTROL, "").trimEnd();
-    const marker = FENCE.exec(line.trimStart());
-    if (marker !== null) {
-      const token = marker[1]!;
-      if (fence === undefined) {
-        fence = { char: token[0]!, length: token.length };
-        continue;
-      }
-      if (token[0] === fence.char && token.length >= fence.length) {
-        fence = undefined;
-        continue;
-      }
-    }
-    if (fence !== undefined) {
-      out.push({ kind: "code", text: line });
-      continue;
-    }
-    if (line.trim() === "") {
-      out.push({ kind: "blank" });
-      continue;
-    }
-    const heading = HEADING.exec(line);
-    if (heading !== null) {
-      out.push({ kind: "heading", text: heading[1]! });
-      continue;
-    }
-    const bullet = BULLET.exec(line);
-    if (bullet !== null) {
-      out.push({ kind: "bullet", text: bullet[1]! });
-      continue;
-    }
-    out.push({ kind: "text", text: line });
-  }
-  while (out.at(-1)?.kind === "blank") out.pop();
-  while (out[0]?.kind === "blank") out.shift();
-  return out;
-}
+// The pure model owns the parser and the rendered row count (F4); re-exported for existing callers.
+export { markdownLines, markdownRows, type MarkdownLine } from "./markdown-model";
 
 /** Divide uma linha em texto, **negrito** e `código` (inclusive aninhados). */
 export function inlineSegments(text: string): Array<{ text: string; bold?: boolean; code?: boolean }> {
@@ -98,34 +45,26 @@ function Inline({ text, colors }: { text: string; colors: ThemeColors }): ReactE
 
 /** Renderiza o Markdown no painel; blocos de código ganham uma caixa. Cores sempre via tokens (F5). */
 export function Markdown({ text, colors }: { text: string; colors: ThemeColors }): ReactElement {
-  const lines = markdownLines(text);
-  const blocks: ReactElement[] = [];
-  let code: string[] = [];
-  const flush = (): void => {
-    if (code.length === 0) return;
-    blocks.push(
-      <Box key={`code-${blocks.length}`} flexDirection="column" borderStyle="single" borderColor={colors.border} paddingX={1}>
-        {code.map((line, index) => <Text key={index}>{line}</Text>)}
-      </Box>,
-    );
-    code = [];
-  };
-  for (const line of lines) {
-    if (line.kind === "code") {
-      code.push(line.text);
-      continue;
-    }
-    flush();
-    if (line.kind === "heading") {
-      blocks.push(<Text key={blocks.length} bold color={colors.accent}><Inline text={line.text} colors={colors} /></Text>);
-    } else if (line.kind === "bullet") {
-      blocks.push(<Text key={blocks.length}>{"• "}<Inline text={line.text} colors={colors} /></Text>);
-    } else if (line.kind === "blank") {
-      blocks.push(<Text key={blocks.length}> </Text>);
-    } else {
-      blocks.push(<Inline key={blocks.length} text={line.text} colors={colors} />);
-    }
-  }
-  flush();
-  return <Box flexDirection="column">{blocks}</Box>;
+  const blocks = markdownBlocks(text);
+  return (
+    <Box flexDirection="column">
+      {blocks.map((block, index) => {
+        if (block.kind === "code") {
+          return (
+            <Box key={index} flexDirection="column" borderStyle="single" borderColor={colors.border} paddingX={1}>
+              {block.lines.map((line, lineIndex) => <Text key={lineIndex}>{line}</Text>)}
+            </Box>
+          );
+        }
+        if (block.kind === "heading") {
+          return <Text key={index} bold color={colors.accent}><Inline text={block.text} colors={colors} /></Text>;
+        }
+        if (block.kind === "bullet") {
+          return <Text key={index}>{"• "}<Inline text={block.text} colors={colors} /></Text>;
+        }
+        if (block.kind === "blank") return <Text key={index}> </Text>;
+        return <Inline key={index} text={block.text} colors={colors} />;
+      })}
+    </Box>
+  );
 }

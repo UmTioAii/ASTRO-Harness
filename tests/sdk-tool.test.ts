@@ -109,11 +109,11 @@ describe("exemplo tool-sql (F7-3)", () => {
     expect((JSON.parse(result.output) as unknown[]).length).toBe(3);
   });
 
-  test("caminho fora do cwd → erro de confinamento (I-11)", async () => {
+  test("a path outside the cwd is a confinement error (I-11)", async () => {
     const cwd = setup();
     const result = await sqlTool.execute({ file: "../dados.json" }, ctx(cwd));
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("fora");
+    expect(result.output).toContain("outside");
   });
 
   test("arquivo inexistente ou não-JSON → erro como ToolResult (sem throw)", async () => {

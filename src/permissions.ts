@@ -49,6 +49,7 @@ const PERMISSION_BY_NAME: Record<string, AgentPermission> = {
   execute: "execute",
   handoff: "full",
   spawn_agent: "execute",
+  question: "read-only",
 };
 
 /** Efeito externo eleva a permissão mesmo quando a classe declara leitura. */
