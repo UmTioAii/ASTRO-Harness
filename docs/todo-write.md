@@ -1,49 +1,49 @@
-# Plano do run (`todo_write`)
+# Run plan (`todo_write`)
 
-Resumo: `todo_write` guarda o plano do run em memória, substitui a lista inteira e devolve o plano compacto. A tool não escreve arquivo; uma saída acima do cap pode virar artefato do executor, já redigida.
+Summary: `todo_write` keeps the run's plan in memory, replaces the whole list and returns the compact plan. The tool writes no file; an output above the cap may become an executor artifact, already redacted.
 
-| Cobre | Não cobre |
+| Covers | Does not cover |
 |---|---|
-| Contrato, validação, estado, disco e auditoria de `todo_write` (F-17, #539) | Painel de tarefas da TUI (T2) e comando `/todos` |
+| Contract, validation, state, disk and audit of `todo_write` (F-17, #539) | The TUI task panel (T2) and the `/todos` command |
 
-## Contrato
+## Contract
 
 `todo_write({ items: [{ content, status }] })`
 
-- `items` substitui o plano do run; `items: []` limpa.
+- `items` replaces the run's plan; `items: []` clears it.
 - `status`: `pending` | `in_progress` | `done`.
-- `content`: string não vazia após `trim`, até 200 caracteres; duplicata é comparada no texto trimado **antes** da redação, então duas chaves diferentes não colidem em `[REDACTED]`.
-- Máximo de 50 itens.
-- Saída: `{ total, pending, in_progress, done, items }` em JSON compacto, para o modelo ver o que falta.
-- `content` guardado e devolvido passa por `redactSecrets` e é cortado por code point (nunca parte um par surrogate).
+- `content`: a non-empty string after `trim`, up to 200 characters; a duplicate is compared on the trimmed text **before** redaction, so two different keys do not collide into `[REDACTED]`.
+- Maximum of 50 items.
+- Output: `{ total, pending, in_progress, done, items }` in compact JSON, for the model to see what is missing.
+- The stored and returned `content` goes through `redactSecrets` and is cut by code point (never splitting a surrogate pair).
 
-## Onde o estado vive
+## Where the state lives
 
-`TodoPlanStore` (`src/tools/todo-write.ts`): em memória do processo, uma entrada por `ctx.run`.
+`TodoPlanStore` (`src/tools/todo-write.ts`): in process memory, one entry per `ctx.run`.
 
-| Situação | O plano... |
+| Situation | The plan... |
 |---|---|
-| Turnos da mesma sessão de chat (`runId` reusado) | sobrevive: `AgentSession` injeta o mesmo store em `RunOptions.todoPlans` |
-| `astro run`, eval, replay (um run por processo) | vive só até o run terminar |
-| Subagente `task` (run próprio `<pai>.task.<uuid>`) | é outro: o filho começa vazio e não altera o plano do pai |
-| Subagente `spawn_agent` e run multi-agent | compartilham o `ctx.run` do pai: **o último `todo_write` vence**; o plano não é isolado por agente |
-| Processo reiniciado | não existe: o plano nunca é persistido |
+| Turns of the same chat session (`runId` reused) | survives: `AgentSession` injects the same store into `RunOptions.todoPlans` |
+| `astro run`, eval, replay (one run per process) | lives only until the run ends |
+| `task` subagent (own run `<pai>.task.<uuid>`, kept verbatim) | is another one: the child starts empty and does not change the parent's plan |
+| `spawn_agent` subagent and multi-agent run | share the parent's `ctx.run`: **the last `todo_write` wins**; the plan is not isolated per agent |
+| Process restarted | does not exist: the plan is never persisted |
 
-O plano é **display-only**: só o próprio modelo o lê (a tool devolve a lista). Nada no runtime — gate, orçamento, conclusão ou handoff — depende dele até o T2 ler.
+The plan is **display-only**: only the model itself reads it (the tool returns the list). Nothing in the runtime — gate, budget, conclusion or handoff — depends on it until T2 reads it.
 
-## O que a tool grava
+## What the tool writes
 
-`todo_write` não abre, cria nem altera arquivo, e não recebe caminho no input: `.astro/`, `protectedPaths` e o confinamento de caminho (I-11) não são tocados pela tool.
+`todo_write` does not open, create or modify a file, and receives no path in the input: `.astro/`, `protectedPaths` and path confinement (I-11) are not touched by the tool.
 
-Isso não impede um artefato do **executor**: toda tool que devolve mais que o cap efetivo de saída (CMP-10, ADR-0015) tem o resultado completo, já redigido, gravado em `.astro/outputs/<run>/<call>-<hash>.txt`, com cabeçalho + cabeça + cauda no contexto. Um plano grande (perto do teto de 50×200) pode produzir esse arquivo com o texto **redigido** dos itens; audit e ledger continuam só com contagens. `sideEffects: "none"` descreve a tool, não o executor, e por isso permanece.
+That does not prevent an **executor** artifact: every tool that returns more than the effective output cap (CMP-10, ADR-0015) has the complete result, already redacted, recorded in `.astro/outputs/<run>/<call>-<hash>.txt`, with a header + head + tail in the context. A large plan (near the 50×200 ceiling) can produce that file with the **redacted** text of the items; audit and ledger keep only counts. `sideEffects: "none"` describes the tool, not the executor, and therefore remains.
 
-## Validação
+## Validation
 
-Entrada inválida vira `ToolResult` com `isError: true` e `code: "invalid_input"`, e o plano anterior fica intacto: objeto sem `items`, campo desconhecido, item que não é objeto, `content` vazio, `content` acima do teto, `content` repetido, `status` fora do vocabulário e lista acima de 50 itens. A mensagem cita índice e campo, nunca o texto do item.
+Invalid input becomes a `ToolResult` with `isError: true` and `code: "invalid_input"`, and the previous plan stays intact: an object without `items`, an unknown field, an item that is not an object, empty `content`, `content` above the ceiling, repeated `content`, a `status` outside the vocabulary and a list above 50 items. The message cites the index and the field, never the item's text.
 
-## Auditoria e manifesto
+## Audit and manifest
 
-- `todo.updated` carrega `{ total, pending, in_progress, done }`: só contagens. O texto é saída do modelo e não vai para o audit (I-03); `tool.call`/`tool.result` continuam sem conteúdo.
-- O append do audit acontece **antes** de `store.set`: se o audit falhar (lock fail-closed), o plano anterior permanece e o run não fica com estado sem registro.
-- Manifesto: `risk: low`, `permission: read`, `class: read_common`, `sideEffects: none`, `idempotent: true`. `read_common` é a classe de "sem efeito externo" — o vocabulário do gate (PERM-02) não tem classe de estado efêmero do run, e declarar `edit`/`write` faria a tool pedir aprovação de escrita a cada plano sem escrever nada.
-- Executa só se `todo_write` estiver em `agent.tools` (I-01); não entra em `DEFAULT_AGENT_TOOLS`.
+- `todo.updated` carries `{ total, pending, in_progress, done }`: counts only. The text is model output and does not go to the audit (I-03); `tool.call`/`tool.result` stay without content.
+- The audit append happens **before** `store.set`: if the audit fails (fail-closed lock), the previous plan remains and the run is not left with unrecorded state.
+- Manifest: `risk: low`, `permission: read`, `class: read_common`, `sideEffects: none`, `idempotent: true`. `read_common` is the class of "no external effect" — the gate vocabulary (PERM-02) has no class for ephemeral run state, and declaring `edit`/`write` would make the tool ask for write approval on every plan without writing anything.
+- It only runs if `todo_write` is in `agent.tools` (I-01); it does not enter `DEFAULT_AGENT_TOOLS`.

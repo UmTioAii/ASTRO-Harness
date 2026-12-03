@@ -1,59 +1,59 @@
-# Fluxo de trabalho
+# Workflow
 
-Resumo obrigatório em `AGENTS.md`. Este arquivo tem o detalhe.
+Mandatory summary in `AGENTS.md`. This file holds the detail.
 
 ## 1. Issue
 
-- Toda mudança nasce de uma issue, pelo template `tarefa`. Exceção: correção de typo em doc.
-- A issue tem: objetivo, critério de aceite testável, invariantes afetados (`I-xx`) e fase (`F3`, etc.).
-- Estado do projeto vive em issues e milestones. Consulta: `gh issue list --label "fase:F3" --state open`.
+- Every change is born from an issue, via the `tarefa` template (live template name, kept verbatim). Exception: a doc typo fix.
+- The issue has: goal, testable acceptance criterion, affected invariants (`I-xx`) and phase (`F3`, etc.).
+- Project state lives in issues and milestones. Query: `gh issue list --label "fase:F3" --state open`.
 
 ## 2. Branch
 
-- `main` é protegida. Ninguém faz commit direto nela.
-- Nome: `<tipo>/<n>-<slug>`. Tipos: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `ci`.
-- Uma branch para uma issue. Um PR para uma branch.
-- Quem escreve código usa worktree (D-13):
+- `main` is protected. Nobody commits directly to it.
+- Name: `<tipo>/<n>-<slug>`. Types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `ci`.
+- One branch for one issue. One PR for one branch.
+- Whoever writes code uses a worktree (D-13):
   `git worktree add .worktrees/feat-14-pool -b feat/14-pool-placement origin/main`
-- Branch antiga: `git fetch && git rebase origin/main` antes de continuar.
+- Old branch: `git fetch && git rebase origin/main` before continuing.
 
 ## 3. Commits
 
-- Formato: `tipo: resumo no imperativo, até 72 caracteres`.
-- Mensagem em inglês. Corpo opcional. Rodapé obrigatório: `Refs #14`. Sem trailer de ferramenta ou link de sessão (expõe histórico e não pertence ao registro). Menção a ferramenta só em revisão de PR, como “Claude Code”, sem modelo nem sessão.
-- RED e GREEN em commits separados (`test:` antes de `feat:`). Facilita a evidência TDD.
-- Nunca commitar: `.env*`, `astro.config.json` real, `.astro/`, arquivos de credencial, saída de teste com segredo.
+- Format: `type: imperative summary, up to 72 characters`.
+- Message in English. Optional body. Mandatory footer: `Refs #14`. No tool trailer or session link (it exposes history and does not belong in the record). A tool mention only in a PR review, as "Claude Code", without model or session.
+- RED and GREEN in separate commits (`test:` before `feat:`). It makes the TDD evidence easier.
+- Never commit: `.env*`, a real `astro.config.json`, `.astro/`, credential files, test output with a secret.
 
 ## 4. Pull request
 
-- Título, corpo e comentários em inglês, no formato de commit: `feat: provider/model/credential placement`.
-- Corpo pelo template. Termina com `Closes #14`, o que fecha a issue no merge.
-- Tamanho: alvo de até 200 linhas alteradas; teto de 400. Acima disso, dividir em PRs encadeados (schema → adaptador → CLI). Exceção justificada no corpo.
-- Abra como draft enquanto trabalha. Marque "Ready for review" só com CI verde e checklist preenchido.
-- Um PR por issue. Não reaproveitar PR para outra issue.
+- Title, body and comments in English, in commit format: `feat: provider/model/credential placement`.
+- Body via the template. It ends with `Closes #14`, which closes the issue on merge.
+- Size: target up to 200 changed lines; ceiling of 400. Above that, split into chained PRs (schema → adapter → CLI). Justified exception in the body.
+- Open as a draft while working. Mark "Ready for review" only with green CI and the checklist filled.
+- One PR per issue. Do not reuse a PR for another issue.
 
-## 5. Revisão
+## 5. Review
 
-- Obrigatória e **dupla** antes do merge: revisor A (segurança) + revisor B (correctness), em paralelo e contexto fresco. Checklist em `docs/review-checklist.md`.
-- Revisor não é o autor: subagente ou sessão nova, recebendo o diff e o checklist, sem o raciocínio que produziu o código.
-- Veredito como comentário no PR, na primeira linha: `Review: APPROVE` ou `Review: REQUEST_CHANGES`, seguido de itens numerados.
-- Item bloqueante exige `arquivo:linha` e um cenário concreto de falha.
-- Achado de segurança bloqueia sempre.
-- Após correção, a nova revisão cobre só o commit novo.
+- Mandatory and **double** before merge: reviewer A (security) + reviewer B (correctness), in parallel and fresh context. Checklist in `docs/review-checklist.md`.
+- The reviewer is not the author: a subagent or new session, receiving the diff and the checklist, without the reasoning that produced the code.
+- Verdict as a comment on the PR, on the first line: `Review: APPROVE` or `Review: REQUEST_CHANGES`, followed by numbered items.
+- A blocking item requires `file:line` and a concrete failure scenario.
+- A security finding always blocks.
+- After a fix, the new review covers only the new commit.
 
 ## 6. Merge
 
-- Pré-condições: CI verde, **2 veredictos `Review: APPROVE`** no PR (A segurança + B correctness — detalhe em `docs/implementation-guide.md` §5), docs atualizados, checklist marcado.
-- Squash merge. Título do PR vira a mensagem, com `(#PR)` no fim.
-- Branch apagada automaticamente após o merge (configuração do repo).
+- Pre-conditions: green CI, **2 `Review: APPROVE` verdicts** on the PR (A security + B correctness — detail in `docs/implementation-guide.md` §5), updated docs, checklist marked.
+- Squash merge. The PR title becomes the message, with `(#PR)` at the end.
+- Branch deleted automatically after merge (repo configuration).
 
-## 7. Depois do merge
+## 7. After the merge
 
-- Nenhum passo manual se `Closes #n` estiver no corpo.
-- Exceção (merge gate, `AGENTS.md`): a issue de rastreio registra o PR, o SHA do merge e a instrução de reversão (`git revert <sha>`) antes da próxima tarefa.
-- Se a issue tinha um ADR pendente, o ADR entra no mesmo PR, não depois.
+- No manual step if `Closes #n` is in the body.
+- Exception (merge gate, `AGENTS.md`): the tracking issue records the PR, the merge SHA and the revert instruction (`git revert <sha>`) before the next task.
+- If the issue had a pending ADR, the ADR enters the same PR, not afterwards.
 
-## 8. Setup do GitHub (uma vez)
+## 8. GitHub setup (once)
 
 Labels:
 
@@ -65,7 +65,7 @@ for l in "tipo:feat" "tipo:fix" "tipo:docs" "tipo:test" "tipo:refactor" "tipo:ch
 done
 ```
 
-Repositório: apagar branch após merge e permitir só squash.
+Repository: delete branch after merge and allow squash only.
 
 ```bash
 gh api -X PATCH repos/UmTioAii/ASTRO-Harness \
@@ -73,10 +73,10 @@ gh api -X PATCH repos/UmTioAii/ASTRO-Harness \
   -f allow_squash_merge=true -f allow_merge_commit=false -f allow_rebase_merge=false
 ```
 
-Proteção da `main` (arquivo `.github/branch-protection.json`):
+`main` protection (file `.github/branch-protection.json`):
 
 ```bash
 gh api -X PUT repos/UmTioAii/ASTRO-Harness/branches/main/protection --input .github/branch-protection.json
 ```
 
-Observação: o GitHub não deixa o autor aprovar o próprio PR. Com conta solo, `required_approving_review_count` fica em `0`, e a revisão dupla obrigatória é garantida pelos 2 veredictos no PR (`Review: APPROVE` de A e de B) e pela regra deste documento. Quando houver um segundo revisor humano, suba para `1`. Required checks aplicados: `test (ubuntu-latest)`, `test (windows-latest)` e `secrets`; `eval`, `coverage`, `audit` e `bench-mock` rodam em todo PR mas não bloqueiam por proteção (`docs/ci.md` §Política de merge).
+Note: GitHub does not let the author approve their own PR. With a solo account, `required_approving_review_count` stays at `0`, and the mandatory double review is guaranteed by the 2 verdicts on the PR (`Review: APPROVE` from A and from B) and by the rule in this document. When there is a second human reviewer, raise it to `1`. Applied required checks: `test (ubuntu-latest)`, `test (windows-latest)` and `secrets`; `eval`, `coverage`, `audit` and `bench-mock` run on every PR but do not block by protection (`docs/ci.md` §Merge policy).
