@@ -5,6 +5,7 @@
  */
 import { sanitizeBlockLine, sanitizeBlockText, sanitizePromptText, stripAnsi } from "../sanitize-external";
 import { capLiveLines } from "./viewport";
+import { fitMarkdownToRows, markdownRows } from "./markdown-model";
 
 export type TimelineToolStatus = "running" | "ok" | "failed";
 export type TimelineTurnStatus = "running" | "done" | "failed" | "cancelled";
@@ -259,6 +260,21 @@ export interface TimelineZones {
   readonly timeline: readonly string[];
   readonly composer: readonly string[];
   readonly status: readonly string[];
+  /**
+   * F4 (#807): when `answerAsComponent` is set and the turn is streaming, the live answer is
+   * returned here (with its rendered row count) instead of being projected into `timeline`
+   * strings, so the Ink shell renders it with the same `<Markdown>` as the committed answer.
+   */
+  readonly liveAnswer?: {
+    /** The answer text already fitted to the live budget (never taller than the budget). */
+    readonly markdown: string;
+    /** Rows the untrimmed answer would occupy at this width. */
+    readonly rows: number;
+    /** Rows dropped above the fitted text; `0` means no `… N lines above` marker. */
+    readonly hiddenRows: number;
+  };
+  /** Rows of the structural fixed tail (activity line + trailing blank) at the end of `timeline`. */
+  readonly fixedTailRows?: number;
 }
 
 /**
@@ -278,13 +294,93 @@ function capLiveBody(
   return maxRows === undefined ? body : capLiveLines(body, maxRows, (_line, index) => priorities[index] ?? NO_PRIORITY);
 }
 
-export function renderTimelineZones(view: TimelineView, width: number, maxLiveRows?: number): TimelineZones {
-  const rendered = renderTimelineWithFlags(view, width);
+export function renderTimelineZones(view: TimelineView, width: number, maxLiveRows?: number, answerAsComponent = false): TimelineZones {
+  // F4 (#807): in component mode the live answer leaves the string projection and is rendered
+  // by the Ink shell with `<Markdown>` (the committed-answer renderer). The cap reserves the
+  // answer's rendered rows, so the frame still fits the viewport.
+  const streamingAnswer = answerAsComponent && view.state.kind === "streaming" && view.turn !== undefined
+    ? view.turn.entries.find((item) => item.kind === "answer")
+    : undefined;
+  const liveAnswer = streamingAnswer !== undefined && streamingAnswer.kind === "answer"
+    // I-03: the live answer is redacted exactly like the committed one before it is measured or drawn.
+    ? { markdown: sanitizeBlockText(streamingAnswer.markdown), rows: markdownRows(sanitizeBlockText(streamingAnswer.markdown), width) }
+    : undefined;
+  // In component mode the store holds the answer; any direct `partial` is ignored so the body
+  // ends with exactly the activity line and the trailing blank (the structural fixed tail).
+  const projected = liveAnswer === undefined || view.turn === undefined
+    ? view
+    : { ...view, state: { kind: "streaming", partial: "" } as const, turn: { ...view.turn, entries: view.turn.entries.filter((item) => item.kind !== "answer") } };
+  const rendered = renderTimelineWithFlags(projected, width);
   // Status is always last; composer is one line, two while an approval owns it.
   const composerLength = view.state.kind === "approval" ? 2 : 1;
   const boundary = rendered.lines.length - 1 - composerLength;
   const body = rendered.lines.slice(0, boundary);
   const priorities = rendered.priorities.slice(0, boundary);
+  if (liveAnswer !== undefined && view.state.kind !== "empty") {
+    // The activity line and the trailing blank are a fixed tail kept out of the cap, so a long
+    // answer never costs the activity line (#784). The tail is structural: the streaming render
+    // always ends with exactly those two rows, so no user-controlled glyph decides the split.
+    const fixedTail = body.slice(-2);
+    const mainBody = body.slice(0, -2);
+    const mainPriorities = priorities.slice(0, -2);
+    let answerText = liveAnswer.markdown;
+    let answerRows = liveAnswer.rows;
+    let hiddenRows = 0;
+    let cappedMain: readonly string[] = mainBody;
+    if (maxLiveRows !== undefined) {
+      // Budget for main + marker + answer, after the fixed tail. The answer keeps its tail and
+      // the main body gets what is left; when the budget is tiny the answer is trimmed first,
+      // then the main body, so the whole composition is a hard cap (#818) even below
+      // capLiveLines' two-row floor.
+      const region = Math.max(0, maxLiveRows - fixedTail.length);
+      const mainReserve = mainBody.length > 0 ? Math.min(1, region) : 0;
+      const answerCap = Math.max(0, region - mainReserve);
+      if (answerRows > answerCap) {
+        const markerRoom = answerCap >= 2 ? 1 : 0;
+        const textCap = Math.max(0, answerCap - markerRoom);
+        if (textCap === 0) {
+          // No room for even one answer row: drop the answer and the marker together, so the
+          // row reserved for the main body is not spent on a dangling `… N lines above` (#818).
+          answerText = "";
+          answerRows = 0;
+        } else {
+          answerText = fitMarkdownToRows(liveAnswer.markdown, textCap, width);
+          answerRows = markdownRows(answerText, width);
+          hiddenRows = Math.max(0, liveAnswer.rows - answerRows);
+        }
+      }
+      const answerUsed = answerRows + (hiddenRows > 0 ? 1 : 0);
+      const mainBudget = Math.max(0, maxLiveRows - fixedTail.length - answerUsed);
+      cappedMain = capLiveBody(mainBody, mainPriorities, mainBudget);
+      if (cappedMain.length > mainBudget) {
+        cappedMain = mainBudget === 0 ? [] : cappedMain.slice(-mainBudget);
+      }
+    }
+    // Final hard cap (#818): the marker and the fitted answer are drawn outside `timeline`, so
+    // the whole composition is checked here. Rows go in this order: marker, answer, main body,
+    // then the tail's trailing blank (the activity line is the last thing to survive).
+    let tail = fixedTail;
+    if (maxLiveRows !== undefined) {
+      const totalRows = (): number => cappedMain.length + answerRows + (hiddenRows > 0 ? 1 : 0) + tail.length;
+      while (totalRows() > maxLiveRows) {
+        if (hiddenRows > 0) hiddenRows = 0;
+        else if (answerRows > 0) {
+          answerText = "";
+          answerRows = 0;
+        } else if (cappedMain.length > 0) cappedMain = cappedMain.slice(1);
+        else if (tail.length > 0) tail = tail.slice(0, -1);
+        else break;
+      }
+    }
+    return {
+      identity: [],
+      timeline: [...cappedMain, ...tail],
+      composer: rendered.lines.slice(boundary, boundary + composerLength),
+      status: rendered.lines.slice(boundary + composerLength),
+      liveAnswer: { markdown: answerText, rows: liveAnswer.rows, hiddenRows },
+      fixedTailRows: tail.length,
+    };
+  }
   // Only the live timeline is clipped: the empty-state identity keeps its full wordmark.
   const liveBody = view.state.kind === "empty" ? body : capLiveBody(body, priorities, maxLiveRows);
   return {
