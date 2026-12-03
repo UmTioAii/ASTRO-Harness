@@ -34,8 +34,12 @@ class FakeSession implements ChatSession {
   compact(): Promise<string> {
     return Promise.resolve("noop");
   }
-  clear(): void {}
-  resume(): void {}
+  clear(): Promise<void> {
+    return Promise.resolve();
+  }
+  resume(): Promise<void> {
+    return Promise.resolve();
+  }
   setModel(ref: string): string {
     return ref;
   }
