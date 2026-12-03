@@ -36,8 +36,12 @@ class CaptureSession implements ChatSession {
   compact(): Promise<string> {
     return Promise.resolve("noop");
   }
-  clear(): void {}
-  resume(): void {}
+  clear(): Promise<void> {
+    return Promise.resolve();
+  }
+  resume(): Promise<void> {
+    return Promise.resolve();
+  }
   setModel(ref: string): string {
     return ref;
   }
@@ -261,7 +265,7 @@ describe("turno acima da janela no REPL (ADR-0026, #392)", () => {
     writeFileSync(join(cwd, "big.txt"), BIG_TEXT);
     try {
       // Histórico que o guard descartaria para caber; ele precisa sobreviver à rejeição.
-      session.resume({
+      await session.resume({
         id: "prev", startedAt: "2026-11-08T12:00:00.000Z", model: "p/m1",
         messages: [{ role: "user", content: "antigo" }, { role: "assistant", content: "ok" }],
         turns: 1, tokensIn: 1, tokensOut: 1, costUsd: 0,

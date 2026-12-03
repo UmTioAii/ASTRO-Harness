@@ -22,9 +22,10 @@ class FakeSession implements ChatSession {
     this.forced = force;
     return Promise.resolve("compactado");
   }
-  clear(): void {
+  clear(): Promise<void> {
     this.cleared++;
     this.resumedFrom = undefined;
+    return Promise.resolve();
   }
   setModel(ref: string): string {
     if (ref === "ghost") throw new Error("modelo desconhecido");
@@ -43,9 +44,10 @@ class FakeSession implements ChatSession {
   }
   resumed: SessionSnapshot[] = [];
   resumedFrom: { id: string; startedAt: string } | undefined;
-  resume(snapshot: SessionSnapshot): void {
+  resume(snapshot: SessionSnapshot): Promise<void> {
     this.resumed.push(snapshot);
     this.resumedFrom = { id: snapshot.id, startedAt: snapshot.startedAt };
+    return Promise.resolve();
   }
   snapshot(): SessionSnapshot {
     return {
