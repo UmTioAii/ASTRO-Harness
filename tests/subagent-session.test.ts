@@ -27,7 +27,7 @@ import {
   type ParentSubagentHandle,
   type SubagentRuntime,
 } from "../src/subagents/runtime";
-import { xmlSafeJson, type SubagentResult } from "../src/subagents/types";
+import { xmlSafeJson, type ParentSubagentRuntime, type SubagentResult } from "../src/subagents/types";
 import { testEnv } from "./setup";
 
 const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
@@ -458,3 +458,259 @@ describe("handoffState of a live epoch (#773, spec §5)", () => {
     await runtime.close();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Task 10 of #680 (#805, spec §3/§5/§7): process composition, registration and
+// activation. RED: `AgentSession.close()` is still sync, there is no `submit`
+// driver seam, the `subagent` tool is unregistered (runTask throws on the
+// explicit allowlist), `DEFAULT_AGENT_TOOLS` lacks it and the per-process
+// runtime factory does not exist — the tests below fail until composition.
+// ---------------------------------------------------------------------------
+
+describe("Task 10 composition (#805): async close, driver seam, registration guards, process runtime", () => {
+  const waitFor = async (check: () => boolean, ms: number): Promise<boolean> => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (check()) return true;
+      await Bun.sleep(25);
+    }
+    return check();
+  };
+
+  test("close() is an idempotent Promise: same promise, epoch closed once, run.completed audited once", async () => {
+    const runtime = new FakeRuntime();
+    const { cwd, session: chat } = makeSession({ subagents: runtime });
+    const first = chat.close();
+    expect(first).toBeInstanceOf(Promise); // RED: close() is still sync void
+    expect(chat.close()).toBe(first); // idempotent: the memoized promise
+    await first;
+    await chat.close();
+    expect(runtime.handles).toHaveLength(1);
+    expect(runtime.handles[0]!.closed).toBe(1);
+    await expect(chat.send("depois")).rejects.toThrow(/encerrada/);
+    const events = new Auditor(join(cwd, ".astro", "audit.jsonl")).readAll();
+    expect(events.filter((e) => e.tipo === "run.completed")).toHaveLength(1);
+  });
+
+  /** Mock provider + real runtime with a gated fake generation, composed session. */
+  const setupComposed = (opts: { holdParentSecondCall?: boolean } = {}) => {
+    const cwd = dir();
+    const configPath = join(cwd, "astro.config.json");
+    const seen: string[] = [];
+    let releaseChild!: () => void;
+    const childGate = new Promise<void>((resolve) => { releaseChild = resolve; });
+    let releaseParent!: () => void;
+    const parentGate = new Promise<void>((resolve) => { releaseParent = resolve; });
+    const usage = { prompt_tokens: 5, completion_tokens: 5 };
+    const final = (content: string): Response => Response.json({ choices: [{ message: { content } }], usage });
+    const server = Bun.serve({ port: 0, async fetch(req) {
+      const body = (await req.json()) as { messages?: Array<{ role: string; content: unknown }> };
+      const last = body.messages?.at(-1);
+      const content = typeof last?.content === "string" ? last.content : "";
+      if (last?.role === "user" && content.includes("<background-result>")) { seen.push("wake"); return final("WAKE-OK"); }
+      if (last?.role === "tool") {
+        seen.push("final");
+        if (opts.holdParentSecondCall === true) { await parentGate; }
+        return final("PARENT-FINAL");
+      }
+      seen.push("create");
+      return Response.json({
+        choices: [{ message: { content: "", tool_calls: [{ id: "c1", type: "function",
+          function: { name: "subagent", arguments: JSON.stringify({ agent: "general", description: "d", prompt: "CHILD-GATE", background: true }) } }] } }],
+        usage,
+      });
+    }});
+    writeFileSync(configPath, JSON.stringify({
+      providers: { p: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "KEY" } },
+      models: [{ provider: "p", id: "m1", tags: ["writing-code"], context: 8192, price: { inputPerM: 1, outputPerM: 1, fonte: "t", verificado: false } }],
+      agent: { model: "p/m1", maxSteps: 4, tools: ["subagent"] },
+      permissions: { mode: "bypass" },
+      paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+    }));
+    const audit = new Auditor(join(cwd, ".astro", "audit.jsonl"));
+    const runtime = createSubagentRuntime({
+      auditor: audit,
+      maxActive: 3,
+      spawnLimit: 8,
+      openGeneration: async () => ({
+        run: async () => { await childGate; return { final: true, messages: [{ role: "assistant", content: "child-done" }] }; },
+        close: async () => {},
+      }),
+    });
+    // Capture the epoch handle the session opens so the test can read handoffState.
+    let captured: ParentSubagentHandle | undefined;
+    const wrapped: SubagentRuntime = {
+      openParent: (input) => { captured = runtime.openParent(input); return captured; },
+      close: () => runtime.close(),
+    };
+    const session = new AgentSession({ configPath, cwd, env: testEnv({ KEY: "k" }), systemPrompt: "sys", subagents: wrapped });
+    return {
+      cwd, session, runtime, server, seen, audit,
+      captured: () => captured,
+      releaseChild: () => releaseChild(),
+      releaseParent: () => releaseParent(),
+    };
+  };
+
+  test("submit() drives user and synthetic turns through the one parent driver; a settled child wakes a real turn", async () => {
+    const env = setupComposed();
+    try {
+      const chat = env.session as unknown as { submit?: unknown };
+      expect(typeof chat.submit).toBe("function"); // RED: no driver seam yet
+      const turn = await (env.session as unknown as { submit: (p: string) => Promise<TurnResultLike> }).submit("vai");
+      expect(turn.final).toBe("PARENT-FINAL");
+      expect(env.seen).toEqual(["create", "final"]);
+      // The child is still gated: no wake yet. Release it -> settle -> deliver ->
+      // driver pump -> one synthetic wake turn through the same session.
+      env.releaseChild();
+      expect(await waitFor(() => env.seen.includes("wake"), 10_000)).toBe(true);
+      expect(env.seen.filter((s) => s === "wake")).toHaveLength(1);
+      const events = env.audit.readAll();
+      expect(events.some((e) => e.tipo === "subagent.wake" && (e.payload as { status?: string }).status === "delivered")).toBe(true);
+      expect(JSON.stringify(events)).not.toContain("CHILD-GATE"); // hash-only audit (I-03)
+    } finally {
+      env.releaseChild();
+      await env.session.close();
+      await env.runtime.close();
+      env.server.stop(true);
+    }
+  });
+
+  test("aborting a user turn (ESC) never cancels a background child; close() settles the epoch", async () => {
+    const env = setupComposed({ holdParentSecondCall: true });
+    try {
+      const chat = env.session as unknown as { submit: (p: string, signal?: AbortSignal) => Promise<unknown> };
+      expect(typeof chat.submit).toBe("function"); // RED: no driver seam yet
+      const controller = new AbortController();
+      const pending = chat.submit("vai", controller.signal);
+      expect(await waitFor(() => env.seen.includes("create"), 10_000)).toBe(true);
+      // The background child was admitted and is gated; the parent's 2nd call is held.
+      expect(await waitFor(() => env.captured()?.handoffState?.().childrenActive === true, 10_000)).toBe(true);
+      controller.abort(); // ESC
+      await expect(pending).rejects.toThrow();
+      // Background children survive ordinary turn cancellation (spec §5).
+      expect(env.captured()?.handoffState?.().childrenActive).toBe(true);
+      env.releaseParent();
+      env.releaseChild();
+      expect(await waitFor(() => env.seen.includes("wake"), 10_000)).toBe(true);
+      expect(env.captured()?.handoffState?.().childrenActive).toBe(false);
+      await env.session.close();
+      await env.runtime.close();
+    } finally {
+      env.releaseParent();
+      env.releaseChild();
+      if (env.captured() !== undefined) { /* epoch already closed by session.close() */ }
+      await env.runtime.close().catch(() => {});
+      env.server.stop(true);
+    }
+  });
+
+  test("runTask registers `subagent` only behind a live handle; defaults include it, explicit agent.tools activates, deny-by-default otherwise (I-01)", async () => {
+    const { DEFAULT_AGENT_TOOLS } = await import("../src/core/config");
+    expect(DEFAULT_AGENT_TOOLS).toContain("subagent"); // RED: not in the default allowlist yet
+    const { runTask } = await import("../src/core/app");
+    const { createSubagentTool } = await import("../src/tools/subagent");
+    expect(typeof createSubagentTool).toBe("function"); // exists since Task 1; registration is the gap
+    const sentTools: string[][] = [];
+    const server = Bun.serve({ port: 0, async fetch(req) {
+      const body = (await req.json()) as { tools?: Array<{ function?: { name: string } }> };
+      sentTools.push((body.tools ?? []).map((t) => t.function?.name ?? "?"));
+      return Response.json({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
+    }});
+    const mk = (agentTools: string[] | undefined): { cwd: string; configPath: string } => {
+      const cwd = dir();
+      const configPath = join(cwd, "astro.config.json");
+      writeFileSync(configPath, JSON.stringify({
+        providers: { p: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "KEY" } },
+        models: [{ provider: "p", id: "m1", tags: ["writing-code"], context: 8192 }],
+        agent: { model: "p/m1", maxSteps: 2, ...(agentTools === undefined ? {} : { tools: agentTools }) },
+        paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+      }));
+      return { cwd, configPath };
+    };
+    const handle = {
+      execute: async () => ({ isError: true, code: "session_missing", status: "failed", truncated: false, error: "" }),
+    } as unknown as ParentSubagentRuntime;
+    try {
+      // Explicit `agent.tools: ["subagent"]` + live handle activates the tool.
+      const a = mk(["subagent"]);
+      const ra = await runTask({ configPath: a.configPath, cwd: a.cwd, task: "t", env: testEnv({ KEY: "k" }), subagents: handle });
+      expect(ra.final).toBe("ok"); // RED: ConfigError "tool subagent desconhecida"
+      expect(sentTools.at(-1)).toContain("subagent");
+      // Default allowlist + live handle also sends it.
+      const b = mk(undefined);
+      await runTask({ configPath: b.configPath, cwd: b.cwd, task: "t", env: testEnv({ KEY: "k" }), subagents: handle });
+      expect(sentTools.at(-1)).toContain("subagent");
+      // Plain runTask (no handle), default config: no throw, no subagent sent.
+      const c = mk(undefined);
+      await runTask({ configPath: c.configPath, cwd: c.cwd, task: "t", env: testEnv({ KEY: "k" }) });
+      expect(sentTools.at(-1)).not.toContain("subagent");
+      expect(sentTools.at(-1)).toContain("read_file");
+      // Explicit `agent.tools: ["subagent"]` WITHOUT a handle: deny-by-default, no throw.
+      const d = mk(["subagent"]);
+      await runTask({ configPath: d.configPath, cwd: d.cwd, task: "t", env: testEnv({ KEY: "k" }) });
+      expect(sentTools.at(-1)).not.toContain("subagent");
+      expect(sentTools.at(-1)).toEqual([]); // RED: ConfigError instead of the filtered empty allow
+    } finally {
+      server.stop(true);
+    }
+  });
+
+  test("one process runtime honors agents.maxActive per project (3) and the global default (2)", async () => {
+    const mod = await import("../src/subagents/execution") as unknown as Record<string, unknown>;
+    const createSubagentProcessRuntime = mod.createSubagentProcessRuntime as
+      | ((opts: { configPath: string; cwd: string; env: Record<string, string> }) => SubagentRuntime | undefined)
+      | undefined;
+    expect(typeof createSubagentProcessRuntime).toBe("function"); // RED: factory absent
+    const factory = createSubagentProcessRuntime as (opts: { configPath: string; cwd: string; env: Record<string, string> }) => SubagentRuntime;
+    const mk = (agents?: Record<string, unknown>): { cwd: string; configPath: string } => {
+      const cwd = dir();
+      const configPath = join(cwd, "astro.config.json");
+      writeFileSync(configPath, JSON.stringify({
+        providers: { p: { kind: "openai-compat", baseUrl: "http://127.0.0.1:1/v1", credentialRef: "KEY" } },
+        models: [{ provider: "p", id: "m1", tags: ["writing-code"], context: 8192 }],
+        agent: { model: "p/m1", maxSteps: 2, tools: [] },
+        ...(agents === undefined ? {} : { agents }),
+        paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+      }));
+      return { cwd, configPath };
+    };
+    const open = (rt: SubagentRuntime, n: number): ParentSubagentHandle[] => {
+      const handles: ParentSubagentHandle[] = [];
+      for (let i = 0; i < n; i++) handles.push(rt.openParent({ parentSessionID: `p${i}`, deliver: () => {} }));
+      return handles;
+    };
+    // Project tier 3: three open epochs, the fourth is refused at the root cap.
+    const three = mk({ maxActive: 3 });
+    const rt3 = factory({ configPath: three.configPath, cwd: three.cwd, env: testEnv({ KEY: "k" }) });
+    expect(rt3).toBeDefined();
+    const h3 = open(rt3!, 3);
+    expect(() => rt3!.openParent({ parentSessionID: "p3", deliver: () => {} })).toThrow(/root cap/);
+    for (const h of h3) await h.close();
+    await rt3!.close();
+    // Global default 2: two open epochs, the third is refused.
+    const two = mk();
+    const rt2 = factory({ configPath: two.configPath, cwd: two.cwd, env: testEnv({ KEY: "k" }) });
+    expect(rt2).toBeDefined();
+    const h2 = open(rt2!, 2);
+    expect(() => rt2!.openParent({ parentSessionID: "p2", deliver: () => {} })).toThrow(/root cap/);
+    for (const h of h2) await h.close();
+    await rt2!.close();
+  });
+
+  test("two sessions on one process runtime count as two root epochs (no globals, one runtime)", async () => {
+    const runtime = new FakeRuntime();
+    const a = makeSession({ subagents: runtime });
+    const b = makeSession({ subagents: runtime });
+    try {
+      expect(runtime.handles).toHaveLength(2);
+      expect(new Set(runtime.handles.map((h) => h.parentSessionID))).toEqual(new Set([a.session.id, b.session.id]));
+    } finally {
+      await a.session.close();
+      await b.session.close();
+    }
+  });
+});
+
+/** Local structural type so the RED assertions read clearly without new imports. */
+interface TurnResultLike { final: string }
