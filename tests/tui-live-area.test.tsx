@@ -94,7 +94,7 @@ class LiveSession implements ChatSession {
   setProvider(name: string): string {
     return name;
   }
-  close(): void {}
+  close(): Promise<void> { return Promise.resolve(); }
 }
 
 test("the live-area budget subtracts the chrome the app renders around it (#726)", () => {

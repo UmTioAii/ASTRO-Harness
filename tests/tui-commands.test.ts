@@ -56,7 +56,7 @@ class FakeSession implements ChatSession {
       ...(this.resumedFrom === undefined ? {} : { resumedFrom: this.resumedFrom }),
     };
   }
-  close(): void {}
+  close(): Promise<void> { return Promise.resolve(); }
 }
 
 describe("comandos da TUI (T2, #63)", () => {

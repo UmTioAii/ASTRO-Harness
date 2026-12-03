@@ -261,11 +261,12 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
     } finally {
       setupChannel.close();
     }
-    const [{ render }, { AgentSession }, { openSessionApi }, { TuiApp }] = await Promise.all([
+    const [{ render }, { AgentSession }, { openSessionApi }, { TuiApp }, { createSubagentProcessRuntime }] = await Promise.all([
       import("ink"),
       import("../chat/agent-session"),
       import("../chat/session-api"),
       import("./app"),
+      import("../subagents/execution"),
     ]);
     const cwd = resolve(opts.cwd);
     const approvals = createApprovalBridge();
@@ -300,6 +301,14 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       console.error(`erro: ${redactSecrets(credential.message)}`);
       return 1;
     }
+    // Task 10 (#805, spec §7): one subagent runtime per TUI process, no globals.
+    // Every session opens its own parent epoch on it; the close below is ordered
+    // session (epoch) -> runtime.
+    const subagentRuntime = createSubagentProcessRuntime({
+      configPath, cwd, env: opts.env ?? process.env,
+      ...(opts.provider === undefined ? {} : { provider: opts.provider }),
+      allowMissingConfig: opts.allowMissingConfig === true,
+    });
     const createSession = (model?: string) => new AgentSession({
       configPath, cwd, env: opts.env ?? process.env,
       ...(opts.provider === undefined ? {} : { provider: opts.provider }),
@@ -312,6 +321,7 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       ...(opts.allowSensitive === undefined ? {} : { allowSensitive: opts.allowSensitive }),
       ...(opts.artifactRoot === undefined ? {} : { artifactRoot: opts.artifactRoot }),
       ...(model === undefined ? {} : { model }),
+      subagents: subagentRuntime,
     });
     // #557: o `!cmd` segue o aprovador e o modo corrente da sessão (/mode em runtime).
     let currentSession: ReturnType<typeof createSession> | undefined;
@@ -373,10 +383,13 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       return 0;
     } finally {
       try {
-        session.close();
+        // Task 10 (#805): ordered close — the session closes its parent epoch
+        // first, then the one process runtime.
+        await session.close();
       } catch {
         // turno abortado ainda em curso: o sinal já foi enviado
       }
+      await subagentRuntime.close();
       sessionApi?.close();
     }
   } catch (error) {

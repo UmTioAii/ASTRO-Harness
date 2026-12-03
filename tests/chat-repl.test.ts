@@ -82,8 +82,9 @@ class FakeSession implements ChatSession {
       ...(this.resumedFrom === undefined ? {} : { resumedFrom: this.resumedFrom }),
     };
   }
-  close(): void {
+  close(): Promise<void> {
     this.closed++;
+    return Promise.resolve();
   }
 }
 

@@ -58,7 +58,7 @@ class FakeSession implements ChatSession {
       messages: [], turns: this.sent.length, tokensIn: 0, tokensOut: 0, costUsd: 0,
     };
   }
-  close(): void {}
+  close(): Promise<void> { return Promise.resolve(); }
 }
 
 async function waitFor(check: () => boolean): Promise<void> {

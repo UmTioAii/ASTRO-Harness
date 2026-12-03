@@ -565,6 +565,8 @@ describe("Task 10 composition (#805): async close, driver seam, registration gua
       env.releaseChild();
       expect(await waitFor(() => env.seen.includes("wake"), 10_000)).toBe(true);
       expect(env.seen.filter((s) => s === "wake")).toHaveLength(1);
+      // The wake turn must finish before close() (busy guard).
+      expect(await waitFor(() => !env.session.isTurnActive(), 10_000)).toBe(true);
       const events = env.audit.readAll();
       expect(events.some((e) => e.tipo === "subagent.wake" && (e.payload as { status?: string }).status === "delivered")).toBe(true);
       expect(JSON.stringify(events)).not.toContain("CHILD-GATE"); // hash-only audit (I-03)
@@ -594,6 +596,7 @@ describe("Task 10 composition (#805): async close, driver seam, registration gua
       env.releaseChild();
       expect(await waitFor(() => env.seen.includes("wake"), 10_000)).toBe(true);
       expect(env.captured()?.handoffState?.().childrenActive).toBe(false);
+      expect(await waitFor(() => !env.session.isTurnActive(), 10_000)).toBe(true);
       await env.session.close();
       await env.runtime.close();
     } finally {
