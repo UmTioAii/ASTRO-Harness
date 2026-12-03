@@ -8,7 +8,6 @@ import { Box, Text } from "ink";
 import type { ReactElement } from "react";
 import { renderTimelineZones, type TimelineView } from "./timeline";
 import { Markdown } from "./markdown";
-import { fitMarkdownToRows, markdownRows } from "./markdown-model";
 import type { ThemeColors } from "./theme";
 
 export type TimelineZoneName = "identity" | "timeline" | "composer" | "status";
@@ -32,22 +31,19 @@ export function TimelineZone({ view, width, zone, dimColor, maxLiveRows, colors,
   const zoneLines = zones[zone];
   const answer = zone === "timeline" ? zones.liveAnswer : undefined;
   if (answer !== undefined && colors !== undefined) {
-    // The activity line (▸ responding / ▸ thinking) stays after the answer.
-    const activityIndex = zoneLines.findIndex((line) => line.includes("▸ responding") || line.includes("▸ thinking"));
-    const before = activityIndex === -1 ? zoneLines : zoneLines.slice(0, activityIndex);
-    const after = activityIndex === -1 ? [] : zoneLines.slice(activityIndex);
-    // Budget left for the answer after the capped strings; one row is kept for the trim marker.
-    const budget = maxLiveRows === undefined ? answer.rows : Math.max(1, maxLiveRows - zoneLines.length);
-    const needsTrim = answer.rows > budget;
-    const answerText = needsTrim ? fitMarkdownToRows(answer.markdown, Math.max(1, budget - 1)) : answer.markdown;
-    const trimmed = needsTrim ? Math.max(0, answer.rows - markdownRows(answerText)) : 0;
+    // The fixed tail (activity line + trailing blank) is structural: `timeline.ts` reports how
+    // many rows it owns, so a prompt containing the activity glyph can never move the answer.
+    const tailRows = Math.min(zones.fixedTailRows ?? 0, zoneLines.length);
+    const split = zoneLines.length - tailRows;
+    const before = zoneLines.slice(0, split);
+    const after = zoneLines.slice(split);
     return (
       // alignItems="flex-start": the answer must not stretch to the full width, so its code box
       // keeps the content width it has in the committed `<Static>` path (F4 parity).
       <Box flexDirection="column" alignItems="flex-start">
         {before.length > 0 ? <Text dimColor={dimColor}>{before.join("\n")}</Text> : null}
-        {needsTrim && trimmed > 0 ? <Text dimColor>{`… ${trimmed} lines above`}</Text> : null}
-        <Markdown text={answerText} colors={colors} />
+        {answer.hiddenRows > 0 ? <Text dimColor>{`… ${answer.hiddenRows} lines above`}</Text> : null}
+        {answer.markdown !== "" ? <Markdown text={answer.markdown} colors={colors} /> : null}
         {after.length > 0 ? <Text dimColor={dimColor}>{after.join("\n")}</Text> : null}
       </Box>
     );

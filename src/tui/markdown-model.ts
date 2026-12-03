@@ -3,6 +3,7 @@
  * rendered row count. No Ink import, so the pure timeline (`timeline.ts`) can price a live
  * answer with the exact height the Ink `<Markdown>` will draw.
  */
+import { estimateRows, wrapToRows } from "./viewport";
 
 export type MarkdownLine =
   | { kind: "text"; text: string }
@@ -90,22 +91,39 @@ export function markdownBlocks(text: string): MdBlock[] {
   return out;
 }
 
-/** Rows `<Markdown>` occupies: a code block draws its lines plus the two border rows. */
-export function markdownRows(text: string): number {
-  return markdownBlocks(text).reduce((total, block) => total + (block.kind === "code" ? block.lines.length + 2 : 1), 0);
+/**
+ * Rows `<Markdown>` occupies at `width` (#818): a code block draws its lines wrapped inside the
+ * box (borders + `paddingX` cost four columns) plus the two border rows; a styled line wraps at
+ * the full width (a bullet keeps its `• ` prefix). Width-aware so a long answer never overflows.
+ */
+export function markdownRows(text: string, width: number): number {
+  const columns = Math.max(1, width);
+  return markdownBlocks(text).reduce((total, block) => {
+    if (block.kind === "code") {
+      return total + 2 + block.lines.reduce((sum, line) => sum + estimateRows(line, Math.max(1, columns - 4)), 0);
+    }
+    if (block.kind === "blank") return total + 1;
+    return total + estimateRows(block.kind === "bullet" ? `• ${block.text}` : block.text, columns);
+  }, 0);
 }
 
 /**
- * F4 (#807): the longest tail of `text` whose rendered height fits `budget` rows. Whole lines
- * are dropped from the top, so a capped live answer keeps its tail and never overflows the
- * viewport; the caller draws the `… N lines above` marker for what was removed.
+ * F4 (#807): the longest tail of `text` whose rendered height fits `budget` rows at `width`.
+ * Whole lines are dropped from the top, so a capped live answer keeps its tail and never
+ * overflows the viewport; the caller draws the `… N lines above` marker for what was removed.
  */
-export function fitMarkdownToRows(text: string, budget: number): string {
-  if (markdownRows(text) <= budget) return text;
+export function fitMarkdownToRows(text: string, budget: number, width: number): string {
+  if (budget <= 0) return "";
+  if (markdownRows(text, width) <= budget) return text;
   const lines = text.split("\n");
   for (let start = 1; start < lines.length; start++) {
     const tail = lines.slice(start).join("\n");
-    if (markdownRows(tail) <= budget) return tail;
+    if (markdownRows(tail, width) <= budget) return tail;
   }
-  return lines.at(-1) ?? "";
+  // A single logical line can be taller than the whole budget once it wraps (#818). No suffix
+  // fits, so clip the last line to its final rows; the result is plain text of at most `budget`
+  // rows, so the caller's composition still holds the hard cap.
+  const last = lines.at(-1) ?? "";
+  if (last === "") return "";
+  return wrapToRows(last, Math.max(1, width)).slice(-budget).join("\n");
 }
