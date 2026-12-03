@@ -132,10 +132,10 @@ describe("glob tool (#534, F-13)", () => {
       { input: { pattern: "src/../../*.ts" }, message: "fora" },
       { input: { pattern: join(cwd, "**", "*.ts") }, message: "absolute" }, // native OS absolute
       { input: { pattern: "/etc/**" }, message: "absolute" },
-      { input: { pattern: "C:\\Windows\\**" }, message: "absolute" }, // `isAbsolute` é false no POSIX
-      { input: { pattern: "C:foo" }, message: "absolute" }, // drive relativo
+      { input: { pattern: "C:\\Windows\\**" }, message: "absolute" }, // `isAbsolute` is false on POSIX
+      { input: { pattern: "C:foo" }, message: "absolute" }, // relative drive
       { input: { pattern: "\\\\server\\share\\**" }, message: "absolute" }, // UNC
-      { input: { pattern: "\\src\\*.ts" }, message: "absolute" }, // barra invertida inicial
+      { input: { pattern: "\\src\\*.ts" }, message: "absolute" }, // leading backslash
       { input: { pattern: "../**/*.ts" }, message: "outside" },
       { input: { pattern: ".." }, message: "outside" },
       { input: { pattern: "src/../../*.ts" }, message: "outside" },
