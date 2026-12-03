@@ -1,37 +1,37 @@
 # Doctor
 
-Diagnóstico local do ASTRO: versões, dependências, config, credenciais por nome e disco; `--online` acrescenta o health dos providers (F6-6) e a conexão de cada servidor MCP (C2).
+Local diagnosis of ASTRO: versions, dependencies, config, credentials by name and disk; `--online` adds provider health (F6-6) and the connection of each MCP server (C2).
 
-| Cobre | Não cobre |
+| Covers | Does not cover |
 |---|---|
-| `astro doctor [--json] [--fix] [--online]`, checks e formato do JSON | Corrigir config, credenciais ou rede por conta própria |
+| `astro doctor [--json] [--fix] [--online]`, checks and JSON format | Fixing config, credentials or network on its own |
 
-## Comando
+## Command
 
-| Flag | Efeito |
+| Flag | Effect |
 |---|---|
-| nenhuma | Checks offline, determinísticos, sem rede. |
-| `--json` | Emite só o payload JSON (uma linha por check fica de fora). |
-| `--fix` | Cria `$ASTRO_HOME` quando ausente (0700); nunca cria a raiz de artefatos e recusa caminho relativo, com `..`, link simbólico ou que seja arquivo. |
-| `--online` | Roda `runHealthCheck` (F6-6): um check por provider, o cofre (`vault`), um agregado `online` e uma sonda de conexão por servidor MCP habilitado. Sem a flag nenhuma conexão acontece. |
+| none | Offline, deterministic checks, no network. |
+| `--json` | Emits only the JSON payload (the one-line-per-check output is left out). |
+| `--fix` | Creates `$ASTRO_HOME` when absent (0700); it never creates the artifact root and refuses a relative path, with `..`, a symlink or one that is a file. |
+| `--online` | Runs `runHealthCheck` (F6-6): one check per provider, the vault (`vault`), an `online` aggregate and a connection probe per enabled MCP server. Without the flag no connection happens. |
 
 ## Checks
 
-| Check (exibição) | `name` |
+| Check (display) | `name` |
 |---|---|
 | `bun`, `node` | `bun`, `node` |
-| `dependências`, `dist` | `dependencies`, `dist` |
-| `config`, `config global` | `config`, `configGlobal` |
-| `model` (só com override) | `model` |
-| `credencial <id>` | `credential:<id>` |
+| `dependências` (live label, kept verbatim), `dist` | `dependencies`, `dist` |
+| `config`, `config global` (live label, kept verbatim) | `config`, `configGlobal` |
+| `model` (only with an override) | `model` |
+| `credencial <id>` (live label, kept verbatim) | `credential:<id>` |
 | `mcp`, `skills` | `mcp`, `skills` |
-| `mcp <nome>` (só `--online`) | `mcp:<nome>` |
-| `astro home`, `anexos`, `disco` | `astroHome`, `attachments`, `disk` |
+| `mcp <nome>` (only `--online`) | `mcp:<nome>` |
+| `astro home`, `anexos` (live labels, kept verbatim), `disco` (live label, kept verbatim) | `astroHome`, `attachments`, `disk` |
 | `provider references` | `provider.references` |
 
-Segredo nunca entra na saída: `name`, label e detalhe passam por `redactSecrets` (I-03). `name` é slug estável; `label` é só exibição.
+A secret never enters the output: `name`, label and detail go through `redactSecrets` (I-03). `name` is a stable slug; `label` is display only.
 
-O check `model` só aparece quando o modelo ativo tem override do provider (#625): mostra o valor efetivo ao lado do valor do catálogo (`context 64000 (catalog 400000)`). Um override malformado vira `fail` nomeando o campo e a oferta não entra no catálogo; sem override a saída é a mesma de antes.
+The `model` check only appears when the active model has a provider override (#625): it shows the effective value next to the catalog value (`context 64000 (catalog 400000)`). A malformed override becomes `fail` naming the field and the offer does not enter the catalog; without an override the output is the same as before.
 
 ### `provider.references` (PL-6, #668)
 
@@ -43,65 +43,65 @@ Offline check over the known project/global/store sources (`readReferenceSources
 | only inert stale refs (shadowed, unselected) | `warn` | `warn` | unchanged (`0` unless another check fails) |
 | any executable stale ref | `fail` | `error` (alias `level: "fail"`) | `1` |
 
-The detail names each safe stale reference with its layer source and pointer (`model "p/ghost" at <config path>#/agent/model: missing`). Values that are opaque (32+ hex), control-character or secret-shaped are suppressed: the detail shows `value suppressed` and the raw value never reaches text output or the `doctor/v1` JSON (I-03). Ordinary safe provider/model IDs stay readable. A malformed or unavailable layer keeps its existing error (`config`/`configGlobal`) and is never treated as empty: stale refs from the remaining parseable layers are still reported. The completed check passes through `sanitizeCheck` like every other check.
+The detail names each safe stale reference with its layer source and pointer (`model "p/ghost" at <config path>#/agent/model: missing`). Values that are opaque (32+ hex), control-character or secret-shaped are suppressed: the detail shows `value suppressed` (live string, kept verbatim) and the raw value never reaches text output or the `doctor/v1` JSON (I-03). Ordinary safe provider/model IDs stay readable. A malformed or unavailable layer keeps its existing error (`config`/`configGlobal`) and is never treated as empty: stale refs from the remaining parseable layers are still reported. The completed check passes through `sanitizeCheck` like every other check.
 
-## Config efetiva e isolamento
+## Effective config and isolation
 
-O check offline `config` valida a camada de projeto e a config efetiva (global + projeto). A camada de projeto só pode estreitar a política global (ADR-0029, I-01). Se o merge for recusado, `config` vira `fail` com o motivo redigido e o check `anexos` não apresenta TTL ou teto como valores efetivos; a ausência de config usa os defaults documentados.
+The offline `config` check validates the project layer and the effective config (global + project). A project layer can only narrow the global policy (ADR-0029, I-01). If the merge is refused, `config` becomes `fail` with the redacted reason and the `anexos` check does not present TTL or ceiling as effective values; the absence of config uses the documented defaults.
 
-A ausência é determinada pelas camadas, não pela resolução de provider: `NoProviderError` não vale como config ausente. Quando não há provider, o doctor injeta um provider sintético de diagnóstico, sem persistência nem rede, para validar a config efetiva completa com o schema do runtime. Assim uma camada global presente e inválida (por exemplo, `permissions.mode`, `attachments.artifactTtlDays` ou uma tool desconhecida de agent nomeado) reprova com exit 1 em vez de virar `TTL 7d`/`1.0 GiB` (#523). O schema recusa tool desconhecida em agent nomeado; a allowlist nominal do agent principal depende do registry e continua validada no runtime.
+Absence is determined by the layers, not by provider resolution: `NoProviderError` does not count as absent config. When there is no provider, the doctor injects a synthetic diagnostic provider, without persistence or network, to validate the full effective config with the runtime schema. Thus a present but invalid global layer (for example, `permissions.mode`, `attachments.artifactTtlDays` or an unknown tool of a named agent) fails with exit 1 instead of becoming `TTL 7d`/`1.0 GiB` (#523). The schema refuses an unknown tool in a named agent; the main agent's nominal allowlist depends on the registry and stays validated at runtime.
 
-A coleta aceita `projectCwd`, `configPath`, `projectSkillsRoot` e `userSkillsRoot` para testes isolarem o projeto e as skills. Na CLI, os defaults permanecem o cwd do processo, `<cwd>/astro.config.json` e as raízes de skills do runtime (`$ASTRO_HOME/projects/<chave>/skills` e `$ASTRO_HOME/skills`, #468). Caminho relativo de `configPath` e `projectSkillsRoot` resolve contra `projectCwd`; `userSkillsRoot` resolve contra o cwd do processo (mesma base do loader de skills).
+The collection accepts `projectCwd`, `configPath`, `projectSkillsRoot` and `userSkillsRoot` so tests can isolate the project and the skills. In the CLI, the defaults remain the process cwd, `<cwd>/astro.config.json` and the runtime skill roots (`$ASTRO_HOME/projects/<chave>/skills` and `$ASTRO_HOME/skills`, #468). A relative `configPath` and `projectSkillsRoot` resolve against `projectCwd`; `userSkillsRoot` resolves against the process cwd (the same base as the skill loader).
 
 ## `--online`
 
-O health usa o mesmo caminho de `astro health`: `GET {baseUrl}/models` com a credencial do ambiente, `redirect: "error"` e timeout de 5s por provider. Cada `HealthCheck` vira um check, mais o agregado:
+Health uses the same path as `astro health`: `GET {baseUrl}/models` with the environment credential, `redirect: "error"` and a 5s timeout per provider. Each `HealthCheck` becomes a check, plus the aggregate:
 
-| Health | Doctor | Nível |
+| Health | Doctor | Level |
 |---|---|---|
-| `provider:<id>` `ok` | `provider:<id>` | `ok`, com latência |
-| `provider:<id>` `down` | `provider:<id>` | `error` (`fail` no alias) |
-| `vault` | `vault` (label `cofre`) | `ok`; só metadados |
-| agregado | `online` | `ok` ou `error` |
+| `provider:<id>` `ok` | `provider:<id>` | `ok`, with latency |
+| `provider:<id>` `down` | `provider:<id>` | `error` (`fail` in the alias) |
+| `vault` | `vault` (label `cofre` — live label, kept verbatim) | `ok`; metadata only |
+| aggregate | `online` | `ok` or `error` |
 
-`degraded`/`down` do health só existem com provider fora, e ambos viram `error`: o agregado `online` nunca é `warn` e `degraded` (ex.: credencial ausente) sai com exit 1.
+Health's `degraded`/`down` only exist with a provider down, and both become `error`: the `online` aggregate is never `warn` and `degraded` (e.g. a missing credential) exits with 1.
 
-`--online` usa `loadEffectiveConfig`: camada global (`$ASTRO_HOME/config.json`) e profile do ambiente contam. Se nenhum provider sobrar, `online` vira `ok` sem rede; config de projeto inválida vira `warn`; falha inesperada vira `online` `error`, nunca exceção.
+`--online` uses `loadEffectiveConfig`: the global layer (`$ASTRO_HOME/config.json`) and the environment profile count. If no provider remains, `online` becomes `ok` without network; an invalid project config becomes `warn`; an unexpected failure becomes `online` `error`, never an exception.
 
 ## `--online`: MCP (C2)
 
-Cada servidor MCP **habilitado** da config efetiva vira um check `mcp:<nome>` (label `mcp <nome>`), usando o mesmo `MCPClient.connect` do runtime: só o handshake `initialize` roda (sem `tools/list`). O orçamento é de 5s por servidor — ou o `timeoutMs` do próprio servidor, quando menor — e é aplicado **no transporte** (`min(server.timeoutMs, 5s)`), não só na corrida externa: sem isso um servidor travado seguraria o processo pelos 30s da config. `timeoutMs` é um knob só para `--online` (health do provider e sonda MCP); os dois usam 5s por padrão, então um segundo parâmetro não teria uso. As sondas rodam em paralelo; ao terminar, o cliente é fechado.
+Each **enabled** MCP server of the effective config becomes a `mcp:<nome>` check (label `mcp <nome>`), using the same `MCPClient.connect` as the runtime: only the `initialize` handshake runs (no `tools/list`). The budget is 5s per server — or the server's own `timeoutMs`, when smaller — and it is applied **at the transport** (`min(server.timeoutMs, 5s)`), not only in the outer race: without that a stuck server would hold the process for the config's 30s. `timeoutMs` is a knob only for `--online` (provider health and MCP probe); both use 5s by default, so a second parameter would have no use. The probes run in parallel; when done, the client is closed.
 
-| Situação | Nível | Motivo |
+| Situation | Level | Reason |
 |---|---|---|
-| handshake `initialize` ok | `ok` | cliente fechado logo depois, mesmo se `close()` lançar |
-| recusa, erro de processo ou timeout | `error` | motivo na mensagem, nunca exceção; cliente tardio é fechado |
-| `enabled: false` | sem check | nenhuma conexão é feita e nada é reportado |
-| config ausente, inválida ou sem provider ativo | sem check | sem lista validada de servidores; `online` já reporta o motivo |
-| falha inesperada da própria sonda | `mcp:probe` `error` | slug próprio, para não colidir com o agregado offline `mcp` |
+| `initialize` handshake ok | `ok` | client closed right after, even if `close()` throws |
+| refusal, process error or timeout | `error` | reason in the message, never an exception; a late client is closed |
+| `enabled: false` | no check | no connection is made and nothing is reported |
+| absent, invalid config or no active provider | no check | no validated server list; `online` already reports the reason |
+| unexpected failure of the probe itself | `mcp:probe` `error` | its own slug, so it does not collide with the offline `mcp` aggregate |
 
-Transporte fora de `stdio`/`sse`/`http` não passa de `validateMcpServers`; a sonda repete a checagem como defesa em profundidade e falha fechado com `error`. A mensagem nunca ecoa credencial: os valores do servidor (header `env:NOME` já resolvido e cada valor de `env`) são trocados por `[REDACTED]` **antes** de `redactSecrets`, e qualquer URL vira `[url]` — servidor hostil que devolve `Authorization: <token>` não vaza no `--json` nem em log (I-03). O conector é injetável (`mcpConnect`) para teste não abrir socket.
+A transport outside `stdio`/`sse`/`http` does not pass `validateMcpServers`; the probe repeats the check as defense in depth and fails closed with `error`. The message never echoes a credential: the server's values (the `env:NOME` header already resolved and each `env` value) are swapped for `[REDACTED]` **before** `redactSecrets`, and any URL becomes `[url]` — a hostile server that returns `Authorization: <token>` does not leak into `--json` or into a log (I-03). The connector is injectable (`mcpConnect`) so a test opens no socket.
 
-## Payload `--json`
+## `--json` payload
 
 ```json
 {
   "schema": "doctor/v1",
-  "checks": [{ "name": "bun", "status": "error", "message": "1.3.9 abaixo do mínimo >=1.4.0", "level": "fail", "label": "bun" }],
+  "checks": [{ "name": "bun", "status": "error", "message": "1.3.9 below the minimum >=1.4.0", "level": "fail", "label": "bun" }],
   "summary": { "ok": 0, "warn": 0, "fail": 1 }
 }
 ```
 
-| Campo | Contrato |
+| Field | Contract |
 |---|---|
-| `name` | slug estável: `bun`, `node`, `dependencies`, `dist`, `config`, `configGlobal`, `astroHome`, `attachments`, `skills`, `disk`, `mcp`, `mcp:<nome>`, `mcp:probe`, `credential:<id>`, `provider:<id>`, `provider.references`, `vault`, `online` |
-| `status` | `ok`, `warn` ou `error` (#61) |
-| `message` | detalhe legível; vazio sem detalhe |
-| `label` | exibição; pode mudar sem quebrar scripts |
-| `level`, `detail` | aliases de `status`, `message`; `error` aparece como `fail` |
-| `summary` | contagem por `level`: `ok`, `warn`, `fail` |
-| `fixes` | só com `--fix`; `applied`/`errors` redigidos |
+| `name` | stable slug: `bun`, `node`, `dependencies`, `dist`, `config`, `configGlobal`, `astroHome`, `attachments`, `skills`, `disk`, `mcp`, `mcp:<nome>`, `mcp:probe`, `credential:<id>`, `provider:<id>`, `provider.references`, `vault`, `online` |
+| `status` | `ok`, `warn` or `error` (#61) |
+| `message` | readable detail; empty without detail |
+| `label` | display; it may change without breaking scripts |
+| `level`, `detail` | aliases of `status`, `message`; `error` appears as `fail` |
+| `summary` | count by `level`: `ok`, `warn`, `fail` |
+| `fixes` | only with `--fix`; `applied`/`errors` redacted |
 
-Exit code: `0` sem `fail`; `1` com algum check falho (inclusive provider fora ou servidor MCP inacessível) ou erro de `--fix`.
+Exit code: `0` without `fail`; `1` with some failed check (including a provider down or an unreachable MCP server) or a `--fix` error.
 
-Referências: I-03, #61, C2, F6-6.
+References: I-03, #61, C2, F6-6.

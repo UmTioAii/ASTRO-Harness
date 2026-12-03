@@ -1,68 +1,68 @@
-# Layout do estado em `$ASTRO_HOME`
+# State layout in `$ASTRO_HOME`
 
-Skills, sessões e estado da TUI vivem em `$ASTRO_HOME` (#468, S2 de #401); a chave do projeto é o caminho, com hash só acima do teto.
+Skills, sessions and TUI state live in `$ASTRO_HOME` (#468, S2 of #401); the project key is the path, with a hash only above the ceiling.
 
-| Cobre | Não cobre |
+| Covers | Does not cover |
 |---|---|
-| Raízes de skills, sessões por projeto, tema, chave do projeto e o que continua no `.astro/` do projeto | Precedência de configuração (`docs/adr/0029-config-global-home.md`), formato de skill (`docs/skills.md`), primeiro run (#469) |
+| Skill roots, sessions per project, theme, project key and what stays in the project's `.astro/` | Config precedence (`docs/adr/0029-config-global-home.md`), skill format (`docs/skills.md`), first run (#469) |
 
 ## Layout
 
 `$ASTRO_HOME` is `ASTRO_HOME` when set, otherwise `~/.astro` (`src/astro-home.ts`). A relative value resolves against the process cwd, so every state path is absolute.
 
-| Caminho | Conteúdo | Dono |
+| Path | Content | Owner |
 |---|---|---|
-| `$ASTRO_HOME/skills/<nome>/` | skill do usuário (`user/<nome>`) | `skills` CLI, loader |
-| `$ASTRO_HOME/projects/<chave>/skills/<nome>/` | skill do projeto (`project/<nome>`) | `skills` CLI, loader |
-| `$ASTRO_HOME/projects/<chave>/sessions.db` | store SQLite de sessões do projeto | `/sessions`, `/resume`, auto-save |
-| `$ASTRO_HOME/projects/<chave>/sessions/` | JSON v1 que o SQLite importa e reconcilia | `src/chat/session-api.ts` |
-| `$ASTRO_HOME/tui.json` | tema e preferências globais da TUI | usuário; só a TUI lê |
-| `$ASTRO_HOME/projects/<chave>/tui.json` | override do projeto (tema, `lastModel`, favoritos, recentes) | só a TUI grava |
+| `$ASTRO_HOME/skills/<nome>/` | user skill (`user/<nome>`) | `skills` CLI, loader |
+| `$ASTRO_HOME/projects/<chave>/skills/<nome>/` | project skill (`project/<nome>`) | `skills` CLI, loader |
+| `$ASTRO_HOME/projects/<chave>/sessions.db` | SQLite session store of the project | `/sessions`, `/resume`, auto-save |
+| `$ASTRO_HOME/projects/<chave>/sessions/` | v1 JSON that the SQLite imports and reconciles | `src/chat/session-api.ts` |
+| `$ASTRO_HOME/tui.json` | TUI global theme and preferences | user; only the TUI reads |
+| `$ASTRO_HOME/projects/<chave>/tui.json` | project override (theme, `lastModel`, favorites, recents) | only the TUI writes |
 
-- Estado privado: diretório 0700 e arquivo 0600 (POSIX) onde o conteúdo é estado; no Windows vale a ACL herdada do perfil do usuário.
-- `$ASTRO_HOME` é hard-block fora do `artifactRoot` (ADR-0027): tools, shell e anexos continuam sem acesso a essas raízes.
-- Nada é criado fora de `$ASTRO_HOME` por causa deste layout, e nenhum arquivo legado é removido. Ver "Migração" abaixo.
+- Private state: directory 0700 and file 0600 (POSIX) where the content is state; on Windows the profile's inherited ACL applies.
+- `$ASTRO_HOME` is hard-blocked outside the `artifactRoot` (ADR-0027): tools, shell and attachments stay without access to these roots.
+- Nothing is created outside `$ASTRO_HOME` because of this layout, and no legacy file is removed. See "Migration" below.
 
-## Chave do projeto
+## Project key
 
-`projectKey(projectPath)` (`src/home-layout.ts`) é o caminho canônico, escapado byte a byte:
+`projectKey(projectPath)` (`src/home-layout.ts`) is the canonical path, escaped byte by byte:
 
-| Etapa | Regra |
+| Step | Rule |
 |---|---|
-| absoluto | `resolve(path)` |
-| separador | `\` vira `/` só no win32 (onde `\` é separador); no POSIX `\` é caractere literal |
-| caixa | dobrada em `win32` e `darwin` (`foldPathCase`, a mesma regra de `src/path-class.ts`); preservada no resto |
-| `/` (separador) | `_s` |
-| `[A-Za-z0-9.-]` | o próprio caractere |
-| qualquer outro (inclusive `_`) | `_x<hex>` por byte UTF-8, sempre com dois dígitos |
+| absolute | `resolve(path)` |
+| separator | `\` becomes `/` only on win32 (where `\` is a separator); on POSIX `\` is a literal character |
+| case | folded on `win32` and `darwin` (`foldPathCase`, the same rule as `src/path-class.ts`); preserved elsewhere |
+| `/` (separator) | `_s` |
+| `[A-Za-z0-9.-]` | the character itself |
+| anything else (including `_`) | `_x<hex>` per UTF-8 byte, always two digits |
 
-O escape é injetivo — `_s` e `_x..` nunca se confundem, e o hex tem largura fixa —, então `/a/b`, `/a_b`, `/\x01f` e `/\x1f` caem em chaves distintas: dois projetos nunca compartilham diretório. A dobra de caixa acompanha o filesystem: no APFS/NTFS o mesmo diretório digitado com outra caixa é o mesmo projeto (senão sessões e skills "sumiriam"); no Linux, `/A` e `/a` continuam projetos distintos.
+The escape is injective — `_s` and `_x..` never collide, and the hex has fixed width —, so `/a/b`, `/a_b`, `/\x01f` and `/\x1f` land in distinct keys: two projects never share a directory. Case folding tracks the filesystem: on APFS/NTFS the same directory typed with another case is the same project (otherwise sessions and skills would "disappear"); on Linux, `/A` and `/a` remain distinct projects.
 
-Acima de `PROJECT_KEY_MAX_BYTES` (120 bytes, abaixo do limite de 255 de um nome de diretório) a chave vira `sha256-<32 hex>` do caminho canônico. O corte é exato: no teto ainda é o caminho legível, um byte acima já é hash. Determinístico e estável entre execuções.
+Above `PROJECT_KEY_MAX_BYTES` (120 bytes, below the 255 limit of a directory name) the key becomes `sha256-<32 hex>` of the canonical path. The cut is exact: at the ceiling it is still the readable path, one byte above it is already a hash. Deterministic and stable across runs.
 
-## Tema e precedência
+## Theme and precedence
 
-`loadTuiConfig(cwd)` mescla camadas: override do projeto > `$ASTRO_HOME/tui.json` > default (`dark`). Cada campo vence por si; uma lista presente no projeto — inclusive vazia — substitui a global, então dá para limpar favoritos num projeto. Arquivo ausente, inválido ou que escapa do `$ASTRO_HOME` por link vale como vazio (leitura tolerante); na escrita, a guarda roda antes de qualquer `mkdir` e um alvo que escapa é recusado (`caminho de estado fora do $ASTRO_HOME`, I-11) sem deixar diretório fora do home. A escrita grava só a camada do projeto, sem copiar valores globais.
+`loadTuiConfig(cwd)` merges layers: project override > `$ASTRO_HOME/tui.json` > default (`dark`). Each field wins on its own; a list present in the project — including an empty one — replaces the global one, so favorites can be cleared in a project. An absent, invalid file or one escaping `$ASTRO_HOME` via a link counts as empty (tolerant read); on write, the guard runs before any `mkdir` and a target that escapes is refused (`caminho de estado fora do $ASTRO_HOME` — live message, kept verbatim, I-11) without leaving a directory outside the home. The write records only the project layer, without copying global values.
 
-## Escopo e permissões
+## Scope and permissions
 
-- Toda raiz de estado é validada contra o `$ASTRO_HOME` canônico antes de criar qualquer coisa: `ensureDirInside` checa o ancestral existente mais profundo, cria com `0700` e checa de novo; um junction preexistente em `projects/<chave>` ou em `sessions/` é recusado (`isInsideHome`), e a purga de cópia legada não apaga nada fora do home.
-- `SessionApi`, `saveTuiConfig` e a instalação de skill compartilham os mesmos helpers (`ensureAstroHome`/`ensureDirInside`/`ensurePrivateDir`), então home, `projects/`, a chave do projeto e a raiz de skills nascem `0700` (arquivos de estado `0600` no POSIX).
+- Every state root is validated against the canonical `$ASTRO_HOME` before creating anything: `ensureDirInside` checks the deepest existing ancestor, creates with `0700` and checks again; a pre-existing junction in `projects/<chave>` or in `sessions/` is refused (`isInsideHome`), and the legacy-copy purge deletes nothing outside the home.
+- `SessionApi`, `saveTuiConfig` and skill installation share the same helpers (`ensureAstroHome`/`ensureDirInside`/`ensurePrivateDir`), so home, `projects/`, the project key and the skill root are born `0700` (state files `0600` on POSIX).
 
-## O que continua no `.astro/` do projeto
+## What stays in the project's `.astro/`
 
-O `.astro/` do cwd é a camada do projeto e não é movido: `ledger`/`audit` (defaults `paths.*`), `memory.md` do projeto, `compaction/`, `exports/`, `outputs/` e os checkpoints de `loop-guard` (ADR-0010), que seguem em `<cwd>/.astro/sessions/<run>/<agent>/`. Nenhum deles passa a viver em `$ASTRO_HOME` nesta fatia.
+The cwd's `.astro/` is the project layer and is not moved: `ledger`/`audit` (defaults `paths.*`), the project's `memory.md`, `compaction/`, `exports/`, `outputs/` and the `loop-guard` checkpoints (ADR-0010), which stay in `<cwd>/.astro/sessions/<run>/<agent>/`. None of them starts living in `$ASTRO_HOME` in this slice.
 
-## Migração
+## Migration
 
-Nada é migrado, copiado ou apagado (#468, fora de escopo). Por caminho legado:
+Nothing is migrated, copied or deleted (#468, out of scope). By legacy path:
 
-| Local | Depois de #468 |
+| Location | After #468 |
 |---|---|
-| `~/.astro/skills` | continua sendo a raiz de skills do usuário enquanto `ASTRO_HOME` não for definido (é o mesmo `$ASTRO_HOME/skills` do default); com `ASTRO_HOME` definido, a raiz passa a ser a do novo home e a antiga não é lida |
-| `<cwd>/.astro/skills` | não é mais lido (a raiz do projeto é a chave em `$ASTRO_HOME`); o diretório fica intacto |
-| `<cwd>/.astro/sessions.db` | não é mais lido nem gravado; o arquivo fica intacto |
-| `<cwd>/.astro/sessions/` | continua sendo o store de checkpoints do `loop-guard` (ADR-0010) e **não pode ser apagado**; o JSON v1 de sessões que ficava aqui não é mais importado |
-| `<cwd>/.astro/tui.json` | não é mais lido nem gravado; o arquivo fica intacto |
+| `~/.astro/skills` | stays the user's skill root while `ASTRO_HOME` is not set (it is the same `$ASTRO_HOME/skills` of the default); with `ASTRO_HOME` set, the root becomes the new home's and the old one is not read |
+| `<cwd>/.astro/skills` | no longer read (the project root is the key under `$ASTRO_HOME`); the directory stays intact |
+| `<cwd>/.astro/sessions.db` | no longer read or written; the file stays intact |
+| `<cwd>/.astro/sessions/` | stays the `loop-guard` checkpoint store (ADR-0010) and **cannot be deleted**; the session v1 JSON that lived here is no longer imported |
+| `<cwd>/.astro/tui.json` | no longer read or written; the file stays intact |
 
-A ausência de criação no primeiro run é #469.
+The absence of creation at first run is #469.
