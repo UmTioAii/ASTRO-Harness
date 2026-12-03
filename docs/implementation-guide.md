@@ -23,7 +23,7 @@ Read in order: `AGENTS.md` → this guide → `docs/workflow.md` (detail) → `d
 |-------|--------|-------------|
 | 1 | `test: ...` (RED) | Write the failing test. Run: `bun test <file>` → **expected FAIL**. Commit only the test. |
 | 2 | `feat: ...` or `fix: ...` (GREEN) | Implement the minimum to pass. Run: `bun test` → **PASS** + `bun run typecheck` → no errors. Commit. |
-| 3 | PR | The RED goes in the PR description (the "TDD evidence" section of the template (the real heading in `.github/pull_request_template.md`)). |
+| 3 | PR | The RED goes in the PR description, in the `## TDD evidence` section of `.github/pull_request_template.md`. |
 
 Rules:
 - RED and GREEN in **separate commits** (`test:` before `feat:`/`fix:`).
