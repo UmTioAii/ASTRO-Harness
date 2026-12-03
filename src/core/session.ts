@@ -1209,6 +1209,8 @@ export async function runMultiAgentSession(
   /** Teto de escopo do agent atual (I-02): máximo de tools disponíveis no baseExecutor. */
   let currentCeiling: Set<string> = new Set(opts.baseExecutor.allow);
   let currentTools: Set<string> = currentAgent.tools ? new Set(currentAgent.tools) : new Set();
+  // #805: a named agent is child-derived — `subagent` never reaches its model-facing allowlist (ADR-0008 amendment, I-01).
+  currentTools.delete("subagent");
   /** Handoff ack nesta sessão; falha pós-ack grava handoff.failed (F-24). */
   let activeHandoff: { handoff_id: string; artifact: HandoffArtifactV1 } | undefined;
   const ackTimeoutMs = opts.ackTimeoutMs ?? DEFAULT_ACK_TIMEOUT_MS;
@@ -1429,6 +1431,8 @@ export async function runMultiAgentSession(
       currentSystemPrompt = agentPromptOf(currentAgent.systemPrompt) ?? opts.baseSystemPrompt;
       currentTools = currentAgent.tools ? new Set(currentAgent.tools) : new Set();
       if (opts.spawns?.get(currentAgentName) !== undefined) currentTools.delete("spawn_agent");
+      // #805: no grandchild — `subagent` is stripped on resume too (ADR-0008 amendment, I-01).
+      currentTools.delete("subagent");
       // Teto de escopo na retomada = máximo do baseExecutor (I-02)
       // currentCeiling não muda — já é o máximo do baseExecutor
       // #551 (A9): só o escopo declarado cruza a fronteira — na 1ª visita de
@@ -1753,6 +1757,8 @@ export async function runMultiAgentSession(
           currentSystemPrompt = agentPromptOf(currentAgent.systemPrompt) ?? opts.baseSystemPrompt;
           currentTools = currentAgent.tools ? new Set(currentAgent.tools) : new Set();
           if (opts.spawns?.get(currentAgentName) !== undefined) currentTools.delete("spawn_agent");
+          // #805: no grandchild — the handoff target never advertises `subagent` (ADR-0008 amendment, I-01).
+          currentTools.delete("subagent");
           // #551 (A9): só o escopo declarado cruza a fronteira — na 1ª visita
           // de qualquer agent (declarado ou spawned) o histórico do emissor
           // não vai; em visita de volta, o estado salvo do próprio agent volta.

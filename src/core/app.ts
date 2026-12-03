@@ -1796,7 +1796,8 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
           spawnDeclaredChild(spawnDeps, {
             run,
             agent: entryAgent,
-            allow: entryAgentEntry.tools ?? childAllowBase,
+            // #805: use the stripped base — an inherited `subagent` is never re-passed as parent scope.
+            allow: (entryAgentEntry.tools ?? childAllowBase).filter((name) => name !== "subagent"),
             maxSteps: parentCeiling,
           }, {
             agent: matched.name,
