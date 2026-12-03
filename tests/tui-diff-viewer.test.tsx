@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
 import { DiffViewer } from "../src/tui/diff-viewer";
+import { getThemeColors } from "../src/tui/theme";
 
-const colors = { accent: "cyan", warning: "yellow", error: "red" };
+const colors = getThemeColors("dark");
 const frame = (instance: ReturnType<typeof render>): string => instance.lastFrame() ?? "";
 
 async function waitFor(check: () => boolean): Promise<void> {

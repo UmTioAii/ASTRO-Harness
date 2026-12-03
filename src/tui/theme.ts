@@ -37,7 +37,26 @@ export function isTimelineVerbosity(value: string): value is TimelineVerbosity {
   return (TIMELINE_VERBOSITIES as readonly string[]).includes(value);
 }
 
-export type ThemeColors = { accent: string; warning: string; error: string };
+/**
+ * F5 (#808): every TUI color is a theme token; only this file may name a raw color.
+ * `bypass` is reserved for bypass mode — no provider tint may take it (F11).
+ * Contrast is pinned by `tests/tui-theme-tokens.test.ts` (WCAG: primary tokens >= 4.5:1,
+ * secondary tokens >= 3:1 against the assumed terminal background).
+ */
+export type ThemeColors = {
+  text: string;
+  muted: string;
+  surface: string;
+  border: string;
+  accent: string;
+  success: string;
+  warning: string;
+  error: string;
+  bypass: string;
+  userBar: string;
+  toolBar: string;
+  reasoning: string;
+};
 
 const DEFAULT_CONFIG: TuiConfig = { theme: "dark", verbosity: "standard", streamThrottleMs: 40 };
 
@@ -157,8 +176,25 @@ export function nextTheme(theme: Theme): Theme {
   return THEMES[(index + 1) % THEMES.length]!;
 }
 
-/** Cores por tema; o fundo do terminal não é alterado. */
+/** Cores por tema; o fundo do terminal não é alterado. Token table: `docs/tui-identity.md`. */
 export function getThemeColors(theme: Theme): ThemeColors {
-  if (theme === "contrast") return { accent: "whiteBright", warning: "yellowBright", error: "redBright" };
-  return { accent: theme === "light" ? "blue" : "cyan", warning: "yellow", error: "red" };
+  if (theme === "light") {
+    return {
+      text: "black", muted: "gray", surface: "white", border: "gray",
+      accent: "blue", success: "#0B6A0A", warning: "#8A6D00", error: "red",
+      bypass: "red", userBar: "blue", toolBar: "magenta", reasoning: "gray",
+    };
+  }
+  if (theme === "contrast") {
+    return {
+      text: "whiteBright", muted: "white", surface: "black", border: "white",
+      accent: "whiteBright", success: "greenBright", warning: "yellowBright", error: "redBright",
+      bypass: "redBright", userBar: "whiteBright", toolBar: "cyanBright", reasoning: "white",
+    };
+  }
+  return {
+    text: "white", muted: "gray", surface: "black", border: "gray",
+    accent: "cyan", success: "green", warning: "yellow", error: "redBright",
+    bypass: "redBright", userBar: "cyan", toolBar: "magentaBright", reasoning: "gray",
+  };
 }

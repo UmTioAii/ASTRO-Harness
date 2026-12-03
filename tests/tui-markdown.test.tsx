@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { render } from "ink-testing-library";
 import { Markdown, inlineSegments, markdownLines } from "../src/tui/markdown";
+import { getThemeColors } from "../src/tui/theme";
+
+const colors = getThemeColors("dark");
 
 describe("markdown da TUI (T2, #63)", () => {
   test("classifica títulos, listas e blocos de código", () => {
@@ -24,7 +27,7 @@ describe("markdown da TUI (T2, #63)", () => {
   });
 
   test("renderiza sem as marcas de markdown e mantém o código", () => {
-    const { lastFrame, unmount } = render(<Markdown text={"## Título\n**forte** e `code`\n```\nlinha()\n```"} />);
+    const { lastFrame, unmount } = render(<Markdown text={"## Título\n**forte** e `code`\n```\nlinha()\n```"} colors={colors} />);
     const frame = lastFrame() ?? "";
     expect(frame).toContain("Título");
     expect(frame).toContain("forte");
@@ -56,7 +59,7 @@ test("negrito com código aninhado e heading inline", () => {
     { text: "x", code: true, bold: true },
     { text: " aqui", bold: true },
   ]);
-  const { lastFrame, unmount } = render(<Markdown text={"## `astro`"} />);
+  const { lastFrame, unmount } = render(<Markdown text={"## `astro`"} colors={colors} />);
   expect(lastFrame()).toContain("astro");
   expect(lastFrame()).not.toContain("`");
   unmount();

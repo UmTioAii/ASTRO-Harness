@@ -1,15 +1,15 @@
-# Spec — anexos (ADR-0026, #392)
+# Spec — attachments (ADR-0026, #392)
 
-> Resumo: modelo tipado de anexo, paths/limites, store de imagem, superfícies REPL+TUI e ciclo de vida, em 4 fatias.
-> Status: aprovado para implementação · Data: 2026-11-08 · Base: `main` @ `8070a98` · ADR: `0026-anexos-modelo-limites-paths.md`
+> Summary: typed attachment model, paths/limits, image store, REPL+TUI surfaces and lifecycle, in 4 slices.
+> Status: approved for implementation · Date: 2026-11-08 · Base: `main` @ `8070a98` · ADR: `0026-anexos-modelo-limites-paths.md`
 
-## Objetivo
+## Objective
 
-Implementar o ADR-0026 por inteiro em fatias sequenciais. Um anexo nasce **só** de superfície humana (`/attach`, `/paste`); nunca de modelo, tool, plugin, skill ou subagente (I-01/I-02). `@path` no editor continua sendo só menção.
+Implement ADR-0026 in full, in sequential slices. An attachment is born **only** from a human surface (`/attach`, `/paste`); never from model, tool, plugin, skill or subagent (I-01/I-02). `@path` in the editor remains a mere mention.
 
-**Fora de escopo:** event bus/timeline (ADR-0020/0021 não implementados) e imagem do clipboard (adiada pelo ADR).
+**Out of scope:** event bus/timeline (ADR-0020/0021 not implemented) and clipboard image (deferred by the ADR).
 
-## Modelo (`src/attachments/model.ts`, puro)
+## Model (`src/attachments/model.ts`, pure)
 
 ```ts
 type AttachmentKind = "text" | "image" | "directory";
@@ -32,20 +32,20 @@ interface LoadedAttachment extends Attachment {
 type AttachmentMeta = Pick<Attachment, "kind" | "name" | "sizeBytes" | "mediaType" | "range" | "ref" | "hash">;
 ```
 
-- `detectKind(header)`: assinatura PNG/JPEG/WEBP/GIF; senão UTF-8 válido sem NUL → `text/plain`; senão binário rejeitado. SVG é texto.
-- `parseRange("10:40", total)`: 1-based inclusivo; `10` = linha 10.
-- `dedupeKey()`: texto/diretório `realpath+range`; imagem/clipboard `hash`. Conta uma vez no cap do turno.
+- `detectKind(header)`: PNG/JPEG/WEBP/GIF signature; otherwise valid UTF-8 without NUL → `text/plain`; otherwise rejected binary. SVG is text.
+- `parseRange("10:40", total)`: 1-based inclusive; `10` = line 10.
+- `dedupeKey()`: text/directory `realpath+range`; image/clipboard `hash`. Counts once toward the turn cap.
 
-| Limite | Valor |
+| Limit | Value |
 |---|---|
-| por anexo | 20 MiB |
-| por turno | 40 MiB |
-| diretório | 500 entradas após filtros |
-| imagem | 25 MPx, 8192 px no lado maior, 20 MiB decodificados |
+| per attachment | 20 MiB |
+| per turn | 40 MiB |
+| directory | 500 entries after filters |
+| image | 25 MPx, 8192 px on the longest side, 20 MiB decoded |
 
-## Mensagem e providers
+## Message and providers
 
-`ChatMessage` ganha dois campos **aditivos**; `content: string` não muda (consumido por `context-guard`, `compaction/engine`, `export`, `chat/store`, `agent-session`).
+`ChatMessage` gains two **additive** fields; `content: string` does not change (consumed by `context-guard`, `compaction/engine`, `export`, `chat/store`, `agent-session`).
 
 ```ts
 interface ChatMessage {
@@ -55,68 +55,68 @@ interface ChatMessage {
 }
 ```
 
-- Texto e diretório são materializados em `content` com cabeçalho `[anexo: <path> (linhas a-b)]`.
-- Imagem vai em `images[]` + `attachments[]`; nunca em `content`.
+- Text and directory are materialized into `content` with the header `[anexo: <path> (linhas a-b)]`.
+- Image goes into `images[]` + `attachments[]`; never into `content`.
 - `openai-compat.ts`: `content: [{type:"text",text},{type:"image_url",image_url:{url:"data:<mt>;base64,<b64>"}}]`.
 - `codex-oauth.ts`: `content: [{type:"input_text",text},{type:"input_image",image_url:"data:..."}]`.
-- `vision` entra em `CAPABILITY_KEYS` (`src/capabilities.ts`). Mensagem com imagem e modelo sem `capabilities.vision === true` → `vision_unsupported` antes da chamada.
-- `context-guard.ts`: custo fixo por imagem (`ceil(bytes/4)`), sem decodificar.
+- `vision` enters `CAPABILITY_KEYS` (`src/capabilities.ts`). A message with an image and a model without `capabilities.vision === true` → `vision_unsupported` before the call.
+- `context-guard.ts`: fixed cost per image (`ceil(bytes/4)`), without decoding.
 
 ## Paths (`src/attachments/load.ts`)
 
-1. expande `~`, resolve relativo ao cwd;
-2. `classify(realpath)` com **`artifactRoot: null`** — a raiz é destino/`ref`, nunca fonte;
-3. `hard-block` → `attachment_hard_blocked`, sem override (nem `bypass`);
-4. fora do cwd (case-fold win32/darwin) → `confirmOutsideCwd(realpath absoluto)`, callback injetado pela superfície; negado/sem TTY → `attachment_outside_denied` e para (I-19);
-5. diretório → listagem não recursiva, 500 após filtros, ocultos só com `attachments.directory.showHidden`;
-6. arquivo → header → texto (range, `redactSecrets`, UTF-8; 0 byte ok) | imagem (valida header; 0 byte rejeita) | binário (`attachment_unsupported_binary`);
-7. valida limites de anexo e de turno.
+1. expands `~`, resolves relative to the cwd;
+2. `classify(realpath)` with **`artifactRoot: null`** — the root is destination/`ref`, never source;
+3. `hard-block` → `attachment_hard_blocked`, no override (not even `bypass`);
+4. outside the cwd (case-fold win32/darwin) → `confirmOutsideCwd(absolute realpath)`, callback injected by the surface; denied/no TTY → `attachment_outside_denied` and stops (I-19);
+5. directory → non-recursive listing, 500 after filters, hidden files only with `attachments.directory.showHidden`;
+6. file → header → text (range, `redactSecrets`, UTF-8; 0 bytes ok) | image (validates header; 0 bytes rejected) | binary (`attachment_unsupported_binary`);
+7. validates per-attachment and per-turn limits.
 
-`loadPastedText(text)`: clipboard sem path, dedupe por hash.
+`loadPastedText(text)`: clipboard without path, dedupe by hash.
 
-**Erros tipados** (`AttachmentError`): `attachment_hard_blocked`, `attachment_outside_denied`, `attachment_too_large`, `attachment_turn_too_large`, `attachment_unsupported_binary`, `attachment_image_invalid`, `attachment_artifact_missing`, `attachment_range_invalid`, `attachment_directory_too_large`, `attachment_root_invalid`. Mensagem cita caminho, nunca conteúdo.
+**Typed errors** (`AttachmentError`): `attachment_hard_blocked`, `attachment_outside_denied`, `attachment_too_large`, `attachment_turn_too_large`, `attachment_unsupported_binary`, `attachment_image_invalid`, `attachment_artifact_missing`, `attachment_range_invalid`, `attachment_directory_too_large`, `attachment_root_invalid`. The message cites the path, never the content.
 
-## Config (`src/config.ts`, seção `attachments`)
+## Config (`src/config.ts`, `attachments` section)
 
-`image.autoResize` (false), `directory.showHidden` (false), `artifactTtlDays` (7), `artifactMaxBytes` (1 GiB). `artifactRoot` **não** é chave de config.
+`image.autoResize` (false), `directory.showHidden` (false), `artifactTtlDays` (7), `artifactMaxBytes` (1 GiB). `artifactRoot` **is not** a config key.
 
-## Store e imagem (`src/attachments/store.ts`)
+## Store and image (`src/attachments/store.ts`)
 
-- `resolveArtifactRoot({flag, env})`: **flag > env > `join(ASTRO_HOME,"attachments")`**; `~` expandido; env vazio/só espaços = ausente; flag `--artifact-root` em `src/cli.ts`.
-- `validateArtifactRoot()`: absoluto após expand; ≠ `$ASTRO_HOME`; fora do cwd/worktree/`.git`; não ancestral/descendente de `vault.json`, `providers.json`, `trusted.json`, ledger, sessions, `.astro` do cwd; dedicado (sem arquivo de estado); privado (0700 POSIX / ACL owner-only no Windows).
-- Layout: `session-<sha256("session\0"+id)>/` ou `run-<sha256("run\0"+runId)>/`; arquivo = SHA-256 dos bytes após `autoResize`; sidecar `meta.json` com `{ref,hash,bytes,mediaType,sessionId,lineage,createdAt}`; 0600/0700 no POSIX.
-- GC: TTL 7 dias por mtime, só `session-*`/`run-*` com metadado do harness; nunca o ref do turno atual nem arquivo alheio; no teto de 1 GiB **rejeita o novo anexo**.
-- Reidratação revalida raiz e SHA-256; ausente/expirado → erro tipado e parada.
-- Aprovação por turno: um lote com path/bytes/MPx e "não redigível"; qualquer rejeição rejeita o turno; sem TTY nega e para. Audit `attachment.approved` com `ref`/hash/bytes, sem conteúdo.
+- `resolveArtifactRoot({flag, env})`: **flag > env > `join(ASTRO_HOME,"attachments")`**; `~` expanded; empty/whitespace-only env = absent; `--artifact-root` flag in `src/cli.ts`.
+- `validateArtifactRoot()`: absolute after expansion; ≠ `$ASTRO_HOME`; outside the cwd/worktree/`.git`; not an ancestor/descendant of `vault.json`, `providers.json`, `trusted.json`, ledger, sessions, the cwd's `.astro`; dedicated (no state file); private (0700 POSIX / owner-only ACL on Windows).
+- Layout: `session-<sha256("session\0"+id)>/` or `run-<sha256("run\0"+runId)>/`; file = SHA-256 of the bytes after `autoResize`; sidecar `meta.json` with `{ref,hash,bytes,mediaType,sessionId,lineage,createdAt}`; 0600/0700 on POSIX.
+- GC: 7-day TTL by mtime, only `session-*`/`run-*` with harness metadata; never the current turn's ref nor a foreign file; at the 1 GiB ceiling **rejects the new attachment**.
+- Rehydration revalidates root and SHA-256; missing/expired → typed error and stop.
+- Approval per turn: one batch with path/bytes/MPx and “not redactable”; any rejection rejects the turn; without TTY it denies and stops. Audit `attachment.approved` with `ref`/hash/bytes, without content.
 
-## Superfícies
+## Surfaces
 
-- `/attach <path> [start:end]`; sem args lista pendentes; `/detach [n|all]` remove antes do envio; `/paste` texto do clipboard.
-- REPL: `src/chat/commands.ts` + `src/chat/repl.ts`. TUI: `src/tui/editor.ts` + `src/tui/app.tsx`, completion de `/attach` pelo fuzzy de `src/tui/files.ts`; `Ctrl+V` de texto continua no prompt.
-- Pendentes aparecem com nome/tamanho e limpam após o turno.
+- `/attach <path> [start:end]`; without args, lists pending; `/detach [n|all]` removes before sending; `/paste` clipboard text.
+- REPL: `src/chat/commands.ts` + `src/chat/repl.ts`. TUI: `src/tui/editor.ts` + `src/tui/app.tsx`, `/attach` completion via the fuzzy from `src/tui/files.ts`; text `Ctrl+V` stays in the prompt.
+- Pending attachments show name/size and clear after the turn.
 
-## Ciclo de vida
+## Lifecycle
 
-`chat/store.ts` e `chat/export.ts` guardam só metadado; `resume.ts`/`session-api.ts` reidratam imagem do store e validam hash; `doctor` mostra realpath da raiz, motivo de invalidez, TTL e último GC. Compactação descarta bytes de imagem; o metadado permanece.
+`chat/store.ts` and `chat/export.ts` persist only metadata; `resume.ts`/`session-api.ts` rehydrate the image from the store and validate the hash; `doctor` shows the root realpath, the invalidity reason, TTL and last GC. Compaction discards image bytes; the metadata remains.
 
-## Fatias (4 PRs, RED antes de GREEN)
+## Slices (4 PRs, RED before GREEN)
 
-| Fatia | Entrega | RED |
+| Slice | Deliverable | RED |
 |---|---|---|
-| 1 | modelo + paths + limites + config | `tests/attachment-model.test.ts`, `tests/attachment-load.test.ts` |
-| 2 | texto ponta a ponta (REPL+TUI) | `tests/attachment-commands.test.ts`, `tests/attachment-session.test.ts` |
-| 3 | imagem + store + providers | `tests/attachment-artifact.test.ts`, `tests/attachment-vision.test.ts` |
+| 1 | model + paths + limits + config | `tests/attachment-model.test.ts`, `tests/attachment-load.test.ts` |
+| 2 | text end to end (REPL+TUI) | `tests/attachment-commands.test.ts`, `tests/attachment-session.test.ts` |
+| 3 | image + store + providers | `tests/attachment-artifact.test.ts`, `tests/attachment-vision.test.ts` |
 | 4 | resume/export/doctor/audit | `tests/attachment-resume.test.ts`, `tests/attachment-doctor.test.ts` |
 
-## Critérios de aceite
+## Acceptance criteria
 
-- [ ] Anexo só por `/attach`/`/paste`; `@path` não lê.
-- [ ] Hard-block sem override; fora do cwd exige confirmação; sem TTY nega e para.
-- [ ] Limites de 20/40 MiB, 500 entradas, 25 MPx/8192 px aplicados com erro tipado.
-- [ ] Texto redigido antes de entrar no prompt.
-- [ ] Imagem só em modelo com `capabilities.vision`; wire correto nos dois providers.
-- [ ] Store: flag>env>default, raiz validada, hash verificado, TTL/GC, teto de 1 GiB.
-- [ ] Aprovação de imagem por turno, uma por lote, audit sem conteúdo.
-- [ ] Resume reidrata e falha tipado se ausente/expirado; `doctor` reporta.
-- [ ] Store/export/ledger só metadado; sem segredo em log/erro/prompt (I-03).
-- [ ] `bun test` e `bun run typecheck` verdes em cada fatia.
+- [ ] Attachment only via `/attach`/`/paste`; `@path` does not read.
+- [ ] Hard-block without override; outside the cwd requires confirmation; without TTY it denies and stops.
+- [ ] Limits of 20/40 MiB, 500 entries, 25 MPx/8192 px enforced with a typed error.
+- [ ] Text redacted before entering the prompt.
+- [ ] Image only on a model with `capabilities.vision`; correct wire on both providers.
+- [ ] Store: flag>env>default, validated root, verified hash, TTL/GC, 1 GiB ceiling.
+- [ ] Image approval per turn, one per batch, audit without content.
+- [ ] Resume rehydrates and fails typed if missing/expired; `doctor` reports it.
+- [ ] Store/export/ledger metadata only; no secret in log/error/prompt (I-03).
+- [ ] `bun test` and `bun run typecheck` green on each slice.
