@@ -39,7 +39,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | thinking | `▸ thinking` (no counter) while the turn has produced nothing |
 | streaming | the live answer growing in the timeline, then one ▸ responding line |
 | approval | question wraps above the timeline; answer line and `enter responde · ctrl+c cancela` |
-| error | `✗ message` plus `→ próximo passo` (live next-step phrase, kept verbatim) |
+| error | `✗ message` plus `→ próximo passo` (live glyph, kept verbatim) |
 | done | committed prompt, entries, answer and the composer |
 
 ## Expansions and `<Static>` (#635, #595)
