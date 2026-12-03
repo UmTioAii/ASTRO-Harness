@@ -1,0 +1,111 @@
+/**
+ * Pure markdown model for the TUI (F4, #807): the typed lines, the rendered blocks and the
+ * rendered row count. No Ink import, so the pure timeline (`timeline.ts`) can price a live
+ * answer with the exact height the Ink `<Markdown>` will draw.
+ */
+
+export type MarkdownLine =
+  | { kind: "text"; text: string }
+  | { kind: "heading"; text: string }
+  | { kind: "bullet"; text: string }
+  | { kind: "code"; text: string }
+  | { kind: "blank" };
+
+const HEADING = /^#{1,6}\s+(.*)$/;
+const BULLET = /^\s*[-*]\s+(.*)$/;
+// Modelo pode devolver escapes ANSI/controle: não deixamos vazar para o terminal.
+const ANSI = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+const CONTROL = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
+const FENCE = /^(`{3,}|~{3,})/;
+
+/** Converte o texto em linhas tipadas; cercas ``` viram linhas de código. */
+export function markdownLines(markdown: string): MarkdownLine[] {
+  const out: MarkdownLine[] = [];
+  let fence: { char: string; length: number } | undefined;
+  for (const raw of markdown.split(/\r?\n/)) {
+    const line = raw.replace(ANSI, "").replace(CONTROL, "").trimEnd();
+    const marker = FENCE.exec(line.trimStart());
+    if (marker !== null) {
+      const token = marker[1]!;
+      if (fence === undefined) {
+        fence = { char: token[0]!, length: token.length };
+        continue;
+      }
+      if (token[0] === fence.char && token.length >= fence.length) {
+        fence = undefined;
+        continue;
+      }
+    }
+    if (fence !== undefined) {
+      out.push({ kind: "code", text: line });
+      continue;
+    }
+    if (line.trim() === "") {
+      out.push({ kind: "blank" });
+      continue;
+    }
+    const heading = HEADING.exec(line);
+    if (heading !== null) {
+      out.push({ kind: "heading", text: heading[1]! });
+      continue;
+    }
+    const bullet = BULLET.exec(line);
+    if (bullet !== null) {
+      out.push({ kind: "bullet", text: bullet[1]! });
+      continue;
+    }
+    out.push({ kind: "text", text: line });
+  }
+  while (out.at(-1)?.kind === "blank") out.pop();
+  while (out[0]?.kind === "blank") out.shift();
+  return out;
+}
+
+/** One rendered block: a code box (its lines) or one styled line. Shared by renderer and height probe. */
+export type MdBlock =
+  | { readonly kind: "code"; readonly lines: readonly string[] }
+  | { readonly kind: "heading" | "bullet" | "blank" | "text"; readonly text: string };
+
+/** The blocks of a markdown text, in render order; the single source for `<Markdown>` and `markdownRows`. */
+export function markdownBlocks(text: string): MdBlock[] {
+  const out: MdBlock[] = [];
+  let code: string[] = [];
+  const flush = (): void => {
+    if (code.length === 0) return;
+    out.push({ kind: "code", lines: code });
+    code = [];
+  };
+  for (const line of markdownLines(text)) {
+    if (line.kind === "code") {
+      code.push(line.text);
+      continue;
+    }
+    flush();
+    if (line.kind === "heading") out.push({ kind: "heading", text: line.text });
+    else if (line.kind === "bullet") out.push({ kind: "bullet", text: line.text });
+    else if (line.kind === "blank") out.push({ kind: "blank", text: " " });
+    else out.push({ kind: "text", text: line.text });
+  }
+  flush();
+  return out;
+}
+
+/** Rows `<Markdown>` occupies: a code block draws its lines plus the two border rows. */
+export function markdownRows(text: string): number {
+  return markdownBlocks(text).reduce((total, block) => total + (block.kind === "code" ? block.lines.length + 2 : 1), 0);
+}
+
+/**
+ * F4 (#807): the longest tail of `text` whose rendered height fits `budget` rows. Whole lines
+ * are dropped from the top, so a capped live answer keeps its tail and never overflows the
+ * viewport; the caller draws the `… N lines above` marker for what was removed.
+ */
+export function fitMarkdownToRows(text: string, budget: number): string {
+  if (markdownRows(text) <= budget) return text;
+  const lines = text.split("\n");
+  for (let start = 1; start < lines.length; start++) {
+    const tail = lines.slice(start).join("\n");
+    if (markdownRows(tail) <= budget) return tail;
+  }
+  return lines.at(-1) ?? "";
+}

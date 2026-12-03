@@ -5,6 +5,7 @@
  */
 import { sanitizeBlockLine, sanitizeBlockText, sanitizePromptText, stripAnsi } from "../sanitize-external";
 import { capLiveLines } from "./viewport";
+import { markdownRows } from "./markdown-model";
 
 export type TimelineToolStatus = "running" | "ok" | "failed";
 export type TimelineTurnStatus = "running" | "done" | "failed" | "cancelled";
@@ -259,6 +260,12 @@ export interface TimelineZones {
   readonly timeline: readonly string[];
   readonly composer: readonly string[];
   readonly status: readonly string[];
+  /**
+   * F4 (#807): when `answerAsComponent` is set and the turn is streaming, the live answer is
+   * returned here (with its rendered row count) instead of being projected into `timeline`
+   * strings, so the Ink shell renders it with the same `<Markdown>` as the committed answer.
+   */
+  readonly liveAnswer?: { readonly markdown: string; readonly rows: number };
 }
 
 /**
@@ -278,13 +285,42 @@ function capLiveBody(
   return maxRows === undefined ? body : capLiveLines(body, maxRows, (_line, index) => priorities[index] ?? NO_PRIORITY);
 }
 
-export function renderTimelineZones(view: TimelineView, width: number, maxLiveRows?: number): TimelineZones {
-  const rendered = renderTimelineWithFlags(view, width);
+export function renderTimelineZones(view: TimelineView, width: number, maxLiveRows?: number, answerAsComponent = false): TimelineZones {
+  // F4 (#807): in component mode the live answer leaves the string projection and is rendered
+  // by the Ink shell with `<Markdown>` (the committed-answer renderer). The cap reserves the
+  // answer's rendered rows, so the frame still fits the viewport.
+  const streamingAnswer = answerAsComponent && view.state.kind === "streaming" && view.turn !== undefined
+    ? view.turn.entries.find((item) => item.kind === "answer")
+    : undefined;
+  const liveAnswer = streamingAnswer !== undefined && streamingAnswer.kind === "answer"
+    // I-03: the live answer is redacted exactly like the committed one before it is measured or drawn.
+    ? { markdown: sanitizeBlockText(streamingAnswer.markdown), rows: markdownRows(sanitizeBlockText(streamingAnswer.markdown)) }
+    : undefined;
+  const projected = liveAnswer === undefined || view.turn === undefined
+    ? view
+    : { ...view, turn: { ...view.turn, entries: view.turn.entries.filter((item) => item.kind !== "answer") } };
+  const rendered = renderTimelineWithFlags(projected, width);
   // Status is always last; composer is one line, two while an approval owns it.
   const composerLength = view.state.kind === "approval" ? 2 : 1;
   const boundary = rendered.lines.length - 1 - composerLength;
   const body = rendered.lines.slice(0, boundary);
   const priorities = rendered.priorities.slice(0, boundary);
+  if (liveAnswer !== undefined && view.state.kind !== "empty") {
+    // The activity line and the trailing blank are a fixed tail kept out of the cap, so a long
+    // answer never costs the activity line (#784); the Ink shell truncates the answer itself.
+    const fixedTail = body.slice(-2);
+    const mainBody = body.slice(0, -2);
+    const mainPriorities = priorities.slice(0, -2);
+    const budget = maxLiveRows === undefined ? undefined : Math.max(0, maxLiveRows - fixedTail.length - liveAnswer.rows);
+    const cappedMain = capLiveBody(mainBody, mainPriorities, budget);
+    return {
+      identity: [],
+      timeline: [...cappedMain, ...fixedTail],
+      composer: rendered.lines.slice(boundary, boundary + composerLength),
+      status: rendered.lines.slice(boundary + composerLength),
+      liveAnswer,
+    };
+  }
   // Only the live timeline is clipped: the empty-state identity keeps its full wordmark.
   const liveBody = view.state.kind === "empty" ? body : capLiveBody(body, priorities, maxLiveRows);
   return {
