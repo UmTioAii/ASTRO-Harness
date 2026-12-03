@@ -245,7 +245,7 @@ describe("run_command on the host by default, approved per command (#474, #599)"
       id: "c1", name: "run_command", arguments: JSON.stringify({ command: "echo TOPSECRET-abc123" }),
     });
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("permissão negada");
+    expect(result.output).toContain("permission denied");
     expect(mock.calls).toHaveLength(0);
     const events = auditEvents(auditPath);
     const decision = events.find((event) => event.tipo === "permission.decision");

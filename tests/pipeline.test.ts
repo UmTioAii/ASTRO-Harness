@@ -140,7 +140,7 @@ describe("pipeline tool (F4-5)", () => {
     expect(steps).toHaveLength(2);
   });
 
-  test("sub-tool fora da allowlist do agent é negada (I-01)", async () => {
+  test("a sub-tool outside the agent's allowlist is denied (I-01)", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-pipe-"));
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     // allowlist só tem pipeline e grep; edit NÃO
@@ -159,13 +159,13 @@ describe("pipeline tool (F4-5)", () => {
       { ...ctx(cwd), executor },
     );
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("não permitida");
+    expect(result.output).toContain("not allowed");
     // audit registra tool.denied do edit
     const events = audit.readAll();
     expect(events.some((e) => e.tipo === "tool.denied" && e.payload.name === "edit")).toBe(true);
   });
 
-  test("pipeline como sub-tool é rejeitado (sem recursão)", async () => {
+  test("pipeline as a sub-tool is rejected (no recursion)", async () => {
     const { cwd, executor } = setup("x\n");
     const result = await pipelineTool.execute(
       {
@@ -174,7 +174,7 @@ describe("pipeline tool (F4-5)", () => {
       { ...ctx(cwd), executor },
     );
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("recursão");
+    expect(result.output).toContain("recursion");
   });
 
   test("steps vazio → erro claro", async () => {
@@ -242,7 +242,7 @@ describe("pipeline cancelamento (#260)", () => {
 
     expect(ran).toEqual(["first"]);
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("cancelad");
+    expect(result.output).toContain("cancelled");
   });
 });
 

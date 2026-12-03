@@ -292,7 +292,7 @@ describe("AbortController por tool call (#260)", () => {
     expect(seen).toBeDefined();
     expect(killed).toBe(true);
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("cancelad");
+    expect(result.output).toContain("cancelled");
   });
 
   test("tool que ignora o signal não segura o run", async () => {
@@ -312,7 +312,7 @@ describe("AbortController por tool call (#260)", () => {
     );
 
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("cancelad");
+    expect(result.output).toContain("cancelled");
   });
 
   test("timeout também aborta o signal da tool", async () => {

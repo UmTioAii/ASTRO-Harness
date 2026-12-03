@@ -100,7 +100,7 @@ describe("espera de aprovação tem limite e é cancelável (#526)", () => {
     if (result === "ainda-pendente") return;
     expect(ran()).toBe(false);
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("aprovação expirada");
+    expect(result.output).toContain("expired approval");
     const timedOut = audit.readAll().filter((entry) => entry.tipo === "permission.timed_out");
     expect(timedOut).toHaveLength(1);
     expect(timedOut[0]!.payload).toMatchObject({
@@ -136,7 +136,7 @@ describe("espera de aprovação tem limite e é cancelável (#526)", () => {
     expect(executor.approvalTimeoutMs).toBe(300_000);
   });
 
-  test("cancelar o run interrompe a aprovação pendente na hora", async () => {
+  test("cancelling the run interrupts the pending approval right away", async () => {
     // Aprovador só responderia em 10 s: o abort tem de vencer bem antes disso.
     const { cwd, audit, executor } = setup(lateApprover(10_000), 60_000);
     const controller = new AbortController();
@@ -151,7 +151,7 @@ describe("espera de aprovação tem limite e é cancelável (#526)", () => {
     expect(result).not.toBe("ainda-pendente");
     if (result === "ainda-pendente") return;
     expect(result.isError).toBe(true);
-    expect(result.output).toBe('cancelado: a tool "write_probe" foi interrompida');
+    expect(result.output).toBe('cancelled: the tool "write_probe" was interrupted');
     // Bem abaixo dos 10 s do aprovador e do guard: abort venceu, não esperou.
     expect(Date.now() - startedAt).toBeLessThan(5_000);
     expect(audit.readAll().filter((entry) => entry.tipo === "permission.timed_out")).toHaveLength(0);
@@ -322,7 +322,7 @@ describe("concurrent approval routing keys (#770, spec §5)", () => {
     const key = bridge.current()!.key!;
     const result = await running;
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("aprovação expirada");
+    expect(result.output).toContain("expired approval");
     expect(bridge.pending()).toHaveLength(0); // the expired question left the queue
     bridge.answer("s", key); // late UI response: discarded
     expect(bridge.pending()).toHaveLength(0);
