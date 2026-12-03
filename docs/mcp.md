@@ -10,13 +10,13 @@ MCP (Model Context Protocol) client in ASTRO (C2, #56): `mcpServers` config, std
 |---|---|---|
 | `transport` | `stdio` \| `sse` \| `http` | mandatory |
 | `command` + `args` + `env` | `command` mandatory in stdio; an `env` value or `args` entry in credential shape is refused naming only the field — the same screening as `config push` (#496) | `args: []` |
-| `url` + `headers` | `url` mandatory in sse/http; header name follows the token grammar (RFC 7230); an auth header only as `env:NAME`; the `env:` prefix is reserved and a literal value that looks like a credential is refused | — |
+| `url` + `headers` | `url` mandatory in sse/http; header name follows the token grammar (RFC 7230); an auth header only as `env:NOME` (live literal, kept verbatim); the `env:` prefix is reserved and a literal value that looks like a credential is refused | — |
 | `retryBackoffMs` | positive integer, base of the exponential backoff between reconnections; 30s ceiling | `1000` |
 | `timeoutMs` | positive integer, per request | `30000` |
 | `enabled` | boolean; `false` stays out of the registry | `true` |
-| name (`mcpServers.<nome>`, kept verbatim) | `[A-Za-z0-9][A-Za-z0-9_-]*`, without `__` (the namespace separator) or `/` | — |
+| name (`mcpServers.<nome>`) — key notation kept verbatim | `[A-Za-z0-9][A-Za-z0-9_-]*`, without `__` (the namespace separator) or `/` | — |
 
-`env:NOME` (kept verbatim) uses an uppercase variable name (`[A-Z_][A-Z0-9_]*`) and **only counts in `headers`**: in `env` and `args` the value is literal, so a secret there is refused by name (last segment `KEY`/`TOKEN`/`SECRET`/`PASSWORD`… or names `AUTH`/`COOKIE`; `AUTH_MODE` and `TOKEN_ENDPOINT` pass) or by value (prefixes, `--flag=value`, `key=value`, `--flag value`, PEM, JWT, long hex). It is heuristic, not a guarantee — as in `headers`. The `env:` prefix is reserved in headers: a literal value starting with it is treated as a reference and rejected if the name is invalid. `headers` only take effect in `sse`/`http`; in `stdio` they are ignored.
+`env:NOME` (kept verbatim) uses an uppercase variable name (`[A-Z_][A-Z0-9_]*`) and **only counts in `headers`**: in `env` and `args` the value is literal, so a secret there is refused by name (last segment `KEY`/`TOKEN`/`SECRET`/`PASSWORD`… or names `AUTH`/`COOKIE`; `AUTH_MODE` and `TOKEN_ENDPOINT` pass) or by value (prefixes, `--flag=valor`, `chave=valor`, `--flag valor` — live value shapes, kept verbatim —, PEM, JWT, long hex). It is heuristic, not a guarantee — as in `headers`. The `env:` prefix is reserved in headers: a literal value starting with it is treated as a reference and rejected if the name is invalid. `headers` only take effect in `sse`/`http`; in `stdio` they are ignored.
 
 ## Transports (`src/mcp/transport/`)
 
