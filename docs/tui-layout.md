@@ -11,14 +11,14 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | 1 identity | `ASTRO` wordmark | Empty state only: no live turn and every entry is `info` |
 | 2 timeline | prompt, reasoning, tools, answer, errors, notices | Append-only history plus the live turn |
 | 3 composer | input box with `❯`, approval takeover, hint, completions | Always the line above the footer |
-| 4 status | `modelo · pasta · tokens · custo · orçamento · modo` | Always last |
+| 4 status | `model · folder · tokens · cost · budget · mode` (descriptive field list) | Always last |
 
 - Zone 2 never shows a step, round or tool counter (#594). Durations (`420ms`, `4s`) and a curated cost are allowed.
 - **Live-area cap (#726, #784).** The live body is clipped to the rows left after the chrome this screen draws in the **dynamic frame**, priced in wrapped rows: the composer box (`COMPOSER_ROWS`, plus the input and completion rows, or the wrapped approval question), the status line, the toasts, the queue notice, the hidden-history marker and the wrapped mode banner. The committed `<Static>` scrollback is terminal scrollback and is never priced: Ink bounds only the dynamic frame by the viewport, so a long session never shrinks the live zone. The last lines stay and one `… N lines above` marker reports the hidden ones, but a failed tool, its result body, an error, its hint and a notice are never clipped. Contract, marker and pin priority live in ADR-0035; the committed `<Static>` scrollback is never clipped and the empty-state wordmark keeps its full height. When the dynamic chrome alone fills the viewport the live zone is dropped. A dynamic frame taller than the viewport is a bug: Ink clears the screen on every frame, and `tests/tui-live-area.test.tsx` asserts it at 120x24, 80x24, 120x40 and 80x40.
 - The tool glyph is `▸` running, `✓` ok, `✗` failed, and changes in place; lines above never reflow.
 - Approval replaces the composer contents while the timeline stays visible.
 - The model appears once, in zone 4. Version, provider, endpoint and health left the main screen; version/endpoint live in `/log`, health only as a `/log` transition.
-- Footer order is `modelo · pasta · in/out tokens · custo · orçamento · modo`; only fields with a value appear, except `modelo` and `modo`. `bypass` is red and also paints the input border.
+- Footer order is `model · folder · in/out tokens · cost · budget · mode`; only fields with a value appear, except `model` and `mode`. `bypass` is red and also paints the input border.
 
 ## Widths
 
@@ -39,7 +39,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | thinking | `▸ thinking` (no counter) while the turn has produced nothing |
 | streaming | the live answer growing in the timeline, then one ▸ responding line |
 | approval | question wraps above the timeline; answer line and `enter responde · ctrl+c cancela` |
-| error | `✗ mensagem` plus `→ próximo passo` |
+| error | `✗ message` plus `→ próximo passo` (live glyph, kept verbatim) |
 | done | committed prompt, entries, answer and the composer |
 
 ## Expansions and `<Static>` (#635, #595)
