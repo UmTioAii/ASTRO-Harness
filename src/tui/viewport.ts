@@ -56,7 +56,11 @@ export interface LiveChrome {
   readonly statusLines: number;
   /** Toasts visible in the frame. */
   readonly toastLines: number;
-  /** Queue notice and any other occasional line outside the composer. */
+  /**
+   * Queue notice, hidden-history marker, mode banner and any other occasional line drawn in
+   * the dynamic frame outside the composer. Never the committed `<Static>` scrollback: Ink
+   * bounds only the dynamic frame by the viewport (#784).
+   */
   readonly extraLines: number;
 }
 
@@ -99,7 +103,7 @@ export function liveAreaBudget(rows: number | undefined, chrome: LiveChrome): nu
   const total = rows !== undefined && rows > 0 ? rows : fallback;
   const reserve = chrome.composerLines + chrome.statusLines + chrome.toastLines + chrome.extraLines;
   // No floor: when the priced chrome alone fills the terminal the live area is empty, and the
-  // caller drops the live zone instead of drawing a frame taller than the viewport (#726).
+  // caller drops the live zone instead of drawing a frame taller than the viewport (#726, #784).
   return Math.max(0, total - reserve);
 }
 
