@@ -1,130 +1,130 @@
-# Guia de implementação para agentes (LLM)
+# Implementation guide for agents (LLM)
 
-> Objetivo: uma sessão nova implementa uma issue do zero ao merge sem pedir instruções; cobre TDD, fluxo, revisão dupla e padrões de código.
+> Goal: a new session implements an issue from scratch to merge without asking for instructions; it covers TDD, flow, double review and code patterns.
 
-| Cobre | Não cobre |
+| Covers | Does not cover |
 |---|---|
-| Como implementar uma issue `#n` ponta a ponta: branch, TDD, PR, revisão dupla, merge | Decisões arquiteturais (em `docs/decisions.md` e `docs/adr/`) e invariantes (em `docs/invariants.md`) |
+| How to implement an issue `#n` end to end: branch, TDD, PR, double review, merge | Architectural decisions (in `docs/decisions.md` and `docs/adr/`) and invariants (in `docs/invariants.md`) |
 
-Leia na ordem: `AGENTS.md` → este guia → `docs/workflow.md` (detalhe) → `docs/review-checklist.md` (se for revisar).
+Read in order: `AGENTS.md` → this guide → `docs/workflow.md` (detail) → `docs/review-checklist.md` (if reviewing).
 
-## 1. Antes de começar
+## 1. Before starting
 
-| Passo | Comando/ação | Regra |
+| Step | Command/action | Rule |
 |-------|--------------|-------|
-| 1. Issue | `gh issue view n --repo UmTioAii/ASTRO-Harness` | Toda mudança tem issue com critério de aceite testável. Se não houver, crie antes. |
-| 2. Estado local | `bun install --frozen-lockfile && bun test && bun run typecheck` | Base verde antes de tocar em qualquer coisa. |
-| 3. Worktree | `git worktree add .worktrees/<tipo>-<n>-<slug> -b <tipo>/<n>-<slug> origin/main` | Nunca commite direto na `main`. Uma branch por issue. |
-| 4. Docs base | ler `docs/INDEX.md`, abrir só o doc que a issue cita | Não ler `docs/` inteiro. |
+| 1. Issue | `gh issue view n --repo UmTioAii/ASTRO-Harness` | Every change has an issue with a testable acceptance criterion. If there is none, create one first. |
+| 2. Local state | `bun install --frozen-lockfile && bun test && bun run typecheck` | Green base before touching anything. |
+| 3. Worktree | `git worktree add .worktrees/<tipo>-<n>-<slug> -b <tipo>/<n>-<slug> origin/main` | Never commit directly to `main`. One branch per issue. |
+| 4. Base docs | read `docs/INDEX.md`, open only the doc the issue cites | Do not read all of `docs/`. |
 
-## 2. TDD obrigatório (toda mudança de comportamento)
+## 2. Mandatory TDD (every behavior change)
 
-| Ordem | Commit | O que fazer |
+| Order | Commit | What to do |
 |-------|--------|-------------|
-| 1 | `test: ...` (RED) | Escrever o teste que falha. Rodar: `bun test <arquivo>` → **FAIL esperado**. Commitar só o teste. |
-| 2 | `feat: ...` ou `fix: ...` (GREEN) | Implementar o mínimo para passar. Rodar: `bun test` → **PASS** + `bun run typecheck` → sem erros. Commitar. |
-| 3 | PR | O RED vai na descrição do PR (seção "Como foi testado (TDD)" do template). |
+| 1 | `test: ...` (RED) | Write the failing test. Run: `bun test <file>` → **expected FAIL**. Commit only the test. |
+| 2 | `feat: ...` or `fix: ...` (GREEN) | Implement the minimum to pass. Run: `bun test` → **PASS** + `bun run typecheck` → no errors. Commit. |
+| 3 | PR | The RED goes in the PR description (the "How it was tested (TDD)" section of the template). |
 
-Regras:
-- RED e GREEN em **commits separados** (`test:` antes de `feat:`/`fix:`).
-- Se a mudança é só doc/config sem comportamento, RED não se aplica; justificar no corpo do PR.
-- `bun test` e `bun run typecheck` verdes **antes** de marcar o PR como ready.
+Rules:
+- RED and GREEN in **separate commits** (`test:` before `feat:`/`fix:`).
+- If the change is doc/config only without behavior, RED does not apply; justify it in the PR body.
+- `bun test` and `bun run typecheck` green **before** marking the PR as ready.
 
 ## 3. Commits
 
-| Regra | Exemplo |
+| Rule | Example |
 |-------|---------|
-| Formato `tipo: resumo` (imperativo, ≤72 chars, inglês) | `feat: scope permission grants to once or session` |
-| Rodapé obrigatório `Refs #n` | `Refs #305` |
-| Tipos: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `ci` | — |
-| Nunca commitar `.env*`, `astro.config.json` real, `.astro/`, credenciais, saída de teste com segredo | — |
-| Sem menção a ferramenta/sessão no commit/PR (regra do `AGENTS.md`) | — |
+| Format `tipo: summary` (imperative, ≤72 chars, English) | `feat: scope permission grants to once or session` |
+| Mandatory footer `Refs #n` | `Refs #305` |
+| Types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `ci` | — |
+| Never commit `.env*`, a real `astro.config.json`, `.astro/`, credentials, test output with a secret | — |
+| No tool/session mention in the commit/PR (`AGENTS.md` rule) | — |
 
-> Com o sandbox do ADR-0027, o agente não executa `git` nem `gh`: criar worktree, commitar, abrir PR e `bun install` são do usuário no host. A verificação (`bun test`, `bun run typecheck`) roda no sandbox, cuja imagem carrega só o toolchain e as dependências — o código vem do mount do cwd.
+> With the ADR-0027 sandbox, the agent runs neither `git` nor `gh`: creating a worktree, committing, opening the PR and `bun install` are the user's on the host. Verification (`bun test`, `bun run typecheck`) runs in the sandbox, whose image carries only the toolchain and the dependencies — the code comes from the cwd mount.
 
 ## 4. PR
 
-| Passo | Ação |
+| Step | Action |
 |-------|------|
-| Abrir como **draft** | `gh pr create --draft --fill` usando o template `.github/pull_request_template.md` |
-| Corpo | `Closes #n` no fim; seção TDD com RED/GREEN; invariantes tocados (`I-xx`); checklist marcado |
-| Tamanho | alvo ≤200 linhas alteradas, teto 400. Acima: dividir em PRs encadeados |
-| Ready | só com CI verde (`test` nos 2 SOs + `eval` + `secrets`) e checklist preenchido |
+| Open as a **draft** | `gh pr create --draft --fill` using the `.github/pull_request_template.md` template |
+| Body | `Closes #n` at the end; TDD section with RED/GREEN; touched invariants (`I-xx`); checklist marked |
+| Size | target ≤200 changed lines, ceiling 400. Above: split into chained PRs |
+| Ready | only with green CI (`test` on both OSes + `eval` + `secrets`) and the checklist filled |
 
-## 5. Revisão dupla obrigatória (2 agentes em paralelo, contexto fresco)
+## 5. Mandatory double review (2 agents in parallel, fresh context)
 
-Nenhum PR entra na `main` sem **dois** vereditos no próprio PR.
+No PR enters `main` without **two** verdicts on the PR itself.
 
-| Revisor | Lente | Foco | Bloqueia? |
+| Reviewer | Lens | Focus | Blocks? |
 |---------|-------|------|-----------|
-| **A — Segurança** | `risco:seguranca` | I-03 (segredo em qualquer lugar), I-01 (bypass de allowlist), I-11 (escape de caminho/symlink/sandbox), vazamento em log/audit/ledger/erro/prompt | **Sempre** |
-| **B — Correctness** | contrato e testes | critérios de aceite da issue, tipos, edge cases (timeout, retry, arquivo grande, `costUsd: null`), docs atualizados, diff ≤400 linhas | Sim, se achado bloqueante |
+| **A — Security** | `risco:seguranca` | I-03 (secret anywhere), I-01 (allowlist bypass), I-11 (path/symlink/sandbox escape), leak into log/audit/ledger/error/prompt | **Always** |
+| **B — Correctness** | contract and tests | issue acceptance criteria, types, edge cases (timeout, retry, large file, `costUsd: null`), updated docs, diff ≤400 lines | Yes, if a blocking finding |
 
-Formato do veredito (primeira linha do comentário no PR):
+Verdict format (first line of the comment on the PR):
 
 ```
 Review: APPROVE
-1. [sugestão] src/foo.ts:42 — ...
+1. [suggestion] src/foo.ts:42 — ...
 ```
 
-ou
+or
 
 ```
 Review: REQUEST_CHANGES
-1. [bloqueante] src/tools/run-command.ts:42 — `env` herda `process.env`; cenário: modelo chama `cat ~/.codex/auth.json`. Correção: env sanitizado.
-2. [sugestão] tests/session.test.ts — falta caso maxSteps = 0.
+1. [blocking] src/tools/run-command.ts:42 — `env` inherits `process.env`; scenario: the model calls `cat ~/.codex/auth.json`. Fix: sanitized env.
+2. [suggestion] tests/session.test.ts — missing maxSteps = 0 case.
 ```
 
-Regras:
-- Revisor recebe **só o diff + checklist + issue**, não o raciocínio do autor.
-- Achado bloqueante exige `arquivo:linha` + cenário concreto de falha. Sem isso, é sugestão.
-- Achado de segurança **sempre bloqueia**, mesmo sem cenário.
-- Após correção, a nova revisão cobre **só o commit novo**.
+Rules:
+- The reviewer receives **only the diff + checklist + issue**, not the author's reasoning.
+- A blocking finding requires `file:line` + a concrete failure scenario. Without it, it is a suggestion.
+- A security finding **always blocks**, even without a scenario.
+- After a fix, the new review covers **only the new commit**.
 
 ## 6. Merge
 
-| Pré-condição | Verificação |
+| Precondition | Verification |
 |--------------|-------------|
-| CI verde | `test` (Linux + Windows), `eval`, `secrets` |
-| 2 aprovações | `Review: APPROVE` dos dois revisores no PR |
-| Docs | docs afetados no mesmo PR; arquivo novo em `docs/` entra no `docs/INDEX.md` |
-| Merge | **squash merge** apenas. Branch apagada automaticamente. `main` nunca recebe commit direto. |
+| Green CI | `test` (Linux + Windows), `eval`, `secrets` |
+| 2 approvals | `Review: APPROVE` from both reviewers on the PR |
+| Docs | affected docs in the same PR; a new file in `docs/` enters `docs/INDEX.md` |
+| Merge | **squash merge** only. Branch deleted automatically. `main` never receives a direct commit. |
 
-## 7. Padrões de código (TypeScript + Bun)
+## 7. Code patterns (TypeScript + Bun)
 
-| Regra | Exemplo |
+| Rule | Example |
 |-------|---------|
-| TypeScript strict; `bun run typecheck` sem erros | `tsconfig.json` strict |
-| Zero dependências de runtime (D-02); exceção só com ADR | `import ... from "node:fs"` |
+| Strict TypeScript; `bun run typecheck` with no errors | `tsconfig.json` strict |
+| Zero runtime dependencies (D-02); exception only with an ADR | `import ... from "node:fs"` |
 | English everywhere: identifiers, comments, UI strings and error messages (Portuguese only in chat) | `resolveWithin(cwd, path)` |
-| Testes espelham `src/` em `tests/` | `src/tools/paths.ts` → `tests/tools.test.ts` |
-| Erro classificado, nunca `Error` genérico | `throw new ProviderError("outage", ...)` (D-18) |
-| Segredo só via `credentialRef`/cofre; nunca em código, teste, log (I-03) | `env[cfg.credentialRef]` |
-| Caminho de arquivo confinado ao `cwd` (I-11) | `resolveWithin(cwd, p)` em toda tool de FS |
-| Tool fora da allowlist não executa (I-01) | `ToolExecutor` valida `allow` |
-| Toda escrita de arquivo gera evento de auditoria sanitizado (I-16) | `auditor.append({ tipo: "tool.call", ... })` |
-| Mudou comportamento → atualiza doc afetado no mesmo PR | `docs/providers.md` |
+| Tests mirror `src/` in `tests/` | `src/tools/paths.ts` → `tests/tools.test.ts` |
+| Classified error, never a generic `Error` | `throw new ProviderError("outage", ...)` (D-18) |
+| Secret only via `credentialRef`/vault; never in code, test, log (I-03) | `env[cfg.credentialRef]` |
+| File path confined to the `cwd` (I-11) | `resolveWithin(cwd, p)` in every FS tool |
+| A tool outside the allowlist does not run (I-01) | `ToolExecutor` validates `allow` |
+| Every file write generates a sanitized audit event (I-16) | `auditor.append({ tipo: "tool.call", ... })` (`tipo` is a live field name, kept verbatim) |
+| Behavior changed → update the affected doc in the same PR | `docs/providers.md` |
 
-## 8. Checklist rápido antes de abrir o PR
+## 8. Quick checklist before opening the PR
 
-- [ ] Issue `#n` existe e tem critério de aceite testável
-- [ ] Branch `<tipo>/<n>-<slug>` criada em worktree a partir de `main` atualizada
-- [ ] RED commitado antes do GREEN (`test:` antes de `feat:`/`fix:`)
-- [ ] `bun test` verde · `bun run typecheck` verde
-- [ ] PR com `Closes #n`, RED no corpo, invariantes listados
-- [ ] Diff ≤400 linhas (alvo 200)
-- [ ] 2 revisores solicitados (A segurança, B correctness) em contexto fresco
-- [ ] Docs atualizados; novo doc em `docs/` está no `INDEX.md`
+- [ ] Issue `#n` exists and has a testable acceptance criterion
+- [ ] Branch `<tipo>/<n>-<slug>` created in a worktree from an updated `main`
+- [ ] RED committed before GREEN (`test:` before `feat:`/`fix:`)
+- [ ] `bun test` green · `bun run typecheck` green
+- [ ] PR with `Closes #n`, RED in the body, invariants listed
+- [ ] Diff ≤400 lines (target 200)
+- [ ] 2 reviewers requested (A security, B correctness) in fresh context
+- [ ] Docs updated; a new doc in `docs/` is in the `INDEX.md`
 
-## 9. O que NÃO fazer
+## 9. What NOT to do
 
-| Não | Por quê |
+| Do not | Why |
 |-----|---------|
-| Commit direto na `main` | branch protection; squash merge only (D-16) |
-| PR sem issue | rastreabilidade; estado vive em issues/milestones |
-| GREEN sem RED | quebra a evidência TDD |
-| Um revisor só | regra do projeto: 2 lentes (segurança + correctness) |
-| Segredo no diff/teste/log | I-03; gitleaks no CI bloqueia |
-| Dependência de runtime nova sem ADR | D-02 |
-| Arquivo de estado de projeto (`progress.md`) | estado vive em issues e milestones |
-| Ler `docs/` inteiro | custo de tokens; use `docs/INDEX.md` |
+| Direct commit on `main` | branch protection; squash merge only (D-16) |
+| PR without an issue | traceability; state lives in issues/milestones |
+| GREEN without RED | it breaks the TDD evidence |
+| One reviewer only | project rule: 2 lenses (security + correctness) |
+| Secret in the diff/test/log | I-03; gitleaks in CI blocks |
+| New runtime dependency without an ADR | D-02 |
+| Project state file (`progress.md`) | state lives in issues and milestones |
+| Read all of `docs/` | token cost; use `docs/INDEX.md` |
