@@ -130,7 +130,7 @@ describe("glob tool (#534, F-13)", () => {
       { input: { pattern: "../**/*.ts" }, message: "fora" },
       { input: { pattern: ".." }, message: "fora" },
       { input: { pattern: "src/../../*.ts" }, message: "fora" },
-      { input: { pattern: "**/*.ts", path: ".." }, message: "fora" },
+      { input: { pattern: "**/*.ts", path: ".." }, message: "outside" }, // the `path` option goes through the path confinement (paths.ts)
     ];
     for (const { input, message } of refused) {
       const result = await globTool.execute(input, ctx(cwd));

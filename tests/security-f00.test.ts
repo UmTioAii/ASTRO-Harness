@@ -102,20 +102,20 @@ describe("segurança F-00", () => {
     symlinkSync(outside, join(cwd, "atalho"), process.platform === "win32" ? "junction" : "dir");
     const result = await readFileTool.execute({ path: "atalho/secreto.txt" }, ctx(cwd));
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("fora");
+    expect(result.output).toContain("outside");
   });
 
-  test("write_file recusa o estado do harness (.astro/)", async () => {
+  test("write_file refuses the harness state (.astro/)", async () => {
     const cwd = dir();
     const result = await writeFileTool.execute(
       { path: ".astro/ledger.jsonl", content: "tampado" },
       ctx(cwd),
     );
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("reservado");
+    expect(result.output).toContain("reserved");
   });
 
-  test("write_file recusa caminho protegido declarado e não sobrescreve", async () => {
+  test("write_file refuses a declared protected path and does not overwrite", async () => {
     const cwd = dir();
     writeFileSync(join(cwd, "protegido.txt"), "original");
     const result = await writeFileTool.execute(
@@ -139,7 +139,7 @@ describe("segurança F-00", () => {
 `;
     const result = await editTool.execute({ path: ".astro/ledger.jsonl", diff }, ctx(cwd));
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("reservado");
+    expect(result.output).toContain("reserved");
     expect(readFileSync(ledger, "utf8")).toBe("original\n");
     expect(readdirSync(join(cwd, ".astro")).filter((f) => f.endsWith(".bak"))).toHaveLength(0);
   });
@@ -158,7 +158,7 @@ describe("segurança F-00", () => {
       ctx(cwd, { protectedPaths: [join(cwd, "protegido.txt")] }),
     );
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("reservado");
+    expect(result.output).toContain("reserved");
     expect(readFileSync(join(cwd, "protegido.txt"), "utf8")).toBe("original\n");
   });
 

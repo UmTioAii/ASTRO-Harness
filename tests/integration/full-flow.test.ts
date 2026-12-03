@@ -79,7 +79,7 @@ test("full-flow: create → edit → run → commit ponta a ponta", async () => 
   }
 }, 30000);
 
-test("full-flow: write_file não escapa do workspace por ../ nem por junction", async () => {
+test("full-flow: write_file does not escape the workspace via ../ or a junction", async () => {
   const provider = startMockProvider([
     { toolCalls: [{ name: "write_file", arguments: { path: "../escape.txt", content: "escape\n" } }] },
     { toolCalls: [{ name: "write_file", arguments: { path: "link/escape.txt", content: "escape\n" } }] },
@@ -111,7 +111,7 @@ test("full-flow: write_file não escapa do workspace por ../ nem por junction", 
     expect(results.every((event) => event.payload.isError === true)).toBe(true);
     const toolMessages = requestMessages(provider.state.bodies.at(-1)).filter((message) => message.role === "tool");
     expect(toolMessages).toHaveLength(2);
-    expect(toolMessages.every((message) => message.content.includes("fora do diretório"))).toBe(true);
+    expect(toolMessages.every((message) => message.content.includes("outside the working directory"))).toBe(true);
     expect(existsSync(join(dir, "..", "escape.txt"))).toBe(false);
     expect(existsSync(join(outside, "escape.txt"))).toBe(false);
   } finally {

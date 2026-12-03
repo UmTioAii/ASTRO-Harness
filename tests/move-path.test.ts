@@ -24,7 +24,7 @@ function escapeLink(cwd: string): string | null {
 }
 
 describe("move_path (#535)", () => {
-  test("manifesto: classe edit, filesystem e parâmetros from/to/overwrite", () => {
+  test("manifest: edit class, filesystem and from/to/overwrite parameters", () => {
     expect(movePathTool.manifest.name).toBe("move_path");
     expect(movePathTool.manifest.class).toBe("edit");
     expect(movePathTool.manifest.sideEffects).toBe("filesystem");
@@ -39,7 +39,7 @@ describe("move_path (#535)", () => {
     expect(params.required).toEqual(["from", "to"]);
   });
 
-  test("move arquivo e devolve caminho relativo", async () => {
+  test("moves a file and returns the relative path", async () => {
     const cwd = dir();
     writeFileSync(join(cwd, "a.txt"), "conteudo");
     const result = await movePathTool.execute({ from: "a.txt", to: "b.txt" }, ctx(cwd));
@@ -49,7 +49,7 @@ describe("move_path (#535)", () => {
     expect(readFileSync(join(cwd, "b.txt"), "utf8")).toBe("conteudo");
   });
 
-  test("move diretório com a árvore inteira e cria diretórios de destino", async () => {
+  test("moves a directory with the whole tree and creates the destination directories", async () => {
     const cwd = dir();
     mkdirSync(join(cwd, "src", "nested"), { recursive: true });
     writeFileSync(join(cwd, "src", "nested", "a.txt"), "a");
@@ -59,18 +59,18 @@ describe("move_path (#535)", () => {
     expect(readFileSync(join(cwd, "deep", "lib", "nested", "a.txt"), "utf8")).toBe("a");
   });
 
-  test("destino existente sem overwrite é recusado e nada muda", async () => {
+  test("an existing destination without overwrite is refused and nothing changes", async () => {
     const cwd = dir();
     writeFileSync(join(cwd, "a.txt"), "novo");
     writeFileSync(join(cwd, "b.txt"), "antigo");
     const result = await movePathTool.execute({ from: "a.txt", to: "b.txt" }, ctx(cwd));
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("já existe");
+    expect(result.output).toContain("already exists");
     expect(readFileSync(join(cwd, "b.txt"), "utf8")).toBe("antigo");
     expect(readFileSync(join(cwd, "a.txt"), "utf8")).toBe("novo");
   });
 
-  test("overwrite: true substitui arquivo de destino", async () => {
+  test("overwrite: true replaces the destination file", async () => {
     const cwd = dir();
     writeFileSync(join(cwd, "a.txt"), "novo");
     writeFileSync(join(cwd, "b.txt"), "antigo");
@@ -80,72 +80,72 @@ describe("move_path (#535)", () => {
     expect(existsSync(join(cwd, "a.txt"))).toBe(false);
   });
 
-  test("overwrite não substitui diretório (§ I-11: sem remoção implícita de árvore)", async () => {
+  test("overwrite does not replace a directory (§ I-11: no implicit tree removal)", async () => {
     const cwd = dir();
     mkdirSync(join(cwd, "a"));
     mkdirSync(join(cwd, "b"));
     writeFileSync(join(cwd, "b", "keep.txt"), "keep");
     const result = await movePathTool.execute({ from: "a", to: "b", overwrite: true }, ctx(cwd));
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("diretório");
+    expect(result.output).toContain("directory");
     expect(readFileSync(join(cwd, "b", "keep.txt"), "utf8")).toBe("keep");
   });
 
-  test("recusa destino com .. e path absoluto", async () => {
+  test("refuses a destination with .. and an absolute path", async () => {
     const cwd = dir();
     writeFileSync(join(cwd, "a.txt"), "x");
     for (const to of ["../escape.txt", resolve(cwd, "..", "escape.txt"), join(cwd, "inside.txt")]) {
       const result = await movePathTool.execute({ from: "a.txt", to }, ctx(cwd));
       expect(result.isError).toBe(true);
-      expect(result.output).toMatch(/fora do diretório|absoluto/);
+      expect(result.output).toMatch(/outside the working directory|absolute/);
     }
     expect(existsSync(join(cwd, "a.txt"))).toBe(true);
   });
 
-  test("recusa origem fora do cwd e symlink que escapa (I-11)", async () => {
+  test("refuses a source outside the cwd and an escaping symlink (I-11)", async () => {
     const cwd = dir();
     writeFileSync(join(cwd, "ok.txt"), "x");
     expect((await movePathTool.execute({ from: "../ok.txt", to: "y.txt" }, ctx(cwd))).isError).toBe(true);
     const outside = escapeLink(cwd);
-    if (outside === null) return; // plataforma sem symlink: coberto pelo caso de `..`
+    if (outside === null) return; // platform without symlink: covered by the `..` case
     for (const from of ["link/x.txt", "link"]) {
       const escaped = await movePathTool.execute({ from, to: "moved" }, ctx(cwd));
       expect(escaped.isError).toBe(true);
-      expect(escaped.output).toContain("fora do diretório");
+      expect(escaped.output).toContain("outside the working directory");
     }
     expect(existsSync(join(cwd, "moved"))).toBe(false);
     expect(readFileSync(join(outside, "x.txt"), "utf8")).toBe("fora");
   });
 
-  test("recusa no-op e diretório de trabalho como origem", async () => {
+  test("refuses a no-op and the working directory as the source", async () => {
     const cwd = dir();
     writeFileSync(join(cwd, "a.txt"), "x");
     const noop = await movePathTool.execute({ from: "a.txt", to: "a.txt" }, ctx(cwd));
     expect(noop.isError).toBe(true);
-    expect(noop.output).toContain("mesmo caminho");
+    expect(noop.output).toContain("same path");
     const root = await movePathTool.execute({ from: ".", to: "outro" }, ctx(cwd));
     expect(root.isError).toBe(true);
-    expect(root.output).toContain("diretório de trabalho");
+    expect(root.output).toContain("working directory");
     expect(existsSync(join(cwd, "a.txt"))).toBe(true);
   });
 
-  test("recusa mover .astro (hard-block) e diretório para dentro de si", async () => {
+  test("refuses moving .astro (hard-block) and a directory inside itself", async () => {
     const cwd = dir();
     mkdirSync(join(cwd, ".astro"));
     writeFileSync(join(cwd, ".astro", "audit.jsonl"), "{}");
     const reserved = await movePathTool.execute({ from: ".astro", to: "state" }, ctx(cwd));
     expect(reserved.isError).toBe(true);
-    expect(reserved.output).toContain("reservado");
+    expect(reserved.output).toContain("reserved");
     expect(existsSync(join(cwd, ".astro", "audit.jsonl"))).toBe(true);
 
     mkdirSync(join(cwd, "src"));
     const nested = await movePathTool.execute({ from: "src", to: "src/nested" }, ctx(cwd));
     expect(nested.isError).toBe(true);
-    expect(nested.output).toContain("própria origem");
+    expect(nested.output).toContain("its own source");
     expect(existsSync(join(cwd, "src"))).toBe(true);
   });
 
-  test("origem inexistente e input inválido devolvem erro tipado", async () => {
+  test("a missing source and invalid input return a typed error", async () => {
     const cwd = dir();
     expect((await movePathTool.execute({ from: "ghost.txt", to: "b.txt" }, ctx(cwd))).isError).toBe(true);
     expect((await movePathTool.execute({ from: "", to: "b.txt" }, ctx(cwd))).isError).toBe(true);
@@ -153,7 +153,7 @@ describe("move_path (#535)", () => {
     expect((await movePathTool.execute("texto", ctx(cwd))).isError).toBe(true);
   });
 
-  test("matriz de aprovação: ask pede, allow-edits e bypass não pedem (classe edit)", async () => {
+  test("approval matrix: ask asks, allow-edits and bypass do not (edit class)", async () => {
     const run = async (mode: PermissionMode) => {
       const cwd = dir();
       writeFileSync(join(cwd, "a.txt"), "x");
@@ -184,7 +184,7 @@ describe("move_path (#535)", () => {
     expect(bypass).toMatchObject({ asked: 0, moved: true });
   });
 
-  test("overwrite: true pede aprovação em allow-edits (destrutivo, review B1)", async () => {
+  test("overwrite: true asks for approval in allow-edits (destructive, review B1)", async () => {
     const cwd = dir();
     writeFileSync(join(cwd, "a.txt"), "novo");
     writeFileSync(join(cwd, "b.txt"), "antigo");
@@ -209,7 +209,7 @@ describe("move_path (#535)", () => {
     expect(readFileSync(join(cwd, "b.txt"), "utf8")).toBe("novo");
   });
 
-  test("overwrite: true guarda o destino em .bak antes de substituir (review B1)", async () => {
+  test("overwrite: true keeps the destination in .bak before replacing (review B1)", async () => {
     const cwd = dir();
     writeFileSync(join(cwd, "a.txt"), "novo");
     writeFileSync(join(cwd, "b.txt"), "antigo");
@@ -222,24 +222,24 @@ describe("move_path (#535)", () => {
     expect(readFileSync(join(cwd, "b.txt"), "utf8")).toBe("novo");
   });
 
-  test("junction como origem não pode ir para dentro do próprio alvo (review B2)", async () => {
+  test("a junction as source cannot go inside its own target (review B2)", async () => {
     const cwd = dir();
     mkdirSync(join(cwd, "src"));
     writeFileSync(join(cwd, "src", "keep.txt"), "x");
     try {
       symlinkSync(join(cwd, "src"), join(cwd, "link"), process.platform === "win32" ? "junction" : "dir");
     } catch {
-      return; // plataforma sem link: caso coberto pelo teste de diretório real
+      return; // platform without links: covered by the real-directory case
     }
     const result = await movePathTool.execute({ from: "link", to: "link/sub" }, ctx(cwd));
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("própria origem");
+    expect(result.output).toContain("its own source");
     expect(readFileSync(join(cwd, "src", "keep.txt"), "utf8")).toBe("x");
   });
 
-  test("allow-critical não autoriza mover hard-block (decisão: só leitura/escrita pontual)", async () => {
+  test("allow-critical does not authorize moving a hard-block (decision: only point read/write)", async () => {
     const cwd = dir();
-    // Nome crítico *configurável*: o allow-critical do gate libera, a tool não obedece.
+    // *Configurable* critical name: the gate's allow-critical releases it, the tool does not obey.
     const critical = join(cwd, "db-password.txt");
     writeFileSync(critical, "valor-sintetico\n");
     const result = await movePathTool.execute(
@@ -251,7 +251,7 @@ describe("move_path (#535)", () => {
     expect(existsSync(critical)).toBe(true);
   });
 
-  test("tool.call registra os paths (redigidos) para a classe edit (review)", async () => {
+  test("tool.call records the (redacted) paths for the edit class (review)", async () => {
     const cwd = dir();
     writeFileSync(join(cwd, "a.txt"), "x");
     const auditPath = join(cwd, "audit.jsonl");
@@ -270,12 +270,12 @@ describe("move_path (#535)", () => {
       .map((line) => JSON.parse(line) as { tipo: string; payload: Record<string, unknown> });
     expect(events.find((event) => event.tipo === "tool.call")?.payload)
       .toMatchObject({ name: "move_path", paths: ["a.txt", "b.txt"] });
-    // par auditado (I-04): a chamada e o resultado, sem conteúdo
+    // audited pair (I-04): the call and the result, without content
     expect(events.find((event) => event.tipo === "tool.result")?.payload)
       .toMatchObject({ name: "move_path", isError: false });
   });
 
-  test("recusa mover árvore com .env e deixa tudo intacto (review B3)", async () => {
+  test("refuses moving a tree with .env and leaves everything intact (review B3)", async () => {
     const cwd = dir();
     mkdirSync(join(cwd, "app"));
     writeFileSync(join(cwd, "app", ".env"), "CHAVE=sintetica\n");
@@ -288,7 +288,7 @@ describe("move_path (#535)", () => {
     expect(existsSync(join(cwd, "public"))).toBe(false);
   });
 
-  test("recusa mover árvore que contém protectedPaths relativo ao cwd (review B3)", async () => {
+  test("refuses moving a tree containing protectedPaths relative to the cwd (review B3)", async () => {
     const cwd = dir();
     mkdirSync(join(cwd, "app"));
     writeFileSync(join(cwd, "app", "keep.json"), "{}");
@@ -303,7 +303,7 @@ describe("move_path (#535)", () => {
     expect(existsSync(join(cwd, "public"))).toBe(false);
   });
 
-  test("destino que já é diretório com hard-block é recusado e intacto (review B3)", async () => {
+  test("a destination that is already a directory with a hard-block is refused and intact (review B3)", async () => {
     const cwd = dir();
     mkdirSync(join(cwd, "app"));
     writeFileSync(join(cwd, "app", "notes.txt"), "x");
@@ -315,7 +315,7 @@ describe("move_path (#535)", () => {
     expect(existsSync(join(cwd, "app", "notes.txt"))).toBe(true);
   });
 
-  test("destino sob diretório hard-block é recusado (review B3)", async () => {
+  test("a destination under a hard-block directory is refused (review B3)", async () => {
     const cwd = dir();
     writeFileSync(join(cwd, "a.txt"), "x");
     mkdirSync(join(cwd, "keys"));
@@ -326,13 +326,13 @@ describe("move_path (#535)", () => {
     expect(existsSync(join(cwd, "keys", "novo.txt"))).toBe(false);
   });
 
-  test("erro de FS não ecoa o texto cru do SO e cita só o caminho relativo (review B4)", async () => {
+  test("an FS error does not echo the raw OS text and cites only the relative path (review B4)", async () => {
     const cwd = dir();
     writeFileSync(join(cwd, "a.txt"), "x");
     writeFileSync(join(cwd, "blob"), "sou um arquivo");
     const result = await movePathTool.execute({ from: "a.txt", to: "blob/x.txt" }, ctx(cwd));
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("atravessa um arquivo");
+    expect(result.output).toContain("crosses a file");
     expect(result.output).toContain("blob/x.txt");
     expect(result.output).not.toContain(cwd); // nada de path absoluto do SO
     expect(result.output).not.toContain("EEXIST");

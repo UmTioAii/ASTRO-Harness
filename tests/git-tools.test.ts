@@ -141,7 +141,7 @@ describe("git_status", () => {
     ]);
     const escaped = await gitStatusTool.execute({ path: "../" }, ctx(cwd));
     expect(escaped.isError).toBe(true);
-    expect(escaped.output).toContain("fora");
+    expect(escaped.output).toContain("outside");
   });
 
   testGit("cwd em subdiretório não mostra arquivos fora dele (I-11)", async () => {

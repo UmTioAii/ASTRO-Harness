@@ -255,7 +255,7 @@ describe("eval harness (F5-2)", () => {
       expect: { final: "ok" },
     };
 
-    await expect(runScenario(spec, { cwd, caseDir, task: "tarefa" })).rejects.toThrow(/fora do diretório/);
+    await expect(runScenario(spec, { cwd, caseDir, task: "tarefa" })).rejects.toThrow(/outside the working directory/);
     expect(existsSync(join(cwd, "stolen.txt"))).toBe(false);
   });
 
@@ -294,7 +294,7 @@ describe("eval harness (F5-2)", () => {
     await expect(runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
       { cwd, caseDir, task: "tarefa" },
-    )).rejects.toThrow(/fora do diretório/);
+    )).rejects.toThrow(/outside the working directory/);
     expect(existsSync(join(outside, "stolen.txt"))).toBe(false);
   });
 
@@ -315,7 +315,7 @@ describe("eval harness (F5-2)", () => {
     await expect(runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
       { cwd, caseDir, task: "tarefa" },
-    )).rejects.toThrow(/fora do diretório/);
+    )).rejects.toThrow(/outside the working directory/);
     expect(existsSync(join(outside, ".sha256"))).toBe(false);
   });
 
@@ -335,7 +335,7 @@ describe("eval harness (F5-2)", () => {
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
       { cwd, caseDir, task: "tarefa" },
     );
-    expect(result.diffSummary.join("\n")).toContain("fora do diretório");
+    expect(result.diffSummary.join("\n")).toContain("outside the working directory");
     expect(result.diffSummary.join("\n")).not.toContain("não deveria existir");
   });
 
@@ -608,7 +608,7 @@ describe("eval harness (F5-2)", () => {
     await expect(runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
       { cwd, caseDir, task: "tarefa" },
-    )).rejects.toThrow(/fora do diretório/);
+    )).rejects.toThrow(/outside the working directory/);
   });
 
   test("runCase recusa MCP stdio e run_command", async () => {
