@@ -1,6 +1,7 @@
 /** Markdown mínimo para o painel: títulos, listas e blocos de código, sem dependências. */
 import { Box, Text } from "ink";
 import type { ReactElement } from "react";
+import type { ThemeColors } from "./theme";
 
 export type MarkdownLine =
   | { kind: "text"; text: string }
@@ -82,12 +83,12 @@ function parseInline(text: string, bold: boolean): Array<{ text: string; bold?: 
   return out;
 }
 
-function Inline({ text }: { text: string }): ReactElement {
+function Inline({ text, colors }: { text: string; colors: ThemeColors }): ReactElement {
   const segments = inlineSegments(text);
   return (
     <Text>
       {segments.map((segment, index) => (
-        <Text key={index} {...(segment.bold === true ? { bold: true } : {})} {...(segment.code === true ? { color: "cyan" } : {})}>
+        <Text key={index} {...(segment.bold === true ? { bold: true } : {})} {...(segment.code === true ? { color: colors.accent } : {})}>
           {segment.text}
         </Text>
       ))}
@@ -95,15 +96,15 @@ function Inline({ text }: { text: string }): ReactElement {
   );
 }
 
-/** Renderiza o Markdown no painel; blocos de código ganham uma caixa. */
-export function Markdown({ text }: { text: string }): ReactElement {
+/** Renderiza o Markdown no painel; blocos de código ganham uma caixa. Cores sempre via tokens (F5). */
+export function Markdown({ text, colors }: { text: string; colors: ThemeColors }): ReactElement {
   const lines = markdownLines(text);
   const blocks: ReactElement[] = [];
   let code: string[] = [];
   const flush = (): void => {
     if (code.length === 0) return;
     blocks.push(
-      <Box key={`code-${blocks.length}`} flexDirection="column" borderStyle="single" borderColor="gray" paddingX={1}>
+      <Box key={`code-${blocks.length}`} flexDirection="column" borderStyle="single" borderColor={colors.border} paddingX={1}>
         {code.map((line, index) => <Text key={index}>{line}</Text>)}
       </Box>,
     );
@@ -116,13 +117,13 @@ export function Markdown({ text }: { text: string }): ReactElement {
     }
     flush();
     if (line.kind === "heading") {
-      blocks.push(<Text key={blocks.length} bold color="cyan"><Inline text={line.text} /></Text>);
+      blocks.push(<Text key={blocks.length} bold color={colors.accent}><Inline text={line.text} colors={colors} /></Text>);
     } else if (line.kind === "bullet") {
-      blocks.push(<Text key={blocks.length}>{"• "}<Inline text={line.text} /></Text>);
+      blocks.push(<Text key={blocks.length}>{"• "}<Inline text={line.text} colors={colors} /></Text>);
     } else if (line.kind === "blank") {
       blocks.push(<Text key={blocks.length}> </Text>);
     } else {
-      blocks.push(<Inline key={blocks.length} text={line.text} />);
+      blocks.push(<Inline key={blocks.length} text={line.text} colors={colors} />);
     }
   }
   flush();

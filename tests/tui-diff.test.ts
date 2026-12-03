@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { diffLineColor, diffStats, parseDiffLines } from "../src/tui/diff";
+import { getThemeColors } from "../src/tui/theme";
 
-const colors = { accent: "cyan", warning: "yellow", error: "red" };
+const colors = getThemeColors("dark");
 
 const SAMPLE = [
   "diff --git a/src/a.ts b/src/a.ts",
@@ -87,7 +88,7 @@ describe("diffLineColor (#64)", () => {
   test("add verde, remove usa a cor de erro do tema, hunk usa o accent, resto sem cor", () => {
     const lines = parseDiffLines(SAMPLE);
     const byText = new Map(lines.map((line) => [line.text, line]));
-    expect(diffLineColor(byText.get("+new")!, colors)).toBe("green");
+    expect(diffLineColor(byText.get("+new")!, colors)).toBe(colors.success);
     expect(diffLineColor(byText.get("-old")!, colors)).toBe(colors.error);
     expect(diffLineColor(byText.get("@@ -1,3 +1,4 @@")!, colors)).toBe(colors.accent);
     expect(diffLineColor(byText.get(" context")!, colors)).toBeUndefined();

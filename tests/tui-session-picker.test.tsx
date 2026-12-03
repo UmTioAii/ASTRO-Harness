@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
 import { SessionPicker } from "../src/tui/session-picker";
+import { getThemeColors } from "../src/tui/theme";
 import type { SessionSummary } from "../src/chat/store";
 
-const colors = { accent: "cyan", warning: "yellow", error: "red" };
+const colors = getThemeColors("dark");
 const summary = (id: string, name?: string): SessionSummary => ({
   path: `/tmp/${id}.json`, id, startedAt: "2026-10-01T10:00:00.000Z", model: "p/m1", turns: 2, costUsd: 0.001,
   ...(name === undefined ? {} : { name }),
