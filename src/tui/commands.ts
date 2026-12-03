@@ -88,7 +88,8 @@ export async function runCommand(
     case "help":
       return { entries: [{ kind: "info", text: HELP_TEXT }] };
     case "clear":
-      session.clear();
+      // #773: async clear also closes/restarts the parent subagent epoch.
+      await session.clear();
       return { entries: [{ kind: "info", text: "contexto limpo" }] };
     case "exit":
       return { entries: [], exit: true };
@@ -304,7 +305,7 @@ export async function runCommand(
           }
         }
         const loaded = sessionApi.load(resumeId ?? chosen?.id ?? command.ref);
-        session.resume(loaded);
+        await session.resume(loaded);
         state.lastFile = undefined;
         return {
           entries: [{ kind: "info", text: `sessão retomada: ${loaded.id} (${loaded.turns} turnos)` }],

@@ -9,7 +9,7 @@ import type { Auditor } from "../audit";
 import { redactSecrets } from "../sanitize-external";
 import { ChildCoordinator, CoordinatorAdmissionError, type CoordinatorHost, type GenerationHandle, type GenerationStart } from "./coordinator";
 import { createParentInbox, type ParentInbox } from "./delivery";
-import { CODE_SET, SETTLED_STATUSES, type CompleteParentExecutionSnapshot, type ParentExecutionSnapshot, type SubagentCallContext, type SubagentErrorCode, type SubagentGenerationScope, type SubagentGenerationUsage, type SubagentOperation, type SubagentResult } from "./types";
+import { CODE_SET, SETTLED_STATUSES, type CompleteParentExecutionSnapshot, type ParentExecutionSnapshot, type SubagentCallContext, type SubagentErrorCode, type SubagentGenerationScope, type SubagentGenerationUsage, type SubagentHandoffState, type SubagentOperation, type SubagentResult } from "./types";
 
 /** One child generation turn (spec §4/§5). */
 export interface ChildTurn {
@@ -72,6 +72,8 @@ export interface ParentSubagentHandle {
   readonly inbox: ParentInbox;
   execute(operation: SubagentOperation, context: SubagentCallContext): Promise<SubagentResult>;
   close(): Promise<void>;
+  /** Task 9 (#773, spec §5): handoff guard state of this epoch; absent on older fakes. */
+  handoffState?(): SubagentHandoffState;
 }
 
 export interface SubagentRuntime {
@@ -119,6 +121,8 @@ interface ParentEpoch {
   readonly controller: AbortController;
   readonly pending: Set<Promise<unknown>>;
   closed: boolean;
+  /** Task 9 (#773): set when the bounded close budget expired (`close_timeout` audited). */
+  closeTimedOut: boolean;
   closePromise?: Promise<void>;
 }
 
@@ -152,6 +156,7 @@ class Runtime implements SubagentRuntime {
       controller: new AbortController(),
       pending: new Set(),
       closed: false,
+      closeTimedOut: false,
     };
     this.#parents.set(epoch.parentSessionID, epoch);
     const self = this;
@@ -164,7 +169,21 @@ class Runtime implements SubagentRuntime {
         return run.finally(() => { epoch.pending.delete(run); });
       },
       close: () => self.#closeParent(epoch),
+      handoffState: () => self.#handoffState(epoch),
     };
+  }
+
+  /** Task 9 (#773, spec §5): non-settled/paused generations and undelivered notifications block a handoff. */
+  #handoffState(epoch: ParentEpoch): SubagentHandoffState {
+    let childrenActive = false;
+    let checkpointMissing = false;
+    for (const record of epoch.children.values()) {
+      const blockers = record.coordinator.handoffBlockers();
+      childrenActive = childrenActive || blockers.childrenActive;
+      checkpointMissing = checkpointMissing || blockers.checkpointMissing;
+    }
+    if (epoch.inbox.undelivered().length > 0) childrenActive = true;
+    return { childrenActive, checkpointMissing, closeTimedOut: epoch.closeTimedOut };
   }
 
   async #execute(parent: ParentEpoch, operation: SubagentOperation, context: SubagentCallContext): Promise<SubagentResult> {
@@ -413,6 +432,7 @@ class Runtime implements SubagentRuntime {
       ]);
       if (timer !== undefined) clearTimeout(timer);
       if (!finished) {
+        epoch.closeTimedOut = true;
         this.#audit({ run: "subagent-runtime", agent: "runtime" }, "subagent.close", { parentSessionID: epoch.parentSessionID, code: "close_timeout" });
       }
       epoch.children.clear();

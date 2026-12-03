@@ -12,7 +12,7 @@ function setup(overrides: Partial<KeybindContext> = {}) {
   const entries: Entry[] = [];
   const calls = { cleared: 0, finished: 0, themes: [] as string[] };
   const context: KeybindContext = {
-    session: { clear: () => { calls.cleared++; }, listModels: () => ["p/m1", "p/m2"] },
+    session: { clear: () => { calls.cleared++; return Promise.resolve(); }, listModels: () => ["p/m1", "p/m2"] },
     theme: "dark",
     addEntries: (added) => { entries.push(...added); },
     setTheme: (theme) => { calls.themes.push(theme); },

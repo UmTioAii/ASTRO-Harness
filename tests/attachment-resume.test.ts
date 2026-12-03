@@ -67,7 +67,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     const { session, artifact, meta, bodies, stop } = setup();
     const saved = artifact(), chat = session();
     try {
-      chat.resume(snapshot("s2", meta(saved)));
+      await chat.resume(snapshot("s2", meta(saved)));
       const user = chat.messages.find((message) => message.role === "user");
       expect(user?.images?.[0]?.dataBase64).toBe(PNG);
       const snapshotJson = JSON.stringify(chat.snapshot());
@@ -90,7 +90,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     writeFileSync(join(root, ...tampered.ref.split("/")), "adulterado");
     const tamperedChat = session();
     try {
-      expect(() => tamperedChat.resume(snapshot("s2", meta(tampered)))).toThrow(/attachment_image_invalid|hash/i);
+      await expect(tamperedChat.resume(snapshot("s2", meta(tampered)))).rejects.toThrow(/attachment_image_invalid|hash/i);
       expect(tamperedChat.messages.map((message) => message.role)).toEqual(["system"]);
     } finally {
       tamperedChat.close();
@@ -99,7 +99,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     const other = artifact({ sessionId: "s-other", runId: "r1", lineage: [] });
     const otherChat = session();
     try {
-      expect(() => otherChat.resume(snapshot("s2", meta(other), ["s1"]))).toThrow(/attachment_image_invalid|sess/i);
+      await expect(otherChat.resume(snapshot("s2", meta(other), ["s1"]))).rejects.toThrow(/attachment_image_invalid|sess/i);
       expect(otherChat.messages.map((message) => message.role)).toEqual(["system"]);
     } finally {
       otherChat.close();
@@ -107,12 +107,12 @@ describe("attachment resume (ADR-0026, #392)", () => {
     }
   });
 
-  test("rejeita artefato de sessão irmã mesmo com ancestral comum", () => {
+  test("rejeita artefato de sessão irmã mesmo com ancestral comum", async () => {
     const { session, artifact, meta, stop } = setup();
     const sibling = artifact({ sessionId: "b", runId: "r1", lineage: ["a"] });
     const chat = session();
     try {
-      expect(() => chat.resume(snapshot("c", meta(sibling), ["a", "c"]))).toThrow(/attachment_image_invalid|outra sessão|sess/i);
+      await expect(chat.resume(snapshot("c", meta(sibling), ["a", "c"]))).rejects.toThrow(/attachment_image_invalid|outra sessão|sess/i);
       expect(chat.messages.map((message) => message.role)).toEqual(["system"]);
     } finally {
       chat.close();
@@ -120,12 +120,12 @@ describe("attachment resume (ADR-0026, #392)", () => {
     }
   });
 
-  test("não reidrata anexo na mensagem assistant do compact", () => {
+  test("não reidrata anexo na mensagem assistant do compact", async () => {
     const { session, artifact, meta, stop } = setup();
     const saved = artifact();
     const chat = session();
     try {
-      chat.resume({
+      await chat.resume({
         id: "s2", startedAt: "2026-10-01T10:00:00.000Z", model: "p/m1",
         messages: [
           { role: "user", content: "olhe", attachments: [meta(saved)] },
@@ -141,12 +141,12 @@ describe("attachment resume (ADR-0026, #392)", () => {
     }
   });
 
-  test("limita a linhagem a 32 ids mantendo a sessão atual", () => {
+  test("limita a linhagem a 32 ids mantendo a sessão atual", async () => {
     const { session, stop } = setup();
     const chat = session();
     try {
       const lineage = Array.from({ length: 32 }, (_, index) => `s${index}`);
-      chat.resume({
+      await chat.resume({
         id: "s-new", startedAt: "2026-10-01T10:00:00.000Z", model: "p/m1",
         messages: [{ role: "user", content: "ok" }], turns: 1, tokensIn: 1, tokensOut: 1, costUsd: null, lineage,
       });
@@ -158,13 +158,13 @@ describe("attachment resume (ADR-0026, #392)", () => {
     }
   });
 
-  test("clear esquece a linhagem de imagens", () => {
+  test("clear esquece a linhagem de imagens", async () => {
     const { session, artifact, meta, stop } = setup();
     const chat = session();
     try {
-      chat.resume(snapshot("s2", meta(artifact()), ["s1"]));
+      await chat.resume(snapshot("s2", meta(artifact()), ["s1"]));
       expect(chat.snapshot().lineage).toEqual(["s1", "s2"]);
-      chat.clear();
+      await chat.clear();
       expect(chat.snapshot().lineage).toBeUndefined();
     } finally {
       chat.close();
@@ -176,7 +176,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     const { session, artifact, meta, stop } = setup();
     const saved = artifact(), chat = session();
     try {
-      chat.resume(snapshot("s2", meta(saved)));
+      await chat.resume(snapshot("s2", meta(saved)));
       await chat.compact();
       const summary = chat.snapshot().messages.find((message) => message.role === "assistant");
       expect(summary?.attachments?.[0]).toMatchObject({ ref: saved.ref, hash: saved.hash });
@@ -191,7 +191,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     const { session, artifact, meta, stop } = setup();
     const saved = artifact(), chat = session();
     try {
-      chat.resume(snapshot("s2", meta(saved)));
+      await chat.resume(snapshot("s2", meta(saved)));
       await chat.compact();
       await chat.compact();
       const summary = chat.snapshot().messages.find((message) => message.role === "assistant");
@@ -202,7 +202,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     }
   });
 
-  test("SessionApi save/load preserva ref/hash e resume reidrata a imagem", () => {
+  test("SessionApi save/load preserva ref/hash e resume reidrata a imagem", async () => {
     const { session, artifact, meta, stop } = setup();
     const saved = artifact();
     const apiDir = mkdtempSync(join(tmpdir(), "astro-session-api-"));
@@ -215,7 +215,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
 
       const chat = session();
       try {
-        chat.resume(loaded);
+        await chat.resume(loaded);
         const user = chat.messages.find((message) => message.role === "user");
         expect(user?.images?.[0]?.dataBase64).toBe(PNG);
       } finally {
@@ -227,7 +227,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     }
   });
 
-  test("resume descarta imagem com ref redigido e avisa em vez de abortar", () => {
+  test("resume descarta imagem com ref redigido e avisa em vez de abortar", async () => {
     const { session, stop } = setup();
     const warnings: string[] = [];
     const warning = spyOn(console, "warn").mockImplementation((message?: unknown) => {
@@ -235,7 +235,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     });
     const chat = session();
     try {
-      chat.resume(snapshot("s4", {
+      await chat.resume(snapshot("s4", {
         kind: "image", name: "a.png", sizeBytes: 10, mediaType: "image/png",
         ref: "session-[REDACTED]/[REDACTED]", hash: "[REDACTED]",
       }));
@@ -249,7 +249,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     }
   });
 
-  test("resume descarta imagem cujo artefato e sidecar sumiram e avisa", () => {
+  test("resume descarta imagem cujo artefato e sidecar sumiram e avisa", async () => {
     const { root, session, artifact, meta, stop } = setup();
     const saved = artifact();
     const [key, hash] = saved.ref.split("/");
@@ -261,7 +261,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     });
     const chat = session();
     try {
-      chat.resume(snapshot("s5", meta(saved)));
+      await chat.resume(snapshot("s5", meta(saved)));
       const user = chat.messages.find((message) => message.role === "user");
       expect(user?.images).toBeUndefined();
       expect(user?.attachments).toBeUndefined();
@@ -273,14 +273,14 @@ describe("attachment resume (ADR-0026, #392)", () => {
     }
   });
 
-  test("resume é fatal para sidecar ilegível", () => {
+  test("resume é fatal para sidecar ilegível", async () => {
     const { root, session, artifact, meta, stop } = setup();
     const saved = artifact();
     const [dir, hash] = saved.ref.split("/");
     writeFileSync(join(root, dir!, `${hash!}.json`), "{", "utf8");
     const chat = session();
     try {
-      expect(() => chat.resume(snapshot("s7", meta(saved)))).toThrow(/attachment_image_invalid|ilegível/i);
+      await expect(chat.resume(snapshot("s7", meta(saved)))).rejects.toThrow(/attachment_image_invalid|ilegível/i);
       expect(chat.messages.map((message) => message.role)).toEqual(["system"]);
     } finally {
       chat.close();
@@ -288,7 +288,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     }
   });
 
-  test("resume é fatal quando o hash é diretório", () => {
+  test("resume é fatal quando o hash é diretório", async () => {
     const { root, session, artifact, meta, stop } = setup();
     const saved = artifact();
     const [dir, hash] = saved.ref.split("/");
@@ -296,7 +296,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     mkdirSync(join(root, dir!, hash!));
     const chat = session();
     try {
-      expect(() => chat.resume(snapshot("s8", meta(saved)))).toThrow(/attachment_image_invalid|ilegível/i);
+      await expect(chat.resume(snapshot("s8", meta(saved)))).rejects.toThrow(/attachment_image_invalid|ilegível/i);
       expect(chat.messages.map((message) => message.role)).toEqual(["system"]);
     } finally {
       chat.close();
@@ -304,7 +304,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     }
   });
 
-  test("resume reidrata imagem boa e poda metadado morto; SessionApi persiste podado", () => {
+  test("resume reidrata imagem boa e poda metadado morto; SessionApi persiste podado", async () => {
     const { root, session, artifact, meta, stop } = setup();
     const good = artifact();
     const dead = artifact({ sessionId: "s-dead", runId: "r1", lineage: [] });
@@ -320,7 +320,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     const chat = session();
     const api = new SessionApi(apiDir);
     try {
-      chat.resume({
+      await chat.resume({
         ...snapshot("s6", meta(good)),
         messages: [{ role: "user", content: "olhe", attachments: [meta(good), meta(dead)] }],
       });
@@ -343,7 +343,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     }
   });
 
-  test("GC na criação do store remove ref expirado e preserva o atual", () => {
+  test("GC na criação do store remove ref expirado e preserva o atual", async () => {
     const { root, context, session, artifact, meta, stop } = setup();
     const current = artifact();
     const old = artifact({ sessionId: "s-old", runId: "r1", lineage: [] });
@@ -352,7 +352,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     utimesSync(oldPath, eightDaysAgo, eightDaysAgo);
     const chat = session();
     try {
-      chat.resume(snapshot("s2", meta(current)));
+      await chat.resume(snapshot("s2", meta(current)));
       const reader = new ArtifactStore(root, context);
       expect(() => reader.read(old.ref)).toThrow(/attachment_image_invalid|ausente/i);
       expect(() => reader.read(current.ref)).not.toThrow();
@@ -362,7 +362,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     }
   });
 
-  test("resume revalida a raiz de artefato e falha tipado sem alterar a sessão", () => {
+  test("resume revalida a raiz de artefato e falha tipado sem alterar a sessão", async () => {
     const { cwd, root, astroHome, configPath, stop } = setup();
     const chat = new AgentSession({
       configPath, cwd, env: { ...testEnv({ KEY: "k" }), ASTRO_HOME: astroHome }, systemPrompt: "sys",
@@ -375,7 +375,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     try {
       let thrown: unknown;
       try {
-        chat.resume(snapshot("s2", meta));
+        await chat.resume(snapshot("s2", meta));
       } catch (error) {
         thrown = error;
       }
