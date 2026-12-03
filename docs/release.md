@@ -143,7 +143,7 @@ npm install "$PKG@alpha" "--@umtioai:registry=https://registry.npmjs.org/"
 | After the merge, publish did not run | `gh release delete "v<version>" --repo UmTioAii/ASTRO-Harness --cleanup-tag --yes` |
 | After the merge, publish failed | `npm view "$PKG@<version>" version "--@umtioai:registry=https://registry.npmjs.org/"`: absent → delete tag/Release as above; present → keep/repair the Release at `$MERGE` (recreate with §4) and publish a new version/deprecate |
 | Defective version (includes a secret) | revoke the credential (`I-03`); publish the next version with the fix, without rewriting the existing one; `npm unpublish` only within 72 h, without dependents and with the owner's decision |
-| Wrong pre-release or `latest` | `npm dist-tag add "$PKG@<good>" alpha "--@umtioai:registry=https://registry.npmjs.org/"` (or `latest`); if the bad version stays installable, `npm deprecate "$PKG@<bad>" "quebrada; use <good>" "--@umtioai:registry=https://registry.npmjs.org/"` |
+| Wrong pre-release or `latest` | `npm dist-tag add "$PKG@<good>" alpha "--@umtioai:registry=https://registry.npmjs.org/"` (or `latest`); if the bad version stays installable, `npm deprecate "$PKG@<bad>" "broken; use <good>" "--@umtioai:registry=https://registry.npmjs.org/"` |
 
 - `npm unpublish` is an exception: it breaks installations and the registry may refuse. Prefer deprecate + a fixed version; a published version accepts no overwrite. Adjust the GitHub Release (pre-release/deprecated) and record it in the issue.
 
