@@ -24,11 +24,11 @@ const mkExec = (cwd: string) => {
 beforeEach(async () => { ({ mod, mock } = await dockerSandboxModule("tools")); }); // shell só no sandbox (slice 4b)
 afterEach(() => mock.restore());
 
-test("caminho fora do cwd é recusado; dentro é aceito", () => {
+test("a path outside the cwd is refused; inside is accepted", () => {
   const cwd = dir();
   expect(resolveWithin(cwd, "ok.txt")).toBe(join(cwd, "ok.txt"));
-  expect(() => resolveWithin(cwd, "../escape.txt")).toThrow(/fora/);
-  expect(() => resolveWithin(cwd, resolve(cwd, "..", "outside.txt"))).toThrow(/fora/);
+  expect(() => resolveWithin(cwd, "../escape.txt")).toThrow(/outside/);
+  expect(() => resolveWithin(cwd, resolve(cwd, "..", "outside.txt"))).toThrow(/outside/);
 });
 
 test("write+read roundtrip no cwd", async () => {
@@ -37,7 +37,7 @@ test("write+read roundtrip no cwd", async () => {
   const w = await ex.run(ctx(cwd), { id: "1", name: "write_file", arguments: JSON.stringify({ path: "a.txt", content: "olá" }) });
   expect(w.isError).toBeFalsy();
   const r = await ex.run(ctx(cwd), { id: "2", name: "read_file", arguments: JSON.stringify({ path: "a.txt" }) });
-  expect(r.output).toBe("linhas 1-1 de 1\nolá");
+  expect(r.output).toBe("lines 1-1 of 1\nolá");
   expect(readFileSync(join(cwd, "a.txt"), "utf8")).toBe("olá");
 });
 

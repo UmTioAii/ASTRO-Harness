@@ -391,7 +391,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
       </Static>
       {/* #784: when the dynamic chrome alone fills the viewport the live zone is dropped (contract in viewport.ts). */}
       {liveViewWithVerbosity !== undefined && liveRows > 0
-        ? <TimelineZone view={liveViewWithVerbosity} width={width} zone="timeline" maxLiveRows={liveRows} />
+        ? <TimelineZone view={liveViewWithVerbosity} width={width} zone="timeline" maxLiveRows={liveRows} colors={colors} answerAsComponent />
         : null}
       {toasts.map((toast) => (
         <Text key={toast.id} color={toast.kind === "error" ? colors.error : toast.kind === "warning" ? colors.warning : colors.accent}>

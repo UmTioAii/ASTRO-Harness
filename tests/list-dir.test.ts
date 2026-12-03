@@ -117,7 +117,7 @@ describe("list_dir tool (F4-2)", () => {
     expect(tree.children!.map((c) => c.name)).not.toContain("file0.txt");
   });
 
-  test("caminho fora do cwd → denied, sem ecoar o caminho (I-11)", async () => {
+  test("a path outside the cwd is denied, without echoing the path (I-11)", async () => {
     const cwd = setupNested(1);
     const result = await listDirTool.execute({ path: "../" }, ctx(cwd));
     expect(result.isError).toBe(true);

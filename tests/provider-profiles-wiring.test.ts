@@ -106,6 +106,7 @@ test("primeiro turno sem config expõe tools padrão com aprovação", async () 
       "grep",
       "list_dir",
       "run_command",
+      "question",
     ]);
   } finally {
     server.stop(true);

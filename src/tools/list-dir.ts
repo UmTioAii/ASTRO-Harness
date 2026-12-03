@@ -122,21 +122,21 @@ function buildTree(dir: string, name: string, depth: number, budget: Budget): Di
   return { name, type: "dir", children };
 }
 
-/** Lista a árvore de diretórios com profundidade configurável, confinada ao cwd. */
+/** Lists the directory tree with configurable depth, confined to the cwd. */
 export const listDirTool: Tool = {
   manifest: {
     name: "list_dir",
-    description: "Lista a árvore de diretórios a partir de um caminho, com profundidade configurável.",
+    description: "Lists the directory tree from a path, with configurable depth.",
     parameters: {
       type: "object",
       properties: {
         path: {
           type: "string",
-          description: "Caminho relativo ao cwd (default: \".\").",
+          description: "Path relative to the cwd (default: \".\").",
         },
         depth: {
           type: "number",
-          description: "Profundidade máxima da árvore (default: 3, máximo: 10).",
+          description: "Maximum tree depth (default: 3, maximum: 10).",
         },
       },
       required: [],

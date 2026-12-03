@@ -136,6 +136,7 @@ export const DEFAULT_AGENT_TOOLS: readonly string[] = [
   "grep",
   "list_dir",
   "run_command",
+  "question",
 ];
 
 /**

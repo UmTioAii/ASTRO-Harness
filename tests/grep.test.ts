@@ -78,11 +78,11 @@ describe("grep tool (F4-1)", () => {
     expect(matches.some((m) => m.file.includes("readme.md"))).toBe(false);
   });
 
-  test("caminho fora do cwd → erro (I-11)", async () => {
+  test("a path outside the cwd is an error (I-11)", async () => {
     const cwd = setupWorkspace();
     const result = await grepTool.execute({ pattern: "hello", path: "../" }, ctx(cwd));
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("fora");
+    expect(result.output).toContain("outside");
   });
 
   test("padrão inválido → erro claro", async () => {

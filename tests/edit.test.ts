@@ -139,7 +139,7 @@ describe("edit tool (F4-3)", () => {
     expect(readFileSync(join(cwd, "target.txt"), "utf8")).toBe("a\nc\n");
   });
 
-  test("arquivo inexistente → erro claro", async () => {
+  test("a missing file returns a clear error", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-edit-"));
     const diff = `--- a/ghost.txt
 +++ b/ghost.txt
@@ -149,7 +149,7 @@ describe("edit tool (F4-3)", () => {
 `;
     const result = await editTool.execute({ path: "ghost.txt", diff }, ctx(cwd));
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("não existe");
+    expect(result.output).toContain("does not exist");
   });
 
   test("diff malformado → erro claro", async () => {
@@ -159,7 +159,7 @@ describe("edit tool (F4-3)", () => {
     expect(result.output).toContain("diff");
   });
 
-  test("caminho fora do cwd → erro (I-11)", async () => {
+  test("a path outside the cwd is an error (I-11)", async () => {
     const cwd = setupFile("a\n");
     const diff = `--- a/x.txt
 +++ b/x.txt
@@ -169,7 +169,7 @@ describe("edit tool (F4-3)", () => {
 `;
     const result = await editTool.execute({ path: "../target.txt", diff }, ctx(cwd));
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("fora");
+    expect(result.output).toContain("outside");
   });
 
   test("hunk com offset aplicável (contexto deslocado) funciona", async () => {

@@ -28,23 +28,23 @@ interface EditInput {
 
 function parseInput(input: unknown): EditInput {
   if (typeof input !== "object" || input === null) {
-    throw new ToolError("entrada inválida: esperado objeto com { path, diff }");
+    throw new ToolError("invalid input: expected an object with { path, diff }");
   }
   const raw = input as { path?: unknown; diff?: unknown };
   if (typeof raw.path !== "string" || raw.path.length === 0) {
-    throw new ToolError('"path" deve ser uma string não vazia');
+    throw new ToolError('"path" must be a non-empty string');
   }
   if (typeof raw.diff !== "string" || raw.diff.length === 0) {
-    throw new ToolError('"diff" deve ser uma string não vazia');
+    throw new ToolError('"diff" must be a non-empty string');
   }
   return { path: raw.path, diff: raw.diff };
 }
 
-/** Extrai o start e count de "@@ -start[,count] +start[,count] @@". */
+/** Extracts the start and count from "@@ -start[,count] +start[,count] @@". */
 function parseHunkHeader(line: string): { oldStart: number; oldCount: number; newStart: number; newCount: number } {
   const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
   if (match === null) {
-    throw new ToolError(`cabeçalho de hunk inválido: "${line}"`);
+    throw new ToolError(`invalid hunk header: "${line}"`);
   }
   return {
     oldStart: Number(match[1]),
@@ -54,13 +54,13 @@ function parseHunkHeader(line: string): { oldStart: number; oldCount: number; ne
   };
 }
 
-/** Faz o parse do unified diff em hunks; ignora linhas ---/+++ e metadata. */
+/** Parses the unified diff into hunks; it ignores ---/+++ lines and metadata. */
 function parseDiff(diff: string): Hunk[] {
   const hunks: Hunk[] = [];
   let current: Hunk | null = null;
 
   const rawLines = diff.split(/\r?\n/);
-  // A última linha vazia é artefato do \n final do diff, não um context vazio
+  // The last empty line is an artifact of the final \n of the diff, not an empty context
   if (rawLines.length > 0 && rawLines[rawLines.length - 1] === "") rawLines.pop();
 
   for (const line of rawLines) {
@@ -70,7 +70,7 @@ function parseDiff(diff: string): Hunk[] {
       current = { ...header, lines: [] };
       continue;
     }
-    if (current === null) continue; // linhas ---/+++ e contexto antes do primeiro hunk
+    if (current === null) continue; // ---/+++ lines and context before the first hunk
 
     if (line.startsWith("+")) {
       current.lines.push({ type: "add", text: line.slice(1) });
@@ -79,17 +79,17 @@ function parseDiff(diff: string): Hunk[] {
     } else if (line.startsWith(" ") || line.length === 0) {
       current.lines.push({ type: "context", text: line.startsWith(" ") ? line.slice(1) : "" });
     }
-    // linhas de metadata (\ No newline at end of file) são ignoradas
+    // metadata lines (\ No newline at end of file) are ignored
   }
   if (current !== null) hunks.push(current);
 
   if (hunks.length === 0) {
-    throw new ToolError("diff malformado: nenhum hunk encontrado (esperado '@@ ... @@')");
+    throw new ToolError("malformed diff: no hunk found (expected '@@ ... @@')");
   }
   return hunks;
 }
 
-/** Verifica se o hunk aplica em `lines` na posição `pos` (0-based). */
+/** Checks whether the hunk applies in `lines` at position `pos` (0-based). */
 function hunkMatchesAt(lines: string[], pos: number, hunk: Hunk): boolean {
   let cursor = pos;
   for (const dl of hunk.lines) {
@@ -99,21 +99,21 @@ function hunkMatchesAt(lines: string[], pos: number, hunk: Hunk): boolean {
       if (actual !== dl.text) return false;
       cursor++;
     }
-    // add: não consome linha do arquivo original
+    // add: it consumes no line of the original file
   }
   return true;
 }
 
-/** Encontra a posição (0-based) onde o hunk aplica, com busca fuzzy. Devolve -1 se não aplica. */
+/** Finds the position (0-based) where the hunk applies, with a fuzzy search. Returns -1 if it does not apply. */
 function findHunkPosition(lines: string[], hunk: Hunk): number {
   const declared = hunk.oldStart - 1;
   if (declared >= 0 && declared <= lines.length && hunkMatchesAt(lines, declared, hunk)) {
     return declared;
   }
-  // fuzzy: procura a primeira remove/context line em qualquer posição
+  // fuzzy: it looks for the first remove/context line at any position
   const firstRemove = hunk.lines.find((l) => l.type === "remove" || l.type === "context");
   if (firstRemove === undefined) {
-    // hunk só de inserção: aplica na posição declarada
+    // insertion-only hunk: it applies at the declared position
     return Math.min(Math.max(declared, 0), lines.length);
   }
   for (let i = 0; i < lines.length; i++) {
@@ -124,10 +124,10 @@ function findHunkPosition(lines: string[], hunk: Hunk): number {
   return -1;
 }
 
-/** Aplica todos os hunks a uma cópia das linhas; lança ToolError em falha. */
+/** Applies all the hunks to a copy of the lines; it throws ToolError on failure. */
 function applyHunks(lines: string[], hunks: Hunk[]): string[] {
   const result = [...lines];
-  // Aplica do último hunk para o primeiro para não invalidar posições seguintes
+  // It applies from the last hunk to the first so it does not invalidate the following positions
   const sorted = [...hunks].sort((a, b) => b.oldStart - a.oldStart);
 
   for (const hunk of sorted) {
@@ -136,11 +136,11 @@ function applyHunks(lines: string[], hunks: Hunk[]): string[] {
       const first = hunk.lines.find((l) => l.type === "remove" || l.type === "context");
       throw new ToolError(
         `hunk @@ -${hunk.oldStart},${hunk.oldCount} +${hunk.newStart},${hunk.newCount} @@ ` +
-          `não corresponde ao arquivo (contexto esperado: "${first?.text ?? ""}")`,
+          `does not match the file (expected context: "${first?.text ?? ""}")`,
       );
     }
 
-    // Substitui o bloco antigo pelo novo
+    // It replaces the old block with the new one
     const oldBlock: string[] = [];
     const newBlock: string[] = [];
     for (const dl of hunk.lines) {
@@ -159,23 +159,23 @@ function applyHunks(lines: string[], hunks: Hunk[]): string[] {
   return result;
 }
 
-/** Edição cirúrgica via unified diff, com backup automático e rollback. */
+/** Surgical edit via unified diff, with automatic backup and rollback. */
 export const editTool: Tool = {
   manifest: {
     name: "edit",
     description:
-      "Aplica um patch unified diff a um arquivo existente. Cria backup .bak antes de aplicar; " +
-      "faz rollback se algum hunk não corresponder.",
+      "Applies a unified diff patch to an existing file. It creates a .bak backup before applying; " +
+      "it rolls back if any hunk does not match.",
     parameters: {
       type: "object",
       properties: {
         path: {
           type: "string",
-          description: "Caminho do arquivo, relativo ao diretório de trabalho.",
+          description: "File path, relative to the working directory.",
         },
         diff: {
           type: "string",
-          description: "Unified diff (formato git diff) com os hunks a aplicar.",
+          description: "Unified diff (git diff format) with the hunks to apply.",
         },
       },
       required: ["path", "diff"],
@@ -197,15 +197,15 @@ export const editTool: Tool = {
       const absPath = resolveWritableWithin(ctx.cwd, parsed.path, ctx.protectedPaths ?? []);
 
       if (!existsSync(absPath)) {
-        return failure(`arquivo não existe: ${parsed.path}`);
+        return failure(`file does not exist: ${parsed.path}`);
       }
 
       const original = readFileSync(absPath, "utf8");
       const hunks = parseDiff(parsed.diff);
 
-      // Aplica em memória; falha aqui não toca o arquivo
+      // It applies in memory; a failure here does not touch the file
       const lines = original.split(/\r?\n/);
-      // diff de arquivo terminando com \n produz split com última linha vazia; normalizamos
+      // a diff of a file ending with \n produces a split with a last empty line; we normalize
       const hadTrailingNewline = original.endsWith("\n");
       const working = hadTrailingNewline ? lines.slice(0, -1) : lines;
 
@@ -213,15 +213,15 @@ export const editTool: Tool = {
       const newContent = applied.join("\n") + (hadTrailingNewline ? "\n" : "");
 
       if (newContent === original) {
-        return { output: "nenhuma mudança aplicada (diff produz conteúdo idêntico)" };
+        return { output: "no change applied (diff produces identical content)" };
       }
 
-      // Backup timestampado antes de escrever
+      // Timestamped backup before writing
       const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
       const backupPath = `${absPath}.${timestamp}.bak`;
       copyFileSync(absPath, backupPath);
 
-      // Escreve o novo conteúdo (apenas se todos os hunks aplicaram)
+      // It writes the new content (only if all the hunks applied)
       writeFileSync(absPath, newContent, "utf8");
 
       return {
@@ -234,7 +234,7 @@ export const editTool: Tool = {
     } catch (error) {
       if (error instanceof ToolError) return failure(error.message);
       const message = error instanceof Error ? error.message : String(error);
-      return failure(`erro ao aplicar patch: ${message}`);
+      return failure(`error applying the patch: ${message}`);
     }
   },
 };

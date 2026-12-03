@@ -149,13 +149,13 @@ describe("lsp tool (F4-4)", () => {
     expect(result.output).toContain("não existe");
   });
 
-  test("caminho fora do cwd → erro (I-11)", async () => {
+  test("a path outside the cwd is an error (I-11)", async () => {
     const cwd = setupWorkspace();
     const result = await lspTool.execute(
       { command: "definition", file: "../utils.ts", line: 1, column: 1 },
       ctx(cwd),
     );
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("fora");
+    expect(result.output).toContain("outside");
   });
 });

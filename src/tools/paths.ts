@@ -8,10 +8,10 @@ export function canonicalize(target: string, seen = new Set<string>()): string {
   let current = resolve(target);
   const suffix: string[] = [];
 
-  // `realpath` só funciona em caminhos existentes. Para escrita, sobe até o
-  // ancestral existente mais próximo e recompõe o restante. Se o próprio
-  // componente for um symlink/junction pendente, `realpath` falha com ENOENT;
-  // nesse caso resolvemos o link manualmente para não tratá-lo como literal.
+  // `realpath` only works on existing paths. For writes, it climbs to the
+  // nearest existing ancestor and recomposes the rest. If the component itself
+  // is a pending symlink/junction, `realpath` fails with ENOENT; in that case we
+  // resolve the link manually so it is not treated as a literal.
   while (true) {
     try {
       return resolve(realpathSync.native(current), ...suffix.reverse());
@@ -23,7 +23,7 @@ export function canonicalize(target: string, seen = new Set<string>()): string {
       try {
         if (lstatSync(current).isSymbolicLink()) {
           if (seen.has(current)) {
-            throw new ToolError(`ciclo de symlink: ${current}`);
+            throw new ToolError(`symlink cycle: ${current}`);
           }
           seen.add(current);
           linkTarget = readlinkSync(current);
@@ -49,9 +49,9 @@ export function canonicalize(target: string, seen = new Set<string>()): string {
 }
 
 /**
- * Como `canonicalize`, mas preserva `..` até o realpath (I-11): cada segmento
- * resolve sobre o caminho já real, então `x/../.netrc` com `x` junction para
- * `$HOME/AppData` cai no `~/.netrc` real, não em `cwd/.netrc`.
+ * Like `canonicalize`, but preserves `..` until the realpath (I-11): each segment
+ * resolves over the already-real path, so `x/../.netrc` with `x` junctioned to
+ * `$HOME/AppData` lands on the real `~/.netrc`, not on `cwd/.netrc`.
  */
 export function realpathPreservingDots(target: string, cwd: string): string {
   const raw = isAbsolute(target) ? target : cwd + sep + target;
@@ -74,27 +74,27 @@ export function isWithin(root: string, target: string): boolean {
 }
 
 /**
- * Resolve `p` relativo a `cwd` e garante que o resultado fica dentro de `cwd`.
- * A checagem usa o caminho real, então symlinks/junctions não escapam do cwd.
- * Lança `ToolDeniedError` (mensagem sem o path, S6/I-03) para `../` e caminhos
- * absolutos externos.
+ * Resolves `p` relative to `cwd` and guarantees the result stays inside `cwd`.
+ * The check uses the real path, so symlinks/junctions do not escape the cwd.
+ * Throws `ToolDeniedError` (message without the path, S6/I-03) for `../` and
+ * external absolute paths.
  */
 export function resolveWithin(cwd: string, p: string): string {
   const root = resolve(cwd);
   const target = resolve(root, p);
   if (!isWithin(canonicalize(root), canonicalize(target))) {
-    throw new ToolDeniedError("caminho fora do diretório de trabalho");
+    throw new ToolDeniedError("path outside the working directory");
   }
   return target;
 }
 
 /**
- * Confinamento de um alvo derivado (I-11, #532): ao contrário de
- * `resolveWithin`, o caminho não vem do input do modelo - já foi calculado sob
- * `root` (cwd para a memória do projeto, `$ASTRO_HOME` para a global). A
- * checagem existe porque o realpath ainda pode sair da raiz por symlink ou
- * junction, e porque `protectedPaths` (ledger/audit) nunca são sobrescritos.
- * Lança `ToolError` sem citar conteúdo (I-03).
+ * Confinement of a derived target (I-11, #532): unlike `resolveWithin`, the
+ * path does not come from the model's input - it was already computed under
+ * `root` (the cwd for project memory, `$ASTRO_HOME` for the global one). The
+ * check exists because the realpath can still leave the root through a symlink
+ * or junction, and because `protectedPaths` (ledger/audit) are never
+ * overwritten. Throws `ToolError` without citing content (I-03).
  */
 export function assertConfinedPath(
   root: string,
@@ -104,18 +104,18 @@ export function assertConfinedPath(
   const canonicalRoot = canonicalize(root);
   const canonicalTarget = canonicalize(target);
   if (!isWithin(canonicalRoot, canonicalTarget)) {
-    throw new ToolDeniedError("caminho reservado do harness: alvo fora da raiz permitida");
+    throw new ToolDeniedError("reserved harness path: target outside the allowed root");
   }
   const protectedTargets = protectedPaths.map((path) => canonicalize(resolve(root, path)));
   if (protectedTargets.some((path) => isWithin(path, canonicalTarget))) {
-    throw new ToolDeniedError("caminho reservado do harness: Auditoria/ledger não são memória");
+    throw new ToolDeniedError("reserved harness path: Audit/ledger are not memory");
   }
   return target;
 }
 
 /**
- * Como `resolveWithin`, mas também recusa o diretório de estado do harness.
- * O agente pode ler o workspace, porém não pode sobrescrever auditoria/ledger.
+ * Like `resolveWithin`, but it also refuses the harness state directory.
+ * The agent may read the workspace, but it cannot overwrite audit/ledger.
  */
 export function resolveWritableWithin(
   cwd: string,
@@ -129,8 +129,8 @@ export function resolveWritableWithin(
     ...protectedPaths.map((path) => resolve(cwd, path)),
   ];
   if (reserved.some((path) => isWithin(canonicalize(path), canonicalTarget))) {
-    // Sem o path do modelo: a recusa não ecoa o input (I-03, S6).
-    throw new ToolDeniedError("caminho reservado do harness");
+    // Without the model's path: the refusal does not echo the input (I-03, S6).
+    throw new ToolDeniedError("reserved harness path");
   }
   return target;
 }
