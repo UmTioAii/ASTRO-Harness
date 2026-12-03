@@ -47,7 +47,7 @@ describe("compactação do handoff (F-25)", () => {
     expect(missing?.code).toBe("handoff_artifact_mismatch");
     const outside = (() => { try { validateArtifacts(cwd, [{ path: "..\\arte.txt", digest: refs[0]!.digest }]); } catch (e) { return e as HandoffError; } })();
     expect(outside?.code).toBe("handoff_artifact_mismatch");
-    expect(() => digestArtifacts(cwd, ["../fora.txt"])).toThrow(/fora do diretório/);
+    expect(() => digestArtifacts(cwd, ["../fora.txt"])).toThrow(/outside the working directory/);
   });
 
   test("ledger ganha seq monotônico, id estável e leitura por intervalo", () => {

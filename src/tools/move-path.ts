@@ -16,52 +16,52 @@ interface MoveInput {
 
 function parseInput(input: unknown): MoveInput {
   if (typeof input !== "object" || input === null) {
-    throw new ToolError("entrada inválida: esperado objeto com { from, to, overwrite? }");
+    throw new ToolError("invalid input: expected an object with { from, to, overwrite? }");
   }
   const raw = input as { from?: unknown; to?: unknown; overwrite?: unknown };
   if (typeof raw.from !== "string" || raw.from.length === 0) {
-    throw new ToolError('"from" deve ser uma string não vazia');
+    throw new ToolError('"from" must be a non-empty string');
   }
   if (typeof raw.to !== "string" || raw.to.length === 0) {
-    throw new ToolError('"to" deve ser uma string não vazia');
+    throw new ToolError('"to" must be a non-empty string');
   }
   if (raw.overwrite !== undefined && typeof raw.overwrite !== "boolean") {
-    throw new ToolError('"overwrite" deve ser booleano');
+    throw new ToolError('"overwrite" must be a boolean');
   }
   return { from: raw.from, to: raw.to, overwrite: raw.overwrite === true };
 }
 
 /**
- * Move/renomeia arquivo ou diretório dentro do cwd (#535). Origem e destino
- * passam por `resolveWritableWithin` (I-11 + `.astro/`/`protectedPaths`); a
- * árvore de origem é varrida contra hard-block (`.env`/`.git`/protected), o
- * destino só tem a raiz classificada (diretório de destino nunca é substituído),
- * `overwrite` só substitui arquivo — com backup `.bak` — e o destino não pode
- * cair dentro da própria origem (junction inclusa). Sem symlink seguido para
- * fora do cwd.
+ * Moves/renames a file or directory inside the cwd (#535). Source and
+ * destination go through `resolveWritableWithin` (I-11 + `.astro/`/
+ * `protectedPaths`); the source tree is scanned against the hard-block
+ * (`.env`/`.git`/protected), the destination only has its root classified (a
+ * destination directory is never replaced), `overwrite` only replaces a file —
+ * with a `.bak` backup — and the destination cannot fall inside its own source
+ * (a junction included). No symlink is followed out of the cwd.
  */
 export const movePathTool: Tool = {
   manifest: {
     name: "move_path",
     description:
-      "Move ou renomeia um arquivo/diretório dentro do diretório de trabalho, criando os diretórios " +
-      "de destino. Recusa mover uma árvore que contenha caminho hard-block/protegido (ex.: .env, " +
-      ".git) e não atravessa sistemas de arquivos (EXDEV). Um destino existente só é substituído com " +
-      "overwrite: true (arquivo), com backup .bak do destino anterior.",
+      "Moves or renames a file/directory inside the working directory, creating the destination " +
+      "directories. It refuses moving a tree containing a hard-block/protected path (e.g. .env, " +
+      ".git) and does not cross filesystems (EXDEV). An existing destination is only replaced with " +
+      "overwrite: true (a file), with a .bak backup of the previous destination.",
     parameters: {
       type: "object",
       properties: {
         from: {
           type: "string",
-          description: "Caminho de origem, relativo ao diretório de trabalho.",
+          description: "Source path, relative to the working directory.",
         },
         to: {
           type: "string",
-          description: "Caminho de destino, relativo ao diretório de trabalho.",
+          description: "Destination path, relative to the working directory.",
         },
         overwrite: {
           type: "boolean",
-          description: "Substitui um arquivo de destino existente, guardando o anterior em .bak (default: false).",
+          description: "Replaces an existing destination file, keeping the previous one in .bak (default: false).",
         },
       },
       required: ["from", "to"],
@@ -76,13 +76,13 @@ export const movePathTool: Tool = {
   },
 
   async execute(input, ctx): Promise<ToolResult> {
-    /** Destino relativo para a mensagem de erro de FS (nunca o path absoluto do SO). */
+    /** Relative destination for the FS error message (never the OS absolute path). */
     let display = "";
     try {
       const { from, to, overwrite } = parseInput(input);
       for (const [field, value] of [["from", from], ["to", to]] as const) {
         if (isAbsolute(value)) {
-          throw new ToolError(`${field} absoluto não é aceito: ${value}; use caminho relativo ao cwd`);
+          throw new ToolError(`${field} absolute is not accepted: ${value}; use a path relative to the cwd`);
         }
       }
       const protectedPaths = ctx.protectedPaths ?? [];
@@ -90,34 +90,34 @@ export const movePathTool: Tool = {
       const destination = resolveWritableWithin(ctx.cwd, to, protectedPaths);
       display = relativePath(ctx.cwd, destination);
       if (isSamePath(source, ctx.cwd)) {
-        throw new ToolError("recusado: o diretório de trabalho não pode ser movido");
+        throw new ToolError("refused: the working directory cannot be moved");
       }
 
       try {
         lstatSync(source);
       } catch {
-        return failure(`origem não existe: ${from}`);
+        return failure(`source does not exist: ${from}`);
       }
 
       const realSource = canonicalize(source);
       const realDestination = canonicalize(destination);
       if (isSamePath(realSource, realDestination)) {
-        return failure(`nenhuma mudança: origem e destino são o mesmo caminho: ${from}`);
+        return failure(`no change: source and destination are the same path: ${from}`);
       }
-      // Sem guard de `isDirectory()`: junction/symlink como origem reporta
-      // `isDirectory() === false`, mas `realSource` já é o alvo real — mover
-      // `link` para `link/sub` criaria um laço dentro do próprio alvo (#535).
+      // No `isDirectory()` guard: a junction/symlink as source reports
+      // `isDirectory() === false`, but `realSource` is already the real target — moving
+      // `link` to `link/sub` would create a loop inside the target itself (#535).
       if (isWithin(realSource, realDestination)) {
-        return failure(`recusado: destino dentro da própria origem: ${to}`);
+        return failure(`refused: destination inside its own source: ${to}`);
       }
 
-      // Piso da origem antes de qualquer mutação: a árvore movida não pode
-      // carregar `.env`/`.git`/protectedPaths para fora da proteção (#535).
+      // Source floor before any mutation: the moved tree cannot carry
+      // `.env`/`.git`/protectedPaths out of the protection (#535).
       assertNoHardBlocked(source, ctx);
 
-      // Existência do destino antes de qualquer varredura: diretório de destino
-      // é recusado sem walk (nunca é substituído) e o custo de uma árvore
-      // grande não entra no caminho de erro.
+      // Destination existence before any scan: a destination directory
+      // is refused without a walk (it is never replaced) and the cost of a large
+      // tree never enters the error path.
       let destinationExists = false;
       let destinationDir = false;
       try {
@@ -129,27 +129,27 @@ export const movePathTool: Tool = {
       }
       if (destinationExists) {
         if (!overwrite) {
-          return failure(`destino já existe: ${to} (use overwrite: true para substituir um arquivo)`);
+          return failure(`destination already exists: ${to} (use overwrite: true to replace a file)`);
         }
         if (destinationDir) {
-          return failure(`destino é um diretório; overwrite só substitui arquivo: ${to}`);
+          return failure(`destination is a directory; overwrite only replaces a file: ${to}`);
         }
       }
-      // Raiz do destino: barra `keys/x.txt`/`.git/x` mesmo antes de o path existir.
+      // Destination root: the bar catches `keys/x.txt`/`.git/x` even before the path exists.
       assertPathNotHardBlocked(destination, ctx);
 
       mkdirSync(dirname(destination), { recursive: true });
 
       let backup: string | undefined;
       if (destinationExists) {
-        // Mesma convenção de backup do `edit` (#535): o destino sobrescrito
-        // fica recuperável; `allow-edits` aprova a sobrescrita como critical_write.
+        // Same backup convention as `edit` (#535): the overwritten destination
+        // stays recoverable; `allow-edits` approves the overwrite as critical_write.
         const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
         backup = `${destination}.${timestamp}.bak`;
         copyFileSync(destination, backup);
         try {
-          // `rename` substitui arquivo existente nos dois SOs; só cai no
-          // unlink+retry quando o SO recusa a troca direta (ex.: arquivo read-only).
+          // `rename` replaces an existing file on both OSes; it only falls back to
+          // unlink+retry when the OS refuses the direct swap (e.g. a read-only file).
           renameSync(source, destination);
         } catch (error) {
           const code = fsErrorCode(error);
@@ -161,15 +161,15 @@ export const movePathTool: Tool = {
         renameSync(source, destination);
       }
 
-      const moved = `movido: ${relativePath(ctx.cwd, source)} -> ${relativePath(ctx.cwd, destination)}`;
+      const moved = `moved: ${relativePath(ctx.cwd, source)} -> ${relativePath(ctx.cwd, destination)}`;
       return {
         output: backup === undefined
           ? moved
-          : `${moved} (destino anterior em ${relativePath(ctx.cwd, backup)})`,
+          : `${moved} (previous destination in ${relativePath(ctx.cwd, backup)})`,
       };
     } catch (error) {
       if (error instanceof ToolError) return failure(error.message);
-      return failure(fsFailure("mover", error, display));
+      return failure(fsFailure("move", error, display));
     }
   },
 };

@@ -24,11 +24,11 @@ const mkExec = (cwd: string) => {
 beforeEach(async () => { ({ mod, mock } = await dockerSandboxModule("tools")); }); // shell só no sandbox (slice 4b)
 afterEach(() => mock.restore());
 
-test("caminho fora do cwd é recusado; dentro é aceito", () => {
+test("a path outside the cwd is refused; inside is accepted", () => {
   const cwd = dir();
   expect(resolveWithin(cwd, "ok.txt")).toBe(join(cwd, "ok.txt"));
-  expect(() => resolveWithin(cwd, "../escape.txt")).toThrow(/fora/);
-  expect(() => resolveWithin(cwd, resolve(cwd, "..", "outside.txt"))).toThrow(/fora/);
+  expect(() => resolveWithin(cwd, "../escape.txt")).toThrow(/outside/);
+  expect(() => resolveWithin(cwd, resolve(cwd, "..", "outside.txt"))).toThrow(/outside/);
 });
 
 test("write+read roundtrip no cwd", async () => {

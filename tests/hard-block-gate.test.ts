@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 describe("helpers do gate de hard-block (ADR-0027, #391 slice 1)", () => {
-  test("PATH_HARD_BLOCKED é o reason code estável do deny", () => {
+  test("PATH_HARD_BLOCKED is the stable reason code of the deny", () => {
     expect(PATH_HARD_BLOCKED).toBe("path_hard_blocked");
   });
 
@@ -45,7 +45,7 @@ describe("helpers do gate de hard-block (ADR-0027, #391 slice 1)", () => {
     expect(pathCandidatesOf({ name: "read_file", input: { path: 42 } })).toEqual([]);
   });
 
-  test("run_command: token path-like com nome crítico embutido classifica hard-block (#263)", () => {
+  test("run_command: a path-like token with an embedded critical name classifies hard-block (#263)", () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-hb-names-"));
     const astroHome = mkdtempSync(join(tmpdir(), "astro-hb-names-home-"));
     const command = "cat mysecret.txt apikey.txt my-token.txt credentials.json keyboard.ts monkey.ts tokenizer.ts";
@@ -70,7 +70,7 @@ describe("helpers do gate de hard-block (ADR-0027, #391 slice 1)", () => {
     expect(pathCandidatesOf({ name: "list_dir", input: {} })).toEqual(["."]);
   });
 
-  test("PathHardBlockedError tem code, path exibível e nunca conteúdo", () => {
+  test("PathHardBlockedError has a code, a displayable path and never content", () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-hb-err-"));
     const inside = new PathHardBlockedError(denyDisplayPath(cwd, ".env"));
     expect(inside.code).toBe(PATH_HARD_BLOCKED);
