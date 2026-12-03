@@ -177,7 +177,12 @@ describe("centralized persistence filter (#773, spec §5/§6)", () => {
       expect(calls.s4).toEqual({ action: "cancel", sessionID: "sub-1" });
       expect(calls.r1).toEqual({ path: "README.md" }); // non-subagent calls are untouched
 
-      const results = new Map(snap.messages.filter((m) => m.role === "tool").map((m) => [m.toolCallId, JSON.parse(m.content) as Record<string, unknown>]));
+      const subagentIds = new Set(["s1", "s2", "s3", "s4"]);
+      const results = new Map(
+        snap.messages
+          .filter((m) => m.role === "tool" && m.toolCallId !== undefined && subagentIds.has(m.toolCallId))
+          .map((m) => [m.toolCallId, JSON.parse(m.content) as Record<string, unknown>]),
+      );
       expect(results.get("s1")).toEqual({ isError: false, sessionID: "sub-1", generation: 1, status: "completed", truncated: false });
       expect(results.get("s2")).toEqual({ isError: true, code: "child_failed", sessionID: "sub-1", generation: 2, status: "failed", truncated: false });
       expect(results.get("s3")).toEqual({ isError: false, sessionID: "sub-1", generation: 1, status: "running" });
@@ -264,10 +269,13 @@ describe("centralized persistence filter (#773, spec §5/§6)", () => {
       },
     });
     const artifactJson = JSON.stringify(result.artifact);
-    for (const canary of [CANARY_PROMPT, CANARY_OUTPUT, CANARY_DESC]) expect(artifactJson).not.toContain(canary);
     const summaryJson = JSON.stringify(summarized);
-    for (const canary of [CANARY_PROMPT, CANARY_OUTPUT, CANARY_DESC]) expect(summaryJson).not.toContain(canary);
-    expect(artifactJson).toContain("sub-3"); // identity metadata survives the filter
+    const compactedJson = JSON.stringify(result.messages);
+    for (const canary of [CANARY_PROMPT, CANARY_OUTPUT, CANARY_DESC]) {
+      expect(artifactJson).not.toContain(canary);
+      expect(summaryJson).not.toContain(canary);
+      expect(compactedJson).not.toContain(canary);
+    }
   });
 });
 

@@ -157,7 +157,11 @@ describe("handoff refuses on subagent guards (#773, spec §5)", () => {
     expect(result.agentsUsed).toEqual(["planner"]);
     expect(opts.ledger.readHandoffs()).toHaveLength(0);
     expect(refusedCode(opts)).toBe("preflight_failed");
-    expect(opts.audit.readAll().map((e) => e.tipo)).not.toContain("agent.destroyed");
+    // The receiver was never created: only the entry agent holds a lock.
+    const created = opts.audit.readAll()
+      .filter((e) => e.tipo === "agent.created")
+      .map((e) => (e.payload as { agent_id?: string }).agent_id);
+    expect(created).toEqual(["planner"]);
   });
 
   test("no active children: handoff proceeds normally", async () => {

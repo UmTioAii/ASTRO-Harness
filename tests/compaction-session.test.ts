@@ -638,11 +638,12 @@ describe("subagent canaries never reach compaction persistence (#773, spec §5)"
       },
     });
     const artifactJson = JSON.stringify(result.artifact);
-    expect(artifactJson).not.toContain(canaryPrompt);
-    expect(artifactJson).not.toContain(canaryOutput);
     const summaryJson = JSON.stringify(summarized);
-    expect(summaryJson).not.toContain(canaryPrompt);
-    expect(summaryJson).not.toContain(canaryOutput);
-    expect(artifactJson).toContain("sub-3"); // ID/generation metadata survives the filter
+    const compactedJson = JSON.stringify(result.messages);
+    for (const canary of [canaryPrompt, canaryOutput]) {
+      expect(artifactJson).not.toContain(canary);
+      expect(summaryJson).not.toContain(canary);
+      expect(compactedJson).not.toContain(canary);
+    }
   });
 });

@@ -22,8 +22,12 @@ class Session implements ChatSession {
     };
   }
   compact(): Promise<string> { return Promise.resolve("não usado"); }
-  clear(): void {}
-  resume(_snapshot: SessionSnapshot): void {}
+  clear(): Promise<void> {
+    return Promise.resolve();
+  }
+  resume(_snapshot: SessionSnapshot): Promise<void> {
+    return Promise.resolve();
+  }
   setModel(ref: string): string { this.model = ref; return ref; }
   listModels(): string[] { return ["p/m1"]; }
   listProviders() {

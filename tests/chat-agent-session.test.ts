@@ -87,7 +87,7 @@ describe("AgentSession (T1, #62)", () => {
       const ledger = new Ledger(join(cwd, ".astro", "ledger.jsonl"));
       expect(ledger.readAll().filter((e) => e.run === chat.id)).toHaveLength(2);
       expect(chat.snapshot()).toMatchObject({ turns: 2, tokensIn: 20 });
-      chat.clear();
+      await chat.clear();
       expect(chat.snapshot().turns).toBe(2); // acumulados da sessão continuam
       expect(chat.messages.map((m) => m.content)).toEqual(["sys"]);
     } finally {
@@ -293,7 +293,7 @@ describe("AgentSession resume (T2, #63)", () => {
     const { bodies, session, stop } = setup();
     const chat = session();
     try {
-      chat.resume({
+      await chat.resume({
         id: "old", startedAt: "2026-10-01T10:00:00.000Z", model: "p/m1",
         messages: [
           { role: "system", content: "antigo" },
@@ -312,16 +312,16 @@ describe("AgentSession resume (T2, #63)", () => {
     }
   });
 
-  test("clear esquece a origem retomada", () => {
+  test("clear esquece a origem retomada", async () => {
     const { session, stop } = setup();
     const chat = session();
     try {
-      chat.resume({
+      await chat.resume({
         id: "old", startedAt: "2026-10-01T10:00:00.000Z", model: "p/m1",
         messages: [{ role: "user", content: "velho" }], turns: 1, tokensIn: 1, tokensOut: 1, costUsd: null,
       });
       expect(chat.snapshot().resumedFrom).toEqual({ id: "old", startedAt: "2026-10-01T10:00:00.000Z" });
-      chat.clear();
+      await chat.clear();
       expect(chat.snapshot().resumedFrom).toBeUndefined();
     } finally {
       chat.close();
