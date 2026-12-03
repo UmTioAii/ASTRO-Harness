@@ -339,9 +339,10 @@ export function renderTimelineZones(view: TimelineView, width: number, maxLiveRo
         const markerRoom = answerCap >= 2 ? 1 : 0;
         const textCap = Math.max(0, answerCap - markerRoom);
         if (textCap === 0) {
+          // No room for even one answer row: drop the answer and the marker together, so the
+          // row reserved for the main body is not spent on a dangling `… N lines above` (#818).
           answerText = "";
           answerRows = 0;
-          hiddenRows = liveAnswer.rows;
         } else {
           answerText = fitMarkdownToRows(liveAnswer.markdown, textCap, width);
           answerRows = markdownRows(answerText, width);
