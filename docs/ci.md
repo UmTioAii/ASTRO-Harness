@@ -24,7 +24,7 @@ The `test` matrix runs on both OSes on purpose: there are win32-specific (paths,
 | Workflow | Fires on | Cost |
 |---|---|---|
 | `ci.yml` | every PR, push on `main` and release tag `v*` (the same jobs, without a parallel workflow or removed coverage) | `test` on 2 OSes + `coverage`, `eval`, `audit`, `bench-mock` and `secrets` on 1 OS |
-| `packed-smoke.yml` | manual (`workflow_dispatch`) and nightly | 1 ubuntu, ~2 min and registry; never on PR; Windows local-only (`docs/release.md` §5) |
+| `packed-smoke.yml` | manual (`workflow_dispatch`) and nightly | 1 ubuntu, ~2 min and registry; never on PR; unique coverage: the packed npm install and the installed TUI booting against the loopback mock, which no other job and not the local smoke exercises in CI (Windows local-only, `docs/release.md` §5) |
 | `bench.yml` | manual and nightly with `BENCH_NIGHTLY=true` opt-in | 1 ubuntu, real provider quota; never on PR; filter in `docs/eval.md` |
 
 ### Coverage gate: header contract
@@ -44,6 +44,8 @@ The `test` matrix runs on both OSes on purpose: there are win32-specific (paths,
 - **Skill**: the `run_command` test does not depend on the host `PATH`; the run `env` is the child environment.
 
 ## Merge policy
+
+Applied configuration record (#748): `.github/branch-protection.json` is the applied `main` protection (applied per `docs/workflow.md` §8) — the three required checks below, `dismiss_stale_reviews` and `required_linear_history` are live settings, not a dead record. The double review is enforced by the 2 verdicts, since `required_approving_review_count` is `0` for a solo account.
 
 - A PR only enters with green `test` on **both** systems and green `secrets` — the three required checks of branch protection (`.github/branch-protection.json`) — plus green `eval`, `coverage` and `audit` by the project rule, and **2 `Review: APPROVE` verdicts** on the PR (A security + B correctness) (`docs/workflow.md` §6). `bench-mock` runs on every PR and does not block.
 - Do not use `--admin` to bypass a red check. An exception for an external cause (billing, runner) is recorded in the PR with a justification and a fix issue.
