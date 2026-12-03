@@ -129,167 +129,184 @@ the sum.
 House rule: **their idea, organization and code; our implementation**, adapted to our contract
 (ADR, invariants I-01/I-03/I-11, deny-by-default allowlist).
 
-## 6. Fases e specs
+## 6. Phases and specs
 
-Cada fase tem spec própria, e a spec é dona do contrato. Este documento fica com a ordem, as
-decisões e os riscos; o detalhe implementável vive nas specs.
+Each phase has its own spec, and the spec owns the contract. This document keeps the order,
+the decisions and the risks; the implementable detail lives in the specs.
 
 ```
-P0   contrato de limites + perfil Default/Control
+P0   limits contract + Default/Control profile
  |
-P0.5 shell no host (sem Docker): regras + scanner + aprovação
+P0.5 host shell (no Docker): rules + scanner + approval
  |
-P1   fundação da timeline (eventos por turno)
+P1   timeline foundation (per-turn events)
  |
-P2   TUIX (espinha dorsal) ──── P3  catálogo de modelos + adapters
- |                              |
- |                              P4  agentes, subagentes, concorrência
+P2   TUIX (backbone) ──── P3  model catalog + adapters
+ |                          |
+ |                          P4  agents, subagents, concurrency
 P5   tools
  |
 P5.5 web (search + fetch)
  |
-P6   carry-over de segurança/CI
+P6   security/CI carry-over
  |
-P7   docs, README e repo público
+P7   docs, README and public repo
 ```
 
-**Ordem:** P0 e P0.5 primeiro (contrato), **P2 em paralelo com P3/P4** porque a TUIX é a
-espinha dorsal e não pode esperar o catálogo, **P5/P5.5 depois**, **P7 por último** (traduzir
-documento que ainda muda é desperdício).
+**Order:** P0 and P0.5 first (contract), **P2 in parallel with P3/P4** because the TUIX is the
+backbone and cannot wait for the catalog, **P5/P5.5 after**, **P7 last** (translating a
+document that still changes is waste).
 
-| ID/fase | Issue | Status | Spec | ADR | Depende de |
+| ID/phase | Issue | Status | Spec | ADR | Depends on |
 |---|---|---|---|---|---|
-| S1/P0 | [#594](https://github.com/UmTioAii/ASTRO-Harness/issues/594) | concluído | `2026-11-21-limits-and-profiles.md` | [ADR-0033](adr/0033-turn-round-limits-and-profiles.md) | — |
-| S1b/P0 | [#611](https://github.com/UmTioAii/ASTRO-Harness/issues/611) | implementado em [#627](https://github.com/UmTioAii/ASTRO-Harness/pull/627); issue aberta | `2026-11-21-setup-wizard.md` | — | #594 |
-| S2/P0.5 | [#599](https://github.com/UmTioAii/ASTRO-Harness/issues/599) | concluído | `2026-11-21-host-shell.md` | [ADR-0034](adr/0034-host-shell-default-consent-audit.md), supersede [ADR-0031](adr/0031-shell-no-host-com-aprovacao-por-comando.md) | #594 |
-| S5a/P1 | [#600](https://github.com/UmTioAii/ASTRO-Harness/issues/600) | concluído | `2026-11-21-turn-events.md` | [ADR-0020](adr/0020-event-bus-contrato-timeline.md) | #594 |
-| S5/P2 | [#595](https://github.com/UmTioAii/ASTRO-Harness/issues/595) | concluído | `2026-11-21-tuix-design.md` | [ADR-0035](adr/0035-tui-timeline.md) | #594, #600 |
-| S3/P3 | [#601](https://github.com/UmTioAii/ASTRO-Harness/issues/601) | concluído | `2026-11-21-model-catalog.md` | — | #594 |
-| S4/P4 | [#602](https://github.com/UmTioAii/ASTRO-Harness/issues/602) | concluído | `2026-11-21-agents-and-handoff.md` | [ADR-0036](adr/0036-agents-handoff-and-resume-levels.md), [ADR-0037](adr/0037-per-account-concurrency-and-bounded-agents.md) | #594, #601 |
-| S6/P5 | [#603](https://github.com/UmTioAii/ASTRO-Harness/issues/603) | concluído | `2026-11-21-tools-contract.md` | — | — |
-| S7/P5.5 | [#604](https://github.com/UmTioAii/ASTRO-Harness/issues/604) | concluído | `2026-11-21-web-tools.md` | — | #603 |
-| P6 | [#605](https://github.com/UmTioAii/ASTRO-Harness/issues/605) | concluído | `2026-11-21-carry-over.md` | — | #604 |
-| S8/P7 | [#606](https://github.com/UmTioAii/ASTRO-Harness/issues/606) | em andamento | `2026-11-21-docs-and-public-repo.md` | — | todas |
+| S1/P0 | [#594](https://github.com/UmTioAii/ASTRO-Harness/issues/594) | done | `2026-11-21-limits-and-profiles.md` | [ADR-0033](adr/0033-turn-round-limits-and-profiles.md) | — |
+| S1b/P0 | [#611](https://github.com/UmTioAii/ASTRO-Harness/issues/611) | done (implemented in [#627](https://github.com/UmTioAii/ASTRO-Harness/pull/627)) | `2026-11-21-setup-wizard.md` | — | #594 |
+| S2/P0.5 | [#599](https://github.com/UmTioAii/ASTRO-Harness/issues/599) | done | `2026-11-21-host-shell.md` | [ADR-0034](adr/0034-host-shell-default-consent-audit.md), supersedes [ADR-0031](adr/0031-shell-no-host-com-aprovacao-por-comando.md) | #594 |
+| S5a/P1 | [#600](https://github.com/UmTioAii/ASTRO-Harness/issues/600) | done | `2026-11-21-turn-events.md` | [ADR-0020](adr/0020-event-bus-contrato-timeline.md) | #594 |
+| S5/P2 | [#595](https://github.com/UmTioAii/ASTRO-Harness/issues/595) | done | `2026-11-21-tuix-design.md` | [ADR-0035](adr/0035-tui-timeline.md) | #594, #600 |
+| S3/P3 | [#601](https://github.com/UmTioAii/ASTRO-Harness/issues/601) | done | `2026-11-21-model-catalog.md` | — | #594 |
+| S4/P4 | [#602](https://github.com/UmTioAii/ASTRO-Harness/issues/602) | done | `2026-11-21-agents-and-handoff.md` | [ADR-0036](adr/0036-agents-handoff-and-resume-levels.md), [ADR-0037](adr/0037-per-account-concurrency-and-bounded-agents.md) | #594, #601 |
+| S6/P5 | [#603](https://github.com/UmTioAii/ASTRO-Harness/issues/603) | done | `2026-11-21-tools-contract.md` | — | — |
+| S7/P5.5 | [#604](https://github.com/UmTioAii/ASTRO-Harness/issues/604) | done | `2026-11-21-web-tools.md` | — | #603 |
+| P6 | [#605](https://github.com/UmTioAii/ASTRO-Harness/issues/605) | done | `2026-11-21-carry-over.md` | — | #604 |
+| S8/P7 | [#606](https://github.com/UmTioAii/ASTRO-Harness/issues/606) | in progress | `2026-11-21-docs-and-public-repo.md` | — | all |
 
-Specs em `docs/superpowers/specs/`; ADRs em `docs/adr/`. P0 a P6 estão concluídas; resta
-P7 (#606). Correções ainda abertas no marco: #611, #629, #635, #650 e #661. Aceite e ADR
-ficam na spec/issue dona do contrato.
+Specs in `docs/superpowers/specs/`; ADRs in `docs/adr/`. P0 through P6 are done; P7 (#606) is
+the remaining phase. The milestone corrections #611, #629, #635, #650 and #661 are all closed.
+Acceptance criteria and the owning ADR stay in the spec/issue that owns the contract.
 
-### P6 — Carry-over verificado
+### Deliveries after the specs
 
-Critérios de aceite em `docs/superpowers/specs/2026-11-21-carry-over.md`. Quatro itens:
-lock no read-modify-write do cofre, redação no primeiro espaço, `powershell` pelo PATH e CI
-sem execução em tag nem `bun audit`.
+| Issue | Delivery | ADR / doc |
+|---|---|---|
+| [#714](https://github.com/UmTioAii/ASTRO-Harness/issues/714) | blocked shell commands ask instead of hard-deny | [ADR-0038](adr/0038-blocked-shell-commands-ask.md) |
+| [#668](https://github.com/UmTioAii/ASTRO-Harness/issues/668) | provider, model and credential lifecycle | [ADR-0040](adr/0040-credential-export-policy.md), [ADR-0041](adr/0041-provider-model-credential-lifecycle.md) |
+| [#680](https://github.com/UmTioAii/ASTRO-Harness/issues/680) | bounded background subagents | `docs/superpowers/plans/2026-11-26-subagents.md` |
+| [#719](https://github.com/UmTioAii/ASTRO-Harness/issues/719) | TUIX rescue contract, one file per block | `docs/tuix-rescue-roadmap.md` |
+| [#739](https://github.com/UmTioAii/ASTRO-Harness/issues/739) | `question` tool and TUIX timeline identity | `docs/superpowers/specs/2026-12-01-tuix-question-design.md` |
+| [#766](https://github.com/UmTioAii/ASTRO-Harness/issues/766) | model cards as the single runtime source | `docs/superpowers/specs/2026-12-01-model-cards-runtime-authority.md` |
+| [#753](https://github.com/UmTioAii/ASTRO-Harness/issues/753) | OpenRouter preset model cards | `docs/provider-cards.md` |
+| [#781](https://github.com/UmTioAii/ASTRO-Harness/issues/781) | alpha.6 roadmap with the resolved lifecycle decisions | `docs/alpha.6-provider-lifecycle.md` |
 
-Descartados após verificação: IPv4 alternativo no guard de URL (o `URL` canonicaliza),
-`bypass` sem prompt (exige `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1`), "AGENTS diz zero deps"
-(o doc já declara Ink/React como exceção).
+### P6 — verified carry-over
 
-### Contratos existentes que este pacote muda
+Acceptance criteria in `docs/superpowers/specs/2026-11-21-carry-over.md`. Four items:
+vault lock on read-modify-write, redaction on the first whitespace, `powershell` via PATH,
+and CI without tag execution and without `bun audit`.
 
-| Documento | O que muda |
+Discarded after verification: alternative IPv4 in the URL guard (`URL` canonicalizes),
+`bypass` without prompt (requires `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1`), "AGENTS says zero
+deps" (the doc already declares Ink/React as the exception).
+
+### Existing contracts this package changes
+
+| Document | What changes |
 |---|---|
-| `docs/adr/0014` e `docs/adr/0030` | perdem "turno é unidade de interação, não de limite" (P0, ADR-0033) |
-| `docs/adr/0031` | superado: shell no host por padrão; Docker fica inativo e só o alias legado mantém o sentido antigo (P0.5, ADR-0034) |
-| `docs/adr/0033` | linha do shell: `shell.mode` é `host`/`off`; `sandbox` legado mantém o sentido de schema 1, exceto `"auto"`/ausente, que passam a host por decisão do alpha.5 (P0.5, ADR-0034) |
-| `docs/adr/0028` "Guardas de segurança" | nenhum alias ou migração rebaixa o valor efetivo de uma chave de segurança; o alias do shell obedece (P0.5) |
-| `docs/invariants.md` I-11 | reescrito: shell no host com aprovação por comando é o padrão; `sandbox: true`/`"docker"` ainda exige Docker (P0.5, ADR-0034) |
-| `docs/adr/0009` A4 | revogado: concorrência por conta com reserva somada (P4, ADR-0037) |
-| `docs/adr/0008` | o alias `maxTurns` do filho passa a significar turnos (P0) |
-| `docs/tui-layout.md` | reescrito no PR de P2, não no P7 |
-| `docs/provider-cards.md` | ganha a camada de fatos (P3) |
-| `docs/security-threat-matrix.md` | reescrito no PR de P0.5 |
-| `docs/config-parity.md` | schema 2.0.0 e os aliases (P0) |
+| `docs/adr/0014` and `docs/adr/0030` | lose "turn is the unit of interaction, not of limit" (P0, ADR-0033) |
+| `docs/adr/0031` | superseded: host shell by default; Docker stays inactive and only the legacy alias keeps the old meaning (P0.5, ADR-0034) |
+| `docs/adr/0033` | shell line: `shell.mode` is `host`/`off`; legacy `sandbox` keeps the schema 1 meaning, except `"auto"`/absent, which become host by alpha.5 decision (P0.5, ADR-0034) |
+| `docs/adr/0028` "Security guards" | no alias or migration lowers the effective value of a security key; the shell alias obeys (P0.5) |
+| `docs/invariants.md` I-11 | rewritten: host shell with per-command approval is the default; `sandbox: true`/`"docker"` still requires Docker (P0.5, ADR-0034) |
+| `docs/adr/0009` A4 | revoked: per-account concurrency with summed reservation (P4, ADR-0037) |
+| `docs/adr/0008` | the child's `maxTurns` alias now means turns (P0) |
+| `docs/tui-layout.md` | rewritten in the P2 PR, not in P7 |
+| `docs/provider-cards.md` | gains the facts layer (P3) |
+| `docs/security-threat-matrix.md` | rewritten in the P0.5 PR |
+| `docs/config-parity.md` | schema 2.0.0 and the aliases (P0) |
 
-## 7. Processo
+## 7. Process
 
-- No máximo duas issues **em andamento** por vez; as demais ficam planejadas. A próxima
-  dupla só começa com as duas mergeadas, respeitando as dependências da tabela.
-- Duas revisões de contexto fresco por PR, com mutação declarada.
-- Alvo 200 linhas, teto 400 com justificativa.
-- ADR novo para: limites e perfis (0033), shell no host (0034, supersede 0031),
-  timeline e eventos (0035), agentes e handoff (0036), concorrência por conta (0037,
-  supersede A4 do 0009).
-- RED observável em toda issue; suíte completa + typecheck verdes para fechar.
+- At most two issues **in progress** at a time; the rest stay planned. The next pair only
+  starts when both are merged, respecting the dependencies in the table.
+- Two fresh-context reviews per PR, with declared mutation.
+- Target 200 lines, ceiling 400 with justification.
+- New ADR for: limits and profiles (0033), host shell (0034, supersedes 0031), timeline and
+  events (0035), agents and handoff (0036), per-account concurrency (0037, supersedes A4 of
+  0009).
+- Observable RED in every issue; full suite + typecheck green to close.
 
-## 8. Decisões
+## 8. Decisions
 
-Resolvidas:
+Resolved:
 
-1. **Perfil**: `preset: "default" | "control"`, com **default** como padrão do produto
-   (`simple` aceito como alias) e troca explícita via `/config preset control`.
-2. **`run.maxTurns`**: default **500**, com 250 / 500 / 1000 / ilimitado (aviso de gastos).
-3. **Válvula de rodadas**: default **500**, com 100 / 200 / 500 / ilimitado (aviso de
-   gastos e loop).
-4. **Setup**: sempre na primeira execução e por camada (global/projeto); fluxo curto quando
-   o provider vem do ambiente, com opção de trocar; sem TTY não pergunta e não escreve.
-5. **Custo no Default**: aparece quando o modelo tem preço cadastrado.
-6. **Scanner de shell**: tokenizer próprio, sem dependência.
-7. **`always`**: grava a regra de prefixo no **projeto**.
-8. **Shell e permissão**: allowlist pré-aprova, todo o resto pergunta (inclusive perigoso);
-   o harness não impede, avisa; consentimento de risco no setup; `bypass` exige aceite,
-   aviso persistente e `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1`.
-9. **TUIX**: reescrever `src/tui` no lugar, sem `v2` atrás de flag.
-10. **Catálogo**: TS tipado, em três camadas — `src/models/catalog.ts` (fatos do modelo,
-    arquivo único) + `src/providers/<p>/<p>_models.ts` (oferta/preço + `overrides`, nome
-    que já existe no #553) + `adapter.ts` (transporte/limites).
-11. **Concorrência**: **2 agentes por provider** nos dois perfis (teto = nº de providers
-    cadastrados), editável em `/config`; Control ajusta por provider, com budget e ledger
-    como freio. Sem limitador proativo de RPM/TPM nesta fase — o retry reativo cobre.
-12. **Retorno do subagente**: caminho feliz devolve **resumo** (não persistido); artefato
-    de handoff só em exceção, no nível compacto de 512 tokens.
-13. **Retomada**: `task.resume` (L2) explícito; L3 automático; L1 só por pedido do pai.
-14. **Filhos conversando**: barramento por run, endereçamento direto, sem broadcast,
-    limitado, com cópia de toda mensagem ao pai e artefato como payload.
-15. **Profundidade**: **1, sem neto, nos dois perfis** — não configurável.
-16. **Quantidade**: pedido explícito do usuário > `/config` > 2. O modelo **pede**, o
-    harness concede até o teto e registra `agent.spawn` (pedido, concedido, motivo).
-    Texto livre no prompt não é expandido por heurística do harness.
+1. **Profile**: `preset: "default" | "control"`, with **default** as the product default
+   (`simple` accepted as alias) and explicit switch via `/config preset control`.
+2. **`run.maxTurns`**: default **500**, with 250 / 500 / 1000 / unlimited (spend warning).
+3. **Round valve**: default **500**, with 100 / 200 / 500 / unlimited (spend and loop
+   warning).
+4. **Setup**: always on first run and per layer (global/project); short flow when the
+   provider comes from the environment, with an option to switch; without TTY it neither asks
+   nor writes.
+5. **Cost in Default**: shown when the model has a registered price.
+6. **Shell scanner**: own tokenizer, no dependency.
+7. **`always`**: writes the prefix rule to the **project**.
+8. **Shell and permission**: allowlist pre-approves, everything else asks (including
+   dangerous); the harness does not block, it warns; risk consent at setup; `bypass` requires
+   acceptance, persistent warning and `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1`.
+9. **TUIX**: rewrite `src/tui` in place, no `v2` behind a flag.
+10. **Catalog**: typed TS, in three layers — `src/models/catalog.ts` (model facts, single
+    file) + `src/providers/<p>/<p>_models.ts` (offer/price + `overrides`, the name that
+    already exists in #553) + `adapter.ts` (transport/limits).
+11. **Concurrency**: **2 agents per provider** in both profiles (ceiling = number of
+    registered providers), editable in `/config`; Control adjusts per provider, with budget
+    and ledger as the brake. No proactive RPM/TPM limiter in this phase — the reactive retry
+    covers it.
+12. **Subagent return**: the happy path returns a **summary** (not persisted); handoff
+    artifact only on exception, at the 512-token compact level.
+13. **Resume**: explicit `task.resume` (L2); automatic L3; L1 only at the parent's request.
+14. **Children talking**: bus per run, direct addressing, no broadcast, bounded, with a copy
+    of every message to the parent and the artifact as payload.
+15. **Depth**: **1, no grandchildren, in both profiles** — not configurable.
+16. **Quantity**: explicit user request > `/config` > 2. The model **asks**, the harness
+    grants up to the ceiling and records `agent.spawn` (requested, granted, reason). Free
+    text in the prompt is not expanded by harness heuristics.
 
-Resolvidas pela auditoria:
+Resolved by the audit:
 
-17. **Schema 2.0.0**: `run.maxTurns` volta com significado novo, então config `1.x` que
-    declara a chave **falha** e pede confirmação explícita de versão. Nunca reinterpretar
-    em silêncio.
-18. **Alias, não reescrita**: chave antiga (`agent.maxSteps`, `sandbox`) carrega com aviso;
-    `config migrate` não reescreve valor do usuário (contrato do ADR-0028 mantido).
-19. **Docker inativo**: `shell.mode` só aceita `"host"` ou `"off"` no alpha.5; o caminho
-    Docker fica no código, sem ser selecionável, com testes. Um `sandbox` legado mantém o
-    sentido de schema 1 (`true`/`"docker"` recusa sem Docker), porque alias nunca rebaixa
-    segurança. Reativar ou remover é issue pós-release.
-20. **Concorrência revoga ADR-0009/A4**: exclusividade por credencial vira concorrência
-    controlada por conta, com reserva de budget somada por conta. ADR-0037.
-21. **Idioma**: inglês é a língua do repositório — docs, ADRs, README, UI, erros e código
-    novo. Só a conversa fica em pt-BR. Comentário legado se traduz ao tocar no arquivo, sem
-    onda dedicada; não bloqueia release nem anúncio. Exceção única e rastreada: este roadmap
-    e as specs `2026-11-21-*.md` ficam em português até a tradução do P7 (#606).
+17. **Schema 2.0.0**: `run.maxTurns` comes back with a new meaning, so a `1.x` config that
+    declares the key **fails** and asks for explicit version confirmation. Never silently
+    reinterpret.
+18. **Alias, not rewrite**: the old key (`agent.maxSteps`, `sandbox`) carries over with a
+    warning; `config migrate` does not rewrite the user's value (ADR-0028 contract kept).
+19. **Docker inactive**: `shell.mode` only accepts `"host"` or `"off"` in alpha.5; the Docker
+    path stays in code, not selectable, with tests. A legacy `sandbox` keeps the schema 1
+    meaning (`true`/`"docker"` refuse without Docker), because an alias never lowers security.
+    Re-enabling or removing it is a post-release issue.
+20. **Concurrency revokes ADR-0009/A4**: exclusivity per credential becomes controlled
+    concurrency per account, with budget reservation summed per account. ADR-0037.
+21. **Language**: English is the repository language — docs, ADRs, README, UI, errors and new
+    code. Only the chat stays in pt-BR. A legacy comment is translated when its file is
+    touched, without a dedicated sweep; it does not block the release or the announcement.
+    The single tracked exception — this roadmap and the `2026-11-21-*.md` specs stayed in
+    Portuguese until the P7 translation (#606) — was lifted by #606.
 
-Nenhuma decisão pendente. O roadmap está fechado para virar issue.
+No pending decisions. The roadmap is closed to become issues.
 
-## 9. Auditoria (2026-11-21)
+## 9. Audit (2026-11-21)
 
-Método: cada referência conferida no arquivo e na linha; cada contrato afirmado confrontado
-com o ADR/doc que é dono do assunto; viabilidade checada contra o código real; sustentabilidade
-medida (tamanho, testes, acoplamento).
+Method: each reference checked in file and line; each asserted contract confronted with the
+ADR/doc that owns the subject; feasibility checked against the real code; sustainability
+measured (size, tests, coupling).
 
-**Referências conferidas no commit do planejamento e atualizadas quando #607/#608 moveram o
-código.** `agent-session.ts:200`, `config.ts:145`, `session.ts:503`, `fan-out.ts:94`,
+**References checked at the planning commit and updated when #607/#608 moved the code.**
+`agent-session.ts:200`, `config.ts:145`, `session.ts:503`, `fan-out.ts:94`,
 `openai-compat.ts:314`, `sanitize-external.ts:54`, `task.ts:3`, `run.tsx:212`, `vault.ts:76`,
-`compact.ts:16`, `spawn.ts:297`, mais `config.ts:105-125`, `config.ts:1325-1338`,
+`compact.ts:16`, `spawn.ts:297`, plus `config.ts:105-125`, `config.ts:1325-1338`,
 `session.ts:196-204`.
 
-**Corrigido neste documento:** duas fases **ausentes** do pacote apesar de pedidas — web
-(`web_search`/`web_fetch`, agora P5.5) e docs/README/repo público (agora P7); colisão
-`maxTurns` (rodadas × turnos), contradição com `config-parity.md:99`/ADR-0028 sobre
-migração, ausência de título na seção P1, nome `models.ts` contra `docs/provider-cards.md`,
-contagem de RED (2 → 5), e os três conflitos de ADR (0014/0030, 0031, 0009).
+**Corrected in this document:** two phases **missing** from the package although requested —
+web (`web_search`/`web_fetch`, now P5.5) and docs/README/public repo (now P7); `maxTurns`
+collision (rounds × turns), contradiction with `config-parity.md:99`/ADR-0028 about
+migration, missing title in the P1 section, `models.ts` name against
+`docs/provider-cards.md`, RED count (2 → 5), and the three ADR conflicts (0014/0030, 0031,
+0009).
 
-**Riscos aceitos, com motivo:**
+**Accepted risks, with reason:**
 
-| Risco | Por que fica |
+| Risk | Why it stays |
 |---|---|
-| Documento de ~316 linhas contra o limite de 150 | é plano temporário: cada fase, ao ser mergeada, troca a própria entrada por um resumo e o link do ADR. O tamanho cai sozinho. Já está no `docs/INDEX.md` com a exceção registrada |
-| TUIX mexe em 33 arquivos de teste (~6,2k linhas; `tui-app.test.tsx` tem 1718) | reescrita visual quebra snapshot por definição; o custo é declarado na issue, não descoberto no PR |
-| Scanner de shell próprio é código de segurança novo | fail-closed + matriz de teste dedicada; sem isso não entra |
-| Concorrência dobra gasto concorrente | é o motivo de a reserva passar a somar por conta (decisão 20) |
-| 9 specs + 5 ADRs (~1,2k linhas novas de doc) | um dono por assunto; ADR ≤60 linhas, spec ≤150 |
+| Document of ~316 lines against the 150 limit | it is a temporary plan: as each phase merges, it swaps its own entry for a summary and the ADR link. The size drops by itself. It is already in `docs/INDEX.md` with the exception recorded |
+| TUIX touches 33 test files (~6.2k lines; `tui-app.test.tsx` has 1718) | a visual rewrite breaks snapshots by definition; the cost is declared in the issue, not discovered in the PR |
+| Own shell scanner is new security code | fail-closed + dedicated test matrix; without it, it does not go in |
+| Concurrency doubles concurrent spend | it is the reason the reservation sums per account (decision 20) |
+| 9 specs + 5 ADRs (~1.2k new doc lines) | one owner per subject; ADR ≤60 lines, spec ≤150 |
