@@ -18,8 +18,13 @@ export interface KeybindContext {
 }
 
 function clearContext(context: KeybindContext): void {
-  context.session.clear();
   context.addEntries([{ kind: "info", text: "contexto limpo" }]);
+  // #773: clear is async (parent subagent epoch close/restart); the keybind
+  // stays synchronous and reports a failure as an entry instead of throwing.
+  void Promise.resolve(context.session.clear()).catch((error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    context.addEntries([{ kind: "error", text: `erro: ${redactSecrets(message)}` }]);
+  });
 }
 
 function listSessions(context: KeybindContext): void {

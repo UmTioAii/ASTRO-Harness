@@ -7,6 +7,7 @@ import type { SessionSnapshot } from "./agent-session";
 import { resolveWithin } from "../tools/paths";
 import { attachmentSizeLabel } from "../attachments/render";
 import { redactSecrets } from "../sanitize-external";
+import { filterSubagentMessages } from "../subagents/persistence";
 
 const SYSTEM = new Set(["system"]);
 
@@ -55,7 +56,10 @@ export function renderMarkdown(snapshot: SessionSnapshot): string {
     "",
   ];
   const body: string[] = [];
-  for (const message of snapshot.messages) {
+  // Task 9 (#773, spec §5): defense in depth — `subagent` calls/results are
+  // filtered to ID/generation/promptHash/delivery metadata even when the
+  // snapshot comes straight from the store.
+  for (const message of filterSubagentMessages(snapshot.messages)) {
     if (SYSTEM.has(message.role)) continue;
     body.push(`## ${roleTitle(message.role)}`, "", redactSecrets(message.content).trim(), "");
     if (message.attachments !== undefined && message.attachments.length > 0) {

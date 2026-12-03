@@ -38,6 +38,8 @@ import { assertWithinQuota, quotaStatus, type QuotaStatus } from "../quota";
 import { DEFAULT_SYSTEM_PROMPT, MaxTurnsError, safePrompt } from "../core/session";
 import { guardContext } from "./context-guard";
 import { isFatalSessionError } from "./session-errors";
+import { filterSubagentMessages } from "../subagents/persistence";
+import type { ParentSubagentHandle, SubagentRuntime } from "../subagents/runtime";
 import { runHealthCheck, testProvider as probeProvider, type HealthCheck, type HealthReport } from "../health";
 import { boundHookToolResult, emitHook, sanitizeHookMessage, sanitizeHookText, type SessionMessageHook, type SessionToolResultHook } from "./hooks";
 import type { TurnObserver } from "./turn-events";
@@ -82,6 +84,13 @@ export interface AgentSessionOptions {
   onMessage?: SessionMessageHook;
   /** Observador opcional de resultado de tool (#367); sem consumidor neste slice. */
   onToolResult?: SessionToolResultHook;
+  /**
+   * Task 9 (#773, spec §5): process-local subagent runtime. Each `clear`/`resume`
+   * closes the old parent epoch (cancelling children, invalidating pending
+   * deliveries) and restarts it without reconstructing the session. Optional
+   * and inert until Task 10 composition.
+   */
+  subagents?: SubagentRuntime;
 }
 
 /** Opções de um turno de chat: anexos carregados e aprovador explícito de imagem. */
@@ -235,6 +244,10 @@ export class AgentSession {
   #busy = false;
   #resumedFrom: { id: string; startedAt: string } | undefined;
   #lineage: string[] = [];
+  readonly #subagents: SubagentRuntime | undefined;
+  #subagentHandle: ParentSubagentHandle | undefined;
+  /** Serializes epoch restarts so concurrent clear/resume calls stay idempotent (#773). */
+  #subagentLifecycle: Promise<void> = Promise.resolve();
 
   constructor(opts: AgentSessionOptions) {
     this.#configPath = opts.configPath;
@@ -300,6 +313,17 @@ export class AgentSession {
     this.#providerSource = identity.providerSource;
     this.#providerSelection = identity.providerSelection;
     this.#messages = [{ role: "system", content: this.#systemPrompt }];
+    this.#subagents = opts.subagents;
+    if (this.#subagents !== undefined) {
+      try {
+        // Task 10 owns the delivery driver; until then `deliver` stays a no-op
+        // and pending notifications remain process-local (spec §5).
+        this.#subagentHandle = this.#subagents.openParent({ parentSessionID: this.id, deliver: () => {} });
+      } catch {
+        // Inert hook: a refused epoch (cap/closing) never breaks the session.
+        this.#subagentHandle = undefined;
+      }
+    }
     this.#append("run.started", {
       session: true,
       model: this.modelName(),
@@ -348,6 +372,37 @@ export class AgentSession {
     this.#providerSource = identity.providerSource;
     this.#providerSelection = identity.providerSelection;
     return snapshot;
+  }
+
+  /**
+   * Task 9 (#773, spec §5): closes the current parent epoch (idempotent at the
+   * runtime via its memoized close promise) and opens a fresh one under the
+   * same session ID — epoch restart without reconstructing the session.
+   */
+  async #restartSubagentEpoch(): Promise<void> {
+    const runtime = this.#subagents;
+    if (runtime === undefined) return;
+    const previous = this.#subagentHandle;
+    this.#subagentHandle = undefined;
+    if (previous !== undefined) {
+      try {
+        await previous.close();
+      } catch {
+        // Best-effort: the runtime itself audits `close_timeout`.
+      }
+    }
+    try {
+      this.#subagentHandle = runtime.openParent({ parentSessionID: this.id, deliver: () => {} });
+    } catch {
+      this.#subagentHandle = undefined;
+    }
+  }
+
+  /** Serializes the epoch restart; every clear/resume closes the previous epoch. */
+  #withEpochRestart<T>(body: () => T): Promise<T> {
+    const next = this.#subagentLifecycle.then(() => this.#restartSubagentEpoch());
+    this.#subagentLifecycle = next.then(() => undefined, () => undefined);
+    return next.then(body);
   }
 
   /** Auditor novo por evento: outro Auditor (runTask) avança o seq no mesmo arquivo. */
@@ -711,12 +766,19 @@ export class AgentSession {
     return this.#modelRef;
   }
 
-  /** Limpa o histórico preservando o system; acumulados da sessão continuam. */
-  clear(): void {
+  /**
+   * Limpa o histórico preservando o system; acumulados da sessão continuam.
+   * Task 9 (#773, spec §5): async and idempotent — closes the old parent
+   * subagent epoch (cancelling children, invalidating pending deliveries)
+   * and restarts it, without reconstructing the session.
+   */
+  async clear(): Promise<void> {
     if (this.#busy) throw new Error("turno em andamento");
-    this.#messages = [{ role: "system", content: this.#systemPrompt }];
-    this.#resumedFrom = undefined;
-    this.#lineage = [];
+    await this.#withEpochRestart(() => {
+      this.#messages = [{ role: "system", content: this.#systemPrompt }];
+      this.#resumedFrom = undefined;
+      this.#lineage = [];
+    });
   }
 
   /** Compacta o histórico: pede ao provider um sumário sem tools, substitui mensagens (mantém system). */
@@ -864,29 +926,40 @@ export class AgentSession {
     });
   }
 
-  /** Retoma uma sessão gravada: troca o system, mantém mensagens e acumulados. */
-  resume(snapshot: SessionSnapshot): void {
+  /**
+   * Retoma uma sessão gravada: troca o system, mantém mensagens e acumulados.
+   * Task 9 (#773, spec §5): async and idempotent — closes/restarts the parent
+   * subagent epoch (session replacement; existing child snapshots never migrate)
+   * and filters every `subagent` call/result in the loaded history to
+   * ID/generation/promptHash/delivery metadata before it enters the session.
+   */
+  async resume(snapshot: SessionSnapshot): Promise<void> {
     if (this.#busy) throw new Error("turno em andamento");
     if (this.#closed || this.#fatal) throw new Error("sessão de chat encerrada");
-    const lineage = [...new Set([...(snapshot.lineage ?? []), snapshot.id])].slice(-32);
-    const messages = this.#rehydrate(snapshot.messages.filter((message) => message.role !== "system"), lineage);
-    this.#lineage = lineage;
-    this.#messages = [
-      { role: "system", content: this.#systemPrompt },
-      ...messages,
-    ];
-    if (this.#registry.get(snapshot.model)?.status === "active") {
-      this.#modelRef = snapshot.model;
-      this.#modelExplicit = true;
-    }
-    this.#turns = snapshot.turns;
-    this.#steps = snapshot.rounds ?? 0;
-    this.#tokensIn = snapshot.tokensIn;
-    this.#tokensOut = snapshot.tokensOut;
-    this.#costKnown = snapshot.costUsd !== null;
-    this.#costUsd = snapshot.costUsd ?? 0;
-    this.#resumedFrom = { id: snapshot.id, startedAt: snapshot.startedAt };
-    this.#append("session.resumed", { turns: snapshot.turns, model: this.#modelRef });
+    await this.#withEpochRestart(() => {
+      const lineage = [...new Set([...(snapshot.lineage ?? []), snapshot.id])].slice(-32);
+      const messages = this.#rehydrate(
+        filterSubagentMessages(snapshot.messages.filter((message) => message.role !== "system")),
+        lineage,
+      );
+      this.#lineage = lineage;
+      this.#messages = [
+        { role: "system", content: this.#systemPrompt },
+        ...messages,
+      ];
+      if (this.#registry.get(snapshot.model)?.status === "active") {
+        this.#modelRef = snapshot.model;
+        this.#modelExplicit = true;
+      }
+      this.#turns = snapshot.turns;
+      this.#steps = snapshot.rounds ?? 0;
+      this.#tokensIn = snapshot.tokensIn;
+      this.#tokensOut = snapshot.tokensOut;
+      this.#costKnown = snapshot.costUsd !== null;
+      this.#costUsd = snapshot.costUsd ?? 0;
+      this.#resumedFrom = { id: snapshot.id, startedAt: snapshot.startedAt };
+      this.#append("session.resumed", { turns: snapshot.turns, model: this.#modelRef });
+    });
   }
 
   /** 4º parâmetro (`attachments`) é transitório: a TUI migra para `SendTurnOptions` no próximo PR. Com o 5º, ele é a fonte de verdade (dedupe, teto, aprovação, store e metas). */
@@ -973,6 +1046,8 @@ export class AgentSession {
           ...(this.#trustAsk === undefined ? {} : { trustAsk: this.#trustAsk }),
           ...(this.#allowCritical === undefined ? {} : { allowCritical: this.#allowCritical }),
           ...(this.#allowSensitive === undefined ? {} : { allowSensitive: this.#allowSensitive }),
+          // Task 9 (#773): the live parent epoch handle flows to the run; inert until Task 10.
+          ...(this.#subagentHandle === undefined ? {} : { subagents: this.#subagentHandle }),
         });
       } catch (error) {
         // Uso gasto antes da falha fica no ledger: contabiliza no acumulado da sessão
@@ -1028,7 +1103,9 @@ export class AgentSession {
       id: this.id,
       startedAt: this.startedAt,
       model: this.modelName(),
-      messages: this.#messages.map(withoutImages),
+      // Task 9 (#773, spec §5/§6): `subagent` calls/results are filtered to
+      // ID/generation/promptHash/delivery metadata before any persistence.
+      messages: filterSubagentMessages(this.#messages.map(withoutImages)),
       turns: this.#turns,
       rounds: this.#steps,
       preset: this.#config.preset === "control" ? "control" : "default",

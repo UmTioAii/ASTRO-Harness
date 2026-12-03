@@ -61,8 +61,8 @@ test("o modelo no footer passa pela redação (I-03, #663)", async () => {
     // The composer screen only needs the session contract; no turn runs here.
     async send() { throw new Error("não usado"); },
     compact: async () => "não usado",
-    clear() {},
-    resume() {},
+    clear: () => Promise.resolve(),
+    resume: () => Promise.resolve(),
     setModel: (ref: string) => ref,
   };
   const instance = render(<TuiApp session={session as never} cwd={mkdtempSync(join(tmpdir(), "astro-tui-footer-secret-"))} />);
