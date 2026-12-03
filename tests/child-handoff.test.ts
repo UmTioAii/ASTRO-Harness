@@ -352,7 +352,7 @@ describe("task.resume live handle (ADR-0036, #602)", () => {
       const reopened = JSON.stringify(childBodies[1]!.messages);
       expect([childBodies.length, reopened.includes("child-summary"), reopened.includes(instruction)]).toEqual([3, true, true]);
       // I-01/I-02: the resumed child keeps its own allowlist, so no grandchild.
-      expect(JSON.stringify(childBodies[2]!.messages)).toContain("permitida para o agent");
+      expect(JSON.stringify(childBodies[2]!.messages)).toContain("not allowed for the agent");
       expect(toolResult(h.bodies.at(-1)!)).toMatchObject({ level: "L2", source: "default", output: "child-continued" });
       expect(new Ledger(join(h.cwd, ".astro", "ledger.jsonl")).readHandoffs()).toHaveLength(0);
       expect(existsSync(join(h.cwd, ".astro", "sessions"))).toBe(false);
@@ -454,7 +454,7 @@ describe("task.resume live handle (ADR-0036, #602)", () => {
       const childBodies = h.bodies.filter((body) => body.messages[0]?.content === "child-agent");
       const prompt = JSON.stringify(childBodies[1]!.messages);
       expect([prompt.includes("recover"), prompt.includes("child build"), prompt.includes("implement")]).toEqual([true, true, false]);
-      expect(JSON.stringify(childBodies[2]!.messages)).toContain("permitida para o agent");
+      expect(JSON.stringify(childBodies[2]!.messages)).toContain("not allowed for the agent");
       expect(toolResult(h.bodies.at(-1)!)).toMatchObject({ level: "L3", source: "fallback", output: "child-recovered" });
     } finally { h.server.stop(true); }
   });

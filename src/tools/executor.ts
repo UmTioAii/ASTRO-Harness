@@ -45,7 +45,7 @@ const AUDIT_PATH_MAX_CHARS = 200;
 /** AbortError padrão para quando o signal do run não traz `reason`. */
 function abortError(reason: unknown): Error {
   if (reason instanceof Error) return reason;
-  return new DOMException("cancelado", "AbortError");
+  return new DOMException("cancelled", "AbortError");
 }
 
 /**
@@ -121,7 +121,7 @@ function manifestProblem(manifest: unknown): string | undefined {
     validateManifest(manifest);
     return undefined;
   } catch (error) {
-    return error instanceof Error ? error.message : "manifesto inválido";
+    return error instanceof Error ? error.message : "invalid manifest";
   }
 }
 
@@ -338,12 +338,12 @@ export class ToolExecutor {
         run: ctx.run,
         agent: ctx.agent,
         tipo: "tool.denied",
-        payload: { name: call.name, reason: "tool desconhecida" },
+        payload: { name: call.name, reason: "unknown tool" },
       });
-      return failure(`tool desconhecida: "${call.name}"`, "denied");
+      return failure(`unknown tool: "${call.name}"`, "denied");
     }
     if (!this.allowSet.has(call.name)) {
-      const reason = `tool "${call.name}" não permitida para o agent "${ctx.agent}"`;
+      const reason = `tool "${call.name}" not allowed for the agent "${ctx.agent}"`;
       this.auditRef.append({
         run: ctx.run,
         agent: ctx.agent,
@@ -354,7 +354,7 @@ export class ToolExecutor {
     }
     // Ceiling enforcement (I-02): tool no allow mas fora do teto do parent → negado
     if (!this.ceilingSet.has(call.name)) {
-      const reason = `tool "${call.name}" fora do teto de escopo do agent "${ctx.agent}"`;
+      const reason = `tool "${call.name}" outside the scope ceiling of the agent "${ctx.agent}"`;
       this.auditRef.append({
         run: ctx.run,
         agent: ctx.agent,
@@ -374,12 +374,12 @@ export class ToolExecutor {
         tipo: "tool.denied",
         payload: { name: call.name, reason: "invalid_manifest" },
       });
-      return { ...failure(`tool "${call.name}" recusada: ${problem}`, "denied"), code: "invalid_manifest" };
+      return { ...failure(`tool "${call.name}" refused: ${problem}`, "denied"), code: "invalid_manifest" };
     }
     // Perfil do agent (#58): a permissão mais restritiva entre I-01 e o perfil vence
     const required = requiredPermission(tool.manifest);
     if (!permissionAllows(this.agentPermission, required)) {
-      const reason = `tool "${call.name}" exige permissão "${required}" (agent "${ctx.agent}" tem "${this.agentPermission}")`;
+      const reason = `tool "${call.name}" requires permission "${required}" (agent "${ctx.agent}" has "${this.agentPermission}")`;
       this.auditRef.append({
         run: ctx.run,
         agent: ctx.agent,
@@ -393,7 +393,7 @@ export class ToolExecutor {
     try {
       input = JSON.parse(call.arguments);
     } catch {
-      return failure(`argumentos ilegíveis para a tool "${call.name}": JSON inválido`, "invalid");
+      return failure(`unreadable arguments for the tool "${call.name}": invalid JSON`, "invalid");
     }
 
     const gate: { notice?: string } = {};
@@ -426,14 +426,14 @@ export class ToolExecutor {
       ]);
 
       if (outcome === TIMEOUT) {
-        controller.abort(new DOMException(`timeout de ${tool.manifest.timeoutMs}ms`, "AbortError"));
+        controller.abort(new DOMException(`timeout of ${tool.manifest.timeoutMs}ms`, "AbortError"));
         return failure(
-          `timeout: a tool "${call.name}" excedeu ${tool.manifest.timeoutMs}ms`,
+          `timeout: the tool "${call.name}" exceeded ${tool.manifest.timeoutMs}ms`,
           "timeout",
         );
       }
       if (outcome === ABORTED) {
-        return failure(`cancelado: a tool "${call.name}" foi interrompida`, "failed");
+        return failure(`cancelled: the tool "${call.name}" was interrupted`, "failed");
       }
       const limited = this.limitOutput(ctx, call, outcome);
       // A degraded `always` must be visible to the user, not silently ignored.
@@ -442,7 +442,7 @@ export class ToolExecutor {
       // Pending do gate ou pausa por não-progresso sobe e para o run em ponto seguro (I-19), não vira tool error.
       if (error instanceof PermissionPendingError || error instanceof NoProgressError) throw error;
       const message = error instanceof Error ? error.message : String(error);
-      return failure(`erro na tool "${call.name}": ${message}`, failureCodeOf(error));
+      return failure(`error in the tool "${call.name}": ${message}`, failureCodeOf(error));
     } finally {
       if (timer !== undefined) clearTimeout(timer);
       ctx.signal?.removeEventListener("abort", onAbort);
@@ -629,15 +629,15 @@ export class ToolExecutor {
             run: ctx.run,
             agent: ctx.agent,
             tipo: "tool.denied",
-            payload: { name: call.name, reason: "aprovação expirada" },
+            payload: { name: call.name, reason: "expired approval" },
           });
           return failure(
-            `aprovação expirada: a tool "${call.name}" não foi aprovada em ${this.approvalWaitTimeoutMs}ms (permissions.approvalTimeoutMs)`,
+            `expired approval: the tool "${call.name}" was not approved within ${this.approvalWaitTimeoutMs}ms (permissions.approvalTimeoutMs)`,
             "timeout",
           );
         }
         if (outcome === ABORTED) {
-          return failure(`cancelado: a tool "${call.name}" foi interrompida`, "failed");
+          return failure(`cancelled: the tool "${call.name}" was interrupted`, "failed");
         }
         // Fail-closed: sem aprovador, `ask` vira deny (#262). `reject` also
         // cancels every pending approval of the session (#599).
@@ -720,7 +720,7 @@ export class ToolExecutor {
     }
     if (effective !== "deny") return undefined;
 
-    const reason = `permissão negada para a tool "${call.name}" (modo ${this.mode}, ação ${action})`;
+    const reason = `permission denied for the tool "${call.name}" (mode ${this.mode}, action ${action})`;
     this.auditRef.append({
       run: ctx.run,
       agent: ctx.agent,
@@ -798,7 +798,7 @@ export class ToolExecutor {
             tipo: "tool.denied",
             payload: { name: call.name, reason: error.code, entry: error.entry },
           });
-          return { ...failure(`entrada de allowlist inválida (${error.code}): ${error.entry}`, "denied"), code: error.code };
+          return { ...failure(`invalid allowlist entry (${error.code}): ${error.entry}`, "denied"), code: error.code };
         }
         // fail-closed: caminho que não classifica não é liberado (ADR-0027)
         this.auditRef.append({
@@ -808,7 +808,7 @@ export class ToolExecutor {
           payload: { name: call.name, reason: PATH_HARD_BLOCKED },
         });
         const display = denyDisplayPath(ctx.cwd, candidate);
-        const blocked = new PathHardBlockedError(display, `caminho não classificável; negado por fail-closed (${PATH_HARD_BLOCKED}): ${display}`);
+        const blocked = new PathHardBlockedError(display, `unclassifiable path; denied fail-closed (${PATH_HARD_BLOCKED}): ${display}`);
         return { ...failure(blocked.message, "denied"), code: blocked.code };
       }
       if (pathClass === "hard-block") {
