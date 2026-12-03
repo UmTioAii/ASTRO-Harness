@@ -156,7 +156,7 @@ function collect(root: string, start: string, matcher: Bun.Glob, includeIgnored:
   return files;
 }
 
-/** First segment excluded by pattern in the relative path, if any (opt-in via `includeIgnored`). */
+/** First segment excluded by default in the relative path, if any (opt-in via `includeIgnored`). */
 function skippedSegment(relativePath: string): string | undefined {
   return relativePath.split("/").find((segment) => SKIP_DIRS.has(segment));
 }
@@ -235,7 +235,7 @@ export const globTool: Tool = {
       if (!includeIgnored) {
         const skipped = skippedSegment(relativePosix(ctx.cwd, root)) ?? skippedSegment(relativePosix(root, start));
         if (skipped !== undefined) {
-          return failure(`directory excluded by pattern: ${skipped}; use includeIgnored: true`);
+          return failure(`directory excluded by default: ${skipped}; use includeIgnored: true`);
         }
       }
       // A literal prefix can cross a link out of the cwd
