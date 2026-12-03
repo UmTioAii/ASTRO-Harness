@@ -38,6 +38,8 @@ export interface ParentInbox {
   rearm(qualifyWakeFailures?: boolean): OutcomeRecord[];
   get(sessionID: string, generation?: number): OutcomeRecord | undefined;
   ready(): OutcomeRecord[];
+  /** Task 9 (#773): settled records not yet delivered (spec §5 handoff guard). */
+  undelivered(): OutcomeRecord[];
   wait(sessionID: string, generation?: number, signal?: AbortSignal, timeoutMs?: number): Promise<SubagentResult>;
 }
 
@@ -220,6 +222,12 @@ class Inbox implements ParentInbox {
 
   ready(): OutcomeRecord[] {
     return [...this.#ready];
+  }
+
+  undelivered(): OutcomeRecord[] {
+    return [...this.#entries.values()]
+      .filter((entry) => entry.settled && entry.record.state !== "delivered")
+      .map((entry) => entry.record);
   }
 
   async wait(sessionID: string, generation?: number, signal?: AbortSignal, timeoutMs?: number): Promise<SubagentResult> {

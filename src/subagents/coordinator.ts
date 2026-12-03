@@ -425,6 +425,22 @@ export class ChildCoordinator {
     return this.#active(state);
   }
 
+  /**
+   * Task 9 (#773, spec §5): handoff blockers of the current generation. A
+   * non-settled or `paused` generation keeps `childrenActive`; a `paused`
+   * generation without a retained checkpoint also reports `checkpointMissing`
+   * (paused checkpoints are process-local and never transfer).
+   */
+  handoffBlockers(): { childrenActive: boolean; checkpointMissing: boolean } {
+    const current = this.#current;
+    if (current === undefined || this.#closed) return { childrenActive: false, checkpointMissing: false };
+    if (!current.settled) return { childrenActive: true, checkpointMissing: false };
+    if (current.result?.status === "paused") {
+      return { childrenActive: true, checkpointMissing: this.#resume === undefined };
+    }
+    return { childrenActive: false, checkpointMissing: false };
+  }
+
   #requestCancel(state: GenerationState, context: SubagentCallContext | undefined): void {
     if (state.settled || (state.status !== "running" && state.status !== "waiting")) return;
     state.status = "cancelling";
