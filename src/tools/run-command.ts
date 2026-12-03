@@ -54,11 +54,11 @@ function failure(message: string): ToolResult {
 
 function commandInput(input: unknown): string {
   if (typeof input !== "object" || input === null) {
-    throw new ToolError("entrada inválida: esperado objeto com { command }");
+    throw new ToolError("invalid input: expected an object with { command }");
   }
   const command = (input as { command?: unknown }).command;
   if (typeof command !== "string" || command.trim().length === 0) {
-    throw new ToolError("entrada inválida: \"command\" deve ser uma string não vazia");
+    throw new ToolError("invalid input: \"command\" must be a non-empty string");
   }
   return command;
 }
@@ -237,13 +237,13 @@ export function resolveSandboxSetting(configured: boolean | "auto" | "docker" | 
 
 /** Aviso de boot/banner (ADR-0027): `sandbox:false` desliga o shell, sem afetar file tools. */
 export const SANDBOX_DISABLED_WARNING =
-  "run_command desligado (sandbox:false): shell não executa; file tools mantêm hard-block e redação";
+  "run_command disabled (sandbox:false): the shell does not run; file tools keep the hard-block and redaction";
 
 /** Erro tipado da recusa de shell sem sandbox (ADR-0027): não ecoa o comando (I-03). */
 export class SandboxRequiredForShellError extends Error {
   readonly code = "sandbox_required_for_shell";
   constructor(readonly mode = "sandbox:false", readonly tool = "run_command") {
-    super(`sandbox_required_for_shell: ${tool} não executa no host (modo ${mode}); ative tools.run_command.sandbox com Docker`);
+    super(`sandbox_required_for_shell: ${tool} does not run on the host (mode ${mode}); enable tools.run_command.sandbox with Docker`);
     this.name = "SandboxRequiredForShellError";
   }
 }
@@ -280,13 +280,13 @@ function classifyForMask(classify: PathClassifier, realPath: string): boolean {
   }
 }
 
-/** `stat` do alvo; fail-closed: erro que não seja "não existe" vira máscara de diretório. */
+/** `stat` of the target; fail-closed: any error other than "does not exist" becomes a directory mask. */
 function maskTargetOf(path: string): MaskTarget | null {
   try {
     return { target: path, isDirectory: statSync(path).isDirectory() };
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR") return null; // não existe: nada a encobrir
+    if (code === "ENOENT" || code === "ENOTDIR") return null; // does not exist: nothing to mask
     return { target: path, isDirectory: true };
   }
 }
@@ -326,12 +326,12 @@ function collectMaskTargets(ctx: DockerSandboxContext, env: NodeJS.ProcessEnv): 
     try {
       names = readdirSync(dir, { withFileTypes: true });
     } catch {
-      throw new ToolError("sandbox: falha ao varrer o diretório de trabalho para máscaras de hard-block");
+      throw new ToolError("sandbox: failed to scan the working directory for hard-block masks");
     }
     for (const entry of names) {
       entries += 1;
       if (entries > MASK_MAX_ENTRIES) {
-        throw new ToolError(`sandbox: varredura de máscaras excedeu o teto de ${MASK_MAX_ENTRIES} entradas`);
+        throw new ToolError(`sandbox: mask scan exceeded the ceiling of ${MASK_MAX_ENTRIES} entries`);
       }
       const full = join(dir, entry.name);
       if (entry.isSymbolicLink() || isCandidate(full)) {
@@ -550,15 +550,15 @@ async function runDockerProcess(
   const { exit, output } = await runDockerOutcome(containerName, argv, ctx, timeoutMs);
 
   if (exit.kind === "cancelled") {
-    return { output: "comando cancelado no sandbox", isError: true };
+    return { output: "command cancelled in the sandbox", isError: true };
   }
 
   if (exit.kind === "timeout") {
-    const note = `timeout de ${timeoutMs}ms excedido no sandbox; container interrompido`;
+    const note = `timeout of ${timeoutMs}ms exceeded in the sandbox; container interrupted`;
     return { output: redactThenTruncate(output.length > 0 ? `${output}\n${note}` : note), isError: true };
   }
   if (exit.code !== 0) {
-    const note = `comando terminou com código ${exit.code} (sandbox docker)`;
+    const note = `command finished with code ${exit.code} (docker sandbox)`;
     return { output: redactThenTruncate(output.length > 0 ? `${output}\n${note}` : note), isError: true };
   }
   return { output: redactThenTruncate(output) };
@@ -718,7 +718,7 @@ async function runOnHost(
   const executorMode = ctx.executor?.permissionMode;
   if (ctx.executor === undefined || executorMode === undefined) {
     return failureCode(
-      "host_shell_requires_gate: shell no host só executa via ToolExecutor com modo de permissão resolvido",
+      "host_shell_requires_gate: a host shell only runs via ToolExecutor with a resolved permission mode",
       "host_shell_requires_gate",
     );
   }
@@ -735,13 +735,13 @@ async function runOnHost(
   const argv = hostShellArgv(selection.shell, command);
   const outcome = await runArgv(argv, ctx, timeoutMs);
 
-  if (outcome.cancelled) return { output: "comando cancelado no shell do host", isError: true };
+  if (outcome.cancelled) return { output: "command cancelled in the host shell", isError: true };
   if (outcome.timedOut) {
-    const note = `timeout de ${timeoutMs}ms excedido no shell do host; processo interrompido`;
+    const note = `timeout of ${timeoutMs}ms exceeded in the host shell; process interrupted`;
     return { output: redactThenTruncate(outcome.output.length > 0 ? `${outcome.output}\n${note}` : note), isError: true };
   }
   if (outcome.code !== 0) {
-    const note = `comando terminou com código ${outcome.code} (shell do host: ${selection.shell})`;
+    const note = `command finished with code ${outcome.code} (host shell: ${selection.shell})`;
     return { output: redactThenTruncate(outcome.output.length > 0 ? `${outcome.output}\n${note}` : note), isError: true };
   }
   return { output: redactThenTruncate(outcome.output) };
@@ -851,7 +851,7 @@ function runCommandPolicyHint(input: unknown, ctx: ToolContext): ToolPermissionH
       return {
         decision: "deny",
         code: error.code,
-        message: `entrada de allowlist inválida (${error.code}): ${error.entry}`,
+        message: `invalid allowlist entry (${error.code}): ${error.entry}`,
       };
     }
     // Fail-closed: a classifier error never lets the command run unreviewed.
@@ -945,16 +945,16 @@ export const runCommandTool: Tool = {
   manifest: {
     name: "run_command",
     description:
-      "Executa um comando de shell no diretório de trabalho e devolve a saída. " +
-      "Por padrão roda no host com aprovação por comando; tools.run_command.sandbox: true " +
-      "força o container Docker (recomendado para repositório não confiável). " +
-      "Com sandbox:false recusa (sandbox_required_for_shell).",
+      "Runs a shell command in the working directory and returns the output. " +
+      "By default it runs on the host with per-command approval; tools.run_command.sandbox: true " +
+      "forces the Docker container (recommended for an untrusted repository). " +
+      "With sandbox:false it refuses (sandbox_required_for_shell).",
     parameters: {
       type: "object",
       properties: {
         command: {
           type: "string",
-          description: "Comando a executar no shell do sistema.",
+          description: "Command to run in the system shell.",
         },
       },
       required: ["command"],
@@ -1057,7 +1057,7 @@ export const runCommandTool: Tool = {
     const docker = await detectDockerAvailable();
     if (!docker) {
       return failureCode(
-        "sandbox_required_for_shell: sandbox ativo (tools.run_command.sandbox) mas Docker não está disponível; instale e inicie o Docker",
+        "sandbox_required_for_shell: sandbox active (tools.run_command.sandbox) but Docker is not available; install and start Docker",
         "sandbox_required_for_shell",
       );
     }
@@ -1065,7 +1065,7 @@ export const runCommandTool: Tool = {
       return await runInDocker(command, ctx, runCommandTool.manifest.timeoutMs);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      return failure(`erro no sandbox docker: ${message}`);
+      return failure(`error in the docker sandbox: ${message}`);
     }
   },
 };
@@ -1197,24 +1197,24 @@ export interface RunTestsDeps {
  */
 function testsFilter(input: unknown): string | undefined {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
-    throw new ToolError("entrada inválida: esperado objeto com { filter? }");
+    throw new ToolError("invalid input: expected an object with { filter? }");
   }
   const raw = input as Record<string, unknown>;
   if (Object.keys(raw).some((key) => key !== "filter")) {
-    throw new ToolError('entrada inválida: campo desconhecido (o comando vem de "run.tests.command", nunca do modelo)');
+    throw new ToolError('invalid input: unknown field (the command comes from "run.tests.command", never from the model)');
   }
   if (raw.filter === undefined) return undefined;
-  if (typeof raw.filter !== "string") throw new ToolError('entrada inválida: "filter" deve ser uma string');
+  if (typeof raw.filter !== "string") throw new ToolError('invalid input: "filter" must be a string');
   if (/[\u0000-\u001f\u007f]/.test(raw.filter)) {
-    throw new ToolError('entrada inválida: "filter" contém caractere de controle');
+    throw new ToolError('invalid input: "filter" contains a control character');
   }
   const filter = raw.filter.trim();
-  if (filter.length === 0) throw new ToolError('entrada inválida: "filter" não pode ser vazio');
+  if (filter.length === 0) throw new ToolError('invalid input: "filter" cannot be empty');
   if (filter.startsWith("-")) {
-    throw new ToolError('entrada inválida: "filter" não pode começar com "-" (flag não vem do modelo)');
+    throw new ToolError('invalid input: "filter" cannot start with "-" (no flag comes from the model)');
   }
   if (filter.length > MAX_TEST_FILTER_LENGTH) {
-    throw new ToolError(`entrada inválida: "filter" excede ${MAX_TEST_FILTER_LENGTH} caracteres`);
+    throw new ToolError(`invalid input: "filter" exceeds ${MAX_TEST_FILTER_LENGTH} characters`);
   }
   return filter;
 }
@@ -1314,9 +1314,9 @@ export function createRunTestsTool(deps: RunTestsDeps): Tool {
     manifest: {
       name: "run_tests",
       description:
-        "Executa o comando de teste do projeto (run.tests.command, argv) no mesmo caminho do run_command " +
-        "(host com aprovação por comando por padrão, Docker só com sandbox:true/\"docker\"), " +
-        "sem shell: `filter` vira um único argumento extra. Sem run.tests.command devolve tests_not_configured.",
+        "Runs the project's test command (run.tests.command, argv) on the same path as run_command " +
+        "(host with per-command approval by default, Docker only with sandbox:true/\"docker\"), " +
+        "no shell: `filter` becomes a single extra argument. Without run.tests.command it returns tests_not_configured.",
       parameters: {
         type: "object",
         properties: {
@@ -1324,7 +1324,7 @@ export function createRunTestsTool(deps: RunTestsDeps): Tool {
             type: "string",
             maxLength: MAX_TEST_FILTER_LENGTH,
             description:
-              'Pattern passado como um único argumento ao comando (ex.: caminho de um teste). Sem caractere de controle e não pode começar com "-".',
+              'Pattern passed as a single argument to the command (e.g. a test path). No control character and cannot start with "-".',
           },
         },
         additionalProperties: false,
@@ -1371,8 +1371,8 @@ export function createRunTestsTool(deps: RunTestsDeps): Tool {
       if (command.length === 0) {
         return {
           output:
-            `run_tests: comando de teste do projeto não configurado (${TESTS_NOT_CONFIGURED}); ` +
-            'defina "run.tests.command" no astro.config.json como argv, ex.: "run": { "tests": { "command": ["bun", "test"] } }',
+            `run_tests: the project's test command is not configured (${TESTS_NOT_CONFIGURED}); ` +
+            'set "run.tests.command" in astro.config.json as argv, e.g. "run": { "tests": { "command": ["bun", "test"] } }',
           isError: true,
           code: TESTS_NOT_CONFIGURED,
         };
@@ -1395,7 +1395,7 @@ export function createRunTestsTool(deps: RunTestsDeps): Tool {
         const executorMode = ctx.executor?.permissionMode;
         if (ctx.executor === undefined || executorMode === undefined) {
           return failureCode(
-            "host_shell_requires_gate: run_tests no host só executa via ToolExecutor com modo de permissão resolvido",
+            "host_shell_requires_gate: run_tests on the host only runs via ToolExecutor with a resolved permission mode",
             "host_shell_requires_gate",
           );
         }
@@ -1419,7 +1419,7 @@ export function createRunTestsTool(deps: RunTestsDeps): Tool {
 
       if (!(await detectDockerAvailable())) {
         return failureCode(
-          "sandbox_required_for_shell: run_tests com sandbox ativo precisa de Docker; instale e inicie o Docker",
+          "sandbox_required_for_shell: run_tests with sandbox active needs Docker; install and start Docker",
           "sandbox_required_for_shell",
         );
       }
@@ -1432,7 +1432,7 @@ export function createRunTestsTool(deps: RunTestsDeps): Tool {
         outcome = await runDockerOutcome(containerName, docker, ctx, timeoutMs);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        return failure(`erro no sandbox docker: ${message}`);
+        return failure(`error in the docker sandbox: ${message}`);
       } finally {
         if (docker !== undefined) releaseDockerArgv(docker);
       }

@@ -1,10 +1,10 @@
 /**
- * Shell do host (#474, #599): vocabulário fechado, detecção dos shells presentes
- * e argv para executar o comando do modelo. É o caminho default do `run_command`
- * desde #599; o caminho Docker do ADR-0027 não usa este módulo.
+ * Host shell (#474, #599): closed vocabulary, detection of the shells present
+ * and argv to run the model's command. It is the default path of `run_command`
+ * since #599; the Docker path of ADR-0027 does not use this module.
  */
 
-/** Shells que o `/shell` lista; fora daqui não é aceito na config (#474). */
+/** Shells that `/shell` lists; outside these the config does not accept an entry (#474). */
 export const HOST_SHELLS = ["pwsh", "powershell", "cmd", "bash", "zsh", "sh"] as const;
 
 export type HostShell = (typeof HOST_SHELLS)[number];
@@ -13,13 +13,13 @@ export function isHostShell(value: unknown): value is HostShell {
   return typeof value === "string" && (HOST_SHELLS as readonly string[]).includes(value);
 }
 
-/** Ordem de preferência por plataforma quando `shell.default` não está definido. */
+/** Preference order per platform when `shell.default` is not set. */
 const WINDOWS_ORDER: readonly HostShell[] = ["pwsh", "powershell", "cmd"];
 const POSIX_ORDER: readonly HostShell[] = ["bash", "zsh", "sh"];
 
 /**
- * Shells presentes na máquina, na ordem canônica de `HOST_SHELLS`. `which` é
- * injetável para teste; o default é `Bun.which` (sem dependência nova).
+ * Shells present on the machine, in the canonical order of `HOST_SHELLS`. `which` is
+ * injectable for testing; the default is `Bun.which` (no new dependency).
  */
 export function detectHostShells(
   which: (name: string) => string | null = (name) => Bun.which(name),
@@ -28,7 +28,7 @@ export function detectHostShells(
     try {
       return which(shell) !== null;
     } catch {
-      return false; // fail-closed: falha ao procurar = ausente
+      return false; // fail-closed: failing to look it up = absent
     }
   });
 }
@@ -38,9 +38,9 @@ export type HostShellSelection =
   | { kind: "error"; code: "shell_not_available" | "shell_none_available"; message: string };
 
 /**
- * Escolhe o shell do host: `preferred` (config) só vale se estiver presente;
- * ausente na máquina = erro (nunca troca de shell em silêncio). Sem preferência,
- * usa a ordem da plataforma entre os presentes.
+ * Chooses the host shell: `preferred` (config) only counts if present;
+ * absent on the machine = an error (it never swaps shells silently). Without a preference,
+ * it uses the platform's order among the present ones.
  */
 export function selectHostShell(
   available: readonly HostShell[],
@@ -53,17 +53,17 @@ export function selectHostShell(
     return {
       kind: "error",
       code: "shell_not_available",
-      message: `shell_not_available: shell.default "${preferred}" não está disponível nesta máquina`,
+      message: `shell_not_available: shell.default "${preferred}" is not available on this machine`,
     };
   }
   const order = platform === "win32" ? WINDOWS_ORDER : POSIX_ORDER;
   const found = order.find((shell) => present.has(shell));
   return found === undefined
-    ? { kind: "error", code: "shell_none_available", message: "shell_none_available: nenhum shell suportado encontrado no PATH" }
+    ? { kind: "error", code: "shell_none_available", message: "shell_none_available: no supported shell found on the PATH" }
     : { kind: "shell", shell: found };
 }
 
-/** Argv do shell do host: o comando do modelo é UM argumento, nunca interpolado pelo harness. */
+/** Host shell argv: the model's command is ONE argument, never interpolated by the harness. */
 export function hostShellArgv(shell: HostShell, command: string): string[] {
   switch (shell) {
     case "pwsh":

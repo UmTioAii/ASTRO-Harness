@@ -69,7 +69,7 @@ describe("isolamento de tools por agent (F3-5)", () => {
     expect(denied).toBeDefined();
     expect(denied!.agent).toBe("planner");
     expect(denied!.payload.name).toBe("run_command");
-    expect(denied!.payload.reason).toContain("não permitida");
+    expect(denied!.payload.reason).toContain("not allowed");
   });
 
   test("coder com run_command na allowlist → executa ok", async () => {
@@ -95,7 +95,7 @@ describe("isolamento de tools por agent (F3-5)", () => {
     expect(events.find((e) => e.tipo === "tool.denied")).toBeUndefined();
   });
 
-  test("tool desconhecida também gera tool.denied", async () => {
+  test("an unknown tool also generates tool.denied", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-iso-"));
     const audit = new Auditor(join(cwd, "audit.jsonl"));
 
@@ -111,12 +111,12 @@ describe("isolamento de tools por agent (F3-5)", () => {
     );
 
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("desconhecida");
+    expect(result.output).toContain("unknown tool");
 
     const events = audit.readAll();
     const denied = events.find((e) => e.tipo === "tool.denied");
     expect(denied).toBeDefined();
-    expect(denied!.payload.reason).toContain("desconhecida");
+    expect(denied!.payload.reason).toContain("unknown tool");
   });
 
   test("planner tenta run_command → erro; coder usa run_command → ok (cenário multi-agent)", async () => {
@@ -190,7 +190,7 @@ describe("regressão do tool guard: registro dinâmico e escopo de subagent (S-0
     );
 
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("desconhecida");
+    expect(result.output).toContain("unknown tool");
 
     // Auditoria loga tool.denied
     const events = audit.readAll();
@@ -198,7 +198,7 @@ describe("regressão do tool guard: registro dinâmico e escopo de subagent (S-0
     expect(denied).toBeDefined();
     expect(denied!.agent).toBe("planner");
     expect(denied!.payload.name).toBe("dynamic_tool");
-    expect(denied!.payload.reason).toContain("desconhecida");
+    expect(denied!.payload.reason).toContain("unknown tool");
   });
 
   test("(b) tool registrada no executor do subagent fica dentro do allowlist do subagent", async () => {
@@ -233,7 +233,7 @@ describe("regressão do tool guard: registro dinâmico e escopo de subagent (S-0
       call("parent_only", {}),
     );
     expect(parentToolResult.isError).toBe(true);
-    expect(parentToolResult.output).toContain("não permitida");
+    expect(parentToolResult.output).toContain("not allowed");
 
     // Verifica auditoria: tool.denied para parent_only no subagent
     const events = audit.readAll();
@@ -274,7 +274,7 @@ describe("regressão do tool guard: registro dinâmico e escopo de subagent (S-0
     );
 
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("fora do teto de escopo");
+    expect(result.output).toContain("outside the scope ceiling");
 
     // Auditoria
     const events = audit.readAll();
@@ -306,7 +306,7 @@ describe("regressão do tool guard: registro dinâmico e escopo de subagent (S-0
     );
 
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("desconhecida");
+    expect(result.output).toContain("unknown tool");
 
     // Auditoria
     const events = audit.readAll();

@@ -115,7 +115,7 @@ describe("!cmd da TUI (T2, #63)", () => {
     setTimeout(() => controller.abort(), 50);
     const result = await shell.run(slowCommand, controller.signal);
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("cancelado");
+    expect(result.output).toContain("cancelled");
     expect(Date.now() - started).toBeLessThan(4000);
   });
 });
@@ -159,7 +159,7 @@ describe("!cmd segue o modo de permissão resolvido, por comando (#557)", () => 
     const denied = await shell.run("echo astro-deny-557");
     expect(seen).toEqual(["run_command:shell:ask"]);
     expect(denied.isError).toBe(true);
-    expect(denied.output).toContain("permissão negada");
+    expect(denied.output).toContain("permission denied");
     // Aprovando, o mesmo comando executa:
     const shellOk = createShellRunner({ configPath, cwd, env: process.env, approveTool: () => true });
     const ok = await shellOk.run("echo astro-ask-557");
@@ -240,7 +240,7 @@ test("abortar mata o processo filho, não só o shell", async () => {
     expect(processAlive(pid)).toBe(true);
     controller.abort();
     const result = await pending;
-    expect(result.output).toContain("cancelado");
+    expect(result.output).toContain("cancelled");
     // The tree kill goes through `taskkill /T` on Windows: the child can outlive
     // the shell by a few hundred ms, so a fixed window races the runner. Poll
     // until the child is gone instead of assuming a deadline. `processAlive`
