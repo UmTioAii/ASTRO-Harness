@@ -6,33 +6,33 @@ import { ToolError, type Tool, type ToolResult } from "./types";
 
 function writeInput(input: unknown): { path: string; content: string } {
   if (typeof input !== "object" || input === null) {
-    throw new ToolError("entrada inválida: esperado objeto com { path, content }");
+    throw new ToolError("invalid input: expected an object with { path, content }");
   }
   const { path, content } = input as { path?: unknown; content?: unknown };
   if (typeof path !== "string" || path.length === 0) {
-    throw new ToolError("entrada inválida: \"path\" deve ser uma string não vazia");
+    throw new ToolError("invalid input: \"path\" must be a non-empty string");
   }
   if (typeof content !== "string") {
-    throw new ToolError("entrada inválida: \"content\" deve ser uma string");
+    throw new ToolError("invalid input: \"content\" must be a string");
   }
   return { path, content };
 }
 
-/** Escreve um arquivo de texto confinado ao diretório de trabalho. */
+/** Writes a text file confined to the working directory. */
 export const writeFileTool: Tool = {
   manifest: {
     name: "write_file",
-    description: "Escreve um arquivo de texto no diretório de trabalho, criando diretórios se preciso.",
+    description: "Writes a text file in the working directory, creating directories if needed.",
     parameters: {
       type: "object",
       properties: {
         path: {
           type: "string",
-          description: "Caminho do arquivo, relativo ao diretório de trabalho.",
+          description: "File path, relative to the working directory.",
         },
         content: {
           type: "string",
-          description: "Conteúdo completo a escrever no arquivo.",
+          description: "Full content to write into the file.",
         },
       },
       required: ["path", "content"],
@@ -64,10 +64,10 @@ export const writeFileTool: Tool = {
     try {
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, content, "utf8");
-      return { output: `arquivo escrito: ${path}` };
+      return { output: `file written: ${path}` };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      return failureResult(`erro ao escrever arquivo: ${message}`, "failed");
+      return failureResult(`error writing the file: ${message}`, "failed");
     }
   },
 };

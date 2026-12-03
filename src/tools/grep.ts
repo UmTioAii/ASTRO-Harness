@@ -26,17 +26,17 @@ interface GrepMatch {
 
 function parseInput(input: unknown): GrepInput {
   if (typeof input !== "object" || input === null) {
-    throw new ToolError("entrada inválida: esperado objeto com { pattern }");
+    throw new ToolError("invalid input: expected an object with { pattern }");
   }
   const raw = input as { pattern?: unknown; path?: unknown; flags?: unknown; page?: unknown };
   if (typeof raw.pattern !== "string" || raw.pattern.length === 0) {
-    throw new ToolError('"pattern" deve ser uma string não vazia');
+    throw new ToolError('"pattern" must be a non-empty string');
   }
   if (
     raw.page !== undefined &&
     (typeof raw.page !== "number" || !Number.isInteger(raw.page) || raw.page < 1)
   ) {
-    throw new ToolError('"page" deve ser um inteiro >= 1');
+    throw new ToolError('"page" must be an integer >= 1');
   }
   return {
     pattern: raw.pattern,
@@ -52,11 +52,11 @@ function compileRegex(pattern: string, flags: string): RegExp {
     return new RegExp(pattern, reFlags);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    throw new ToolError(`regex inválida: ${detail}`);
+    throw new ToolError(`invalid regex: ${detail}`);
   }
 }
 
-/** Percorre diretórios dentro de `root`, ignorando SKIP_DIRS; callback devolve false para parar. */
+/** Walks directories inside `root`, ignoring SKIP_DIRS; the callback returns false to stop. */
 function walk(root: string, visit: (absPath: string) => boolean): void {
   const stack: string[] = [root];
   while (stack.length > 0) {
@@ -65,7 +65,7 @@ function walk(root: string, visit: (absPath: string) => boolean): void {
     try {
       entries = readdirSync(dir, { withFileTypes: true });
     } catch {
-      continue; // diretório ilegível: pula
+      continue; // unreadable directory: skip
     }
     for (const entry of entries) {
       const absPath = join(dir, entry.name);
@@ -78,30 +78,30 @@ function walk(root: string, visit: (absPath: string) => boolean): void {
   }
 }
 
-/** Busca por regex em arquivos do workspace, confinada ao cwd. */
+/** Searches for a regex in the workspace files, confined to the cwd. */
 export const grepTool: Tool = {
   manifest: {
     name: "grep",
-    description: "Busca por regex nos arquivos do diretório de trabalho. Retorna {results, total, page, hasMore} com 100 resultados por página.",
+    description: "Searches by regex in the working directory files. Returns {results, total, page, hasMore} with 100 results per page.",
     parameters: {
       type: "object",
       properties: {
         pattern: {
           type: "string",
-          description: "Regex a buscar (formato JavaScript RegExp).",
+          description: "Regex to search (JavaScript RegExp format).",
         },
         path: {
           type: "string",
-          description: "Subdiretório relativo ao cwd onde buscar (default: \".\").",
+          description: "Subdirectory relative to the cwd to search (default: \".\").",
         },
         flags: {
           type: "string",
-          description: "Flags da regex (default: \"-i\" para case-insensitive).",
+          description: "Regex flags (default: \"-i\" for case-insensitive).",
         },
         page: {
           type: "integer",
           minimum: 1,
-          description: "Página de resultados (100 por página); default 1.",
+          description: "Results page (100 per page); default 1.",
         },
       },
       required: ["pattern"],
@@ -124,8 +124,8 @@ export const grepTool: Tool = {
       const from = (pageNumber - 1) * PAGE_SIZE;
       const to = from + PAGE_SIZE;
       const results: GrepMatch[] = [];
-      // `total` exige varrer tudo; só a página pedida fica em memória. O
-      // timeout do manifesto continua sendo o teto de custo da busca.
+      // `total` requires scanning everything; only the requested page stays in memory. The
+      // manifest timeout remains the cost ceiling of the search.
       let total = 0;
 
       walk(root, (absPath) => {
@@ -133,13 +133,13 @@ export const grepTool: Tool = {
         try {
           content = readFileSync(absPath, "utf8");
         } catch {
-          return true; // arquivo ilegível: pula
+          return true; // unreadable file: skip
         }
         const lines = content.split(/\r?\n/);
         for (let i = 0; i < lines.length; i++) {
           if (!regex.test(lines[i]!)) continue;
           if (total >= from && total < to) {
-            // ADR-0027: redige na origem, antes de montar o resultado (I-03).
+            // ADR-0027: redact at the source, before assembling the result (I-03).
             results.push({ file: absPath, line: i + 1, match: redactSecrets(lines[i]!) });
           }
           total++;
@@ -158,7 +158,7 @@ export const grepTool: Tool = {
     } catch (error) {
       if (error instanceof ToolError) return failure(error.message);
       const message = error instanceof Error ? error.message : String(error);
-      return failure(`erro no grep: ${message}`);
+      return failure(`error in grep: ${message}`);
     }
   },
 };

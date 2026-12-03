@@ -3,17 +3,17 @@ import type { Tool, ToolManifest, ToolResult } from "./types";
 
 export const listModelCandidatesManifest: ToolManifest = {
   name: "list_model_candidates",
-  description: "Lista modelos ranqueados da pool para um papel (need) e capacidades exigidas (requires).",
+  description: "Lists ranked models from the pool for a role (need) and required capabilities (requires).",
   parameters: {
     type: "object",
     properties: {
-      need: { type: "string", description: "Tag de papel (planning, analysis, writing-text, writing-code, review, testing)" },
+      need: { type: "string", description: "Role tag (planning, analysis, writing-text, writing-code, review, testing)" },
       requires: {
         type: "array",
         items: { type: "string" },
-        description: "Tags de capacidade exigidas (tools, reasoning, long-context, vision, fast)",
+        description: "Required capability tags (tools, reasoning, long-context, vision, fast)",
       },
-      estimatedInputTokens: { type: "integer", minimum: 0, description: "Entrada estimada para o filtro de contexto" },
+      estimatedInputTokens: { type: "integer", minimum: 0, description: "Estimated input for the context filter" },
     },
     required: ["need"],
     additionalProperties: false,
@@ -27,7 +27,7 @@ export const listModelCandidatesManifest: ToolManifest = {
   sideEffects: "none",
 };
 
-/** Tool de listagem; as deps são resolvidas no run (config/ledger/registry). */
+/** Listing tool; the deps are resolved in the run (config/ledger/registry). */
 export function createListModelCandidatesTool(deps: () => CandidateDeps): Tool {
   return {
     manifest: listModelCandidatesManifest,
@@ -35,18 +35,18 @@ export function createListModelCandidatesTool(deps: () => CandidateDeps): Tool {
       const raw = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
 
       if (typeof raw.need !== "string" || raw.need.trim().length === 0) {
-        throw new ModelChoiceError("invalid_need", "campo 'need' (string) é obrigatório");
+        throw new ModelChoiceError("invalid_need", "the 'need' field (string) is mandatory");
       }
       const requires = raw.requires;
       if (requires !== undefined && (!Array.isArray(requires) || requires.some((tag) => typeof tag !== "string"))) {
-        throw new ModelChoiceError("invalid_requires", "campo 'requires' deve ser uma lista de tags");
+        throw new ModelChoiceError("invalid_requires", "the 'requires' field must be a list of tags");
       }
       const estimated = raw.estimatedInputTokens;
       if (
         estimated !== undefined &&
         (typeof estimated !== "number" || !Number.isInteger(estimated) || estimated < 0)
       ) {
-        throw new ModelChoiceError("invalid_request", "campo 'estimatedInputTokens' deve ser inteiro >= 0");
+        throw new ModelChoiceError("invalid_request", "the 'estimatedInputTokens' field must be an integer >= 0");
       }
 
       const query: CandidateQuery = {
