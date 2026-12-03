@@ -1,137 +1,137 @@
-# Roadmap de execução — issues abertas (Harness 0.2)
+# Execution roadmap — open issues (Harness 0.2)
 
-> Resumo: 17 issues abertas (10 no milestone "Harness 0.2"); roadmap em 5 ondas por prioridade × complexidade, com protocolo de 2 revisores (segurança + correctness) antes de cada merge.
+> Summary: 17 open issues (10 in the "Harness 0.2" milestone); roadmap in 5 waves by priority × complexity, with a 2-reviewer protocol (security + correctness) before each merge.
 
-**Data:** 2026-11-01 · **Base:** `main` @ `224c7e4` · **Milestone:** Harness 0.2 (10 issues no milestone, 17 abertas no total). #112/#137/#148 foram fechadas por #314/#315/#317 e saíram deste plano.
+**Date:** 2026-11-01 · **Base:** `main` @ `224c7e4` · **Milestone:** Harness 0.2 (10 issues in the milestone, 17 open in total). #112/#137/#148 were closed by #314/#315/#317 and left this plan.
 
-## 1. Análise das issues abertas
+## 1. Analysis of the open issues
 
-| # | Título | Fase | Prioridade | Risco | Complexidade | Depende de | O que implementa |
+| # | Title | Phase | Priority | Risk | Complexity | Depends on | What it implements |
 |---|--------|------|-----------|-------|--------------|------------|------------------|
-| #135 | Loop, checkpoint, no-progress guard | C0 | alta | seguranca | Alta | S-10, S-14, ADR-0014 | Loop robusto: maxTurns, checkpoint 80%, guarda no-progress, parada segura (I-19) |
-| #265 | Tool/file approval prompt TUI+REPL | C0 | alta | — | Média | #259 (done) | mesmo prompt de permissão em TUI e REPL (yes/no/session/once) |
-| #311 | Credential vault (frente B) | C0/B | alta* | seguranca | Alta | ADR-0019 (done) | `~/.astro/vault.json`, DPAPI/0600, refs `vault:<id>` |
-| #267 | Trusted folders | C0 | media | seguranca | Média | #259 (done) | trust por pasta em `~/.astro/trusted.json`, prompt no 1º open, revogável |
-| #270 | Permission mode indicator TUI | T2 | media | — | Baixa | #259 (done) | modo ativo sempre visível no footer/banner, alerta em `bypass` |
-| #271 | /mode slash command | T2 | media | — | Baixa | #259 (done) | `/mode` lista/troca bypass/allow-edits/ask, auditado |
-| #273 | /config screen TUI | T2 | media | — | Média | #259, #267 | tela `/config` com maxTurns, custos, modo, trusted folders |
-| #63 | T2 TUI com Ink | T2 | alta | — | Alta | T1 (done) | TUI completa: painéis, comandos de barra, keybinds, persistência |
-| #64 | T3 UX refinements | T3 | media | — | Alta | #63 | streaming, temas, toasts, diff viewer, session picker, acessibilidade |
-| #65 | T4 sessões e memória (prep) | T4 | baixa | — | Alta | T1, T2 | modelo de sessão + API + SQLite + hooks (sem memória multi-agente) |
-| #58 | C4 Multi-agente e perfis | C4 | media | — | Alta | F-02..F-26, #128 | permissões por agent, tool `task`, roteamento cheap/strong |
-| #57 | C3 Web tools | C3 | baixa | — | Média | F-00, F-09, F-11 | `web_search` + `web_fetch` com backends, rate limit, untrusted |
-| #59 | C5 Qualidade e benchmark | C5 | baixa | — | Média | F-14, F-15 | golden expandido, bench com success rate, CI matriz, docs |
-| #61 | C7 Organização/segurança | C7 | baixa | seguranca | Alta | C1–C6 | refatoração modular, política de segurança, `astro doctor` |
-| #316 | Implementation guide doc | docs | — | — | Baixa | — | guia consolidado de implementação (fechada pelo PR deste plano) |
-| #138 | v2 backlog umbrella | C0 | baixa | — | Nenhuma | — | tracking apenas; sem implementação |
-| #230 | Execution roadmap (tracking) | docs | alta | — | Nenhuma | — | issue de tracking do ciclo; estado vive aqui e no milestone |
+| #135 | Loop, checkpoint, no-progress guard | C0 | high | security | High | S-10, S-14, ADR-0014 | Robust loop: maxTurns, 80% checkpoint, no-progress guard, safe stop (I-19) |
+| #265 | Tool/file approval prompt TUI+REPL | C0 | high | — | Medium | #259 (done) | same permission prompt in TUI and REPL (yes/no/session/once) |
+| #311 | Credential vault (workstream B) | C0/B | high* | security | High | ADR-0019 (done) | `~/.astro/vault.json`, DPAPI/0600, refs `vault:<id>` |
+| #267 | Trusted folders | C0 | medium | security | Medium | #259 (done) | trust per folder in `~/.astro/trusted.json`, prompt on first open, revocable |
+| #270 | Permission mode indicator TUI | T2 | medium | — | Low | #259 (done) | active mode always visible in footer/banner, alert on `bypass` |
+| #271 | /mode slash command | T2 | medium | — | Low | #259 (done) | `/mode` lists/switches bypass/allow-edits/ask, audited |
+| #273 | /config screen TUI | T2 | medium | — | Medium | #259, #267 | `/config` screen with maxTurns, costs, mode, trusted folders |
+| #63 | T2 TUI with Ink | T2 | high | — | High | T1 (done) | full TUI: panels, slash commands, keybinds, persistence |
+| #64 | T3 UX refinements | T3 | medium | — | High | #63 | streaming, themes, toasts, diff viewer, session picker, accessibility |
+| #65 | T4 sessions and memory (prep) | T4 | low | — | High | T1, T2 | session model + API + SQLite + hooks (no multi-agent memory) |
+| #58 | C4 multi-agent and profiles | C4 | medium | — | High | F-02..F-26, #128 | permissions per agent, `task` tool, cheap/strong routing |
+| #57 | C3 Web tools | C3 | low | — | Medium | F-00, F-09, F-11 | `web_search` + `web_fetch` with backends, rate limit, untrusted |
+| #59 | C5 Quality and benchmark | C5 | low | — | Medium | F-14, F-15 | expanded golden, bench with success rate, CI matrix, docs |
+| #61 | C7 Organization/security | C7 | low | security | High | C1–C6 | modular refactor, security policy, `astro doctor` |
+| #316 | Implementation guide doc | docs | — | — | Low | — | consolidated implementation guide (closed by this plan's PR) |
+| #138 | v2 backlog umbrella | C0 | low | — | None | — | tracking only; no implementation |
+| #230 | Execution roadmap (tracking) | docs | high | — | None | — | tracking issue for the cycle; state lives here and in the milestone |
 
-\* #311 sem label de prioridade, mas ADR-0019 + risco de segurança a colocam efetivamente como alta.
+\* #311 has no priority label, but ADR-0019 + the security risk effectively make it high.
 
-## 2. Matriz prioridade × complexidade
+## 2. Priority × complexity matrix
 
 ```
-                 Complexidade
-                 Baixa        Média         Alta
-              ┌────────────┬─────────────┬─────────────┐
-   Alta       │ #316       │ #265        │ #135, #63   │
- Prioridade   │            │ #267, #273  │ #311       │
-              ├────────────┼─────────────┼─────────────┤
-   Média      │ #270, #271 │             │ #64, #58    │
-              ├────────────┼─────────────┼─────────────┤
-   Baixa      │            │ #57, #59    │ #65, #61    │
-              └────────────┴─────────────┴─────────────┘
-   Tracking: #230, #138 (sem implementação)
+                Complexity
+                Low         Medium        High
+           ┌────────────┬─────────────┬─────────────┐
+    High   │ #316       │ #265        │ #135, #63   │
+           │            │ #267, #273  │ #311       │
+           ├────────────┼─────────────┼─────────────┤
+    Medium │ #270, #271 │             │ #64, #58    │
+           ├────────────┼─────────────┼─────────────┤
+    Low    │            │ #57, #59    │ #65, #61    │
+           └────────────┴─────────────┴─────────────┘
+    Tracking: #230, #138 (no implementation)
 ```
 
-## 3. Roadmap em 5 ondas
+## 3. Roadmap in 5 waves
 
-### Onda 1 — Quick wins e docs (semana 1) — CONCLUÍDA
+### Wave 1 — Quick wins and docs (week 1) — DONE
 
-Objetivo: fechar bugs pequenos e atualizar docs, sem risco.
+Goal: close small bugs and update docs, with no risk.
 
-| Ordem | Issue | Ação | Estado |
+| Order | Issue | Action | State |
 |-------|-------|------|--------|
 | 1 | #112 | fix parser skills over-indent | merged (#314) |
 | 2 | #137 | refresh invariants.md coverage | merged (#315) |
 | 3 | #148 | fix MCP backoff counting | merged (#317) |
-| 4 | #316 | implementation guide doc | neste PR (#318) |
+| 4 | #316 | implementation guide doc | in this PR (#318) |
 
-**Critério de saída da onda:** atendido — 3 PRs mergeados com CI verde, nenhum risco novo; #316 fecha com este PR.
+**Wave exit criterion:** met — 3 PRs merged with green CI, no new risk; #316 closes with this PR.
 
-### Onda 2 — Segurança e robustez do núcleo (semanas 2–3)
+### Wave 2 — Core security and robustness (weeks 2–3)
 
-Objetivo: fechar os itens `risco:seguranca` de prioridade alta/média.
+Goal: close the `risco:seguranca` items of high/medium priority.
 
-| Ordem | Issue | Ação | Dependência |
+| Order | Issue | Action | Dependency |
 |-------|-------|------|-------------|
-| 4 | #135 | loop + checkpoint + no-progress guard | S-10/S-14 já entregues? verificar |
-| 5 | #265 | approval prompt unificado TUI+REPL | #259 done |
+| 4 | #135 | loop + checkpoint + no-progress guard | S-10/S-14 already delivered? check |
+| 5 | #265 | unified approval prompt TUI+REPL | #259 done |
 | 6 | #267 | trusted folders | #259 done |
 | 7 | #311 | credential vault B.1 | ADR-0019 done |
 
-**Ordem interna:** #135 primeiro (maior risco operacional), depois #265/#267 (UX de segurança), #311 por último (maior mudança, isola em frente própria).
+**Internal order:** #135 first (biggest operational risk), then #265/#267 (security UX), #311 last (biggest change, isolated in its own workstream).
 
-### Onda 3 — TUI: modo de permissão e config (semana 3–4)
+### Wave 3 — TUI: permission mode and config (weeks 3–4)
 
-Objetivo: entregar os comandos de governance visíveis na TUI.
+Goal: deliver the governance commands visible in the TUI.
 
-| Ordem | Issue | Ação | Depende de |
+| Order | Issue | Action | Depends on |
 |-------|-------|------|------------|
-| 8 | #270 | indicador de modo sempre visível | #259 done |
-| 9 | #271 | comando `/mode` | #270 |
-| 10 | #273 | tela `/config` | #267, #271 |
+| 8 | #270 | always-visible mode indicator | #259 done |
+| 9 | #271 | `/mode` command | #270 |
+| 10 | #273 | `/config` screen | #267, #271 |
 
-### Onda 4 — TUI completa e refinamentos (semanas 4–6)
+### Wave 4 — Full TUI and refinements (weeks 4–6)
 
-| Ordem | Issue | Ação | Depende de |
+| Order | Issue | Action | Depends on |
 |-------|-------|------|------------|
-| 11 | #63 | T2 TUI completa (se ainda houver residual vs. #230) | T1 done |
-| 12 | #64 | T3 streaming/temas/diff viewer | #63 |
+| 11 | #63 | full T2 TUI (if there is still residual vs. #230) | T1 done |
+| 12 | #64 | T3 streaming/themes/diff viewer | #63 |
 
-> Nota: #63/#64 podem estar parcialmente entregues (TUI já existe em `src/tui/`). Auditar antes: o que #230 marca como residual em Block 1.
+> Note: #63/#64 may be partially delivered (the TUI already exists in `src/tui/`). Audit first: what #230 marks as residual in Block 1.
 
-### Onda 5 — Capacidades e polimento (semanas 6–8)
+### Wave 5 — Capabilities and polish (weeks 6–8)
 
-| Ordem | Issue | Ação | Depende de |
+| Order | Issue | Action | Depends on |
 |-------|-------|------|------------|
-| 13 | #58 | C4 multi-agente + perfis | ondas 1–2 |
+| 13 | #58 | C4 multi-agent + profiles | waves 1–2 |
 | 14 | #57 | C3 web tools | F-00/F-09/F-11 |
-| 15 | #59 | C5 qualidade/benchmark | #57, F-14/F-15 |
-| 16 | #65 | T4 sessões/memória (prep) | #63 |
-| 17 | #61 | C7 organização + doctor (por último) | todas as anteriores |
+| 15 | #59 | C5 quality/benchmark | #57, F-14/F-15 |
+| 16 | #65 | T4 sessions/memory (prep) | #63 |
+| 17 | #61 | C7 organization + doctor (last) | all previous |
 
-**Tracking (não implementar agora):** #230, #138.
+**Tracking (do not implement now):** #230, #138.
 
-## 4. Protocolo de execução por issue
+## 4. Execution protocol per issue
 
-Seguindo `docs/workflow.md` + regra do dono (2 revisores):
+Following `docs/workflow.md` + the owner rule (2 reviewers):
 
-1. **Issue** — confirmar que existe com critério de aceite testável. Se não existir, criar antes de começar.
+1. **Issue** — confirm it exists with a testable acceptance criterion. If it does not exist, create it before starting.
 2. **Branch** — `git worktree add .worktrees/<tipo>-<n>-<slug> -b <tipo>/<n>-<slug> origin/main`.
-3. **RED→GREEN** — teste que falha primeiro (`test:`), depois implementação (`feat:`/`fix:`), ambos com `Refs #n`.
-4. **PR** — draft enquanto trabalha; `Closes #n`; alvo 200 linhas, teto 400.
-5. **2 revisores em paralelo, contexto fresco:**
-   - **Revisor A (segurança):** I-03 (segredo), I-01 (allowlist), I-11 (caminho/sandbox), vazamento em log/audit/ledger, bypass de permissão. Achado de segurança **sempre bloqueia**.
-   - **Revisor B (correctness/contrato):** testes, tipos, edge cases, critérios de aceite da issue, docs atualizados.
-   - Ambos postam `Revisão: APPROVE` ou `Revisão: REQUEST_CHANGES` no PR. Bloqueante cita `arquivo:linha` + cenário concreto.
-6. **Merge** — squash, CI verde, 2 aprovações, docs no mesmo PR.
+3. **RED→GREEN** — failing test first (`test:`), then implementation (`feat:`/`fix:`), both with `Refs #n`.
+4. **PR** — draft while working; `Closes #n`; target 200 lines, ceiling 400.
+5. **2 reviewers in parallel, fresh context:**
+   - **Reviewer A (security):** I-03 (secret), I-01 (allowlist), I-11 (path/sandbox), leaks in log/audit/ledger, permission bypass. A security finding **always blocks**.
+   - **Reviewer B (correctness/contract):** tests, types, edge cases, the issue's acceptance criteria, updated docs.
+   - Both post `Review: APPROVE` or `Review: REQUEST_CHANGES` on the PR. A blocking finding cites `file:line` + a concrete scenario.
+6. **Merge** — squash, green CI, 2 approvals, docs in the same PR.
 
-## 5. Gate de release (npm) — inalterado de #230
+## 5. Release gate (npm) — unchanged from #230
 
-- [ ] Todas as ondas 1–4 mergeadas (TUI + providers + context/cost)
-- [ ] `bun test` verde em 10 runs consecutivos; `bun run typecheck` verde
-- [ ] `bun run build` + `bun run smoke` verdes
-- [ ] `npm pack` em dir limpo: `astro --help`, TUI abre, mock provider funciona
-- [ ] Versão bumpada e publicada como `@umtioai/astro-harness`
-- [ ] #58 e #138 explicitamente fora do gate
+- [ ] All waves 1–4 merged (TUI + providers + context/cost)
+- [ ] `bun test` green in 10 consecutive runs; `bun run typecheck` green
+- [ ] `bun run build` + `bun run smoke` green
+- [ ] `npm pack` in a clean dir: `astro --help`, TUI opens, mock provider works
+- [ ] Version bumped and published as `@umtioai/astro-harness`
+- [ ] #58 and #138 explicitly outside the gate
 
-## 6. Riscos e mitigações
+## 6. Risks and mitigations
 
-| Risco | Issue afetada | Mitigação |
+| Risk | Affected issue | Mitigation |
 |-------|--------------|-----------|
-| #135 depende de S-10/S-14 não entregues | #135 | verificar estado real antes de iniciar; se pendente, abrir issue de dependência |
-| #311 muda modelo de credencial (breaking) | #311 | frente B isolada; B.1 só módulo + storage, B.2/B.3 depois |
-| #63/#64 podem estar parcialmente feitos | #63, #64 | auditar residual vs. #230 Block 1 antes de abrir PR |
-| 2 revisores no mesmo PR podem travar | todas | revisores em paralelo, não sequencial; autor corrige e re-review só no commit novo |
-| Onda 5 muito grande para o ciclo 0.2 | #58, #61 | #58 e #61 podem ser empurrados para 0.3 se o gate npm apertar |
+| #135 depends on S-10/S-14 not delivered | #135 | check the real state before starting; if pending, open a dependency issue |
+| #311 changes the credential model (breaking) | #311 | workstream B isolated; B.1 only module + storage, B.2/B.3 later |
+| #63/#64 may be partially done | #63, #64 | audit residual vs. #230 Block 1 before opening the PR |
+| 2 reviewers on the same PR can deadlock | all | reviewers in parallel, not sequential; the author fixes and re-review covers only the new commit |
+| Wave 5 too big for the 0.2 cycle | #58, #61 | #58 and #61 can be pushed to 0.3 if the npm gate tightens |
