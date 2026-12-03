@@ -25,16 +25,16 @@ function stateFile(): string {
   return join(mkdtempSync(join(tmpdir(), "astro-terms-")), "home", "state.json");
 }
 
-/** Linhas numeradas da seção dona do texto em `docs/terms.md`, sem o número. */
+/** Numbered lines of the owning section of the text in `docs/terms.md`, without the number. */
 function docTermsLines(): Array<{ number: number; text: string }> {
   const doc = readFileSync(join(import.meta.dir, "..", "docs", "terms.md"), "utf8");
-  // Cabeçalho derivado da versão: um bump de `TERMS_VERSION` aponta para o doc
-  // (seção ausente) em vez de deixar um título fixo passar despercebido.
-  const header = `Texto (versão ${TERMS_VERSION})`;
+  // Version-derived header: a `TERMS_VERSION` bump points at the doc (missing
+  // section) instead of letting a fixed title pass unnoticed.
+  const header = `Text (version ${TERMS_VERSION})`;
   const section = doc.split(/^## /m).find((part) => part.startsWith(header));
-  if (section === undefined) throw new Error(`docs/terms.md sem a seção \`${header}\``);
+  if (section === undefined) throw new Error(`docs/terms.md without the section \`${header}\``);
   const found: Array<{ number: number; text: string }> = [];
-  // `\r?` porque no Windows o checkout do doc chega em CRLF (core.autocrlf).
+  // `\r?` because on Windows the doc checkout arrives as CRLF (core.autocrlf).
   for (const line of section.split(/\r?\n/u)) {
     const match = /^(\d+)\. (.+)$/.exec(line);
     if (match !== null) found.push({ number: Number(match[1]), text: match[2]! });
@@ -42,18 +42,18 @@ function docTermsLines(): Array<{ number: number; text: string }> {
   return found;
 }
 
-describe("termos de uso (#479)", () => {
-  test("texto: cinco linhas em português, versionado e idêntico ao doc dono, na mesma ordem", () => {
+describe("terms of use (#479)", () => {
+  test("text: five English lines, versioned and identical to the owning doc, in the same order", () => {
     expect(TERMS_LINES).toHaveLength(5);
     for (const line of TERMS_LINES) expect(line.trim()).not.toBe("");
     expect(TERMS_VERSION).toMatch(/^\d+$/);
-    // Sem rede: o texto vive no repositório e não pode divergir do doc da revisão
-    // jurídica. Igualdade (não `toContain`) para que editar só o doc quebre o teste
-    // em vez de deixar o texto embarcado desatualizado com a suíte verde.
+    // No network: the text lives in the repository and cannot diverge from the
+    // legal-review doc. Equality (not `toContain`) so editing only the doc breaks
+    // the test instead of leaving the embedded text stale with a green suite.
     expect(docTermsLines()).toEqual(TERMS_LINES.map((text, index) => ({ number: index + 1, text })));
   });
 
-  test("primeiro run: pergunta, Enter aceita e grava versão + data ISO (0600/0700 no POSIX)", async () => {
+  test("first run: asks, Enter accepts and records version + ISO date (0600/0700 on POSIX)", async () => {
     const path = stateFile();
     const asked: Array<TermsAcceptance | undefined> = [];
     const decision = await ensureTermsAccepted({
@@ -64,7 +64,7 @@ describe("termos de uso (#479)", () => {
     expect(asked).toEqual([undefined]);
     expect(decision).toEqual({ kind: "accepted", record: { version: TERMS_VERSION, acceptedAt: ISO } });
     expect(loadTermsAcceptance(path)).toEqual({ version: TERMS_VERSION, acceptedAt: ISO });
-    // O registro é só versão + data: nenhuma credencial nem dado pessoal.
+    // The record is version + date only: no credential and no personal data.
     const raw = JSON.parse(readFileSync(path, "utf8")) as { terms: Record<string, unknown> };
     expect(Object.keys(raw.terms).sort()).toEqual(["acceptedAt", "version"]);
     if (process.platform !== "win32") {
@@ -73,30 +73,30 @@ describe("termos de uso (#479)", () => {
     }
   });
 
-  // `skipIf` (não `if/return`) para o skip aparecer no relatório; no Windows vale a ACL do perfil.
-  test.skipIf(process.platform === "win32")("diretório de estado pré-existente é ajustado para 0700 no POSIX (melhor esforço)", () => {
+  // `skipIf` (not `if/return`) so the skip shows in the report; on Windows the profile ACL applies.
+  test.skipIf(process.platform === "win32")("pre-existing state directory is adjusted to 0700 on POSIX (best effort)", () => {
     const path = stateFile();
     const dir = dirname(path);
     mkdirSync(dir, { recursive: true });
-    chmodSync(dir, 0o755); // outro módulo pode ter criado o $ASTRO_HOME assim
+    chmodSync(dir, 0o755); // another module may have created $ASTRO_HOME this way
     saveTermsAcceptance({ version: TERMS_VERSION, acceptedAt: ISO }, path);
-    // `mode` do mkdirSync é ignorado em diretório existente: sem chmod o 0700 do doc não vale.
+    // `mode` of mkdirSync is ignored on an existing directory: without chmod the doc's 0700 does not hold.
     expect(statSync(dir).mode & 0o777).toBe(0o700);
     expect(statSync(path).mode & 0o777).toBe(0o600);
   });
 
-  test("mesma versão não pergunta e o registro sobrevive a um novo run", async () => {
+  test("same version does not ask and the record survives a new run", async () => {
     const path = stateFile();
     await ensureTermsAccepted({ path, ask: () => true, now: () => new Date(ISO) });
-    // Nova instância/processo: relê do disco e nem chama o canal interativo.
+    // New instance/process: re-reads from disk and never calls the interactive channel.
     const decision = await ensureTermsAccepted({
       path,
-      ask: () => { throw new Error("não devia perguntar de novo"); },
+      ask: () => { throw new Error("should not ask again"); },
     });
     expect(decision).toEqual({ kind: "current", record: { version: TERMS_VERSION, acceptedAt: ISO } });
   });
 
-  test("versão nova pergunta de novo, mostra a anterior e substitui o registro", async () => {
+  test("a new version asks again, shows the previous one and replaces the record", async () => {
     const path = stateFile();
     saveTermsAcceptance({ version: "0", acceptedAt: "2020-01-01T00:00:00.000Z" }, path);
     let previous: TermsAcceptance | undefined;
@@ -110,50 +110,50 @@ describe("termos de uso (#479)", () => {
     expect(loadTermsAcceptance(path)).toEqual({ version: TERMS_VERSION, acceptedAt: ISO });
   });
 
-  test("recusa: não grava nada e não altera o estado existente", async () => {
+  test("declined: nothing is written and the existing state is untouched", async () => {
     const path = stateFile();
     expect(await ensureTermsAccepted({ path, ask: () => false })).toEqual({ kind: "declined" });
     expect(existsSync(path)).toBe(false);
-    // Com estado existente (trust), o arquivo fica byte a byte igual.
-    saveHomeState({ version: 1, trust: { folders: ["/projeto"] }, migrations: { providers: true, trust: true } }, path);
+    // With existing state (trust), the file stays byte for byte identical.
+    saveHomeState({ version: 1, trust: { folders: ["/project"] }, migrations: { providers: true, trust: true } }, path);
     const before = readFileSync(path, "utf8");
     expect(await ensureTermsAccepted({ path, ask: () => false })).toEqual({ kind: "declined" });
     expect(readFileSync(path, "utf8")).toBe(before);
     expect(loadHomeState(path).terms).toBeUndefined();
   });
 
-  test("sem canal interativo: segue sem perguntar, sem gravar e de forma determinística", async () => {
+  test("no interactive channel: continues without asking, without writing and deterministically", async () => {
     const path = stateFile();
     expect(await ensureTermsAccepted({ path })).toEqual({ kind: "unattended" });
     expect(await ensureTermsAccepted({ path })).toEqual({ kind: "unattended" });
     expect(existsSync(path)).toBe(false);
-    expect(TERMS_UNATTENDED_NOTICE).toContain(`versão ${TERMS_VERSION}`);
+    expect(TERMS_UNATTENDED_NOTICE).toContain(`version ${TERMS_VERSION}`);
   });
 
-  test("prompt e /terms: texto completo, só Enter aceita, espaço não aceita, EOF recusa", async () => {
+  test("prompt and /terms: full text, only Enter accepts, a space does not, EOF declines", async () => {
     const prompt = termsPrompt();
     for (const line of TERMS_LINES) expect(prompt).toContain(line);
-    expect(termsPrompt({ version: "0", acceptedAt: ISO })).toContain("versão 0");
+    expect(termsPrompt({ version: "0", acceptedAt: ISO })).toContain("version 0");
     expect(termsChoice("")).toBe(true);
-    // Enter é a única aceitação: espaço, tab e qualquer resposta não vazia recusam.
-    for (const answer of [" ", "   ", "\t", "\n", "n", "s", null, undefined]) expect(termsChoice(answer)).toBe(false);
+    // Enter is the only acceptance: space, tab and any non-empty answer decline.
+    for (const answer of [" ", "   ", "\t", "\n", "n", "y", null, undefined]) expect(termsChoice(answer)).toBe(false);
 
     const pending = formatTerms(undefined);
     for (const line of TERMS_LINES) expect(pending).toContain(line);
-    expect(pending).toContain("ainda não aceito");
+    expect(pending).toContain("not yet accepted");
     expect(formatTerms({ version: TERMS_VERSION, acceptedAt: ISO })).toContain(ISO);
   });
 
-  test("state.json: legado sem terms continua válido; registro inválido é erro citando o caminho", () => {
+  test("state.json: legacy without terms stays valid; an invalid record is an error citing the path", () => {
     const path = stateFile();
     saveHomeState({ version: 1, trust: { folders: [] }, migrations: { providers: false, trust: false } }, path);
     expect(loadTermsAcceptance(path)).toBeUndefined();
     const base = { version: 1, trust: { folders: [] }, migrations: { providers: false, trust: false } };
     const invalids = [
       { ...base, terms: { version: "1" } },
-      { ...base, terms: { version: "1", acceptedAt: "ontem" } },
+      { ...base, terms: { version: "1", acceptedAt: "yesterday" } },
       { ...base, terms: { version: "", acceptedAt: ISO } },
-      { ...base, terms: { version: "1", acceptedAt: ISO, user: "alguém" } },
+      { ...base, terms: { version: "1", acceptedAt: ISO, user: "someone" } },
     ];
     for (const invalid of invalids) {
       writeFileSync(path, JSON.stringify(invalid));
@@ -161,10 +161,10 @@ describe("termos de uso (#479)", () => {
     }
   });
 
-  test("estado não gravável: erro tipado citando só o caminho, sem tmp e sem tocar no bloqueio", () => {
+  test("unwritable state: typed error citing only the path, no tmp and no blocker touched", () => {
     const root = mkdtempSync(join(tmpdir(), "astro-terms-"));
-    const blocker = join(root, "home"); // um arquivo no lugar do $ASTRO_HOME
-    writeFileSync(blocker, "não é diretório\n");
+    const blocker = join(root, "home"); // a file in the place of $ASTRO_HOME
+    writeFileSync(blocker, "not a directory\n");
     const path = join(blocker, "state.json");
     let thrown: unknown;
     try {
@@ -176,19 +176,19 @@ describe("termos de uso (#479)", () => {
     const error = thrown as HomeStateUnwritableError;
     expect(error.code).toBe("state_unwritable");
     expect(error.message).toContain(blocker);
-    // Sem o `code` duplicado do EEXIST nem jargão de mkdir: só o caminho.
+    // Without the duplicated EEXIST `code` nor mkdir jargon: only the path.
     expect(error.message).not.toMatch(/EEXIST|mkdir|file already exists/);
-    // Fail-closed: nada foi criado e nenhum `.tmp` sobrou.
-    expect(readFileSync(blocker, "utf8")).toBe("não é diretório\n");
+    // Fail-closed: nothing was created and no `.tmp` was left behind.
+    expect(readFileSync(blocker, "utf8")).toBe("not a directory\n");
     expect(readdirSync(root)).toEqual(["home"]);
   });
 
-  test("estado existente mas não gravável: erro tipado citando só o diretório, sem tmp (#591)", () => {
+  test("existing but unwritable state: typed error citing only the directory, no tmp (#591)", () => {
     const root = mkdtempSync(join(tmpdir(), "astro-terms-"));
     const dir = join(root, "home");
     const path = join(dir, "state.json");
-    // O destino existe como diretório: o `.tmp` é gravado e o rename falha — o
-    // caminho que escapava do erro tipado com um EPERM cru citando o `.tmp`.
+    // The destination exists as a directory: the `.tmp` is written and the rename
+    // fails — the path that escaped the typed error with a raw EPERM citing the `.tmp`.
     mkdirSync(path, { recursive: true });
     let thrown: unknown;
     try {
@@ -199,49 +199,49 @@ describe("termos de uso (#479)", () => {
     expect(thrown).toBeInstanceOf(HomeStateUnwritableError);
     const error = thrown as HomeStateUnwritableError;
     expect(error.code).toBe("state_unwritable");
-    // Só o diretório: nem `.tmp` (arquivo que o usuário nunca viu) nem jargão de errno.
+    // Only the directory: neither `.tmp` (a file the user never saw) nor errno jargon.
     expect(error.message).toContain(dir);
     expect(error.message).not.toContain(".tmp");
     expect(error.message).not.toMatch(/EPERM|EACCES|EISDIR|ENOTEMPTY|EEXIST|rename|mkdir/);
-    // Fail-closed: nenhum `.tmp` sobrou e o destino continua intacto.
+    // Fail-closed: no `.tmp` left behind and the destination stays intact.
     expect(readdirSync(dir)).toEqual(["state.json"]);
     expect(statSync(path).isDirectory()).toBe(true);
   });
 
-  test("/terms: comando reconhecido e lido por inteiro na TUI", async () => {
+  test("/terms: the command is recognized and read in full by the TUI", async () => {
     expect(parseCommand("/terms")).toEqual({ kind: "terms" });
     const path = stateFile();
     const pending = await runCommand({ kind: "terms" }, {} as ChatSession, {}, { termsPath: path });
     expect(pending.entries).toHaveLength(1);
     for (const line of TERMS_LINES) expect(pending.entries[0]!.text).toContain(line);
-    expect(pending.entries[0]!.text).toContain("ainda não aceito");
+    expect(pending.entries[0]!.text).toContain("not yet accepted");
     saveTermsAcceptance({ version: TERMS_VERSION, acceptedAt: ISO }, path);
     expect((await runCommand({ kind: "terms" }, {} as ChatSession, {}, { termsPath: path })).entries[0]!.text).toContain(ISO);
   });
 
-  test("/terms relata estado ilegível em vez de derrubar a TUI e o REPL", async () => {
+  test("/terms reports an unreadable state instead of crashing the TUI and the REPL", async () => {
     const path = stateFile();
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, '{"terms":');
 
-    // TUI: entrada de aviso, não exceção.
+    // TUI: a warning entry, not an exception.
     const tui = await runCommand({ kind: "terms" }, {} as ChatSession, {}, { termsPath: path });
     expect(tui.entries).toHaveLength(1);
     for (const line of TERMS_LINES) expect(tui.entries[0]!.text).toContain(line);
-    expect(tui.entries[0]!.text).toContain("ilegível");
+    expect(tui.entries[0]!.text).toContain("unreadable");
     expect(tui.entries[0]!.text).toContain(path);
-    // A mensagem cita o caminho, nunca o conteúdo do arquivo (I-03).
-    writeFileSync(path, '{"apiKey":"valor-ilegivel-nao-pode-vazar"');
+    // The message cites the path, never the file content (I-03).
+    writeFileSync(path, '{"apiKey":"unreadable-value-must-not-leak"');
     const redacted = await runCommand({ kind: "terms" }, {} as ChatSession, {}, { termsPath: path });
-    expect(redacted.entries[0]!.text).not.toContain("valor-ilegivel-nao-pode-vazar");
+    expect(redacted.entries[0]!.text).not.toContain("unreadable-value-must-not-leak");
 
-    // Caminho que não é arquivo (home presente, estado ilegível) também não derruba.
+    // A path that is not a file (home present, unreadable state) also does not crash.
     const notAFile = join(mkdtempSync(join(tmpdir(), "astro-terms-")), "state.json");
     mkdirSync(notAFile);
     expect((await runCommand({ kind: "terms" }, {} as ChatSession, {}, { termsPath: notAFile })).entries[0]!.text)
       .toContain(notAFile);
 
-    // REPL: imprime o aviso e segue vivo para o /exit.
+    // REPL: prints the warning and stays alive for /exit.
     const previous = process.env.ASTRO_HOME;
     process.env.ASTRO_HOME = dirname(path);
     const outputs: string[] = [];
@@ -255,7 +255,7 @@ describe("termos de uso (#479)", () => {
       if (previous === undefined) delete process.env.ASTRO_HOME;
       else process.env.ASTRO_HOME = previous;
     }
-    expect(outputs.join("\n")).toContain("ilegível");
-    expect(outputs.join("\n")).not.toContain("valor-ilegivel-nao-pode-vazar");
+    expect(outputs.join("\n")).toContain("unreadable");
+    expect(outputs.join("\n")).not.toContain("unreadable-value-must-not-leak");
   });
 });
