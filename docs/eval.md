@@ -1,70 +1,70 @@
-# Eval e bench de providers
+# Eval and provider bench
 
-Objetivo: como `astro eval` e `astro bench` medem qualidade e desempenho, com foco na success rate do bench e nos filtros de provider/modelo.
+Goal: how `astro eval` and `astro bench` measure quality and performance, with focus on the bench success rate and the provider/model filters.
 
-| Cobre | Não cobre |
+| Covers | Does not cover |
 |---|---|
-| `eval` (gate mock), `bench` (providers reais), success rate, filtro `--models`, saídas e agendamento de CI | Conteúdo dos golden cases, política de merge (`docs/ci.md`) e decisões de rotação de modelos |
+| `eval` (mock gate), `bench` (real providers), success rate, `--models` filter, outputs and CI scheduling | The content of the golden cases, merge policy (`docs/ci.md`) and model rotation decisions |
 
-## Comandos
+## Commands
 
-| Comando | O que faz | Saída |
+| Command | What it does | Output |
 |---|---|---|
-| `bun src/cli.ts eval --threshold 0.85` | Roda o golden dataset em modo mock e compara com o baseline | `eval-report.json`; exit 1 abaixo do threshold ou com regressão |
-| `bun src/cli.ts bench --models <filtro> --runs <n> [--require-filter]` | Mede cada modelo com a mesma suíte de prompts | `eval/bench-<data>.{json,md}` |
+| `bun src/cli.ts eval --threshold 0.85` | Runs the golden dataset in mock mode and compares with the baseline | `eval-report.json`; exit 1 below the threshold or on regression |
+| `bun src/cli.ts bench --models <filtro> --runs <n> [--require-filter]` | Measures each model with the same prompt suite | `eval/bench-<data>.{json,md}` |
 
-- `eval`: determinístico, sem provider real; é o gate de regressão no CI.
-- `bench`: chama providers reais e consome quota; nunca roda em PR.
+- `eval`: deterministic, no real provider; it is the regression gate in CI.
+- `bench`: calls real providers and consumes quota; it never runs on PR.
 
 ## Bench
 
-### Métricas
+### Metrics
 
-| Métrica | Definição |
+| Metric | Definition |
 |---|---|
-| `successRate` | `completed / total`; `completed` são as chamadas que devolveram resposta |
-| `completed`, `total` | Chamadas concluídas e tentadas (`runs` × prompts da suíte) |
-| `latencyMs` | `min`, `p50`, `p95` e `max` só das chamadas concluídas |
-| `tokensInAvg`, `tokensOutAvg` | Média por chamada concluída |
-| `tokensPerSec` | Tokens de saída divididos pela latência média |
-| `costPer1kOutUsd` | Preço de saída por 1k tokens; `null` sem `price.verificado` |
-| `ttftMs` | `null` até o contrato `Provider` expor streaming |
+| `successRate` | `completed / total`; `completed` are the calls that returned a response |
+| `completed`, `total` | Completed and attempted calls (`runs` × suite prompts) |
+| `latencyMs` | `min`, `p50`, `p95` and `max` of completed calls only |
+| `tokensInAvg`, `tokensOutAvg` | Average per completed call |
+| `tokensPerSec` | Output tokens divided by the average latency |
+| `costPer1kOutUsd` | Output price per 1k tokens; `null` without `price.verificado` |
+| `ttftMs` | `null` until the `Provider` contract exposes streaming |
 
-- Falha de um prompt não interrompe a suíte: entra em `successRate` e fica fora de latência e tokens.
-- O texto do erro não entra no relatório JSON/Markdown (I-03).
-- Se nenhum prompt completar, `benchModel` propaga o erro do provider e nenhum relatório é gravado.
-- O Markdown traz `Sucesso` por modelo (`80% (4/5)`) e `Sucesso agregado: N% (completed/total)`.
-- O `summary` do relatório traz `fastest` (menor p50), `cheapest` (menor custo/1k out; ignora `null`) e `highestSuccessRate`; empate fica com o primeiro resultado e lista vazia devolve `null` nos três.
-- O JSON do relatório usa `schema: 2`; a v1 não tinha `successRate`, `completed`, `total` nem `summary`.
-- Relatório v1 (sem `successRate`/`completed`/`total`/`summary`) renderiza `n/d` nesses campos; nenhum vencedor de success rate é inferido.
+- One prompt failing does not interrupt the suite: it enters `successRate` and stays out of latency and tokens.
+- The error text does not enter the JSON/Markdown report (I-03).
+- If no prompt completes, `benchModel` propagates the provider error and no report is written.
+- The Markdown brings `Sucesso` per model (`80% (4/5)` — live label, kept verbatim) and `Sucesso agregado: N% (completed/total)` (live format, kept verbatim).
+- The report's `summary` brings `fastest` (lowest p50), `cheapest` (lowest cost/1k out; ignores `null`) and `highestSuccessRate`; a tie stays with the first result and an empty list returns `null` for all three.
+- The report JSON uses `schema: 2`; v1 had no `successRate`, `completed`, `total` or `summary`.
+- A v1 report (without `successRate`/`completed`/`total`/`summary`) renders `n/d` in those fields; no success rate winner is inferred.
 
-### Filtro de provider/modelo
+### Provider/model filter
 
-`--models` aceita termos separados por vírgula. Termo sem `/` casa o provider exato; termo com `/` é substring de `provider/model`. Filtro vazio, ausente ou só com espaços/vírgulas seleciona todos os modelos ativos.
+`--models` accepts comma-separated terms. A term without `/` matches the exact provider; a term with `/` is a `provider/model` substring. An empty, absent or spaces/commas-only filter selects all active models.
 
-| Filtro | Seleciona |
+| Filter | Selects |
 |---|---|
-| `nvidia` | Modelos cujo provider é exatamente `nvidia` (não pega id de outro provider) |
-| `openrouter/llama` | Modelos do `openrouter` cujo id contém `llama` |
-| `/llama` | Qualquer provider cujo id contém `llama` |
-| `nvidia,openrouter` | União dos dois providers |
+| `nvidia` | Models whose provider is exactly `nvidia` (it does not catch another provider's id) |
+| `openrouter/llama` | Models of `openrouter` whose id contains `llama` |
+| `/llama` | Any provider whose id contains `llama` |
+| `nvidia,openrouter` | Union of the two providers |
 
-A mesma regra vive em `filterModels`/`selectBenchModels` (`src/eval/bench.ts`): o CLI usa `selectBenchModels`, e testes e matriz usam o mesmo predicado. `--require-filter` (usado no nightly) falha quando o filtro não tem termo alfanumérico ou quando a seleção cobre todos os modelos ativos.
+The same rule lives in `filterModels`/`selectBenchModels` (`src/eval/bench.ts`): the CLI uses `selectBenchModels`, and tests and matrix use the same predicate. `--require-filter` (used in the nightly) fails when the filter has no alphanumeric term or when the selection covers all active models.
 
 ## CI
 
 `bench.yml`:
 
-- Manual: `workflow_dispatch` com os inputs `models` (filtro) e `runs` (repetições); sem `models` roda todos os modelos ativos.
-- Nightly opcional: `schedule` às 03:00 UTC; o job só executa com a variable de repositório `BENCH_NIGHTLY=true`.
-- No nightly, o filtro vem da variable `BENCH_MODELS`, na mesma sintaxe de `--models`; o job usa `--require-filter` e falha se o filtro não recortar o registro (vazio, só espaços/vírgulas, `/` ou união que cobre todos), em vez de rodar todos os modelos contra quota real.
-- `NVIDIA_API_KEY` e `OPENROUTER_API_KEY` só existem nesse workflow; PR nunca recebe provider real.
+- Manual: `workflow_dispatch` with the `models` (filter) and `runs` (repetitions) inputs; without `models` it runs all active models.
+- Optional nightly: `schedule` at 03:00 UTC; the job only runs with the `BENCH_NIGHTLY=true` repository variable.
+- In the nightly, the filter comes from the `BENCH_MODELS` variable, in the same `--models` syntax; the job uses `--require-filter` and fails if the filter does not cut the record (empty, spaces/commas only, `/` or a union covering everything), instead of running all models against real quota.
+- `NVIDIA_API_KEY` and `OPENROUTER_API_KEY` only exist in that workflow; a PR never receives a real provider.
 
 `ci.yml`:
 
-- `eval` é gate de merge (`docs/ci.md`), não check required de branch protection: roda em Ubuntu com threshold 0.85 e golden dataset mock.
-- `bench-mock` roda a matriz OS × filtro (`nvidia`, `openrouter`); cada perna executa o caso de filtro correspondente via `-t`, sem quota de provider.
+- `eval` is a merge gate (`docs/ci.md`), not a branch-protection required check: it runs on Ubuntu with threshold 0.85 and a mock golden dataset.
+- `bench-mock` runs the OS × filter (`nvidia`, `openrouter`) matrix; each leg runs the corresponding filter case via `-t`, without provider quota.
 
-## Referências
+## References
 
 #59, F5-4, I-03, `docs/ci.md`, `docs/roadmap-complementar.md`.

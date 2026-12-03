@@ -1,64 +1,64 @@
 # CI (GitHub Actions)
 
-Resumo: jobs que rodam em todo PR, pré-requisitos de runner e equivalente local; CI verde é pré-condição de merge (`docs/workflow.md` §6).
+Summary: jobs that run on every PR, runner prerequisites and local equivalent; green CI is a merge precondition (`docs/workflow.md` §6).
 
-| Cobre | Não cobre |
+| Covers | Does not cover |
 |---|---|
-| Jobs, pré-requisitos de runner, equivalente local, política de merge | Billing e segredos do repositório no GitHub |
+| Jobs, runner prerequisites, local equivalent, merge policy | Billing and repository secrets on GitHub |
 
 ## Jobs (`.github/workflows/ci.yml`)
 
-| Job | Runner | O que faz | Equivalente local |
+| Job | Runner | What it does | Local equivalent |
 |---|---|---|---|
-| `test` | ubuntu-latest + windows-latest | `bun install --frozen-lockfile`, `bun run typecheck`, `bun test --timeout 20000` | os mesmos comandos |
-| `audit` | ubuntu-latest | `bun install --frozen-lockfile` + `bun audit`; qualquer advisory reprova | `bun audit` |
-| `eval` | ubuntu-latest | `bun src/cli.ts eval --threshold 0.85 --report eval-report.json` (mock) | idem |
-| `coverage` | ubuntu-latest | `bun test --coverage --coverage-reporter=lcov` + `scripts/coverage-gate.ts` (total e cada slice C1–C4 com registros ≥ 80%) | `bun run test:coverage` |
-| `bench-mock` | ubuntu-latest + windows-latest × filtro `nvidia`/`openrouter` | `bun test tests/bench.test.ts -t "filtro do CI matrix restringe o bench com mocks: <filtro>"` com providers mock; não é required | idem |
-| `secrets` | ubuntu-latest | gitleaks no histórico | — |
+| `test` | ubuntu-latest + windows-latest | `bun install --frozen-lockfile`, `bun run typecheck`, `bun test --timeout 20000` | the same commands |
+| `audit` | ubuntu-latest | `bun install --frozen-lockfile` + `bun audit`; any advisory fails it | `bun audit` |
+| `eval` | ubuntu-latest | `bun src/cli.ts eval --threshold 0.85 --report eval-report.json` (mock) | same |
+| `coverage` | ubuntu-latest | `bun test --coverage --coverage-reporter=lcov` + `scripts/coverage-gate.ts` (total and each C1–C4 slice with records ≥ 80%) | `bun run test:coverage` |
+| `bench-mock` | ubuntu-latest + windows-latest × `nvidia`/`openrouter` filter | `bun test tests/bench.test.ts -t "filtro do CI matrix restringe o bench com mocks: <filtro>"` (live test title, kept verbatim) with mock providers; not required | same |
+| `secrets` | ubuntu-latest | gitleaks on the history | — |
 
-A matriz `test` roda nos dois SOs de propósito: há regressões específicas de win32 (paths, quirk de stdout do Bun) e de Linux (POSIX, Docker).
+The `test` matrix runs on both OSes on purpose: there are win32-specific (paths, Bun stdout quirk) and Linux-specific (POSIX, Docker) regressions.
 
-## Gatilhos e custo de runner
+## Triggers and runner cost
 
-| Workflow | Dispara em | Custo |
+| Workflow | Fires on | Cost |
 |---|---|---|
-| `ci.yml` | todo PR, push em `main` e tag de release `v*` (os mesmos jobs, sem workflow paralelo nem cobertura removida) | `test` em 2 SOs + `coverage`, `eval`, `audit`, `bench-mock` e `secrets` em 1 SO |
-| `packed-smoke.yml` | manual (`workflow_dispatch`) e noturno | 1 ubuntu, ~2 min e registry; nunca em PR; Windows só local (`docs/release.md` §5) |
-| `bench.yml` | manual e noturno com opt-in `BENCH_NIGHTLY=true` | 1 ubuntu, quota real de provider; nunca em PR; filtro em `docs/eval.md` |
+| `ci.yml` | every PR, push on `main` and release tag `v*` (the same jobs, without a parallel workflow or removed coverage) | `test` on 2 OSes + `coverage`, `eval`, `audit`, `bench-mock` and `secrets` on 1 OS |
+| `packed-smoke.yml` | manual (`workflow_dispatch`) and nightly | 1 ubuntu, ~2 min and registry; never on PR; Windows local-only (`docs/release.md` §5) |
+| `bench.yml` | manual and nightly with `BENCH_NIGHTLY=true` opt-in | 1 ubuntu, real provider quota; never on PR; filter in `docs/eval.md` |
 
-### Gate de cobertura: contrato do cabeçalho
+### Coverage gate: header contract
 
-`bun run test:coverage` equivale a `bun test --coverage --coverage-reporter=lcov && bun scripts/coverage-gate.ts --file coverage/lcov.info --threshold 0.8 --slice-threshold 0.8`. Flags, mapa de slices e como adicionar um slice: cabeçalho de `scripts/coverage-gate.ts`.
+`bun run test:coverage` equals `bun test --coverage --coverage-reporter=lcov && bun scripts/coverage-gate.ts --file coverage/lcov.info --threshold 0.8 --slice-threshold 0.8`. Flags, slice map and how to add a slice: the header of `scripts/coverage-gate.ts`.
 
-- `--threshold` (default 0.8) decide pelos totais de linhas e funções; `--slice-threshold` (default do helper 0.8) decide por cada slice C1–C4.
-- Sem `--slice-threshold` o relatório por slice é **informativo** e não altera o exit code.
-- Slice com `files > 0` reprova se linhas ou funções ficarem abaixo do limiar; slice sem registros — e métrica sem registros — é `n/a` e não reprova.
-- `unmapped` nunca é gate: arquivo fora do mapa não derruba o job.
-- Exit code: `0` só com total e slices aprovados; `1` abaixo do limiar, lcov ausente/sem métricas ou flag inválida.
+- `--threshold` (default 0.8) decides by line and function totals; `--slice-threshold` (helper default 0.8) decides per C1–C4 slice.
+- Without `--slice-threshold` the per-slice report is **informative** and does not change the exit code.
+- A slice with `files > 0` fails if lines or functions fall below the threshold; a slice without records — and a metric without records — is `n/a` and does not fail.
+- `unmapped` is never a gate: a file outside the map does not bring the job down.
+- Exit code: `0` only with total and slices approved; `1` below the threshold, missing lcov/without metrics or invalid flag.
 
-## Pré-requisitos e comportamento condicional
+## Prerequisites and conditional behavior
 
-- **Docker**: só é usado quando `docker info` responde com engine **Linux** (`OSType=linux`). Windows containers e ausência de daemon → recusa clara do sandbox, sem downgrade. Testes de sandbox têm timeout de 60s (pull + quatro execuções).
-- **LSP**: usa `typescript/unstable/async` (streams), compatível com Bun no Linux e no Windows. O canal sync dependia de `stdout._handle.fd`, indisponível no Bun/POSIX (#140).
-- **Skill**: teste de `run_command` não depende do `PATH` do host; o `env` do run é o ambiente do filho.
+- **Docker**: only used when `docker info` responds with a **Linux** engine (`OSTYPE=linux`). Windows containers and no daemon → clear sandbox refusal, without downgrade. Sandbox tests have a 60s timeout (pull + four runs).
+- **LSP**: uses `typescript/unstable/async` (streams), compatible with Bun on Linux and Windows. The sync channel depended on `stdout._handle.fd`, unavailable on Bun/POSIX (#140).
+- **Skill**: the `run_command` test does not depend on the host `PATH`; the run `env` is the child environment.
 
-## Política de merge
+## Merge policy
 
-- PR só entra com `test` verde nos **dois** sistemas e `secrets` verde — os três required checks da branch protection (`.github/branch-protection.json`) — mais `eval`, `coverage` e `audit` verdes pela regra do projeto, e **2 veredictos `Review: APPROVE`** no PR (A segurança + B correctness) (`docs/workflow.md` §6). `bench-mock` roda em todo PR e não bloqueia.
-- Não usar `--admin` para contornar check vermelho. Exceção por causa externa (billing, runner) é registrada no PR com justificativa e issue de correção.
-- Falha intermitente: reexecutar o job; se repetir, abrir issue com o link do run.
+- A PR only enters with green `test` on **both** systems and green `secrets` — the three required checks of branch protection (`.github/branch-protection.json`) — plus green `eval`, `coverage` and `audit` by the project rule, and **2 `Review: APPROVE` verdicts** on the PR (A security + B correctness) (`docs/workflow.md` §6). `bench-mock` runs on every PR and does not block.
+- Do not use `--admin` to bypass a red check. An exception for an external cause (billing, runner) is recorded in the PR with a justification and a fix issue.
+- Intermittent failure: re-run the job; if it repeats, open an issue with the run link.
 
-## Gate de release local (#230)
+## Local release gate (#230)
 
-`bun run release:check` roda typecheck, `bun test`, build, smoke, `npm pack`, instala o tarball em um diretório temporário, confere a identidade `@umtioai/astro-harness` e executa o `astro` local (`<temp>/node_modules/.bin/astro[.cmd]`) com `--help`. `--skip-tests` pula typecheck/test; `--json` imprime um resumo estável. O gate nunca publica e falha fechado na primeira etapa com erro.
+`bun run release:check` runs typecheck, `bun test`, build, smoke, `npm pack`, installs the tarball in a temporary directory, checks the `@umtioai/astro-harness` identity and runs the local `astro` (`<temp>/node_modules/.bin/astro[.cmd]`) with `--help`. `--skip-tests` skips typecheck/test; `--json` prints a stable summary. The gate never publishes and fails closed at the first step with an error.
 
-- **Binário local**: um `astro` global no PATH não satisfaz a etapa; se o `.bin` instalado não existir, o gate falha.
-- **`npm install <tarball>`**: o pacote sob teste é local, mas `ink`, `react` e `bun` ainda vêm do registry. Não usamos `--ignore-scripts`: o postinstall do pacote `bun` materializa o binário, e mesmo com scripts bloqueados (allow-scripts restrito no `HOME/.npmrc`) o launcher usa o binário real do pacote de plataforma `@oven/bun-<os>-<cpu>` (#561); o ambiente do npm é sanitizado, mas isolamento total de HOME/`.npmrc` é residual.
-- **Sinais**: `SIGINT`/`SIGTERM` limpam em melhor esforço; `kill -9`/hard kill pode deixar `astro-release-check-*` no temp.
-- **Argumento desconhecido**: com `--json`, o erro de uso ainda vai para stderr humano e sai 2; nenhum resumo JSON é emitido.
-- TUI e setup de provider continuam manuais (`astro`).
+- **Local binary**: a global `astro` on the PATH does not satisfy the step; if the installed `.bin` does not exist, the gate fails.
+- **`npm install <tarball>`**: the package under test is local, but `ink`, `react` and `bun` still come from the registry. We do not use `--ignore-scripts`: the `bun` package's postinstall materializes the binary, and even with scripts blocked (allow-scripts restricted in `HOME/.npmrc`) the launcher uses the real binary from the `@oven/bun-<os>-<cpu>` platform package (#561); the npm environment is sanitized, but full HOME/`.npmrc` isolation is a residual.
+- **Signals**: `SIGINT`/`SIGTERM` clean up on a best-effort basis; `kill -9`/hard kill may leave `astro-release-check-*` in temp.
+- **Unknown argument**: with `--json`, the usage error still goes to human stderr and exits 2; no JSON summary is emitted.
+- The TUI and provider setup remain manual (`astro`).
 
-## Referências
+## References
 
-#140 (CI verde), #230 (gate de release), `.github/workflows/ci.yml`, `docs/workflow.md` §6, `docs/review-checklist.md`.
+#140 (green CI), #230 (release gate), `.github/workflows/ci.yml`, `docs/workflow.md` §6, `docs/review-checklist.md`.
