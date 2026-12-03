@@ -139,7 +139,7 @@ describe("edit tool (F4-3)", () => {
     expect(readFileSync(join(cwd, "target.txt"), "utf8")).toBe("a\nc\n");
   });
 
-  test("arquivo inexistente → erro claro", async () => {
+  test("a missing file returns a clear error", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-edit-"));
     const diff = `--- a/ghost.txt
 +++ b/ghost.txt
@@ -149,7 +149,7 @@ describe("edit tool (F4-3)", () => {
 `;
     const result = await editTool.execute({ path: "ghost.txt", diff }, ctx(cwd));
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("não existe");
+    expect(result.output).toContain("does not exist");
   });
 
   test("diff malformado → erro claro", async () => {
