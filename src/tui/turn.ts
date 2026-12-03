@@ -421,13 +421,11 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
         },
         ...(attachments.length === 0 ? {} : { attachments, approveAttachment }),
       };
-      const result = await session.send(
-        prompt,
-        controller.signal,
-        undefined,
-        undefined,
-        turnOptions,
-      );
+      // Task 10 (#805, spec §5): user turns go through the parent driver when
+      // present, so automatic wakes serialize with them.
+      const result = await (session.submit !== undefined
+        ? session.submit(prompt, controller.signal, turnOptions)
+        : session.send(prompt, controller.signal, undefined, undefined, turnOptions));
       pendingAttachments.current = [];
       answerRefresh.flush();
       // Turn summary leaves the conversation and goes to /log (#514, docs/tui-layout.md), lane [turno] (#560)

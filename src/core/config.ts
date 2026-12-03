@@ -137,6 +137,10 @@ export const DEFAULT_AGENT_TOOLS: readonly string[] = [
   "list_dir",
   "run_command",
   "question",
+  // Task 10 of #680 (#805): the default allowlist includes `subagent`, but the
+  // tool is registered only with a live parent epoch handle, so plain `runTask`
+  // keeps deny-by-default (I-01) until a chat/TUI process composes the runtime.
+  "subagent",
 ];
 
 /**

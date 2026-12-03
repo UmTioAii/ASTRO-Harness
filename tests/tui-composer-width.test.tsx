@@ -41,7 +41,7 @@ class ParkedSession implements ChatSession {
     return [{ name: "p", kind: "openai-compat", credentialRef: "KEY", quotaDomain: "p", models: ["m1"] }];
   }
   setProvider(name: string): string { return name; }
-  close(): void {}
+  close(): Promise<void> { return Promise.resolve(); }
   snapshot(): ReturnType<ChatSession["snapshot"]> {
     return { id: "s1", startedAt: new Date().toISOString(), model: "p/m1", messages: [], turns: 0, tokensIn: 10, tokensOut: 5, costUsd: 0.001 };
   }

@@ -43,6 +43,14 @@ Tasks 2–3 of #680 add `src/subagents/runtime.ts` and `coordinator.ts`, a proce
 - Foreground deadlines include admission and start. Timeout is classified and never auto-wakes, ordinary cancellation is non-error, explicit waits are independently cancellable, and settlement releases the active generation slot exactly once. Worker failure exposes only `child_failed` with the fixed `child generation failed` message, never raw exception text.
 - The tool stays unregistered; legacy `task`/fan-out, `spawn.parallel` and lock behavior are unchanged. The generation factory, cross-process account lease and inbox land in Tasks 4–7 of the plan.
 
+## Amendment (#805): composition — the tool registers behind a live parent epoch
+
+Task 10 of #680 activates the runtime built in the amendments above:
+
+- One `SubagentRuntime` per CLI/TUI process, no globals (`createSubagentProcessRuntime`, `src/subagents/execution.ts`); every chat session opens its own parent epoch on it (`AgentSession`), and close is ordered session (epoch) → runtime. `agents.maxActive` caps open epochs plus live generations per project (default 2).
+- `subagent` joins `DEFAULT_AGENT_TOOLS` (D-07) but the instance is registered in `runTask` only when a parent epoch handle is present; without one the name is filtered from the requested allowlist and the executor denies it fail-closed (I-01). `agent.tools: ["subagent"]` activates explicitly with the same sequencing.
+- Children never inherit `subagent`: it is stripped from every child-derived allowlist (task delegate, named agents, spawn), so no grandchild exists. Legacy `task`/fan-out behavior is unchanged.
+
 ## Rejected alternatives
 
 - Keep "the LLM never creates an agent at runtime": blocks C4a (#128) and the effort-escalation track.

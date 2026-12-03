@@ -40,6 +40,7 @@ import { DEFAULT_SYSTEM_PROMPT, MaxTurnsError, safePrompt } from "../core/sessio
 import { guardContext } from "./context-guard";
 import { isFatalSessionError } from "./session-errors";
 import { filterSubagentMessages } from "../subagents/persistence";
+import { createParentDriver, type ParentDriver } from "../subagents/delivery";
 import type { ParentSubagentHandle, SubagentRuntime } from "../subagents/runtime";
 import { runHealthCheck, testProvider as probeProvider, type HealthCheck, type HealthReport } from "../health";
 import { boundHookToolResult, emitHook, sanitizeHookMessage, sanitizeHookText, type SessionMessageHook, type SessionToolResultHook } from "./hooks";
@@ -102,6 +103,21 @@ export interface SendTurnOptions {
   approveAttachment?: AttachmentApprover;
   /** Live turn observer (#600); absent = no event stream. */
   observer?: TurnObserver;
+}
+
+/** Task 10 (#805, spec §5): one parent epoch = runtime handle + its serializing driver. */
+interface SubagentEpoch {
+  readonly handle: ParentSubagentHandle;
+  readonly driver: ParentDriver<SubmitTurnOptions>;
+}
+
+/** Options of a driver-serialized user turn (`AgentSession.submit`). */
+interface SubmitTurnOptions {
+  signal?: AbortSignal;
+  turn?: SendTurnOptions;
+  capture?: (result: TurnResult) => void;
+  /** Receives the original turn error before the driver closes it. */
+  onError?: (error: unknown) => void;
 }
 
 export interface ProviderInfo {
@@ -249,9 +265,18 @@ export class AgentSession {
   #resumedFrom: { id: string; startedAt: string } | undefined;
   #lineage: string[] = [];
   readonly #subagents: SubagentRuntime | undefined;
-  #subagentHandle: ParentSubagentHandle | undefined;
+  /**
+   * Task 10 (#805, spec §5): the live parent epoch — handle forwarded to every
+   * `runTask` of the session plus the one parent driver that serializes user
+   * turns and automatic wakes.
+   */
+  #subagentEpoch: SubagentEpoch | undefined;
   /** Serializes epoch restarts so concurrent clear/resume calls stay idempotent (#773). */
   #subagentLifecycle: Promise<void> = Promise.resolve();
+  /** Memoized close; set synchronously so `send` rejects after `close()` starts. */
+  #closePromise: Promise<void> | undefined;
+  /** Observers of automatic wake turns (TUI/REPL rendering, #805). */
+  readonly #wakeListeners = new Set<(result: TurnResult) => void>();
 
   constructor(opts: AgentSessionOptions) {
     this.#configPath = opts.configPath;
@@ -319,15 +344,11 @@ export class AgentSession {
     this.#providerSelection = identity.providerSelection;
     this.#messages = [{ role: "system", content: this.#systemPrompt }];
     this.#subagents = opts.subagents;
-    if (this.#subagents !== undefined) {
-      try {
-        // Task 10 owns the delivery driver; until then `deliver` stays a no-op
-        // and pending notifications remain process-local (spec §5).
-        this.#subagentHandle = this.#subagents.openParent({ parentSessionID: this.id, deliver: () => {} });
-      } catch {
-        // Inert hook: a refused epoch (cap/closing) never breaks the session.
-        this.#subagentHandle = undefined;
-      }
+    try {
+      this.#openSubagentEpoch();
+    } catch {
+      // Inert hook: a refused epoch (cap/closing) never breaks the session.
+      this.#subagentEpoch = undefined;
     }
     this.#append("run.started", {
       session: true,
@@ -380,6 +401,61 @@ export class AgentSession {
   }
 
   /**
+   * Task 10 (#805, spec §3/§5): opens the parent epoch on the process runtime
+   * and wires the one parent driver: settled child outcomes are enqueued from
+   * `deliver`, user turns go through `submit`, synthetic wakes through
+   * `submitSynthetic`, and wake audits are hash-only (I-03).
+   */
+  #openSubagentEpoch(): void {
+    const runtime = this.#subagents;
+    if (runtime === undefined) {
+      this.#subagentEpoch = undefined;
+      return;
+    }
+    let epoch: SubagentEpoch | undefined;
+    const handle = runtime.openParent({
+      parentSessionID: this.id,
+      deliver: (outcome) => {
+        if (epoch === undefined) return;
+        const { sessionID, generation } = outcome;
+        if (typeof sessionID !== "string" || typeof generation !== "number") return;
+        const record = epoch.handle.inbox.get(sessionID, generation);
+        if (record !== undefined) epoch.driver.enqueue(record);
+      },
+    });
+    epoch = {
+      handle,
+      driver: createParentDriver<SubmitTurnOptions>({
+        inbox: handle.inbox,
+        submitUser: async (prompt, options) => {
+          try {
+            const result = await this.send(prompt, options?.signal, undefined, undefined, options?.turn);
+            options?.capture?.(result);
+          } catch (error) {
+            // The driver closes the failure (delivery contract, delivery.ts); the
+            // session boundary restores the original, already-sanitized error so
+            // the UI keeps the pre-#805 behavior (e.g. permission.pending, #262).
+            options?.onError?.(error);
+            throw error;
+          }
+        },
+        submitSynthetic: async (prompt) => {
+          const result = await this.send(prompt);
+          for (const listener of [...this.#wakeListeners]) {
+            try {
+              listener(result);
+            } catch {
+              // Observers never break a wake turn.
+            }
+          }
+        },
+        audit: (event) => this.#append("subagent.wake", { ...event }),
+      }),
+    };
+    this.#subagentEpoch = epoch;
+  }
+
+  /**
    * Task 9 (#773, spec §5): closes the current parent epoch (idempotent at the
    * runtime via its memoized close promise) and opens a fresh one under the
    * same session ID — epoch restart without reconstructing the session.
@@ -387,19 +463,19 @@ export class AgentSession {
   async #restartSubagentEpoch(): Promise<void> {
     const runtime = this.#subagents;
     if (runtime === undefined) return;
-    const previous = this.#subagentHandle;
-    this.#subagentHandle = undefined;
+    const previous = this.#subagentEpoch;
+    this.#subagentEpoch = undefined;
     if (previous !== undefined) {
       try {
-        await previous.close();
+        await previous.handle.close();
       } catch {
         // Best-effort: the runtime itself audits `close_timeout`.
       }
     }
     try {
-      this.#subagentHandle = runtime.openParent({ parentSessionID: this.id, deliver: () => {} });
+      this.#openSubagentEpoch();
     } catch {
-      this.#subagentHandle = undefined;
+      this.#subagentEpoch = undefined;
     }
   }
 
@@ -1052,8 +1128,9 @@ export class AgentSession {
           ...(this.#questionAsk === undefined ? {} : { questionAsk: this.#questionAsk }),
           ...(this.#allowCritical === undefined ? {} : { allowCritical: this.#allowCritical }),
           ...(this.#allowSensitive === undefined ? {} : { allowSensitive: this.#allowSensitive }),
-          // Task 9 (#773): the live parent epoch handle flows to the run; inert until Task 10.
-          ...(this.#subagentHandle === undefined ? {} : { subagents: this.#subagentHandle }),
+          // Task 9/10 (#773, #805): the live parent epoch handle flows to the run,
+          // so `runTask` registers the `subagent` tool behind this guard.
+          ...(this.#subagentEpoch === undefined ? {} : { subagents: this.#subagentEpoch.handle }),
         });
       } catch (error) {
         // Uso gasto antes da falha fica no ledger: contabiliza no acumulado da sessão
@@ -1076,7 +1153,13 @@ export class AgentSession {
       this.#tokensOut += report.tokensOut;
       if (report.costUsd === null) this.#costKnown = false;
       else this.#costUsd += report.costUsd;
-      this.#emitTurnHooks(report.appended ?? [...(report.messages ?? guard.messages), { role: "assistant", content: report.final }]);
+      const appended = report.appended ?? [...(report.messages ?? guard.messages), { role: "assistant", content: report.final }];
+      this.#emitTurnHooks(appended);
+      // Task 10 (#805, spec §5): a valid explicit `subagent` call in this turn
+      // lets the driver pump automatic wakes.
+      if (appended.some((message) => (message.toolCalls ?? []).some((call) => call.name === "subagent"))) {
+        this.#subagentEpoch?.driver.noteSubagentCall();
+      }
 
       return {
         final: report.final,
@@ -1097,7 +1180,49 @@ export class AgentSession {
       };
     } finally {
       this.#busy = false;
+      // Task 10 (#805, spec §5): pump the parent driver after every turn outcome.
+      if (this.#subagentEpoch !== undefined) void this.#subagentEpoch.driver.pump();
     }
+  }
+
+  /**
+   * Task 10 (#805, spec §5): submits a user turn through the one parent driver
+   * so user turns and automatic wakes serialize; without a runtime it is `send`.
+   */
+  async submit(prompt: string, signal?: AbortSignal, turn?: SendTurnOptions): Promise<TurnResult> {
+    const epoch = this.#subagentEpoch;
+    if (epoch === undefined) return this.send(prompt, signal, undefined, undefined, turn);
+    let captured: TurnResult | undefined;
+    let failure: unknown;
+    let failed = false;
+    try {
+      await epoch.driver.submitUser(prompt, {
+        signal,
+        turn,
+        capture: (result) => {
+          captured = result;
+        },
+        onError: (error) => {
+          failed = true;
+          failure = error;
+        },
+      });
+    } catch (error) {
+      // The driver rejects with a closed ParentDriverError; the original turn
+      // error (already sanitized by the session) is what the caller saw before
+      // this seam existed (#805, #262).
+      if (failed) throw failure;
+      throw error;
+    }
+    return captured as TurnResult;
+  }
+
+  /** Task 10 (#805, spec §7): subscribes to automatic wake turns (TUI/REPL rendering). */
+  onWake(listener: (result: TurnResult) => void): () => void {
+    this.#wakeListeners.add(listener);
+    return () => {
+      this.#wakeListeners.delete(listener);
+    };
   }
 
   contextLimit(): number {
@@ -1123,11 +1248,17 @@ export class AgentSession {
     };
   }
 
-  /** Encerra a sessão e audita o run.completed uma única vez. */
-  close(): void {
-    if (this.#closed) return;
+  /**
+   * Task 10 (#805): async idempotent close — the memoized promise is returned on
+   * every call, `send` rejects from the first call on, `run.completed` is
+   * audited exactly once and the parent epoch closes before the caller closes
+   * the process runtime (ordered epoch → runtime).
+   */
+  close(): Promise<void> {
+    if (this.#closePromise !== undefined) return this.#closePromise;
     if (this.#busy) throw new Error("turno em andamento");
-    this.#closed = true;    this.#append("run.completed", {
+    this.#closed = true;
+    this.#append("run.completed", {
       session: true,
       steps: this.#steps,
       turns: this.#turns,
@@ -1135,5 +1266,17 @@ export class AgentSession {
       tokensOut: this.#tokensOut,
       costUsd: this.#costKnown ? this.#costUsd : null,
     });
+    const epoch = this.#subagentEpoch;
+    this.#subagentEpoch = undefined;
+    this.#closePromise = (async () => {
+      if (epoch !== undefined) {
+        try {
+          await epoch.handle.close();
+        } catch {
+          // Best-effort: the runtime itself audits `close_timeout`.
+        }
+      }
+    })();
+    return this.#closePromise;
   }
 }

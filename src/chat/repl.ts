@@ -98,7 +98,12 @@ export interface ChatSession {
   /** PL-5 (#668): preflight input + guarded commit context for `/provider remove`; ausente = remoção indisponível. */
   removalSupport?(target: string, mutate: () => void): RemovalSupport;
   snapshot(): SessionSnapshot;
-  close(): void;
+  /** Task 10 (#805): async idempotent close; the parent epoch closes before the process runtime. */
+  close(): Promise<void>;
+  /** Task 10 (#805, spec §5): driver-serialized user turn; absent = direct `send`. */
+  submit?(prompt: string, signal?: AbortSignal, turn?: SendTurnOptions): Promise<TurnResult>;
+  /** Task 10 (#805, spec §7): automatic wake turns, rendered outside a dispatched turn. */
+  onWake?(listener: (result: TurnResult) => void): () => void;
 }
 
 export interface ReplOptions {
@@ -229,6 +234,11 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
   io.write(paint("astro chat - /help para comandos, /exit para sair", DIM, style));
   const astroHome = resolveAstroHome();
   const pending: LoadedAttachment[] = [];
+  // Task 10 (#805, spec §7): automatic subagent wakes render like a normal answer.
+  const offWake = session.onWake?.((result) => {
+    io.write(result.final);
+    io.write(paint(statusLine(result), DIM, style));
+  });
   const listPending = (): string =>
     pending.length === 0
       ? "nenhum anexo pendente"
@@ -715,13 +725,11 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
       }
       try {
         const prompt = materializePrompt(command.text, pending);
-        const result = await session.send(
-          prompt,
-          opts.signal,
-          undefined,
-          undefined,
-          pending.length === 0 ? undefined : { attachments: pending, approveAttachment },
-        );
+        const turnOptions = pending.length === 0 ? undefined : { attachments: pending, approveAttachment };
+        // Task 10 (#805, spec §5): user turns go through the parent driver when present.
+        const result = await (session.submit !== undefined
+          ? session.submit(prompt, opts.signal, turnOptions)
+          : session.send(prompt, opts.signal, undefined, undefined, turnOptions));
         pending.length = 0;
         io.write(result.final);
         io.write(paint(statusLine(result), DIM, style));
@@ -733,7 +741,8 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
       }
     }
   } finally {
-    session.close();
+    offWake?.();
+    await session.close();
     persist();
   }
 }
