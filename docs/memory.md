@@ -1,77 +1,77 @@
-# Memória (markdown, injetada no início do run)
+# Memory (markdown, injected at the start of the run)
 
-Resumo: `$ASTRO_HOME/memory.md` (global) e `<cwd>/.astro/memory.md` (project) entram no system prompt sob `## Memory`; a única escrita é `memory_write`, aprovada como `edit` e redigida antes de gravar.
+Summary: `$ASTRO_HOME/memory.md` (global) and `<cwd>/.astro/memory.md` (project) enter the system prompt under `## Memory`; the only write is `memory_write`, approved as `edit` and redacted before saving.
 
-| Cobre | Não cobre |
+| Covers | Does not cover |
 |---|---|
-| Leitura, redação, cap e corte da memória; contrato e confinamento de `memory_write`; `/memory` (#532) | Ranking/embeddings (índice SQLite/FTS), leitura de transcripts, sincronia entre máquinas |
+| Reading, redaction, cap and cut of memory; contract and confinement of `memory_write`; `/memory` (#532) | Ranking/embeddings (SQLite/FTS index), transcript reading, synchronization between machines |
 
-## Arquivos e ordem
+## Files and order
 
-| Escopo | Caminho | Vale para |
+| Scope | Path | Applies to |
 |---|---|---|
-| global | `$ASTRO_HOME/memory.md` (default `~/.astro/memory.md`) | toda pasta do usuário |
-| project | `<cwd>/.astro/memory.md` | só a pasta do run |
+| global | `$ASTRO_HOME/memory.md` (default `~/.astro/memory.md`) | every folder of the user |
+| project | `<cwd>/.astro/memory.md` | only the run's folder |
 
-- Os dois são lidos no início do run; global primeiro, project depois, cada um em um bloco `### Global (<path>)` / `### Project (<path>)` dentro de `## Memory`.
-- Arquivo ausente é normal: nenhum bloco, nenhum erro, nenhuma seção.
-- Arquivo ilegível (permissão, path é diretório, link que escapa da raiz) avisa uma vez e o run segue sem aquele bloco.
-- Formato: markdown; cada `## título` é uma seção. O preâmbulo antes do primeiro `##` também é um bloco.
-- `## ` dentro de code fence (``` ou ~~~) não é seção: o mesmo splitter fence-aware vale para o loader, para o fim de corpo em `memory_write` e para validar o texto novo.
-- A memória é **dado**, nunca instrução executável: não há eval, import ou comando a partir dela.
+- Both are read at the start of the run; global first, project after, each in a `### Global (<path>)` / `### Project (<path>)` block inside `## Memory`.
+- A missing file is normal: no block, no error, no section.
+- An unreadable file (permission, path is a directory, a link escaping the root) warns once and the run continues without that block.
+- Format: markdown; each `## title` is a section. The preamble before the first `##` is also a block.
+- `## ` inside a code fence (``` or ~~~) is not a section: the same fence-aware splitter applies to the loader, to the body end in `memory_write` and to validating the new text.
+- Memory is **data**, never executable instruction: there is no eval, import or command from it.
 
-## Orçamento (`memory.maxChars`)
+## Budget (`memory.maxChars`)
 
-- Default `8000` caracteres; `memory.maxChars` aceita inteiro `>= 200` (o piso garante que o marcador de corte caiba inteiro).
-- O budget é compartilhado pelos dois arquivos, na ordem de injeção.
-- O corte é na **fronteira de seção**: a seção inteira entra ou fica de fora; o modelo nunca recebe meia seção nem meio code fence.
-- O prompt inclui o marcador `[... memória truncada: N bytes omitidos ...]` e o conjunto (cabeçalho + blocos + marcador) não passa de `maxChars`.
-- O corte audita `memory.truncated` com `{ scope, bytes, maxChars }`: bytes omitidos, nunca conteúdo (I-03).
+- Default `8000` characters; `memory.maxChars` accepts an integer `>= 200` (the floor guarantees the cut marker fits whole).
+- The budget is shared by both files, in injection order.
+- The cut is at the **section boundary**: the whole section is in or out; the model never receives half a section nor half a code fence.
+- The prompt includes the marker `[... memória truncada: N bytes omitidos ...]` (live marker, kept verbatim) and the set (header + blocks + marker) does not exceed `maxChars`.
+- The cut audits `memory.truncated` with `{ scope, bytes, maxChars }`: omitted bytes, never content (I-03).
 
-## Redação (I-03)
+## Redaction (I-03)
 
-- O texto de cada arquivo passa por `redactSecrets` antes de entrar no prompt: chave/token/PEM/JWT na memória vira `[REDACTED]`.
-- `memory_write` redige o texto recebido antes de gravar; o conteúdo já em disco não passa por redação de novo (seções intocadas ficam byte a byte).
-- Audit e ledger não recebem o conteúdo: só `{ scope, section, chars }`.
+- The text of each file goes through `redactSecrets` before entering the prompt: key/token/PEM/JWT in memory becomes `[REDACTED]`.
+- `memory_write` redacts the received text before saving; the content already on disk does not go through redaction again (untouched sections stay byte for byte).
+- Audit and ledger do not receive the content: only `{ scope, section, chars }`.
 
 ## `memory_write`
 
 `memory_write({ scope, section, text })`
 
-| Campo | Regra |
+| Field | Rule |
 |---|---|
-| `scope` | `project` ou `global`; vocabulário fechado |
-| `section` | uma linha, até 60 caracteres; letras/números/espaço/`.`/`-`/`_` |
-| `text` | markdown não vazio, até 4000 caracteres; sem `## ` de nível 2 fora de fence |
+| `scope` | `project` or `global`; closed vocabulary |
+| `section` | one line, up to 60 characters; letters/numbers/space/`.`/`-`/`_` |
+| `text` | non-empty markdown, up to 4000 characters; without a level-2 `## ` outside a fence |
 
-- Se `## <section>` existe, o corpo é substituído até o próximo `## ` (headings `###` ficam dentro da seção); senão a seção é acrescentada no fim.
-- Seções duplicadas com o mesmo título são fundidas numa só, na posição da primeira.
-- Só o `text` recebido é redigido; o que já está no disco é copiado byte a byte (substituir uma seção não altera as outras).
-- Gravação atômica (tmp no mesmo diretório + rename) e backup `<arquivo>.<timestamp>.bak` antes de trocar, como o `edit` (I-16). A saída informa o delta de caracteres do arquivo.
-- No escopo global, `$ASTRO_HOME` é criado com `0700` (melhor esforço fora do Windows), como o cofre.
-- Não aceita `path` no input: o alvo é derivado do `scope`. Mesmo assim passa pelo confinamento (I-11): symlink/junction que sai do cwd (project) ou de `$ASTRO_HOME` (global) é recusado, e `protectedPaths` (ledger/audit) nunca são sobrescritos.
-- Manifesto: `class: "edit"`, `permission: "write"`, `risk: "medium"`, `sideEffects: "filesystem"`, `retryable: false`.
-- Em `ask` a chamada pede aprovação (`edit`); em `bypass` executa, mas confinamento/redação continuam valendo.
-- Erros tipados: `invalid_input` (validação) e `path_denied` (confinamento/protected path).
-- Audit `memory.write` com `{ scope, section, chars }`, depois da gravação.
-- Só executa se `memory_write` estiver em `agent.tools` (I-01); não entra em `DEFAULT_AGENT_TOOLS`.
-- Nada é escrito sem uma chamada explícita: não há aprendizado automático de transcript e o próximo run lê o arquivo atualizado.
+- If `## <section>` exists, the body is replaced up to the next `## ` (`###` headings stay inside the section); otherwise the section is appended at the end.
+- Duplicate sections with the same title are merged into one, at the first one's position.
+- Only the received `text` is redacted; what is already on disk is copied byte for byte (replacing a section does not change the others).
+- Atomic write (tmp in the same directory + rename) and a `<file>.<timestamp>.bak` backup before swapping, like `edit` (I-16). The output reports the file's character delta.
+- In the global scope, `$ASTRO_HOME` is created with `0700` (best effort outside Windows), like the vault.
+- It accepts no `path` in the input: the target is derived from the `scope`. Even so it goes through confinement (I-11): a symlink/junction leaving the cwd (project) or `$ASTRO_HOME` (global) is refused, and `protectedPaths` (ledger/audit) are never overwritten.
+- Manifest: `class: "edit"`, `permission: "write"`, `risk: "medium"`, `sideEffects: "filesystem"`, `retryable: false`.
+- In `ask` the call asks for approval (`edit`); in `bypass` it runs, but confinement/redaction still hold.
+- Typed errors: `invalid_input` (validation) and `path_denied` (confinement/protected path).
+- Audit `memory.write` with `{ scope, section, chars }`, after the write.
+- It only runs if `memory_write` is in `agent.tools` (I-01); it does not enter `DEFAULT_AGENT_TOOLS`.
+- Nothing is written without an explicit call: there is no automatic learning from transcripts and the next run reads the updated file.
 
 ## `/memory`
 
-| Comando | Saída |
+| Command | Output |
 |---|---|
-| `/memory` | blocos injetados, caminho global/project e orçamento (`usados/max`, restante) |
-| `/memory path` | só os dois caminhos |
+| `/memory` | injected blocks, global/project path and budget (`usados/max`, remaining) |
+| `/memory path` | only the two paths |
 
-Disponível no REPL e na TUI; usa `memory.maxChars` da config efetiva.
-`/memory` relê o arquivo na hora: mostra o estado **vivo** do disco. No chat/TUI o system prompt foi montado no início da sessão, então uma escrita só aparece no prompt no próximo run/sessão (a sessão em andamento não é reescrita).
+Available in the REPL and the TUI; it uses `memory.maxChars` from the effective config.
+`/memory` re-reads the file on the spot: it shows the **live** state of the disk. In chat/TUI the system prompt was assembled at the start of the session, so a write only appears in the prompt on the next run/session (the running session is not rewritten).
 
-## Agents nomeados
+## Named agents
 
-`agents.<nome>.systemPrompt` substitui o prompt base, mas a seção `## Memory` é anexada ao override: um agente nomeado nunca fica sem a memória do run.
-Quando `memory_write` não está em `agent.tools`, a linha que ensina a tool é omitida do prompt (não se ensina uma chamada que a allowlist vai negar).
+`agents.<nome>.systemPrompt` replaces the base prompt, but the `## Memory` section is appended to the override: a named agent is never left without the run's memory.
+When `memory_write` is not in `agent.tools`, the line that teaches the tool is omitted from the prompt (one does not teach a call the allowlist will deny).
 
-## Testes
+## Tests
 
-`tests/memory.test.ts`: injeção (global antes de project), arquivo ausente, cap/corte com `memory.truncated`, redação, arquivo ilegível, escrita/substituição de seção (byte a byte nas intocadas), `.bak`/atomicidade/delta, seções duplicadas, fence com `## ` dentro, cap que não corta fence, validação de heading no texto, piso de 200, hint sem allowlist, audit sem conteúdo, confinamento (`..`/junction e `protectedPaths`), aprovação em `ask`, isolamento entre projetos, `/memory` e override de agent nomeado.
+`tests/memory.test.ts`: injection (global before project), missing file, cap/cut with `memory.truncated`, redaction, unreadable file, section write/replacement (byte for byte in the untouched ones), `.bak`/atomicity/delta, duplicate sections, fence with `## ` inside, a cap that does not cut a fence, heading validation in the text, the 200 floor, a hint without the allowlist, audit without content, confinement (`..`/junction and `protectedPaths`), approval in `ask`, isolation between projects, `/memory` and named-agent override.
