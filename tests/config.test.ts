@@ -372,11 +372,11 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
 
     withParseError(new SyntaxError(`Unexpected token 'o', "..." is not valid JSON at position ${index}`), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).toContain("na linha 3, coluna 8"); // position -> linha/coluna
+      expect(err.message).toContain("at line 3, column 8"); // position -> linha/coluna
     });
     withParseError(new SyntaxError(`Expected property name or '}' in JSON at position ${index} (line 3 column 8)`), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).toContain("na linha 3, coluna 8"); // (line N column M) vence position
+      expect(err.message).toContain("at line 3, column 8"); // (line N column M) vence position
     });
     withParseError(new SyntaxError("Bad JSON at position 4 (line 99 column 2)"), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
@@ -400,7 +400,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
     // Fim da entrada: continua válido, uma coluna depois do último caractere.
     withParseError(new SyntaxError(`Unexpected end of JSON input at position ${content.length}`), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).toContain("na linha 5, coluna 1");
+      expect(err.message).toContain("at line 5, column 1");
     });
     // Coluna além do fim da linha citada: mesma régua do offset.
     withParseError(new SyntaxError("Bad JSON at position 4 (line 1 column 999)"), () => {
