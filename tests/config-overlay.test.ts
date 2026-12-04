@@ -69,7 +69,7 @@ test("rejeita: projeto que amplia a política global (ADR-0029)", () => {
   const widening: [unknown, unknown, RegExp][] = [
     // As três linhas de rejeição da tabela do #401.
     [{ agent: { maxSteps: 4, tools: ["read_file", "grep"] } }, project({ agent: { model: "p/m", maxSteps: 4, tools: ["read_file", "grep", "run_command"] } }), /widens the global allowlist/],
-    [{ permissions: { mode: "ask" } }, project({ permissions: { mode: "bypass" } }), /amplia o modo de permissão global/],
+    [{ permissions: { mode: "ask" } }, project({ permissions: { mode: "bypass" } }), /widens the global permission mode/],
     // Teto de aprovação (#526): desligar (0) ou afrouxar também é alargar.
     [{ permissions: { mode: "ask", approvalTimeoutMs: 60_000 } }, project({ permissions: { approvalTimeoutMs: 0 } }), /amplia o teto global de aprovação/],
     [{ permissions: { mode: "ask", approvalTimeoutMs: 60_000 } }, project({ permissions: { approvalTimeoutMs: 300_000 } }), /amplia o teto global de aprovação/],
