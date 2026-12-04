@@ -103,7 +103,7 @@ describe("applyConfigEditsToRaw (#558)", () => {
 
   test("chave fora da whitelist é recusada", () => {
     const raw = loadConfigRaw(writeProject(BASE));
-    expect(() => applyConfigEditsToRaw(raw, { "agent.tools": "[]" } as never)).toThrow(/não editável/);
+    expect(() => applyConfigEditsToRaw(raw, { "agent.tools": "[]" } as never)).toThrow(/not editable/);
     expect(() => applyConfigEditsToRaw(raw, {} as never)).toThrow(/no key/);
   });
 
@@ -140,7 +140,7 @@ describe("updateConfigKnobs (#558)", () => {
     const path = writeProject(BASE);
     const before = readFileSync(path, "utf8");
     expect(() => updateConfigKnobs(path, { "run.maxTurns": "600" })).toThrow(/run\.maxTurns/);
-    expect(() => updateConfigKnobs(path, { "chave.falsa": "1" } as never)).toThrow(/não editável/);
+    expect(() => updateConfigKnobs(path, { "chave.falsa": "1" } as never)).toThrow(/not editable/);
     expect(readFileSync(path, "utf8")).toBe(before);
   });
 
