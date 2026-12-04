@@ -168,6 +168,16 @@ describe("subagent runtime admission (#696, spec §4)", () => {
     await h.runtime.close();
   });
 
+  test("admission request carries the owning parent epoch ID for approval routing (#770/#805)", async () => {
+    const h = setup();
+    const parent = h.runtime.openParent({ parentSessionID: "p1", deliver: () => {} });
+    const created = await parent.execute({ ...CREATE }, ctx(h.cwd, { snapshot: SNAPSHOT }));
+    expect(created).toMatchObject({ isError: false, status: "running" });
+    expect(h.requests).toHaveLength(1);
+    expect(h.requests[0]).toMatchObject({ parentSessionID: "p1" });
+    await h.runtime.close();
+  });
+
   test("root cap is parent-inclusive across parents; spawn cap is per run and survives settlement", async () => {
     const h = setup({ maxActive: 3, spawnLimit: 2 });
     const p1 = h.runtime.openParent({ parentSessionID: "p1", deliver: () => {} });
