@@ -81,9 +81,9 @@ test("config rejeita header com nome inválido", () => {
 
 test("config rejeita JWT e Basic em header neutro", () => {
   expect(() => configWithMcpHeaders({ "X-Custom": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig" }))
-    .toThrow(/credencial/);
+    .toThrow(/credential/);
   expect(() => configWithMcpHeaders({ "X-Custom": "Basic dXNlcjpwYXNz" }))
-    .toThrow(/credencial/);
+    .toThrow(/credential/);
 });
 
 test("config aceita prosa com Basic/Bearer em header neutro", () => {
@@ -91,7 +91,7 @@ test("config aceita prosa com Basic/Bearer em header neutro", () => {
     .toEqual({ "X-Note": "Basic authentication required" });
   expect(configWithMcpHeaders({ "X-Note": "Bearer tokens are used" }).mcpServers!.api.headers)
     .toEqual({ "X-Note": "Bearer tokens are used" });
-  expect(() => configWithMcpHeaders({ "X-Note": "Bearer tok-12345" })).toThrow(/credencial/);
+  expect(() => configWithMcpHeaders({ "X-Note": "Bearer tok-12345" })).toThrow(/credential/);
 });
 
 test("resolveMcpHeaders rejeita caractere de controle sem ecoar o valor", () => {
