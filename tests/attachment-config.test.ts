@@ -39,7 +39,7 @@ describe("config attachments", () => {
 
   test("autoResize true é rejeitado como não suportado", () => {
     expect(() => cfg({ attachments: { image: { autoResize: true } } })).toThrow(
-      /"attachments\.image\.autoResize".*não.*suportad/i,
+      /"attachments\.image\.autoResize".*not.*supported/i,
     );
   });
 

@@ -111,13 +111,13 @@ describe("agents (F3-1)", () => {
   test("agent com model inexistente → ConfigError", () => {
     const bad = structuredClone(validWithAgents);
     bad.agents!.planner.model = "openai/ghost";
-    expect(() => validateConfig(bad)).toThrow(/agent.*referencia modelo.*não declarado/);
+    expect(() => validateConfig(bad)).toThrow(/agent.*references the model.*not declared/);
   });
   test("agent com model inativo (deprecated) → ConfigError", () => {
     const bad = structuredClone(validWithAgents);
     bad.models = [...bad.models, { provider: "openai", id: "old-model", tags: ["fast"], context: 8192, status: "deprecated" as const }];
     bad.agents!.planner.model = "openai/old-model";
-    expect(() => validateConfig(bad)).toThrow(/agent.*referencia modelo.*não está active/);
+    expect(() => validateConfig(bad)).toThrow(/agent.*references the model.*is not active/);
   });
   test("agent com tool fora da allowlist global → ConfigError", () => {
     const bad = structuredClone(validWithAgents);
@@ -321,7 +321,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
     // `dir` é um diretório: readFileSync falha com EISDIR
     const err = capture(() => updateConfigPermissionsMode(dir, "ask"));
     expect(err.code).toBe("config_read_failed");
-    expect(err.message).toContain("não foi possível ler");
+    expect(err.message).toContain("could not read");
     expect(err.message).toContain(dir);
     expect(err.message).toContain("EISDIR");
     expect(err.message).not.toContain("não foi possível atualizar");
@@ -335,10 +335,10 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
     writeFileSync(path, content);
     const err = capture(() => updateConfigPermissionsMode(path, "ask"));
     expect(err.code).toBe("config_invalid_json");
-    expect(err.message).toMatch(/JSON inválido/);
+    expect(err.message).toMatch(/invalid JSON/);
     expect(err.message).toContain(path);
     expect(err.message).not.toContain("tokenAqui"); // conteúdo do arquivo nunca ecoa
-    expect(err.message).toContain("não foi alterado");
+    expect(err.message).toContain("was not changed");
     // Bun põe no erro o line/column do frame que chamou JSON.parse (config.ts), não o do
     // JSON; posição fora do arquivo nunca é reportada. Parser sem posição na mensagem
     // (Bun) => nenhuma linha/coluna é afirmada.
@@ -465,7 +465,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
       expect(err.code).toBe("config_read_denied");
       expect(err.message).toContain(path);
-      expect(err.message).toMatch(/permissão/i);
+      expect(err.message).toMatch(/permission/i);
       expect(err.message).toContain("EACCES");
     } finally {
       chmodSync(path, 0o600);
@@ -484,7 +484,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
       expect(err.code).toBe("config_write_denied");
       expect(err.message).toContain(path);
       expect(err.message).toMatch(/gravar/);
-      expect(err.message).toContain("original não foi alterado");
+      expect(err.message).toContain("the original file was not changed");
       expect(readFileSync(path, "utf8")).toBe(original);
       noTmp(dir);
     } finally {

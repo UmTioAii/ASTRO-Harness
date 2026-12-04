@@ -76,7 +76,7 @@ function mcpHttpServer() {
 
 test("config rejeita header com nome inválido", () => {
   expect(() => configWithMcpHeaders({ "Authorization ": "env:MCP_TOKEN" }))
-    .toThrow(/não é um nome de header válido/);
+    .toThrow(/is not a valid header name/);
 });
 
 test("config rejeita JWT e Basic em header neutro", () => {
