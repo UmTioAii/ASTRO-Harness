@@ -213,7 +213,7 @@ describe("cross-provider same-model-id semantics (S-06, #123)", () => {
       agent: { model: "openai/gpt-4o-mini", maxSteps: 1, tools: [] },
       paths: { ledger: "l", audit: "a" },
     };
-    expect(() => validateConfig(bad)).toThrow(/modelo duplicado/);
+    expect(() => validateConfig(bad)).toThrow(/duplicate model/);
   });
 
   test("modelo id existente em um provider não é resolvido implicitamente por outro provider", () => {

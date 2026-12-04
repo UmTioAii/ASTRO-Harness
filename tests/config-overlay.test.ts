@@ -329,7 +329,7 @@ test("rejeita: models duplicados na camada de projeto", () => {
 test("rejeita: model que aponta para um provider não declarado", () => {
   expect(() => effective(undefined, project({
     providers: {}, models: [model("p", "m")], agent: { model: "p/m", maxSteps: 4, tools: ["read_file"] },
-  }))).toThrow(/points to provider "p", which is not declared in "providers"/);
+}))).toThrow(/points to provider "p", which is not declared in "providers"/);
 });
 
 test("rejeita: o projeto eleva o teto de custo global", () => {
