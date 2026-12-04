@@ -18,7 +18,7 @@ export interface WebSearchBackendConfig {
   baseUrl?: string;
 }
 
-/** Configuração `webSearch` (validação em `src/core/config.ts`). */
+/** `webSearch` configuration (validated in `src/core/config.ts`). */
 export interface WebSearchConfig {
   provider: WebSearchProvider;
   apiKeyEnv: string;
@@ -33,7 +33,7 @@ export interface WebSearchDeps {
   audit: AuditLike;
   env: Record<string, string | undefined>;
   fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
-  /** Espera cancelável: o sinal aborta o timer do backoff. */
+  /** Cancellable wait: the signal aborts the backoff timer. */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   random?: () => number;
   /** Bound of the per-run cache; default `MAX_CACHE_ENTRIES`. */
@@ -78,20 +78,20 @@ interface ParsedInput {
 
 function parseInput(input: unknown, config: WebSearchConfig): ParsedInput {
   if (typeof input !== "object" || input === null) {
-    throw new Error("entrada inválida: esperado objeto com { query }");
+    throw new Error("invalid input: expected an object with { query }");
   }
   const raw = input as { query?: unknown; maxResults?: unknown; recencyDays?: unknown };
   if (typeof raw.query !== "string" || raw.query.trim() === "") {
-    throw new Error("entrada inválida: \"query\" deve ser uma string não vazia");
+    throw new Error("invalid input: \"query\" must be a non-empty string");
   }
   const fallback = config.defaultMaxResults ?? DEFAULT_MAX_RESULTS;
   const maxResults = raw.maxResults === undefined ? fallback : raw.maxResults;
   if (typeof maxResults !== "number" || !Number.isInteger(maxResults) || maxResults < 1 || maxResults > MAX_RESULTS_LIMIT) {
-    throw new Error(`entrada inválida: "maxResults" deve ser um inteiro entre 1 e ${MAX_RESULTS_LIMIT}`);
+    throw new Error(`invalid input: "maxResults" must be an integer between 1 and ${MAX_RESULTS_LIMIT}`);
   }
   if (raw.recencyDays !== undefined) {
     if (typeof raw.recencyDays !== "number" || !Number.isInteger(raw.recencyDays) || raw.recencyDays < 1) {
-      throw new Error("entrada inválida: \"recencyDays\" deve ser um inteiro >= 1");
+      throw new Error("invalid input: \"recencyDays\" must be an integer >= 1");
     }
   }
   return {
@@ -101,7 +101,7 @@ function parseInput(input: unknown, config: WebSearchConfig): ParsedInput {
   };
 }
 
-/** Trecho curto para o contexto; o texto completo nunca é necessário. */
+/** Short excerpt for the context; the full text is never needed. */
 function snippet(value: unknown): string {
   if (typeof value !== "string") return "";
   const clean = value.replace(/\s+/g, " ").trim();
@@ -112,7 +112,7 @@ function result(title: unknown, url: unknown, text: unknown): SearchResult | und
   if (typeof url !== "string" || url === "") return undefined;
   return {
     title: redactSecrets(typeof title === "string" && title !== "" ? title : url),
-    // ADR-0027: url também redige na origem (query string pode ter token).
+    // ADR-0027: the url is also redacted at the source (the query string may carry a token).
     url: redactSecrets(url),
     snippet: redactSecrets(snippet(text)),
   };
@@ -270,7 +270,7 @@ function one(title: unknown, url: unknown, text: unknown): SearchResult[] {
   return parsed === undefined ? [] : [parsed];
 }
 
-/** `Retry-After` em segundos ou data HTTP, limitado ao teto do backoff. */
+/** `Retry-After` in seconds or HTTP date, bounded by the backoff ceiling. */
 export function retryAfterMs(value: string | null, now = Date.now()): number | undefined {
   if (value === null) return undefined;
   const seconds = Number(value);
@@ -332,7 +332,7 @@ async function requestBackend(
         try {
           body = await response.json();
         } catch {
-          return { kind: "error", status, reason: "invalid_body", message: `web_search: resposta inválida do provider (${status})` };
+          return { kind: "error", status, reason: "invalid_body", message: `web_search: invalid provider response (${status})` };
         }
         return { kind: "ok", status, results: parseResponse(backend.provider, body) };
       }
@@ -352,11 +352,11 @@ async function requestBackend(
     kind: "error",
     status,
     reason: status === 0 ? "network" : `http_${status}`,
-    message: `web_search falhou (${status}): ${lastMessage}`,
+    message: `web_search failed (${status}): ${lastMessage}`,
   };
 }
 
-/** Nomes de variáveis que o shell e filhos não devem ver (#57, #604, I-03). */
+/** Names of variables the shell and children must not see (#57, #604, I-03). */
 export function webSearchSecretEnvNames(config: { webSearch?: WebSearchConfig }): string[] {
   if (config.webSearch === undefined) return [];
   // Only names reach here: a value in `apiKeyEnv` is refused at config load.
@@ -435,7 +435,7 @@ export function createWebSearchTool(deps: WebSearchDeps): Tool {
         });
       };
       const respond = (provider: WebSearchProvider, results: CitedResult[]): ToolResult => ({
-        // ADR-0027: query redigida no output (a query pode conter segredo colado).
+        // ADR-0027: the query is redacted in the output (a query may carry a pasted secret).
         output: JSON.stringify({ query: redactSecrets(parsed.query), provider, results }),
       });
 
@@ -476,7 +476,7 @@ export function createWebSearchTool(deps: WebSearchDeps): Tool {
           // The in-flight backend is considered too: the audit says the chain stopped here.
           backends.push({ provider: backend.provider, status: 0, durationMs, reason: "aborted" });
           record({ provider: backend.provider, status: 0, resultsCount: 0, cacheHit: false });
-          return failure("web_search cancelada");
+          return failure("web_search cancelled");
         }
         backends.push({
           provider: backend.provider,
@@ -505,8 +505,8 @@ export function createWebSearchTool(deps: WebSearchDeps): Tool {
       }
       record({ provider: deps.config.provider, status: 0, resultsCount: 0, cacheHit: false });
       return failure(missing.length === 0
-        ? "credencial ausente: nenhum backend da cadeia declarou apiKeyEnv"
-        : `credencial ausente: defina a variável de ambiente ${missing.join(", ")}`);
+        ? "missing credential: no backend in the declared chain declares apiKeyEnv"
+        : `missing credential: set the environment variable ${missing.join(", ")}`);
     },
   };
 }

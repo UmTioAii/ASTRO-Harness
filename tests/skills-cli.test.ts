@@ -68,7 +68,7 @@ test("installer recusa redirect para loopback sem opt-in e não busca o destino 
       root: target,
       sourceKind: "user",
       fetchFn,
-    })).rejects.toThrow(/privado|recusada/);
+    })).rejects.toThrow(/private|refused/);
   } finally {
     process.env.ASTRO_ALLOW_PRIVATE_URLS = previous;
   }
@@ -87,7 +87,7 @@ test("installer recusa redirect para metadata mesmo com URL privada liberada (#2
     root: target,
     sourceKind: "user",
     fetchFn,
-  })).rejects.toThrow(/metadados|link-local/);
+  })).rejects.toThrow(/metadata|link-local/);
   expect(calls).toHaveLength(1); // só a origem inicial; o alvo não recebeu request
 });
 

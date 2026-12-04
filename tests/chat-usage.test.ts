@@ -38,45 +38,45 @@ function status(over: Partial<BudgetStatus> = {}): BudgetStatus {
 describe("usageLines / budgetLine / budgetSegment (#63)", () => {
   test("Default shows tokens and cost without turn or round counters", () => {
     expect(usageLines({ ...snapshot, costUsd: null }, undefined)).toEqual([
-      "uso da sessão: in 100 / out 50 tokens · custo n/d",
+      "session usage: in 100 / out 50 tokens · cost n/a",
     ]);
     expect(usageLines(snapshot, undefined)).toEqual([
-      "uso da sessão: in 100 / out 50 tokens · custo US$ 0.001000",
+      "session usage: in 100 / out 50 tokens · cost US$ 0.001000",
     ]);
   });
 
   test("Control adds turn and round counters", () => {
     expect(usageLines({ ...snapshot, preset: "control" }, undefined)).toEqual([
-      "uso da sessão: 3 turno(s) · 7 rodada(s) · in 100 / out 50 tokens · custo US$ 0.001000",
+      "session usage: 3 turn(s) · 7 round(s) · in 100 / out 50 tokens · cost US$ 0.001000",
     ]);
   });
 
-  test("com budget day mostra gasto/limite/pct/restante/aviso", () => {
+  test("with budget day shows spend/limit/pct/remaining/warning", () => {
     expect(usageLines(snapshot, status())).toEqual([
-      "uso da sessão: in 100 / out 50 tokens · custo US$ 0.001000",
-      "budget day: gasto US$ 1.000000 / limite US$ 5.000000 (20%) · restante US$ 4.000000 · aviso em 80%",
+      "session usage: in 100 / out 50 tokens · cost US$ 0.001000",
+      "budget day: spend US$ 1.000000 / limit US$ 5.000000 (20%) · remaining US$ 4.000000 · warning at 80%",
     ]);
   });
 
-  test("budgetLine sinaliza aviso, esgotado e teto; use-as-you-go não tem limite", () => {
-    expect(budgetLine(status({ warning: true, ratio: 0.9 }))).toContain("⚠ aviso");
-    expect(budgetLine(status({ exhausted: true, ratio: 1, warning: true }))).toContain("ESGOTADO");
-    expect(budgetLine(status({ ceilingHit: true, spentUsd: 6, ratio: 1.2, remainingUsd: 0 }))).toContain("TETO ATINGIDO");
-    // ordem combinada das flags
+  test("budgetLine flags warning, exhausted and ceiling; use-as-you-go has no limit", () => {
+    expect(budgetLine(status({ warning: true, ratio: 0.9 }))).toContain("⚠ warning");
+    expect(budgetLine(status({ exhausted: true, ratio: 1, warning: true }))).toContain("EXHAUSTED");
+    expect(budgetLine(status({ ceilingHit: true, spentUsd: 6, ratio: 1.2, remainingUsd: 0 }))).toContain("CEILING REACHED");
+    // combined flag order
     expect(budgetLine(status({ warning: true, exhausted: true, ceilingHit: true, ratio: 1 })))
-      .toContain("⚠ aviso · ESGOTADO · TETO ATINGIDO");
+      .toContain("⚠ warning · EXHAUSTED · CEILING REACHED");
     expect(budgetLine(status({ scope: "use-as-you-go", limitUsd: null, ratio: null, remainingUsd: null })))
-      .toBe("budget use-as-you-go: gasto US$ 1.000000 (sem limite)");
-    // preço desconhecido nunca vira zero
-    expect(budgetLine(status({ spentUsd: null, ratio: null, remainingUsd: null }))).toContain("gasto n/a");
+      .toBe("budget use-as-you-go: spend US$ 1.000000 (no limit)");
+    // unknown price never becomes zero
+    expect(budgetLine(status({ spentUsd: null, ratio: null, remainingUsd: null }))).toContain("spend n/a");
   });
 
-  test("budgetSegment é curto para a status bar e usa n/d quando preço falta", () => {
+  test("budgetSegment is short for the status bar and uses n/a when the price is missing", () => {
     expect(budgetSegment(status())).toBe("budget: 20% · US$ 1.000000/US$ 5.000000");
     expect(budgetSegment(status({ scope: "use-as-you-go", limitUsd: null, ratio: null, remainingUsd: null })))
-      .toBe("budget: gasto US$ 1.000000");
+      .toBe("budget: spend US$ 1.000000");
     expect(budgetSegment(status({ limitUsd: null, ratio: null, spentUsd: null, remainingUsd: null })))
-      .toBe("budget: gasto n/a");
+      .toBe("budget: spend n/a");
   });
 });
 
@@ -85,15 +85,15 @@ function quota(over: Partial<QuotaStatus> = {}): QuotaStatus {
 }
 
 describe("quotaSegment (#64)", () => {
-  test("mostra tokens do dia, custo do mês ou os dois", () => {
+  test("shows daily tokens, monthly cost, or both", () => {
     expect(quotaSegment(quota({ dailyTokens: { used: 90, limit: 100, ratio: 0.9, known: true } })))
-      .toBe("quota d: 90% dos tokens do dia (90/100)");
+      .toBe("quota d: 90% of daily tokens (90/100)");
     expect(quotaSegment(quota({ monthlyCostUsd: { used: 4.5, limit: 5, ratio: 0.9, known: true } })))
-      .toBe("quota d: 90% do custo do mês (US$ 4.50/US$ 5.00)");
+      .toBe("quota d: 90% of monthly cost (US$ 4.50/US$ 5.00)");
     expect(quotaSegment(quota({
       dailyTokens: { used: 90, limit: 100, ratio: 0.9, known: true },
       monthlyCostUsd: { used: 4.5, limit: 5, ratio: 0.9, known: true },
-    }))).toBe("quota d: 90% dos tokens do dia (90/100) · 90% do custo do mês (US$ 4.50/US$ 5.00)");
+    }))).toBe("quota d: 90% of daily tokens (90/100) · 90% of monthly cost (US$ 4.50/US$ 5.00)");
   });
 });
 
@@ -108,15 +108,15 @@ describe("model override in /usage (#625)", () => {
 
   test("shows the effective and catalog value for the active model", () => {
     expect(usageLines({ ...snapshot, model: "demo/gpt-5.5" }, undefined, [demo])).toEqual([
-      "uso da sessão: in 100 / out 50 tokens · custo US$ 0.001000",
+      "session usage: in 100 / out 50 tokens · cost US$ 0.001000",
       "model demo/gpt-5.5: context 64000 (catalog 400000) · maxOutput 64000 (catalog 128000)",
     ]);
   });
 
   test("stays unchanged when the active model has no override", () => {
     expect(usageLines({ ...snapshot, model: "demo/meta/llama-3.3-70b-instruct" }, undefined, [demo]))
-      .toEqual(["uso da sessão: in 100 / out 50 tokens · custo US$ 0.001000"]);
+      .toEqual(["session usage: in 100 / out 50 tokens · cost US$ 0.001000"]);
     expect(usageLines({ ...snapshot, model: "unknown/model" }, undefined, [demo]))
-      .toEqual(["uso da sessão: in 100 / out 50 tokens · custo US$ 0.001000"]);
+      .toEqual(["session usage: in 100 / out 50 tokens · cost US$ 0.001000"]);
   });
 });

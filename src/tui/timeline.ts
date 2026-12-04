@@ -15,7 +15,8 @@ export type TimelineEntry =
   | { kind: "tool"; callId: string; name: string; arguments: string; status: TimelineToolStatus; durationMs?: number }
   | { kind: "answer"; markdown: string }
   | { kind: "error"; message: string; hint?: string }
-  | { kind: "notice"; message: string };
+  | { kind: "notice"; message: string }
+  | { kind: "question"; id: string; header: string; question: string; options: readonly { label: string; description: string }[]; multiple: boolean; answers: readonly string[] };
 
 export interface TimelineTurn {
   readonly id: string;
@@ -209,6 +210,27 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
       case "notice":
         add(`· ${item.message}`, 1);
         return;
+      case "question": {
+        // A pending question is pinned (priority 0): it survives the live-area cap
+        // exactly like a failed tool or an error (ADR-0035, #726).
+        add(`❓ ${item.header}`, 0);
+        add(item.question, 0);
+        for (let i = 0; i < item.options.length; i++) {
+          const option = item.options[i];
+          const marker = item.multiple ? "  " : "   ";
+          const index = i + 1;
+          add(`${marker}${index} · ${option.label}`, 0);
+          if (option.description.trim() !== "") {
+            add(`    ${option.description}`, 0);
+          }
+        }
+        if (item.answers.length > 0) {
+          add(`    answered: ${item.answers.join(", ")}`, 0);
+        } else {
+          add(`    unanswered`, 0);
+        }
+        return;
+      }
     }
   };
 

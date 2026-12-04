@@ -45,7 +45,7 @@ const base = {
 };
 
 describe("webSearch config (#57)", () => {
-  test("aceita provider, apiKeyEnv nomeada e defaultMaxResults", () => {
+  test("accepts a provider, a named apiKeyEnv and defaultMaxResults", () => {
     const cfg = validateConfig({
       ...structuredClone(base),
       webSearch: { provider: "exa", apiKeyEnv: "EXA_API_KEY", defaultMaxResults: 3 },
@@ -53,14 +53,14 @@ describe("webSearch config (#57)", () => {
     expect(cfg.webSearch).toEqual({ provider: "exa", apiKeyEnv: "EXA_API_KEY", defaultMaxResults: 3 });
   });
 
-  test("recusa apiKeyEnv que parece segredo (I-03)", () => {
+  test("refuses an apiKeyEnv that looks like a secret (I-03)", () => {
     expect(() => validateConfig({
       ...structuredClone(base),
       webSearch: { provider: "exa", apiKeyEnv: "sk-live-abcdef123456" },
     })).toThrow(/apiKeyEnv/);
   });
 
-  test("recusa provider desconhecido e defaultMaxResults inválido", () => {
+  test("refuses an unknown provider and an invalid defaultMaxResults", () => {
     expect(() => validateConfig({
       ...structuredClone(base),
       webSearch: { provider: "ghost", apiKeyEnv: "K" },
@@ -72,8 +72,8 @@ describe("webSearch config (#57)", () => {
   });
 });
 
-describe("web_search manifest e validação (#57)", () => {
-  test("manifesto: risk low, permission read, timeout 15s e network", async () => {
+describe("web_search manifest and validation (#57)", () => {
+  test("manifest: risk low, permission read, timeout 15s and network", async () => {
     const { tool } = setup({ provider: "exa", apiKeyEnv: "WEB_KEY" });
     expect(tool.manifest.name).toBe("web_search");
     expect(tool.manifest.risk).toBe("low");
@@ -84,7 +84,7 @@ describe("web_search manifest e validação (#57)", () => {
     expect(tool.manifest.description.toLowerCase()).toContain("untrusted");
   });
 
-  test("recusa query vazia e maxResults fora de 1..10", async () => {
+  test("refuses an empty query and maxResults outside 1..10", async () => {
     const { tool, cwd } = setup({ provider: "exa", apiKeyEnv: "WEB_KEY" });
     expect(await tool.execute({ query: "  " }, ctx(cwd))).toMatchObject({ isError: true });
     expect(await tool.execute({ query: "x", maxResults: 0 }, ctx(cwd))).toMatchObject({ isError: true });
@@ -92,7 +92,7 @@ describe("web_search manifest e validação (#57)", () => {
     expect(await tool.execute({ query: "x", recencyDays: 0 }, ctx(cwd))).toMatchObject({ isError: true });
   });
 
-  test("apiKeyEnv ausente do ambiente vira erro", async () => {
+  test("an apiKeyEnv absent from the environment becomes an error", async () => {
     const { tool, cwd } = setup({ provider: "exa", apiKeyEnv: "MISSING_KEY" });
     expect(await tool.execute({ query: "x" }, ctx(cwd))).toMatchObject({ isError: true });
   });
@@ -145,7 +145,7 @@ describe("web_search exa (#57)", () => {
     }
   });
 
-  test("erro do backend vira resultado redigido", async () => {
+  test("a backend error becomes a redacted result", async () => {
     const server = Bun.serve({ port: 0, fetch: () => new Response(`boom ${HOST_SECRET}`, { status: 500 }) });
     try {
       const { tool, cwd } = setup({ provider: "exa", apiKeyEnv: "WEB_KEY", baseUrl: server.url.origin });
@@ -157,7 +157,7 @@ describe("web_search exa (#57)", () => {
     }
   });
 
-  test("não segue redirect e não entrega a chave a outro host", async () => {
+  test("does not follow a redirect and never hands the key to another host", async () => {
     let leaked = 0;
     const target = Bun.serve({
       port: 0,
@@ -178,7 +178,7 @@ describe("web_search exa (#57)", () => {
     }
   });
 
-  test("200 com corpo inválido falha e audita a chamada", async () => {
+  test("a 200 with an invalid body fails and audits the call", async () => {
     const server = Bun.serve({ port: 0, fetch: () => new Response("not json", { status: 200 }) });
     try {
       const { tool, audit, cwd } = setup({ provider: "exa", apiKeyEnv: "WEB_KEY", baseUrl: server.url.origin });
@@ -211,7 +211,7 @@ describe("web_search canonical dedupe, citations and cache (#604)", () => {
   });
 
   test("the retained cache key is a digest, never the query text (#604, I-03)", () => {
-    // Segredo sintético em runtime (gate G6: sem literal de segredo no diff).
+    // Synthetic secret at runtime (gate G6: no secret literal in the diff).
     const CACHE_SECRET = ["s", "k", "-"].join("") + "cache-key-synthetic-1234";
     const key = searchCacheKey({ provider: "exa", query: `busca ${CACHE_SECRET}`, maxResults: 5 });
     expect(key).toMatch(/^[0-9a-f]{64}$/);
@@ -235,8 +235,8 @@ describe("web_search canonical dedupe, citations and cache (#604)", () => {
     const fetchImpl = mockFetch(() => Response.json({
       results: [
         { title: "A", url: "https://Example.test/post/?utm_source=x#top", text: "curto" },
-        { title: "A2", url: "https://example.test/post?utm_source=y", text: "um trecho bem mais completo" },
-        { title: "C", url: "https://other.test/", text: "outro" },
+        { title: "A2", url: "https://example.test/post?utm_source=y", text: "a much more complete snippet" },
+        { title: "C", url: "https://other.test/", text: "other" },
       ],
     }));
     const { tool, audit, cwd } = setup({ provider: "exa", apiKeyEnv: "WEB_KEY" }, { fetchImpl });
@@ -249,7 +249,7 @@ describe("web_search canonical dedupe, citations and cache (#604)", () => {
       "https://other.test/",
     ]);
     expect(body.results.map((item) => item.title)).toEqual(["A2", "C"]);
-    expect(body.results.map((item) => item.snippet)).toEqual(["um trecho bem mais completo", "outro"]);
+    expect(body.results.map((item) => item.snippet)).toEqual(["a much more complete snippet", "other"]);
     expect(body.results.map((item) => item.id)).toEqual([1, 2]);
     expect(audit.readAll().find((item) => item.tipo === "web.search")?.payload)
       .toMatchObject({ resultsCount: 2, cacheHit: false });
@@ -361,12 +361,12 @@ describe("web_search canonical dedupe, citations and cache (#604)", () => {
   });
 });
 
-describe("web_search redação de url/query no output (ADR-0027, I-03)", () => {
+describe("web_search url/query redaction in the output (ADR-0027, I-03)", () => {
 
-  // Segredo sintético construído em runtime (gate G6: sem literal de segredo no diff).
+  // Synthetic secret built at runtime (gate G6: no secret literal in the diff).
   const SEARCH_SECRET = ["s", "k", "-"].join("") + "slice3a-search-synthetic-77aa88";
 
-  test("redige query e url dos resultados na origem, antes do JSON", async () => {
+  test("redacts the query and the result urls at the source, before the JSON", async () => {
     const server = Bun.serve({
       port: 0,
       fetch: () => Response.json({

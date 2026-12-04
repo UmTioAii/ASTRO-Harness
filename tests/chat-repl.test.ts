@@ -453,7 +453,7 @@ describe("REPL do chat (T1, #62)", () => {
     expect(session.forced).toBe(true);
   });
 
-  test("/config imprime o resumo da config com as pastas confiáveis (#273)", async () => {
+  test("/config prints the config summary with the trusted folders (#273)", async () => {
     class ConfigSession extends FakeSession {
       configSummary(): ConfigSummary {
         return {
@@ -462,7 +462,7 @@ describe("REPL do chat (T1, #62)", () => {
           permissionMode: "ask",
           approvalTimeoutMs: "300000 (default)",
           costs: [{ ref: "p/m1", inputPerM: 1, outputPerM: 2 }],
-          budget: "sem budget",
+          budget: "no budget",
           knobs: [{ key: "run.maxRoundsPerTurn", value: "12" }, { key: "permissions.mode", value: "ask" }],
         };
       }
@@ -480,7 +480,7 @@ describe("REPL do chat (T1, #62)", () => {
       expect(text).toContain("run.maxRoundsPerTurn: 12");
       expect(text).toContain("permissions.mode: ask");
       expect(text).toContain("p/m1: in US$ 1.00/M · out US$ 2.00/M");
-      expect(text).toContain("pastas confiáveis:\n  /tmp/proj");
+      expect(text).toContain("trusted folders:\n  /tmp/proj");
     } finally {
       if (savedHome === undefined) delete process.env.ASTRO_HOME;
       else process.env.ASTRO_HOME = savedHome;
@@ -503,7 +503,7 @@ describe("REPL do chat (T1, #62)", () => {
     expect(session.closed).toBe(1);
   });
 
-  test("/usage imprime uso da sessão e budget quando a sessão expõe budgetStatus (#63)", async () => {
+  test("/usage prints session usage and budget when the session exposes budgetStatus (#63)", async () => {
     class UsageSession extends FakeSession {
       budgetStatus(): BudgetStatus {
         return {
@@ -517,23 +517,23 @@ describe("REPL do chat (T1, #62)", () => {
     const io = new ScriptedIO(["/usage", "/exit"]);
     await runRepl(session, io);
     const text = io.outputs.join("\n");
-    expect(text).toContain("uso da sessão: in 10 / out 5 tokens · custo US$ 0.001000");
-    expect(text).toContain("budget day: gasto US$ 1.000000 / limite US$ 5.000000 (20%) · restante US$ 4.000000 · aviso em 80%");
+    expect(text).toContain("session usage: in 10 / out 5 tokens · cost US$ 0.001000");
+    expect(text).toContain("budget day: spend US$ 1.000000 / limit US$ 5.000000 (20%) · remaining US$ 4.000000 · warning at 80%");
     expect(session.closed).toBe(1);
     expect(session.sent).toEqual([]); // /usage nunca cai no send
   });
 
-  test("/usage sem budgetStatus imprime só a linha da sessão (#63)", async () => {
+  test("/usage without budgetStatus prints only the session line (#63)", async () => {
     const session = new FakeSession();
     const io = new ScriptedIO(["/usage", "/exit"]);
     await runRepl(session, io);
     const text = io.outputs.join("\n");
-    expect(text).toContain("uso da sessão: in 10 / out 5 tokens · custo US$ 0.001000");
+    expect(text).toContain("session usage: in 10 / out 5 tokens · cost US$ 0.001000");
     expect(text).not.toContain("budget day:");
     expect(session.sent).toEqual([]);
   });
 
-  test("/usage com budgetStatus que joga imprime erro redacted e não derruba o REPL (#63)", async () => {
+  test("/usage with a throwing budgetStatus prints a redacted error and keeps the REPL alive (#63)", async () => {
     class BrokenBudget extends FakeSession {
       budgetStatus(): BudgetStatus {
         throw new Error('ledger at "/tmp/x/.astro/ledger.jsonl": linha 3 ilegível');

@@ -1,71 +1,71 @@
 /**
- * `/usage` (#63 residual T2): linhas de uso da sessão e do budget.
- * Puro, sem I/O; preço desconhecido é "n/d", nunca zero (B6).
+ * `/usage` (#63 residual T2): session and budget usage lines.
+ * Pure, no I/O; unknown price is "n/a", never zero (B6).
  */
-import { formatBudgetEstimate, type BudgetStatus } from "../budget";
+import type { BudgetStatus } from "../budget";
 import { cardFor, formatOverrideNotes, overrideNotes } from "../models/overrides";
 import { PROVIDER_CATALOG, type CatalogEntry } from "../providers/catalog";
 import type { QuotaStatus } from "../quota";
 import type { SessionSnapshot } from "./agent-session";
 
 function money(value: number | null): string {
-  return value === null ? "n/d" : `US$ ${value.toFixed(6)}`;
+  return value === null ? "n/a" : `US$ ${value.toFixed(6)}`;
 }
 
 function pct(ratio: number | null): string {
-  return ratio === null ? "n/d" : `${Math.round(ratio * 100)}%`;
+  return ratio === null ? "n/a" : `${Math.round(ratio * 100)}%`;
 }
 
 /** Session line: tokens and cost for both profiles; turn/round counters only in Control. */
 export function sessionUsageLine(snapshot: SessionSnapshot): string {
   const counters = snapshot.preset === "control"
-    ? `${snapshot.turns} turno(s) · ${snapshot.rounds ?? 0} rodada(s) · `
+    ? `${snapshot.turns} turn(s) · ${snapshot.rounds ?? 0} round(s) · `
     : "";
-  return `uso da sessão: ${counters}in ${snapshot.tokensIn} / out ${snapshot.tokensOut} tokens · custo ${money(snapshot.costUsd)}`;
+  return `session usage: ${counters}in ${snapshot.tokensIn} / out ${snapshot.tokensOut} tokens · cost ${money(snapshot.costUsd)}`;
 }
 
-/** Linha do budget a partir do status derivado do ledger (flags no fim). */
+/** Budget line from the status derived from the ledger (flags at the end). */
 export function budgetLine(status: BudgetStatus): string {
-  const gasto = formatBudgetEstimate(status.spentUsd);
+  const spend = money(status.spentUsd);
   const flags = [
-    status.warning ? "⚠ aviso" : undefined,
-    status.exhausted ? "ESGOTADO" : undefined,
-    status.ceilingHit ? "TETO ATINGIDO" : undefined,
+    status.warning ? "⚠ warning" : undefined,
+    status.exhausted ? "EXHAUSTED" : undefined,
+    status.ceilingHit ? "CEILING REACHED" : undefined,
   ].filter((flag) => flag !== undefined);
   const base = status.limitUsd === null
-    ? `budget ${status.scope}: gasto ${gasto} (sem limite)`
-    : `budget ${status.scope}: gasto ${gasto} / limite ${money(status.limitUsd)} (${pct(status.ratio)}) · restante ${money(status.remainingUsd)} · aviso em ${pct(status.warnAt)}`;
+    ? `budget ${status.scope}: spend ${spend} (no limit)`
+    : `budget ${status.scope}: spend ${spend} / limit ${money(status.limitUsd)} (${pct(status.ratio)}) · remaining ${money(status.remainingUsd)} · warning at ${pct(status.warnAt)}`;
   return flags.length === 0 ? base : `${base} · ${flags.join(" · ")}`;
 }
 
-/** Segmento curto do budget para a status bar da TUI. */
+/** Short budget segment for the TUI status bar. */
 export function budgetSegment(status: BudgetStatus): string {
-  const gasto = formatBudgetEstimate(status.spentUsd);
+  const spend = money(status.spentUsd);
   return status.limitUsd === null
-    ? `budget: gasto ${gasto}`
-    : `budget: ${pct(status.ratio)} · ${gasto}/${money(status.limitUsd)}`;
+    ? `budget: spend ${spend}`
+    : `budget: ${pct(status.ratio)} · ${spend}/${money(status.limitUsd)}`;
 }
 
-/** Segmento curto da quota do domínio para o toast da TUI (#64). */
+/** Short quota segment for the domain toast in the TUI (#64). */
 export function quotaSegment(status: QuotaStatus): string {
   const parts: string[] = [];
   if (status.dailyTokens !== undefined) {
-    parts.push(`${pct(status.dailyTokens.ratio)} dos tokens do dia (${status.dailyTokens.used}/${status.dailyTokens.limit})`);
+    parts.push(`${pct(status.dailyTokens.ratio)} of daily tokens (${status.dailyTokens.used}/${status.dailyTokens.limit})`);
   }
   if (status.monthlyCostUsd !== undefined) {
     if (!status.monthlyCostUsd.known) {
-      // #476: soma parcial não é total; mostra n/d com o limite
-      parts.push(`n/d do custo do mês (limite US$ ${status.monthlyCostUsd.limit.toFixed(2)})`);
+      // #476: a partial sum is not a total; show n/a with the limit
+      parts.push(`n/a of monthly cost (limit US$ ${status.monthlyCostUsd.limit.toFixed(2)})`);
     } else {
       const used = status.monthlyCostUsd.used.toFixed(2);
       const limit = status.monthlyCostUsd.limit.toFixed(2);
-      parts.push(`${pct(status.monthlyCostUsd.ratio)} do custo do mês (US$ ${used}/US$ ${limit})`);
+      parts.push(`${pct(status.monthlyCostUsd.ratio)} of monthly cost (US$ ${used}/US$ ${limit})`);
     }
   }
   return `quota ${status.quotaDomain}: ${parts.join(" · ")}`;
 }
 
-/** Linhas do `/usage`: sessão sempre; override do modelo e budget quando existem. */
+/** `/usage` lines: session always; model override and budget when they exist. */
 export function usageLines(
   snapshot: SessionSnapshot,
   budget: BudgetStatus | undefined,

@@ -312,7 +312,7 @@ describe("comandos da TUI (T2, #63)", () => {
     expect(session.forced).toBe(true);
   });
 
-  test("export e init gravam no cwd e recusam escape", async () => {
+  test("export and init write to the cwd and refuse escape", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-tui-export-"));
     const session = new FakeSession();
     const exported = await runCommand({ kind: "export" }, session, {}, { cwd });
@@ -321,7 +321,7 @@ describe("comandos da TUI (T2, #63)", () => {
 
     const escape = await runCommand({ kind: "export", path: "../fora.md" }, session, {}, { cwd });
     expect(escape.entries[0]).toMatchObject({ kind: "error" });
-    expect(escape.entries[0]!.text).toContain("fora do cwd");
+    expect(escape.entries[0]!.text).toContain("outside the cwd");
 
     expect((await runCommand({ kind: "init" }, session, {}, { cwd })).entries[0]!.text).toContain("AGENTS.md criado");
     expect((await runCommand({ kind: "init" }, session, {}, { cwd })).entries[0]!.text).toContain("já existe");
@@ -398,19 +398,19 @@ describe("/usage na TUI (#63)", () => {
     }
   }
 
-  test("imprime uso da sessão + budget como entrada info", async () => {
+  test("prints session usage + budget as an info entry", async () => {
     const session = new UsageSession();
     const out = await runCommand({ kind: "usage" }, session, {});
     expect(out.entries).toHaveLength(1);
     expect(out.entries[0]).toMatchObject({ kind: "info" });
-    expect(out.entries[0]!.text).toContain("uso da sessão: in 20 / out 10 tokens · custo US$ 0.500000");
-    expect(out.entries[0]!.text).toContain("budget day: gasto US$ 1.000000 / limite US$ 5.000000 (20%) · restante US$ 4.000000 · aviso em 80%");
+    expect(out.entries[0]!.text).toContain("session usage: in 20 / out 10 tokens · cost US$ 0.500000");
+    expect(out.entries[0]!.text).toContain("budget day: spend US$ 1.000000 / limit US$ 5.000000 (20%) · remaining US$ 4.000000 · warning at 80%");
   });
 
-  test("sem budgetStatus imprime só a linha da sessão", async () => {
+  test("without budgetStatus prints only the session line", async () => {
     const session = new FakeSession();
     const out = await runCommand({ kind: "usage" }, session, {});
-    expect(out.entries[0]!.text).toBe("uso da sessão: in 20 / out 10 tokens · custo US$ 0.500000");
+    expect(out.entries[0]!.text).toBe("session usage: in 20 / out 10 tokens · cost US$ 0.500000");
   });
 });
 

@@ -47,7 +47,7 @@ Compact JSON: `{ command, exitCode, durationMs, truncated, output }`, plus `time
 | Exit 0 | `isError` absent; output up to the cap by the **head** |
 | Exit != 0 | `isError: true` with the code and the output up to the cap by the **tail** (where the report lives) |
 | Timeout | `isError: true`, `exitCode: null`, `timedOut: true`; container removed |
-| Cancelled | `isError: true`, `exitCode: null`, `cancelled: true`; container removed. **Via executor** the tool does not even deliver that JSON: the executor's `AbortSignal` wins the race and the model receives `cancelado: a tool "run_tests" foi interrompida` (live message, kept verbatim) |
+| Cancelled | `isError: true`, `exitCode: null`, `cancelled: true`; container removed. **Via executor** the tool does not even deliver that JSON: the executor's `AbortSignal` wins the race and the model receives `cancelled: the tool "run_tests" was interrupted` (live message, translated with the executor in PR #821) |
 | Above the cap | `truncated: true`; the `MAX_OUTPUT` ceiling (10 000 characters) applies to the **whole JSON**, the same as `run_command` |
 
 A control character escapes to 2-6 characters in the JSON; that is why the envelope is measured already serialized and cut by code point (never slicing the JSON string, which would become invalid JSON). The output goes through `redactSecrets` **before** any cut (ADR-0027, I-03).

@@ -55,13 +55,13 @@ describe("requiredPermission/permissionAllows (#58)", () => {
     expect(requiredPermission({ ...fakeTool("x", "read_common", "read").manifest, class: "mystery" as ToolClass })).toBe("full");
   });
 
-  test("mostRestrictive compõe o perfil com a base", () => {
+  test("mostRestrictive composes the profile with the base", () => {
     expect(mostRestrictive("full", "read-only")).toBe("read-only");
     expect(mostRestrictive("write", "execute")).toBe("write");
     expect(mostRestrictive("full", "full")).toBe("full");
   });
 
-  test("matriz de permissões é monotônica", () => {
+  test("the permission matrix is monotonic", () => {
     const expected: Record<AgentPermission, AgentPermission[]> = {
       "read-only": ["read-only"],
       write: ["read-only", "write"],
@@ -76,7 +76,7 @@ describe("requiredPermission/permissionAllows (#58)", () => {
   });
 });
 
-describe("ToolExecutor enforcement por permissão (#58)", () => {
+describe("ToolExecutor enforcement by permission (#58)", () => {
   function executor(granted: AgentPermission, tools: Tool[], audit: Auditor): ToolExecutor {
     return new ToolExecutor({
       tools, allow: tools.map((tool) => tool.manifest.name), audit, permission: granted, permissionMode: "bypass",
@@ -90,7 +90,7 @@ describe("ToolExecutor enforcement por permissão (#58)", () => {
     fakeTool("handoff", "read_common", "handoff"),
   ];
 
-  test("read-only só lê; write nega shell/handoff; execute nega handoff; full permite", async () => {
+  test("read-only only reads; write denies shell/handoff; execute denies handoff; full allows", async () => {
     const allowedBy: Record<AgentPermission, string[]> = {
       "read-only": ["read_file"],
       write: ["read_file", "write_file"],
@@ -108,7 +108,7 @@ describe("ToolExecutor enforcement por permissão (#58)", () => {
       const denied = audit.readAll().filter((event) => event.tipo === "tool.denied");
       const deniedNames = denied.map((event) => (event.payload as { name?: string }).name);
       expect(deniedNames).toEqual(names.filter((name) => !allowedBy[granted].includes(name)));
-      expect(denied.every((event) => String((event.payload as { reason?: string }).reason).includes("permissão"))).toBe(true);
+      expect(denied.every((event) => String((event.payload as { reason?: string }).reason).includes("permission"))).toBe(true);
     }
   });
 });
@@ -126,21 +126,21 @@ describe("config agents.permission (#58)", () => {
     agents: { maxActive: 1, plan: { model: "openai/gpt-4o-mini", tools: ["read_file"], ...plan } },
   });
 
-  test("aceita as quatro permissões e ausência (default full no runtime)", () => {
+  test("accepts the four permissions and absence (default full at runtime)", () => {
     expect(withPlan({ permission: "read-only" }).agents!.plan.permission).toBe("read-only");
     expect(withPlan({ permission: "write" }).agents!.plan.permission).toBe("write");
     expect(withPlan({ permission: "execute" }).agents!.plan.permission).toBe("execute");
     expect(withPlan({}).agents!.plan.permission).toBeUndefined();
   });
 
-  test("permissão fora do vocabulário → ConfigError", () => {
+  test("a permission outside the vocabulary becomes a ConfigError", () => {
     for (const permission of ["root", "readonly", "", null, 1]) {
       expect(() => withPlan({ permission })).toThrow(/permission/);
     }
   });
 });
 
-describe("runMultiAgentSession aplica a permissão do agent (#58)", () => {
+describe("runMultiAgentSession applies the agent permission (#58)", () => {
   const model: ModelEntry = {
     provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 128000, status: "active",
     price: { inputPerM: 1, outputPerM: 1, fonte: "t", verificado: false },
@@ -187,7 +187,7 @@ describe("runMultiAgentSession aplica a permissão do agent (#58)", () => {
       registry: {
         requireAgent(name: string): AgentEntry {
           const agent = agents[name];
-          if (agent === undefined) throw new Error(`agent "${name}" não encontrado`);
+          if (agent === undefined) throw new Error(`agent "${name}" not found`);
           return agent;
         },
         getAgent(name: string): AgentEntry | undefined {
@@ -204,7 +204,7 @@ describe("runMultiAgentSession aplica a permissão do agent (#58)", () => {
     return { writes, shells, audit, final: result.final };
   }
 
-  test("plan read-only não executa write_file nem run_command", async () => {
+  test("read-only plan runs neither write_file nor run_command", async () => {
     const r = await run("read-only");
     expect(r.final).toBe("fim");
     expect(r.writes).toBe(0);

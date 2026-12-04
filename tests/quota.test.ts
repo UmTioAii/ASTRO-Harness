@@ -245,7 +245,7 @@ describe("sessão com quota (F6-3)", () => {
     expect(err.errClass).toBe("hard_quota");
   });
 });
-test("#476 custo do mês com preço desconhecido exibe n/d, sem soma parcial", () => {
+test("#476 monthly cost with unknown price shows n/a, with no partial sum", () => {
   const dir = mkdtempSync(join(tmpdir(), "astro-quota-476-"));
   const l = new Ledger(join(dir, "ledger.jsonl"), { warn: () => {} });
   const usage = { run: "r", agent: "a", provider: "p", credentialRef: "K", quotaDomain: "d" };
@@ -253,7 +253,7 @@ test("#476 custo do mês com preço desconhecido exibe n/d, sem soma parcial", (
   l.record({ ...usage, model: "sem-preco", tokensIn: 1, tokensOut: 0 }, undefined);
   const status = quotaStatus(l, { d: { monthlyCostUsd: 10 } }, "d")!;
   expect(status.monthlyCostUsd?.known).toBe(false);
-  expect(quotaSegment(status)).toContain("n/d");
+  expect(quotaSegment(status)).toContain("n/a");
 });
 
 test("#476 quota mensal com preço desconhecido ainda dispara quando o piso atinge o limite", () => {
