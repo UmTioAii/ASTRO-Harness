@@ -47,6 +47,8 @@ describe("lsp tool (F4-4)", () => {
     expect(params.properties).toHaveProperty("file");
     expect(params.properties).toHaveProperty("line");
     expect(params.properties).toHaveProperty("column");
+    expect((params.properties.line as { description?: string }).description).toBe("Line (1-based).");
+    expect((params.properties.column as { description?: string }).description).toBe("Column (1-based).");
     expect(params.required).toContain("command");
     expect(params.required).toContain("file");
     expect(params.required).toContain("line");
@@ -55,7 +57,7 @@ describe("lsp tool (F4-4)", () => {
 
   test("definition: navigates to the definition of a function in another file", async () => {
     const cwd = setupWorkspace();
-    // `add` usado no import de main.ts: linha 1, coluna 10
+    // `add` used in the import of main.ts: line 1, column 10
     const result = await lspTool.execute(
       { command: "definition", file: "main.ts", line: 1, column: 10 },
       ctx(cwd),
@@ -70,7 +72,7 @@ describe("lsp tool (F4-4)", () => {
 
   test("definition: usage inside the code body also resolves", async () => {
     const cwd = setupWorkspace();
-    // `add(` na linha 3, coluna 10
+    // `add(` on line 3, column 10
     const result = await lspTool.execute(
       { command: "definition", file: "main.ts", line: 3, column: 10 },
       ctx(cwd),
@@ -82,14 +84,14 @@ describe("lsp tool (F4-4)", () => {
 
   test("references: finds the references of the declared function", async () => {
     const cwd = setupWorkspace();
-    // declaração de `add` em utils.ts: linha 1, coluna 17
+    // declaration of `add` in utils.ts: line 1, column 17
     const result = await lspTool.execute(
       { command: "references", file: "utils.ts", line: 1, column: 17 },
       ctx(cwd),
     );
     expect(result.isError).toBeFalsy();
     const locations = JSON.parse(result.output) as Location[];
-    // inclui a declaração (utils.ts) e usos (main.ts)
+    // includes the declaration (utils.ts) and the usages (main.ts)
     expect(locations.some((l) => l.file.endsWith("utils.ts"))).toBe(true);
     expect(locations.some((l) => l.file.endsWith("main.ts"))).toBe(true);
   });
@@ -120,12 +122,12 @@ describe("lsp tool (F4-4)", () => {
 
   test("hover on an empty position → clear empty result", async () => {
     const cwd = setupWorkspace();
-    // linha 2, coluna 3: `return a + b;` — hover em espaço em branco/keyword
+    // line 2, column 3: `return a + b;` — hover over whitespace/keyword
     const result = await lspTool.execute(
       { command: "hover", file: "utils.ts", line: 2, column: 1 },
       ctx(cwd),
     );
-    // pode ter hover (keyword) ou não; não deve ser erro
+    // may have hover (keyword) or not; it must not be an error
     expect(result.isError).toBeFalsy();
   });
 
