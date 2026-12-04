@@ -38,6 +38,15 @@ describe("question tool with an injected asker (Q4, #838)", () => {
     expect(JSON.parse(result.output) as { answers: string[][] }).toEqual({ answers: [[]] });
   });
 
+  test("a dismissal returns the Unanswered text with the question_dismissed code (I-19)", async () => {
+    const ask: QuestionAsker = async () => [[]];
+    const tool = createQuestionTool({ audit: { append: () => undefined }, ask });
+    const result = await tool.execute(input(), ctx());
+    expect(result.isError).not.toBe(true);
+    expect(result.code).toBe("question_dismissed");
+    expect(result.output).toContain('"Unanswered"');
+  });
+
   test("an asker answer is sanitized before it reaches the result text (I-03)", async () => {
     const ask: QuestionAsker = async () => [[`sk-${"a".repeat(16)}`]];
     const tool = createQuestionTool({ audit: { append: () => undefined }, ask });
@@ -75,6 +84,26 @@ describe("question bridge (Q4, #838)", () => {
     const answers = await promise;
     expect(answers.map((a) => a.choice)).toEqual([["a"], ["d"]]);
     expect(bridge.current()).toBeUndefined();
+  });
+
+  test("the bridge emits question and question.end for the turn timeline and unsubscribes cleanly", async () => {
+    const bridge = createQuestionBridge();
+    const events: string[] = [];
+    const off = bridge.onEvent((event) => events.push(`${event.kind}:${event.question.id}`));
+    const promise = bridge.ask([
+      { id: "q1", header: "h1", question: "first?", options: [{ label: "a", description: "x" }, { label: "b", description: "y" }], multiple: false },
+    ]);
+    expect(events).toEqual(["question:q1"]);
+    bridge.current()?.resolve({ choice: ["a"], text: "" });
+    await promise;
+    expect(events).toEqual(["question:q1", "question.end:q1"]);
+    off();
+    const promise2 = bridge.ask([
+      { id: "q2", header: "h2", question: "second?", options: [{ label: "c", description: "x" }, { label: "d", description: "y" }], multiple: false },
+    ]);
+    bridge.current()?.resolve({ choice: ["c"], text: "" });
+    await promise2;
+    expect(events).toEqual(["question:q1", "question.end:q1"]);
   });
 
   test("a dismissal returns a classified question_dismissed result and the turn continues (I-19)", async () => {

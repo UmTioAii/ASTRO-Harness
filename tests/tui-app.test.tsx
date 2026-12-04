@@ -17,6 +17,7 @@ import type { QuotaStatus } from "../src/quota";
 import type { PermissionMode } from "../src/permissions";
 import { canonicalFolder, TrustedFolders } from "../src/trust";
 import { createApprovalBridge } from "../src/tui/approvals";
+import { createQuestionBridge } from "../src/tui/question-bridge";
 import { ProviderError } from "../src/providers/types";
 import type { TurnEvent } from "../src/chat/turn-events";
 import { saveTuiConfig } from "../src/tui/theme";
@@ -2017,6 +2018,53 @@ test("/timeline full switches runtime verbosity live and persists tui.json (#679
     expect(instance.lastFrame()).toContain("read_file");
     park.release();
     await waitFor(() => frameHas(instance, "eco:olá"), "turn answered");
+  } finally {
+    instance.unmount();
+  }
+});
+
+test("a pending question opens the panel above the timeline and Enter answers the tool (Q4, #838)", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-question-panel-"));
+  const session = new FakeSession();
+  const bridge = createQuestionBridge();
+  const instance = render(<TuiApp session={session} cwd={cwd} questionBridge={bridge} />);
+  try {
+    const answers = bridge.ask([{
+      id: "q1",
+      header: "Runtime",
+      question: "Use Docker?",
+      options: [{ label: "yes", description: "x" }, { label: "no", description: "y" }],
+      multiple: false,
+    }]);
+    await waitFor(() => frameHas(instance, "Use Docker?"), "question panel", 15_000, () => lastFrameOf(instance));
+    expect(instance.lastFrame() ?? "").toContain("╭─ Runtime");
+    // The panel mounts from a bridge update outside React's input path, so its `useInput`
+    // effect lands one tick after the frame: let it register before the first key.
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    let resolved: Awaited<typeof answers> | undefined;
+    void answers.then((value) => { resolved = value; });
+    instance.stdin.write("\r");
+    await waitFor(() => resolved !== undefined, "answer resolved", 15_000, () => lastFrameOf(instance));
+    expect(resolved).toEqual([{ choice: ["yes"], text: "" }]);
+    await waitFor(() => !frameHas(instance, "Use Docker?"), "panel closed after the answer", 15_000, () => lastFrameOf(instance));
+  } finally {
+    instance.unmount();
+  }
+});
+
+test("/question opens the manual panel and esc dismisses it as a graceful stop (Q4, #838)", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-question-cmd-"));
+  const session = new FakeSession();
+  const bridge = createQuestionBridge();
+  const instance = render(<TuiApp session={session} cwd={cwd} questionBridge={bridge} />);
+  try {
+    instance.stdin.write("/question");
+    instance.stdin.write("\r");
+    await waitFor(() => frameHas(instance, "Which runtime should the tests use?"), "manual question panel", 15_000, () => lastFrameOf(instance));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    instance.stdin.write("\u001b");
+    await waitFor(() => frameHas(instance, "question: dismissed"), "dismissal logged", 15_000, () => lastFrameOf(instance));
+    expect(instance.lastFrame() ?? "").not.toContain("Which runtime should the tests use?");
   } finally {
     instance.unmount();
   }

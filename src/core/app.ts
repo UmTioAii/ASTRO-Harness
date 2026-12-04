@@ -64,7 +64,7 @@ import { createWebSearchTool, webSearchSecretEnvNames } from "../tools/web-searc
 import { createSearchAndReadTool } from "../tools/web-search-read";
 import { createWebFetchTool } from "../tools/web-fetch";
 import { TodoPlanStore, createTodoWriteTool } from "../tools/todo-write";
-import { createQuestionTool } from "../tools/question";
+import { createQuestionTool, type QuestionAsker } from "../tools/question";
 import { createSpawnAgentTool, readAgentsMd, spawnLimitFromConfig, spawnDeclaredChild, SpawnConcurrencyError, SpawnLimitError, SpawnRefusedError, SpawnRegistry, type SpawnToolDeps } from "../spawn";
 import { matchDeclaredAgent } from "../agent-rules";
 import type { ModelCandidate } from "../model-choice";
@@ -179,6 +179,8 @@ export interface RunOptionsCommon {
   warnedNoPrice?: Set<string>;
   /** Plano do `todo_write` compartilhado pela sessão (#539): sobrevive aos turnos, nunca ao disco. */
   todoPlans?: TodoPlanStore;
+  /** Q4 (#838): interactive asker for the `question` tool; absent = empty answers (Q1 fallback). */
+  questionAsk?: QuestionAsker;
   /** Modelo do turno (`provider/id`); ausente usa `agent.model`. */
   model?: string;
   /** Não emite run.started/run.completed (a sessão de chat emite por sessão). */
@@ -1341,8 +1343,9 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
   // the session chat (one turn = one runTask) and is new in an isolated run; nothing on disk.
   const todoPlans = opts.todoPlans ?? new TodoPlanStore();
   toolsByName.set("todo_write", createTodoWriteTool({ audit, store: todoPlans }));
-  // question (#739, Q1): schema + validation + `question` permission; no panel yet (Q3).
-  toolsByName.set("question", createQuestionTool({ audit }));
+  // question (#739, Q1): schema + validation + `question` permission; the interactive asker (Q4)
+  // pauses the tool until the user answers through the panel.
+  toolsByName.set("question", createQuestionTool({ audit, ...(opts.questionAsk === undefined ? {} : { ask: opts.questionAsk }) }));
   // run_tests (#538): the test command comes from `run.tests.command`, never from
   // the model; without the section the tool returns tests_not_configured instead of guessing.
   const runTestsConfig = config.run?.tests;

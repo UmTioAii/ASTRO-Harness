@@ -14,6 +14,7 @@ import { Vault, vaultPath } from "../vault";
 import { probeActiveCredential, recoverActiveCredential, writeRecoveredCredentialRef } from "./credential-boot";
 import { createSecretHandlers } from "./vault-secret";
 import { createApprovalBridge } from "./approvals";
+import { createQuestionBridge } from "./question-bridge";
 import { createShellRunner, type ShellRunner } from "./shell";
 import { getThemeColors, loadTuiConfig } from "./theme";
 import { projectDataDir } from "../home-layout";
@@ -269,6 +270,8 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
     ]);
     const cwd = resolve(opts.cwd);
     const approvals = createApprovalBridge();
+    // Q4 (#838): the question tool pauses on the panel, which resolves this bridge.
+    const questionBridge = createQuestionBridge();
     // Chave digitada no setup vai para o cofre (ADR-0019); o perfil guarda só o ref.
     const vault = new Vault(vaultPath(opts.env ?? process.env));
     const { saveSecret, discardSecret } = createSecretHandlers(vault);
@@ -308,6 +311,12 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       onBudgetExceeded: approvals.onBudgetExceeded,
       approveTool: approvals.approveTool,
       trustAsk: async (dir) => trustChoice(await approvals.askText(trustPrompt(dir))),
+      // Q4 (#838): flatten each panel answer to labels; the free-text slot is the last label.
+      questionAsk: async (questions) => (await questionBridge.ask(questions)).map((answer) => {
+        const labels = [...answer.choice];
+        if (answer.text.trim() !== "") labels.push(answer.text);
+        return labels;
+      }),
       ...(opts.allowCritical === undefined ? {} : { allowCritical: opts.allowCritical }),
       ...(opts.allowSensitive === undefined ? {} : { allowSensitive: opts.allowSensitive }),
       ...(opts.artifactRoot === undefined ? {} : { artifactRoot: opts.artifactRoot }),
@@ -360,6 +369,7 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
           {...(branch === undefined ? {} : { branch })}
           {...(sessionApi === undefined ? {} : { sessionApi })}
           approvals={approvals}
+          questionBridge={questionBridge}
           shell={shell}
           manager={manager}
           saveSecret={saveSecret}

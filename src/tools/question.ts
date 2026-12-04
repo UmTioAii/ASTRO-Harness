@@ -8,7 +8,7 @@
  * indices and fields, never question text. I-01: `question` is in the default
  * allowlist and gated by the `question` permission action.
  */
-import { redactSecrets } from "../sanitize-external";
+import { redactSecrets, sanitizePromptText } from "../sanitize-external";
 import { displayWidth } from "../tui/viewport";
 import type { AuditLike, Tool, ToolContext, ToolResult } from "./types";
 
@@ -17,6 +17,8 @@ export const MIN_OPTIONS = 2;
 export const MAX_OPTIONS = 4;
 export const MAX_LABEL_WORDS = 5;
 export const QUESTION_INVALID_INPUT = "invalid_input";
+/** Classified dismissal (I-19): the user pressed esc; the turn continues with an explicit Unanswered. */
+export const QUESTION_DISMISSED = "question_dismissed";
 
 interface QuestionOptionInput {
   label: string;
@@ -148,7 +150,25 @@ export function buildResultText(
 
 export interface QuestionToolDeps {
   audit: AuditLike;
+  /** Q4: an interactive asker that pauses the tool until the user answers (the TUI panel). */
+  ask?: QuestionAsker;
 }
+
+/** One question the panel can render: id, title, full text, options and the multi-select flag. */
+export interface QuestionRequest {
+  id: string;
+  header: string;
+  question: string;
+  options: readonly { label: string; description: string }[];
+  multiple: boolean;
+}
+
+/**
+ * Q4: pauses the tool and returns the user's chosen labels per question (one array per
+ * question, in order). The TUI supplies it through the question bridge; absent, the tool
+ * falls back to empty answers (Q1 behavior).
+ */
+export type QuestionAsker = (questions: readonly QuestionRequest[], ctx: ToolContext) => Promise<readonly (readonly string[])[]>;
 
 export function createQuestionTool(deps: QuestionToolDeps): Tool {
   return {
@@ -207,6 +227,21 @@ export function createQuestionTool(deps: QuestionToolDeps): Tool {
     async execute(input: unknown, ctx: ToolContext): Promise<ToolResult> {
       try {
         const questions = parseQuestions(input);
+        if (deps.ask !== undefined) {
+          // Q4: pause the tool until the user answers through the panel, then return the pure
+          // result text (spec §4). I-03: the answer is sanitized by the standard output path.
+          const answers = await deps.ask(
+            questions.map((q, index) => ({ id: `q${index}`, header: q.header ?? "Question", question: q.question, options: q.options, multiple: q.multiple ?? false })),
+            ctx,
+          );
+          // I-03: the answer is user text; sanitize it before it reaches the model-facing result text.
+          const sanitized = answers.map((a) => a.map((label) => sanitizePromptText(label)));
+          const dismissed = sanitized.every((chosen) => chosen.length === 0);
+          return {
+            output: buildResultText(questions, sanitized),
+            ...(dismissed ? { code: QUESTION_DISMISSED } : {}),
+          };
+        }
         const answers = questions.map(() => [] as string[]);
         // I-03: the answer is tool output, taking the standard sanitized output
         // path; no question text reaches audit/ledger/log.

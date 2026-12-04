@@ -17,10 +17,11 @@ import { readClipboardText } from "../attachments/clipboard";
 import { dedupeKey, type LoadedAttachment } from "../attachments/model";
 import { formatApprovalPrompt, type AttachmentApprover } from "../attachments/turn";
 import { resolveAstroHome } from "../permissions";
-import { sanitizeBlockText } from "../sanitize-external";
+import { sanitizeBlockText, sanitizePromptText } from "../sanitize-external";
 import { errorLine } from "./error-hint";
 import { laneLine } from "./log";
 import type { ApprovalBridge } from "./approvals";
+import type { QuestionBridge } from "./question-bridge";
 import type { ProfileManager } from "../providers/profile-manager";
 import { saveTuiConfig, type Theme, type TimelineVerbosity } from "./theme";
 import type { ShellRunner } from "./shell";
@@ -37,6 +38,8 @@ export interface TuiTurnOptions {
   manager?: ProfileManager;
   shell?: ShellRunner;
   approvals?: ApprovalBridge;
+  /** Q4 (#838): the question tool's bridge; the turn subscribes to apply question events to the timeline. */
+  questionBridge?: QuestionBridge;
   streamThrottleMs: number;
   onTimelineEntry?: (entry: Entry) => void;
   /** History append with the session-state dedupe (#480). */
@@ -223,6 +226,29 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
   const submitText = async (raw: string): Promise<void> => {
     const text = raw.trim();
     if (text === "") return;
+    if (text === "/question") {
+      // Q4 (#838): manual trigger for the panel, outside a model turn; the answer is a log line.
+      const bridge = options.questionBridge;
+      if (bridge === undefined) {
+        options.push([{ kind: "error", text: "question panel unavailable" }]);
+        return;
+      }
+      void bridge.ask([{
+        id: "manual",
+        header: "Question",
+        question: "Which runtime should the tests use?",
+        options: [
+          { label: "Docker", description: "Build takes 4 min on the host; 40 s in Docker." },
+          { label: "Host", description: "Run directly on this machine." },
+        ],
+        multiple: false,
+      }]).then((answers) => {
+        const first = answers[0];
+        const chosen = first === undefined ? [] : [...first.choice, ...(first.text.trim() === "" ? [] : [first.text])];
+        options.push([{ kind: "info", text: `question: ${sanitizePromptText(chosen.length === 0 ? "dismissed" : chosen.join(", "))}` }]);
+      });
+      return;
+    }
     if (text.startsWith("!")) {
       const command = text.slice(1);
       options.push([{ kind: "user", text }]);
@@ -330,6 +356,21 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
     const timeline = new TimelineTurnStore(`turn-${Date.now()}`, text);
     liveTimeline.current = timeline;
     refreshTimeline();
+    // Q4 (#838): the question tool pauses inside this turn; each bridge event becomes a pinned
+    // timeline entry, so the committed turn shows what was asked and what was answered (I-19).
+    const questionUnsub = options.questionBridge?.onEvent((event) => {
+      const at = new Date().toISOString();
+      const changed = event.kind === "question"
+        ? timeline.apply({
+          kind: "question", turnId: timeline.id, id: event.question.id, header: event.question.header,
+          question: event.question.question, options: event.question.options, multiple: event.question.multiple, at,
+        })
+        : timeline.apply({
+          kind: "question.end", turnId: timeline.id, id: event.question.id,
+          answer: [...event.answer.choice, ...(event.answer.text.trim() === "" ? [] : [event.answer.text])], at,
+        });
+      if (changed) refreshTimeline();
+    });
     busyRef.current = true;
     const controller = new AbortController();
     turn.current = controller;
@@ -404,6 +445,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       ]);
       if (isFatalSessionError(error)) exitRequested.current = true;
     } finally {
+      questionUnsub?.();
       if (liveTimeline.current === timeline) {
         options.append([commitTimeline(timeline.status === "running" ? "failed" : timeline.status)]);
       }
