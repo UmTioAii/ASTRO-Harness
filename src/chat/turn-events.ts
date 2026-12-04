@@ -239,7 +239,9 @@ export class TurnEventStream {
   /** The user's chosen labels for a pending question (#823, Q2). */
   questionEnd(id: string, answer: readonly string[]): void {
     if (this.#closed || this.#observer === undefined) return;
-    this.#deliver({ kind: "question.end", turnId: this.#turnId, id, answer, at: this.#at() });
+    // I-03: the answer is user text (Q3 adds the free-text slot), so it is sanitized
+    // before delivery like every other dynamic string in the stream.
+    this.#deliver({ kind: "question.end", turnId: this.#turnId, id, answer: answer.map(sanitizePromptText), at: this.#at() });
   }
 
   turnEnd(status: TurnStatus, usage: TurnUsage): void {

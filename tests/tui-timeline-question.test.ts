@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { TurnEventStream, type TurnEvent } from "../src/chat/turn-events";
 import { TimelineTurnStore } from "../src/tui/timeline-store";
-import { renderTimeline } from "../src/tui/timeline";
+import { renderTimeline, renderTimelineZones } from "../src/tui/timeline";
 
 // Built at runtime so the gate never sees a PEM literal in the diff.
 const SECRET = ["s", "k", "-"].join("") + "live-question-event-secret-987654";
@@ -118,6 +118,18 @@ describe("TimelineTurnStore question entry (Q2, #823)", () => {
     expect(store.turn.entries).toHaveLength(0);
   });
 
+  test("question.end sanitizes the chosen labels before delivery (I-03)", () => {
+    const { events, stream } = collect();
+    stream.roundStart(1);
+    stream.questionEnd("q1", [`sk-${"a".repeat(16)}`, "plain label"]);
+    const end = events[1]!;
+    if (end.kind !== "question.end") throw new Error("expected question.end");
+    // The answer is user text (Q3 free-text slot): it is sanitized like every other dynamic string.
+    expect(end.answer[0]).not.toContain(`sk-${"a".repeat(16)}`);
+    expect(end.answer[0]).toBe("[REDACTED]");
+    expect(end.answer[1]).toBe("plain label");
+  });
+
   test("question.end updates an existing entry's answers in place", () => {
     const store = new TimelineTurnStore("t", "why");
     store.apply(questionEvent());
@@ -128,7 +140,7 @@ describe("TimelineTurnStore question entry (Q2, #823)", () => {
     expect(entry.answers).toEqual(["no"]);
   });
 
-  test("question entry renders with priority 0 (pinned, survives the cap)", () => {
+  test("question entry renders with priority 0 (pinned, survives the live-area cap)", () => {
     const store = new TimelineTurnStore("t", "long prompt " + "x".repeat(400));
     store.apply(questionEvent());
     // Fill the body with many tool entries so the cap would normally clip early lines.
@@ -136,20 +148,26 @@ describe("TimelineTurnStore question entry (Q2, #823)", () => {
       store.apply({ kind: "tool.start", turnId: "t", callId: `c${i}`, name: "read_file", arguments: `{"path":"a${i}.txt"}`, at });
       store.apply({ kind: "tool.end", turnId: "t", callId: `c${i}`, isError: false, durationMs: 1, resultKey: `c${i}`, at });
     }
-    const capped = renderTimeline(store.view({ kind: "done" }, status), 80);
-    const joined = capped.join("\n");
-    // The question entry is priority 0: it survives even when the body is capped.
+    // Route through the REAL cap path: renderTimelineZones applies capLiveBody → capLiveLines.
+    // renderTimeline alone never caps, so this test fails if the priority-0 pin is removed.
+    const zones = renderTimelineZones(store.view({ kind: "done" }, status), 80, 24);
+    // The live body is hard-capped at the budget…
+    expect(zones.timeline.length).toBeLessThanOrEqual(24);
+    const joined = zones.timeline.join("\n");
+    // …the cap actually fired (a marker folds the dropped lines)…
+    expect(joined).toContain("lines above");
+    // …and every question line survived the cut (priority 0, I-11 / ADR-0035 / #726).
     expect(joined).toContain("Use Docker?");
     expect(joined).toContain("yes");
     expect(joined).toContain("no");
+    expect(joined).toContain("unanswered");
   });
 
   test("question entry text is sanitized in the render output (I-03)", () => {
-    const secret = "sk-abcdefghijklmnop123456";
     const store = new TimelineTurnStore("t", "why");
-    store.apply({ ...questionEvent("q1"), question: `token is ${secret}` } as TurnEvent);
+    store.apply({ ...questionEvent("q1"), question: `token is ${SECRET}` } as TurnEvent);
     const joined = renderTimeline(store.view({ kind: "done" }, status), 120).join("\n");
-    expect(joined).not.toContain(secret);
+    expect(joined).not.toContain(SECRET);
     expect(joined).toContain("[REDACTED]");
   });
 });
