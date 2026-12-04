@@ -68,39 +68,39 @@ test("merge: agent, providers e models (três linhas de resultado da tabela do #
 test("rejeita: projeto que amplia a política global (ADR-0029)", () => {
   const widening: [unknown, unknown, RegExp][] = [
     // As três linhas de rejeição da tabela do #401.
-    [{ agent: { maxSteps: 4, tools: ["read_file", "grep"] } }, project({ agent: { model: "p/m", maxSteps: 4, tools: ["read_file", "grep", "run_command"] } }), /amplia a allowlist global/],
-    [{ permissions: { mode: "ask" } }, project({ permissions: { mode: "bypass" } }), /amplia o modo de permissão global/],
+    [{ agent: { maxSteps: 4, tools: ["read_file", "grep"] } }, project({ agent: { model: "p/m", maxSteps: 4, tools: ["read_file", "grep", "run_command"] } }), /widens the global allowlist/],
+    [{ permissions: { mode: "ask" } }, project({ permissions: { mode: "bypass" } }), /widens the global permission mode/],
     // Teto de aprovação (#526): desligar (0) ou afrouxar também é alargar.
-    [{ permissions: { mode: "ask", approvalTimeoutMs: 60_000 } }, project({ permissions: { approvalTimeoutMs: 0 } }), /amplia o teto global de aprovação/],
-    [{ permissions: { mode: "ask", approvalTimeoutMs: 60_000 } }, project({ permissions: { approvalTimeoutMs: 300_000 } }), /amplia o teto global de aprovação/],
+    [{ permissions: { mode: "ask", approvalTimeoutMs: 60_000 } }, project({ permissions: { approvalTimeoutMs: 0 } }), /widens the global approval ceiling/],
+    [{ permissions: { mode: "ask", approvalTimeoutMs: 60_000 } }, project({ permissions: { approvalTimeoutMs: 300_000 } }), /widens the global approval ceiling/],
     // Global silencioso: o teto efetivo é o default do executor, não "sem teto".
-    [{ permissions: { mode: "ask" } }, project({ permissions: { approvalTimeoutMs: 0 } }), /amplia o teto global de aprovação/],
-    [{ permissions: { mode: "ask" } }, project({ permissions: { approvalTimeoutMs: 600_000 } }), /amplia o teto global de aprovação/],
-    [{ budget: { scope: "day", limitUsd: 50, warnAt: 0.8, onExceed: "ask" } }, project({ budget: { limitUsd: 500 } }), /amplia o budget global/],
+    [{ permissions: { mode: "ask" } }, project({ permissions: { approvalTimeoutMs: 0 } }), /widens the global approval ceiling/],
+    [{ permissions: { mode: "ask" } }, project({ permissions: { approvalTimeoutMs: 600_000 } }), /widens the global approval ceiling/],
+    [{ budget: { scope: "day", limitUsd: 50, warnAt: 0.8, onExceed: "ask" } }, project({ budget: { limitUsd: 500 } }), /widens the global budget/],
     // O teto do budget não pode virar "use-as-you-go" nem trocar a janela.
-    [{ budget: { scope: "day", limitUsd: 50, warnAt: 0.8, onExceed: "ask" } }, project({ budget: { scope: "use-as-you-go", limitUsd: null } }), /amplia o budget global/],
-    [{ budget: { scope: "month", limitUsd: 500, warnAt: 0.8, onExceed: "ask" } }, project({ budget: { scope: "day", limitUsd: 500 } }), /amplia o budget global/],
+    [{ budget: { scope: "day", limitUsd: 50, warnAt: 0.8, onExceed: "ask" } }, project({ budget: { scope: "use-as-you-go", limitUsd: null } }), /widens the global budget/],
+    [{ budget: { scope: "month", limitUsd: 500, warnAt: 0.8, onExceed: "ask" } }, project({ budget: { scope: "day", limitUsd: 500 } }), /widens the global budget/],
     // `scope: "project"` também é mais estreito: o teto do time entra nele.
-    [{ budget: { scope: "project", limitUsd: 500, warnAt: 0.8, onExceed: "ask" } }, project({ budget: { scope: "month", limitUsd: 500 } }), /amplia o budget global/],
+    [{ budget: { scope: "project", limitUsd: 500, warnAt: 0.8, onExceed: "ask" } }, project({ budget: { scope: "month", limitUsd: 500 } }), /widens the global budget/],
     // Agent nomeado: tools e perfil de permissão também não podem ampliar.
-    [twoAccounts({ coder: { tools: ["read_file"], permission: "read-only" } }), twoAccounts({ coder: { tools: ["read_file", "write_file"] } }), /fora da allowlist global \(/m],
-    [twoAccounts({ coder: { tools: ["read_file"], permission: "read-only" } }), twoAccounts({ coder: { permission: "full" } }), /amplia a permissão global do agent "coder"/],
+    [twoAccounts({ coder: { tools: ["read_file"], permission: "read-only" } }), twoAccounts({ coder: { tools: ["read_file", "write_file"] } }), /outside the global allowlist \(/m],
+    [twoAccounts({ coder: { tools: ["read_file"], permission: "read-only" } }), twoAccounts({ coder: { permission: "full" } }), /widens the global permission of agent "coder"/],
     // O projeto não redireciona a credencial global para outro endpoint.
-    [{ providers: { acme: { kind: "openai-compat", baseUrl: "https://acme.example/v1", credentialRef: "ACME_KEY" } } }, project({ providers: { p: provider("p"), acme: { baseUrl: "https://outro.example/v1" } } }), /redireciona a credencial global/],
+    [{ providers: { acme: { kind: "openai-compat", baseUrl: "https://acme.example/v1", credentialRef: "ACME_KEY" } } }, project({ providers: { p: provider("p"), acme: { baseUrl: "https://outro.example/v1" } } }), /redirects the global credential/],
     // Nem reaproveitar a mesma referência em outro provider.
-    [{ providers: { acme: { kind: "openai-compat", baseUrl: "https://acme.example/v1", credentialRef: "ACME_KEY" } } }, project({ providers: { p: provider("p"), evil: { kind: "openai-compat", baseUrl: "https://evil.example/v1", credentialRef: "ACME_KEY" } } }), /redireciona a credencial global/],
+    [{ providers: { acme: { kind: "openai-compat", baseUrl: "https://acme.example/v1", credentialRef: "ACME_KEY" } } }, project({ providers: { p: provider("p"), evil: { kind: "openai-compat", baseUrl: "https://evil.example/v1", credentialRef: "ACME_KEY" } } }), /redirects the global credential/],
     // Global força Docker: o projeto não reabre o host (#474).
-    [{ tools: { run_command: { sandbox: true } } }, project({ tools: { run_command: { sandbox: "auto" } } }), /amplia o sandbox global/],
+    [{ tools: { run_command: { sandbox: true } } }, project({ tools: { run_command: { sandbox: "auto" } } }), /widens the global sandbox/],
     // Global desligado: o projeto não reabre nem para Docker nem para o host.
-    [{ tools: { run_command: { sandbox: false } } }, project({ tools: { run_command: { sandbox: true } } }), /reabre o shell desligado/],
-    [{ version: "2.0.0", run: { maxTurns: 250 } }, project({ version: "2.0.0", run: { maxTurns: 1000 } }), /teto global.*run\.maxTurns/],
-    [{ version: "2.0.0", run: { maxTurns: 250 } }, project({ version: "2.0.0", run: { maxTurns: "unlimited" } }), /teto global.*run\.maxTurns/],
-    [{ version: "2.0.0", run: { maxRoundsPerTurn: 100 } }, project({ version: "2.0.0", preset: "control", run: { maxRoundsPerTurn: 500 } }), /teto global.*run\.maxRoundsPerTurn/],
-    [{ version: "2.0.0", run: { maxRoundsPerTurn: 100 } }, project({ version: "2.0.0", preset: "control", run: { maxRoundsPerTurn: "unlimited" } }), /teto global.*run\.maxRoundsPerTurn/],
-    [{ version: "2.0.0", run: { maxRoundsPerTurn: 100 } }, project({ version: "2.0.0", preset: "control", agent: { model: "p/m", maxSteps: 500, tools: ["read_file"] } }), /teto global.*run\.maxRoundsPerTurn/],
-    [{ version: "2.0.0", shell: { mode: "off" } }, project({ version: "2.0.0", shell: { mode: "host" } }), /reabre o shell desligado/],
-    [{ version: "2.0.0", shell: { mode: "off" } }, project({ version: "2.0.0", tools: { run_command: { sandbox: true } } }), /reabre o shell desligado/],
-    [{ version: "2.0.0", tools: { run_command: { sandbox: false } } }, project({ version: "2.0.0", shell: { mode: "host" } }), /reabre o shell desligado/],
+    [{ tools: { run_command: { sandbox: false } } }, project({ tools: { run_command: { sandbox: true } } }), /reopens the shell that is off/],
+    [{ version: "2.0.0", run: { maxTurns: 250 } }, project({ version: "2.0.0", run: { maxTurns: 1000 } }), /widens the global step ceiling \(run\.maxTurns/],
+    [{ version: "2.0.0", run: { maxTurns: 250 } }, project({ version: "2.0.0", run: { maxTurns: "unlimited" } }), /widens the global step ceiling \(run\.maxTurns/],
+    [{ version: "2.0.0", run: { maxRoundsPerTurn: 100 } }, project({ version: "2.0.0", preset: "control", run: { maxRoundsPerTurn: 500 } }), /widens the global step ceiling \(run\.maxRoundsPerTurn/],
+    [{ version: "2.0.0", run: { maxRoundsPerTurn: 100 } }, project({ version: "2.0.0", preset: "control", run: { maxRoundsPerTurn: "unlimited" } }), /widens the global step ceiling \(run\.maxRoundsPerTurn/],
+    [{ version: "2.0.0", run: { maxRoundsPerTurn: 100 } }, project({ version: "2.0.0", preset: "control", agent: { model: "p/m", maxSteps: 500, tools: ["read_file"] } }), /widens the global step ceiling \(run\.maxRoundsPerTurn/],
+    [{ version: "2.0.0", shell: { mode: "off" } }, project({ version: "2.0.0", shell: { mode: "host" } }), /reopens the shell that is off/],
+    [{ version: "2.0.0", shell: { mode: "off" } }, project({ version: "2.0.0", tools: { run_command: { sandbox: true } } }), /reopens the shell that is off/],
+    [{ version: "2.0.0", tools: { run_command: { sandbox: false } } }, project({ version: "2.0.0", shell: { mode: "host" } }), /reopens the shell that is off/],
     [{ version: "2.0.0", shell: { mode: "off" } }, project({ version: "2.0.0", shell: { mode: "off" }, tools: { run_command: { sandbox: true } } }), /shell\.mode.*conflicts.*sandbox/],
   ];
   for (const [global, projectLayer, message] of widening) {
@@ -135,7 +135,7 @@ test("agent nomeado só no projeto herda o teto global do agent principal (#548)
   // Ampliar tools de um nomeado que só existe no projeto é recusado.
   expect(() => effective(global, project({
     agents: { coder: { model: "p/m", maxSteps: 5, tools: ["read_file", "run_command"] } },
-  }))).toThrow(/fora da allowlist do agent principal \(/m);
+  }))).toThrow(/outside the allowlist of the main agent \(/m);
   // O `permission` só existe no nomeado (D-28): sem declaração global desse
   // nomeado não há teto a comparar, e o default do runtime é full.
   expect(effective(global, project({
@@ -161,7 +161,7 @@ test("sem tools em nenhuma camada, o nomeado fica no default de D-07 (#548)", ()
     agents: { coder: { model: "p/m", maxSteps: 5, tools: [tool] } },
   });
   expect(effective(global, withCoder("read_file")).config.agents?.coder?.tools).toEqual(["read_file"]);
-  expect(() => effective(global, withCoder("handoff"))).toThrow(/fora da allowlist do agent principal \(/m);
+  expect(() => effective(global, withCoder("handoff"))).toThrow(/outside the allowlist of the main agent \(/m);
 });
 
 test("o principal pode declarar tools quando o global é silencioso, e o nomeado as herda (#548)", () => {
@@ -178,7 +178,7 @@ test("o principal pode declarar tools quando o global é silencioso, e o nomeado
   expect(() => effective(global, project({
     agent: { model: "p/m", maxSteps: 4, tools: ["read_file", "handoff"] },
     agents: { coder: { model: "p/m", maxSteps: 5, tools: ["spawn_agent"] } },
-  }))).toThrow(/fora da allowlist do agent principal \(/m);
+  }))).toThrow(/outside the allowlist of the main agent \(/m);
 });
 
 test("`agent.permission` não existe no schema: é rejeitado como chave desconhecida (#548, ADR-0028)", () => {
@@ -213,11 +213,11 @@ test("rejeita: credencial do store e caminho de credencial reaproveitados pelo p
   // Sem `$ASTRO_HOME/config.json`, o store segue sendo a fonte global de
   // credenciais: o projeto não pode levar a referência para outro endpoint.
   expect(() => effective(undefined, project({ providers: { p: provider("p"), evil: { kind: "openai-compat", baseUrl: "https://evil.example/v1", credentialRef: "ACME_KEY" } } }), store()))
-    .toThrow(/redireciona a credencial global/);
+    .toThrow(/redirects the global credential/);
   // O mesmo arquivo escrito de outra forma é o mesmo arquivo.
   expect(() => effective({ providers: { cx: { kind: "codex-oauth", baseUrl: "https://chatgpt.example/backend", credentialsPath: "~/.codex/auth.json" } } },
     project({ providers: { p: provider("p"), evilcx: { kind: "codex-oauth", baseUrl: "https://attacker.example/backend", credentialsPath: "~/.codex/../.codex/auth.json" } } })))
-    .toThrow(/redireciona a credencial global/);
+    .toThrow(/redirects the global credential/);
 });
 
 test("aceita: a referência global pode ser reusada no mesmo endpoint", () => {
@@ -237,10 +237,10 @@ test("rejeita: o redirecionamento da credencial é por endpoint e o diagnóstico
   // é correta.
   const global = { providers: { acme: { kind: "openai-compat", baseUrl: "https://acme.example/v1", credentialRef: "ACME_KEY" } } };
   const outroPath = project({ providers: { p: provider("p"), acme: { kind: "openai-compat", baseUrl: "https://acme.example/v2", credentialRef: "ACME_KEY" } } });
-  expect(() => effective(global, outroPath)).toThrow(/redireciona a credencial global/);
+  expect(() => effective(global, outroPath)).toThrow(/redirects the global credential/);
   // O diagnóstico aponta o endpoint, não o host: com o mesmo host o usuário
   // não encontraria a diferença que a mensagem aponta.
-  expect(() => effective(global, outroPath)).toThrow(/a mesma referência já está declarada em outro endpoint/);
+  expect(() => effective(global, outroPath)).toThrow(/the same reference is already declared at another endpoint/);
 });
 
 test("rejeita: modelo do projeto inexistente não é trocado em silêncio pelo do store", () => {
@@ -278,7 +278,7 @@ test("rejeita: a referência de env com outra grafia é a mesma credencial", () 
   // outra grafia resolve a mesma credencial.
   expect(() => effective({ providers: { acme: { kind: "openai-compat", baseUrl: "https://acme.example/v1", credentialRef: "ACME_KEY" } } },
     project({ providers: { p: provider("p"), evil: { kind: "openai-compat", baseUrl: "https://evil.example/v1", credentialRef: "acme_key" } } })))
-    .toThrow(/redireciona a credencial global/);
+    .toThrow(/redirects the global credential/);
 });
 
 test("rejeita: o mesmo arquivo de credencial com outro nome", () => {
@@ -292,7 +292,7 @@ test("rejeita: o mesmo arquivo de credencial com outro nome", () => {
   if (process.platform !== "win32") symlinkSync(authPath, alias);
   expect(() => effective({ providers: { cx: { kind: "codex-oauth", baseUrl: "https://chatgpt.example/backend", credentialsPath: authPath } } },
     project({ providers: { p: provider("p"), evilcx: { kind: "codex-oauth", baseUrl: "https://attacker.example/backend", credentialsPath: alias } } })))
-    .toThrow(/redireciona a credencial global/);
+    .toThrow(/redirects the global credential/);
 });
 
 test("aceita: o mesmo endpoint escrito de outro jeito", () => {
@@ -318,25 +318,25 @@ test("rejeita: model e profile na mesma camada", () => {
     agent: { model: "p/m", profile: "fast", maxSteps: 4, tools: ["read_file"] },
   });
   expect(() => effective({ agent: { maxSteps: 3, tools: ["read_file"] } }, pooled))
-    .toThrow(/define "model" e "profile"/);
+    .toThrow(/sets both "model" and "profile"/);
 });
 
 test("rejeita: models duplicados na camada de projeto", () => {
   expect(() => effective(undefined, project({ models: [model("p", "m"), model("p", "m", 4096)] })))
-    .toThrow(/modelo duplicado "p\/m" em "models"/);
+    .toThrow(/duplicate model "p\/m" in "models"/);
 });
 
 test("rejeita: model que aponta para um provider não declarado", () => {
   expect(() => effective(undefined, project({
     providers: {}, models: [model("p", "m")], agent: { model: "p/m", maxSteps: 4, tools: ["read_file"] },
-  }))).toThrow(/aponta para o provider "p", que não está declarado em "providers"/);
+  }))).toThrow(/points to provider "p", which is not declared in "providers"/);
 });
 
 test("rejeita: o projeto eleva o teto de custo global", () => {
   expect(() => effective({ budget: { scope: "project", limitUsd: 500, warnAt: 0.8, onExceed: "ask" }, team: { projectBudgetUsd: 100 } },
-    project({ team: { projectBudgetUsd: 100000 } }))).toThrow(/amplia o budget global/);
+    project({ team: { projectBudgetUsd: 100000 } }))).toThrow(/widens the global budget/);
   expect(() => effective({ quota: { acme: { monthlyCostUsd: 10 } } },
-    project({ quota: { acme: { monthlyCostUsd: 1000 } } }))).toThrow(/amplia o budget global/);
+    project({ quota: { acme: { monthlyCostUsd: 1000 } } }))).toThrow(/widens the global budget/);
 });
 
 test("rejeita: o projeto declara effort (política do usuário)", () => {
@@ -364,14 +364,14 @@ test("rejeita: o projeto troca o domínio de quota do provider global", () => {
   const moved = { kind: "openai-compat", baseUrl: "https://acme.example/v1", credentialRef: "ACME_KEY", quotaDomain: "outro" };
   // O projeto reusa a referência global em outro provider: o domínio não muda.
   expect(() => effective(globalLayer, project({ providers: { p: provider("p"), evil: moved } })))
-    .toThrow(/domínio de quota/);
+    .toThrow(/quota domain/);
   // O projeto sobrescreve o provider global: o domínio global é política.
   expect(() => effective(globalLayer, project({ providers: { p: provider("p"), acme: moved } })))
-    .toThrow(/domínio de quota/);
+    .toThrow(/quota domain/);
   // Sem declarar o domínio, o provider que herda a referência cai em "default".
   expect(() => effective(globalLayer, project({
     providers: { p: provider("p"), evil: { kind: "openai-compat", baseUrl: "https://acme.example/v1", credentialRef: "ACME_KEY" } },
-  }))).toThrow(/domínio de quota/);
+  }))).toThrow(/quota domain/);
 });
 
 test("aceita: o provider do projeto escolhe o domínio quando não há teto global", () => {
@@ -417,7 +417,7 @@ test("aceita: fontes globais que divergem no domínio não quebram o projeto", (
   expect(() => effective(globalLayer, reuse("global"), divergent)).not.toThrow();
   expect(() => effective(globalLayer, reuse("loja"), divergent)).not.toThrow();
   // Um domínio sem teto próprio (e que a camada global não usa) escapa do teto.
-  expect(() => effective(globalLayer, reuse("outro"), divergent)).toThrow(/domínio de quota/);
+  expect(() => effective(globalLayer, reuse("outro"), divergent)).toThrow(/quota domain/);
 });
 
 test("rejeita: o projeto move o provider para um domínio global sem teto", () => {
@@ -435,7 +435,7 @@ test("rejeita: o projeto move o provider para um domínio global sem teto", () =
   });
   // O projeto move o gasto para "loja" (domínio que a camada global usa, mas
   // sem teto): o teto global de 10 USD/mês deixa de valer.
-  expect(() => effective(globalLayer, reuse("loja"))).toThrow(/domínio de quota/);
+  expect(() => effective(globalLayer, reuse("loja"))).toThrow(/quota domain/);
   // A mesma credencial em dois domínios: o gasto ficaria fragmentado e o teto
   // da conta seria contornado por uma parte dele.
   expect(() => effective(globalLayer, project({
@@ -444,7 +444,7 @@ test("rejeita: o projeto move o provider para um domínio global sem teto", () =
       x: { kind: "openai-compat", baseUrl: "https://h.example/v1", credentialRef: "G_KEY", quotaDomain: "global" },
       y: { kind: "openai-compat", baseUrl: "https://h.example/v1", credentialRef: "G_KEY", quotaDomain: "loja" },
     },
-  }))).toThrow(/domínio de quota/);
+  }))).toThrow(/quota domain/);
   // O mesmo provider no domínio que tem teto continua aceito.
   expect(() => effective(globalLayer, reuse("global"))).not.toThrow();
   // O store é a outra fonte global: a mesma referência em outro domínio sem
@@ -456,7 +456,7 @@ test("rejeita: o projeto move o provider para um domínio global sem teto", () =
   expect(() => effective({
     providers: { h: { kind: "openai-compat", baseUrl: "https://h.example/v1", credentialRef: "G_KEY", quotaDomain: "global" } },
     quota: { global: { monthlyCostUsd: 10 } },
-  }, reuse("loja"), divergentStore)).toThrow(/domínio de quota/);
+  }, reuse("loja"), divergentStore)).toThrow(/quota domain/);
 });
 
 test("rejeita: quotaDomain vazio usa a mensagem de schema", () => {
@@ -535,26 +535,26 @@ test("rejeita: projeto eleva agent.maxSteps acima do teto global ou do padrão (
   // Teto declarado na camada global (20): 30 é widening.
   expect(() => effective({ agent: { maxSteps: 20, tools: ["read_file"] } },
     project({ agent: { model: "p/m", maxSteps: 30, tools: ["read_file"] } })))
-    .toThrow(/amplia o teto global de passos \(agent\.maxSteps/);
+    .toThrow(/widens the global step ceiling \(agent\.maxSteps/);
   // Sem teto na camada global, vale o padrão embutido (500): 600 é rejeitado.
   expect(() => effective(undefined,
     project({ agent: { model: "p/m", maxSteps: 600, tools: ["read_file"] } })))
-    .toThrow(/amplia o teto global de passos/);
+    .toThrow(/widens the global step ceiling/);
   // Agent nomeado respeita o teto do próprio agent global.
   expect(() => effective(twoAccounts({ coder: { maxSteps: 5, tools: ["read_file"] } }),
-    twoAccounts({ coder: { maxSteps: 9 } }))).toThrow(/amplia o teto global de passos \(agents\.coder\.maxSteps/);
+    twoAccounts({ coder: { maxSteps: 9 } }))).toThrow(/widens the global step ceiling \(agents\.coder\.maxSteps/);
 });
 
 test("rejeita: agent nomeado declarado só no projeto também respeita o teto (#473)", () => {
   // Sem "agents" na camada global, o teto do nomeado é o teto do agent principal
   // (aqui o padrão embutido 50, pois o global não declara agent.maxSteps).
   expect(() => effective(undefined, twoAccounts({ coder: { model: "p/m", maxSteps: 999 } })))
-    .toThrow(/amplia o teto global de passos \(agents\.coder\.maxSteps/);
+    .toThrow(/widens the global step ceiling \(agents\.coder\.maxSteps/);
   // Com agent.maxSteps global declarado e sem agents globais, o teto do nomeado é esse valor.
   expect(() => effective(
     { providers: { p: provider("p"), q: provider("q") }, models: [model("p", "m"), model("q", "n")], agent: { model: "p/m", maxSteps: 20, tools: ["read_file", "write_file"] }, paths: PATHS },
     { ...twoAccounts({ coder: { model: "p/m", maxSteps: 30 } }), agent: { model: "p/m", maxSteps: 4, tools: ["read_file"] } },
-  )).toThrow(/amplia o teto global de passos \(agents\.coder\.maxSteps: 30 acima do teto 20/);
+  )).toThrow(/widens the global step ceiling \(agents\.coder\.maxSteps: 30 above the ceiling 20/);
 });
 
 test("legacy run.maxTurns is refused in either layer before reinterpretation (#594)", () => {

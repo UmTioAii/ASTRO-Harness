@@ -68,7 +68,7 @@ describe("usageLines / budgetLine / budgetSegment (#63)", () => {
     expect(budgetLine(status({ scope: "use-as-you-go", limitUsd: null, ratio: null, remainingUsd: null })))
       .toBe("budget use-as-you-go: gasto US$ 1.000000 (sem limite)");
     // preço desconhecido nunca vira zero
-    expect(budgetLine(status({ spentUsd: null, ratio: null, remainingUsd: null }))).toContain("gasto n/d");
+    expect(budgetLine(status({ spentUsd: null, ratio: null, remainingUsd: null }))).toContain("gasto n/a");
   });
 
   test("budgetSegment é curto para a status bar e usa n/d quando preço falta", () => {
@@ -76,7 +76,7 @@ describe("usageLines / budgetLine / budgetSegment (#63)", () => {
     expect(budgetSegment(status({ scope: "use-as-you-go", limitUsd: null, ratio: null, remainingUsd: null })))
       .toBe("budget: gasto US$ 1.000000");
     expect(budgetSegment(status({ limitUsd: null, ratio: null, spentUsd: null, remainingUsd: null })))
-      .toBe("budget: gasto n/d");
+      .toBe("budget: gasto n/a");
   });
 });
 

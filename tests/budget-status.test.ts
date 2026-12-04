@@ -77,14 +77,14 @@ describe("budget status (F-05, #132 parte 2)", () => {
     expect(status.estimate).toBe("US$ 17.000000");
   });
 
-  test("preço ausente vira n/d, nunca zero (B6)", () => {
+  test("missing price becomes n/a, never zero (B6)", () => {
     const status = budgetStatus(budget(), ledgerWith([...rows, { ts: now.toISOString(), costUsd: null }]), now);
     expect(status.spentUsd).toBeNull();
     expect(status.ratio).toBeNull();
     expect(status.warning).toBe(false);
     expect(status.exhausted).toBe(false);
-    expect(status.estimate).toBe("n/d");
-    expect(formatBudgetEstimate(null)).toBe("n/d");
+    expect(status.estimate).toBe("n/a");
+    expect(formatBudgetEstimate(null)).toBe("n/a");
   });
 
   test("hardCeilingUsd é reportado separado do limite", () => {
@@ -156,7 +156,7 @@ describe("aviso de budget no run (F-05, #132 parte 2)", () => {
     }
   });
 
-  test("sem preço no modelo, o relatório mostra n/d", async () => {
+  test("model without price shows n/a in the report", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-budget-noprice-"));
     const server = Bun.serve({ port: 0, async fetch() {
       return Response.json({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
@@ -171,7 +171,7 @@ describe("aviso de budget no run (F-05, #132 parte 2)", () => {
         paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
       }));
       const report = await runTask({ configPath, task: "x", cwd, env: { KEY: "k" } });
-      expect(report.budget?.estimate).toBe("n/d");
+      expect(report.budget?.estimate).toBe("n/a");
       expect(report.budget?.spentUsd).toBeNull();
       expect(report.budget?.exhausted).toBe(false);
     } finally {

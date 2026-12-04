@@ -536,14 +536,14 @@ describe("REPL do chat (T1, #62)", () => {
   test("/usage com budgetStatus que joga imprime erro redacted e não derruba o REPL (#63)", async () => {
     class BrokenBudget extends FakeSession {
       budgetStatus(): BudgetStatus {
-        throw new Error('ledger em "/tmp/x/.astro/ledger.jsonl": linha 3 ilegível');
+        throw new Error('ledger at "/tmp/x/.astro/ledger.jsonl": linha 3 ilegível');
       }
     }
     const session = new BrokenBudget();
     const io = new ScriptedIO(["/usage", "/exit"]);
     await runRepl(session, io); // não deve rejeitar
     const text = io.outputs.join("\n");
-    expect(text).toContain("erro: ledger em \"/tmp/x/.astro/ledger.jsonl\": linha 3 ilegível");
+    expect(text).toContain("erro: ledger at \"/tmp/x/.astro/ledger.jsonl\": linha 3 ilegível");
     expect(session.closed).toBe(1); // /exit depois do erro ainda funciona
     expect(session.sent).toEqual([]);
   });

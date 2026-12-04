@@ -246,7 +246,7 @@ test("#476 aviso de preço ausente é único entre turnos com o mesmo Set", asyn
     const warned = new Set<string>();
     await runTask({ configPath: cfgPath, task: "a", cwd: dir, env: testEnv({ KEY_P: "k" }), warnedNoPrice: warned });
     await runTask({ configPath: cfgPath, task: "b", cwd: dir, env: testEnv({ KEY_P: "k" }), warnedNoPrice: warned });
-    expect(warns.filter((m) => m.includes("sem preço curado")).length).toBe(1);
+    expect(warns.filter((m) => m.includes("no curated price")).length).toBe(1);
   } finally {
     spy.mockRestore();
     server.stop(true);
