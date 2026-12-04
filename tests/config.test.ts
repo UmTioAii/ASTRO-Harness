@@ -483,7 +483,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
       expect(err.code).toBe("config_write_denied");
       expect(err.message).toContain(path);
-      expect(err.message).toMatch(/gravar/);
+      expect(err.message).toMatch(/no permission to write/);
       expect(err.message).toContain("the original file was not changed");
       expect(readFileSync(path, "utf8")).toBe(original);
       noTmp(dir);

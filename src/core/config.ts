@@ -815,7 +815,7 @@ function validateCapabilities(value: unknown, field: string): Partial<Record<Cap
     if (!isKnownCapability(key)) {
       fail(
         `invalid config: unknown capability "${key}" in "${field}" ` +
-          `(conhecidas: ${CAPABILITY_KEYS.join(", ")})`,
+          `(known: ${CAPABILITY_KEYS.join(", ")})`,
       );
     }
     result[key as Capability] = expectBoolean(flag, `${field}.${key}`);
@@ -942,7 +942,7 @@ function validateModel(value: unknown, index: number): ModelConfig {
     if (!isKnownTag(name)) {
       fail(
         `invalid config: unknown tag "${name}" in "${field}.tags" ` +
-          `(papel: ${ROLE_TAGS.join(", ")}; capacidade: ${CAPACITY_TAGS.join(", ")})`,
+          `(role: ${ROLE_TAGS.join(", ")}; capability: ${CAPACITY_TAGS.join(", ")})`,
       );
     }
     return name;
