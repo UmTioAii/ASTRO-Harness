@@ -5,11 +5,16 @@
  * Every dynamic string crosses `sanitizePromptText` before it is measured or drawn (I-03).
  * Keys: arrows move, Enter decides, digits 1..N+1 jump, space toggles in multi-select, esc dismisses.
  * The `N+1 · other…` free-text slot is appended by the UI, never by the model.
+ *
+ * The frame is rendered as pure strings with a manual border (like `timeline.ts`), not through
+ * Ink's own width model: `❯`, `·` and `…` are double-width under the project's `displayWidth`,
+ * so the border and the wrapping are priced with the same functions the cap uses.
  */
 import { Box, Text, useInput } from "ink";
 import { useState, type ReactElement } from "react";
 import { sanitizePromptText } from "../sanitize-external";
-import { estimateRows } from "./viewport";
+import { clipLine, displayWidth } from "./timeline";
+import { wrapToRows } from "./viewport";
 import type { ThemeColors } from "./theme";
 
 export interface QuestionOption {
@@ -33,17 +38,75 @@ export interface QuestionAnswer {
 /** Classified dismissal result (I-19): a graceful stop, never a crash. */
 export const QUESTION_DISMISSED = "question_dismissed";
 
-/** Rows the panel draws (ADR-0035): 4 fixed + wrapped question/option/description rows + the other slot. */
-export function questionPanelRows(q: QuestionPanelQuestion, width: number): number {
-  const columns = Math.max(1, width);
-  let rows = 4;
-  rows += estimateRows(sanitizePromptText(q.question), columns);
-  for (const option of q.options) {
-    rows += estimateRows(sanitizePromptText(option.label), columns);
-    if (option.description.trim() !== "") rows += estimateRows(sanitizePromptText(option.description), columns);
-  }
-  rows += 1; // the other slot
+/** Borders + `paddingX={1}` lose 4 columns (same convention as `wrapToRows`). */
+function innerWidth(width: number): number {
+  return Math.max(1, width - 4);
+}
+
+interface PanelState {
+  cursor: number;
+  selected: readonly number[];
+  freeText: string;
+  editingOther: boolean;
+}
+
+function optionPrefix(index: number, active: boolean, multiple: boolean, chosen: boolean): string {
+  const cursor = active ? "❯" : " ";
+  const box = multiple ? (chosen ? "[x] " : "[ ] ") : "";
+  return `${cursor} ${index + 1} · ${box}`;
+}
+
+/** Content rows (no borders), wrapped at the inner width; the free-text editor is priced too. */
+function panelContentRows(question: QuestionPanelQuestion, width: number, state: PanelState): string[] {
+  const inner = innerWidth(width);
+  const rows: string[] = [];
+  for (const row of wrapToRows(sanitizePromptText(question.question), inner)) rows.push(row);
+  rows.push("");
+  question.options.forEach((option, index) => {
+    const prefix = optionPrefix(index, index === state.cursor, question.multiple, state.selected.includes(index));
+    rows.push(clipLine(prefix + sanitizePromptText(option.label), inner));
+    if (option.description.trim() !== "") {
+      for (const row of wrapToRows(sanitizePromptText(option.description), inner)) rows.push(`    ${row}`);
+    }
+  });
+  const otherIndex = question.options.length;
+  const otherActive = state.cursor === otherIndex;
+  rows.push(clipLine(`${otherActive ? "❯" : " "} ${otherIndex + 1} · other… (type and Enter)`, inner));
+  if (state.editingOther) rows.push(clipLine(`❯ ${sanitizePromptText(state.freeText)}`, inner));
   return rows;
+}
+
+/** Rows the panel draws (ADR-0035): content rows + top and bottom borders. */
+export function questionPanelRows(question: QuestionPanelQuestion, width: number, editingOther = false): number {
+  return panelContentRows(question, width, { cursor: 0, selected: [], freeText: "", editingOther }).length + 2;
+}
+
+/** One bordered content line, right-aligned at exactly `width` display columns. */
+function borderLine(content: string, width: number): string {
+  const inner = innerWidth(width);
+  const clipped = clipLine(content, inner);
+  const pad = " ".repeat(Math.max(0, inner - displayWidth(clipped)));
+  return `│ ${clipped}${pad} │`;
+}
+
+function topBorder(header: string, width: number): string {
+  const title = clipLine(` ${sanitizePromptText(header)} `, Math.max(1, width - 5));
+  // `╭─` + title + pad + `╮` must total exactly `width` columns (same rule as `bottomBorder`).
+  const pad = "─".repeat(Math.max(0, width - 3 - displayWidth(title)));
+  return `╭─${title}${pad}╮`;
+}
+
+function bottomBorder(width: number): string {
+  return `╰${"─".repeat(Math.max(0, width - 2))}╯`;
+}
+
+/** The full frame as pure strings, so the snapshot and the width guard see the real render. */
+function panelFrame(question: QuestionPanelQuestion, width: number, state: PanelState): string[] {
+  return [
+    topBorder(question.header, width),
+    ...panelContentRows(question, width, state).map((row) => borderLine(row, width)),
+    bottomBorder(width),
+  ];
 }
 
 export interface QuestionPanelProps {
@@ -56,7 +119,7 @@ export interface QuestionPanelProps {
 
 export function QuestionPanel({ question, width, colors, onAnswer, onDismiss }: QuestionPanelProps): ReactElement {
   const options = question.options;
-  const otherIndex = options.length; // the N+1 · other… slot
+  const otherIndex = options.length;
   const [cursor, setCursor] = useState(0);
   const [selected, setSelected] = useState<readonly number[]>([]);
   const [freeText, setFreeText] = useState("");
@@ -104,32 +167,12 @@ export function QuestionPanel({ question, width, colors, onAnswer, onDismiss }: 
     }
   });
 
+  const frame = panelFrame(question, width, { cursor, selected, freeText, editingOther });
   return (
-    <Box flexDirection="column" borderStyle="round" borderColor={colors.accent} paddingX={1} width={width}>
-      <Text color={colors.accent}>{sanitizePromptText(question.header)}</Text>
-      <Text>{sanitizePromptText(question.question)}</Text>
-      <Text> </Text>
-      {options.map((option, index) => {
-        const active = index === cursor;
-        const chosen = selected.includes(index);
-        return (
-          <Box key={index} flexDirection="column">
-            <Text color={active ? colors.accent : undefined}>
-              {active ? "❯" : " "}{" "}{index + 1} · {question.multiple ? (chosen ? "[x] " : "[ ] ") : ""}{sanitizePromptText(option.label)}
-            </Text>
-            {option.description.trim() !== "" ? <Text dimColor>{"    "}{sanitizePromptText(option.description)}</Text> : null}
-          </Box>
-        );
-      })}
-      <Text color={cursor === otherIndex ? colors.accent : undefined}>
-        {cursor === otherIndex ? "❯" : " "}{" "}{otherIndex + 1} · other… (type and Enter)
-      </Text>
-      {editingOther ? (
-        <Text>
-          <Text color={colors.accent}>{"❯ "}</Text>
-          {freeText}▏
-        </Text>
-      ) : null}
+    <Box flexDirection="column">
+      {frame.map((line, index) => (
+        <Text key={index} color={index === 0 ? colors.accent : undefined}>{line}</Text>
+      ))}
     </Box>
   );
 }
