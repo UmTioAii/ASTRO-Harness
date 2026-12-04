@@ -1,10 +1,10 @@
 import type { CallJournal } from "../call-id";
 import type { AgentPermission, ApprovalDetail, PermissionMode } from "../permissions";
 
-/** Efeitos externos que a tool pode causar (F-10, I-12): vocabulário fechado. */
+/** External effects a tool may cause (F-10, I-12): closed vocabulary. */
 export type SideEffects = "none" | "filesystem" | "network" | "process";
 
-/** Classe de ação para o gate de permissão (PERM-02, #264): vocabulário fechado. */
+/** Action class for the permission gate (PERM-02, #264): closed vocabulary. */
 export type ToolClass =
   | "read_common"
   | "read_critical"
@@ -17,19 +17,19 @@ const TOOL_CLASS_SET: ReadonlySet<string> = new Set([
   "read_common", "read_critical", "edit", "delete", "shell", "identity_swap",
 ]);
 
-/** Guard de runtime: manifestos de plugin não passam pelo typechecker (#264). */
+/** Runtime guard: plugin manifests never pass through the typechecker (#264). */
 export function isToolClass(value: unknown): value is ToolClass {
   return typeof value === "string" && TOOL_CLASS_SET.has(value);
 }
 
-/** Metadados obrigatórios de uma tool (I-12). */
+/** Mandatory metadata of a tool (I-12). */
 export interface ToolManifest {
   name: string;
   description: string;
   parameters: object;
   risk: "low" | "medium" | "high";
   permission: string;
-  /** Classe de ação consumida pelo gate (PERM-01); escrita/leitura crítica refinam por caminho. */
+  /** Action class consumed by the gate (PERM-01); write/critical-read refine it by path. */
   class: ToolClass;
   timeoutMs: number;
   retryable: boolean;
@@ -37,15 +37,15 @@ export interface ToolManifest {
   idempotent: boolean;
   /** O que a tool pode mutar fora da conversa (F-10). */
   sideEffects: SideEffects;
-  /** Teto de saída declarado pela tool (S6, #603); ausente = sem teto próprio. */
+  /** Output ceiling declared by the tool (S6, #603); absent = no ceiling of its own. */
   output?: ToolOutputCeiling;
 }
 
-/** Teto de saída de uma tool (S6, #603). */
+/** Output ceiling of a tool (S6, #603). */
 export interface ToolOutputCeiling {
-  /** Teto em tokens estimados (~4 chars/token), o mesmo estimador do CMP-10. */
+  /** Ceiling in estimated tokens (~4 chars/token), the same estimator as CMP-10. */
   maxTokens: number;
-  /** Como o modelo pede o restante omitido. */
+  /** How the model asks for the omitted remainder. */
   hint: string;
 }
 
@@ -77,44 +77,44 @@ export interface ApprovalRequestKey extends ApprovalScope {
 }
 
 /**
- * Contexto de execução de uma tool.
+ * Execution context of a tool.
  *
- * `executor` é injetado pelo ToolExecutor ao chamar `tool.execute` e permite que
- * tools de composição (ex.: pipeline) executem sub-tools respeitando a MESMA
- * allowlist do agent (I-01), timeout por manifesto e auditoria. Tools comuns
- * ignoram o campo.
+ * `executor` is injected by the ToolExecutor when calling `tool.execute` and
+ * lets composition tools (e.g. pipeline) run sub-tools honoring the SAME agent
+ * allowlist (I-01), the manifest timeout and auditing. Ordinary tools ignore
+ * the field.
  */
 export interface ToolContext {
   cwd: string;
   run: string;
   agent: string;
-  /** Ambiente do run; `run_command` usa este mapa em vez de `process.env` quando presente. */
+  /** Run environment; `run_command` uses this map instead of `process.env` when present. */
   env?: Record<string, string | undefined>;
-  /** Caminhos que tools de escrita não podem alterar (ledger/auditoria). */
+  /** Paths write tools may not change (ledger/audit). */
   protectedPaths?: readonly string[];
-  /** Nomes exatos de variáveis que devem ser removidos do shell (ex.: credentialRef). */
+  /** Exact variable names that must be removed from the shell (e.g. credentialRef). */
   secretEnvNames?: readonly string[];
-  /** Executor da sessão; presente apenas quando chamado via ToolExecutor. */
+  /** Session executor; present only when called through the ToolExecutor. */
   executor?: ToolExecutorLike;
-  /** Cancelamento cooperativo (TUI/`!cmd`): a tool deve encerrar o trabalho. */
+  /** Cooperative cancellation (TUI/`!cmd`): the tool must stop its work. */
   signal?: AbortSignal;
-  /** Step corrente da sessão; presente quando a sessão habilita dedup (F-03). */
+  /** Current step of the session; present when the session enables dedup (F-03). */
   step?: number;
-  /** Journal de resultados por call_id; presente quando a sessão habilita dedup (F-03). */
+  /** Results journal by call_id; present when the session enables dedup (F-03). */
   journal?: CallJournal;
-  /** Agents nomeados disponíveis; permite à tool handoff validar o destino (F-23). */
+  /** Named agents available; lets the handoff tool validate the destination (F-23). */
   knownAgents?: readonly string[];
-  /** Allowlist efetiva do agente corrente (I-02): teto para spawn de subagente. */
+  /** Effective allowlist of the current agent (I-02): ceiling for subagent spawn. */
   allow?: readonly string[];
-  /** Teto de passos do agente corrente: subagente nunca recebe mais. */
+  /** Step ceiling of the current agent: a subagent never receives more. */
   maxSteps?: number;
-  /** Teto de tokens por saída (CMP-10), já resolvido para o modelo corrente. */
+  /** Output token ceiling (CMP-10), already resolved for the current model. */
   outputLimitTokens?: number;
-  /** Perfil de permissão do executor que está chamando a tool (#58). */
+  /** Permission profile of the executor calling the tool (#58). */
   permission?: AgentPermission;
-  /** Allowlist `allow-critical` da CLI (ADR-0027, #391 slice 5a): realpaths absolutos que liberam o tier configurável. */
+  /** `allow-critical` allowlist of the CLI (ADR-0027, #391 slice 5a): absolute realpaths that release the configurable tier. */
   allowCritical?: readonly string[];
-  /** Allowlist `allow-sensitive` da CLI (ADR-0027): promove normal para sensitive no gate/read_file. */
+  /** `allow-sensitive` allowlist of the CLI (ADR-0027): promotes normal to sensitive in the gate/read_file. */
   allowSensitive?: readonly string[];
   /** Live tool signal for the turn observer (#600); absent = no observer. */
   onToolEvent?: (event: ToolLifecycleEvent) => void;
@@ -127,13 +127,13 @@ export interface ToolContext {
 }
 
 /**
- * Superfície do executor que tools de composição podem usar.
- * Definida aqui (em vez de importar ToolExecutor) para evitar import cíclico.
+ * Executor surface composition tools may use.
+ * Defined here (instead of importing ToolExecutor) to avoid a cyclic import.
  */
 export interface ToolExecutorLike {
   run(ctx: ToolContext, call: { id: string; name: string; arguments: string }): Promise<ToolResult>;
   defs(): { name: string; description: string; parameters: object }[];
-  /** Auditoria da sessão, para tools de composição logarem eventos próprios. */
+  /** Session audit, for composition tools to log their own events. */
   audit: AuditLike;
   /**
    * Resolved permission mode of the executor (#474). The host reads it from here
@@ -143,33 +143,33 @@ export interface ToolExecutorLike {
   readonly permissionMode?: PermissionMode;
 }
 
-/** Superfície do Auditor para tools de composição. */
+/** Auditor surface for composition tools. */
 export interface AuditLike {
   append(event: { run: string; agent?: string; tipo: string; payload?: Record<string, unknown> }): unknown;
 }
 
-/** Resultado de uma tool; erros voltam ao modelo como resultado, não como exceção. */
+/** Tool result; errors come back to the model as a result, not as an exception. */
 export interface ToolResult {
   output: string;
   isError?: boolean;
-  /** Código estável de erro de política (ADR-0027): path_hard_blocked, allow_invalid, sandbox_required_for_shell, invalid_manifest. */
+  /** Stable code for a policy error (ADR-0027): path_hard_blocked, allow_invalid, sandbox_required_for_shell, invalid_manifest. */
   code?: string;
-  /** Código estável da taxonomia (S6, #603); `code` continua sendo o motivo de política. */
+  /** Stable code from the taxonomy (S6, #603); `code` remains the policy reason. */
   failure?: ToolFailure;
-  /** O que foi omitido e como pedir o restante (S6, #603). */
+  /** What was omitted and how to ask for the remainder (S6, #603). */
   truncation?: TruncationInfo;
   /** Provisional `subagent` result (#680, spec §2): the generation has not settled. */
   transient?: true;
 }
 
-/** Taxonomia fechada de falha (S6, #603): código estável, nunca prosa. */
+/** Closed failure taxonomy (S6, #603): stable code, never prose. */
 export type ToolFailure = "denied" | "failed" | "timeout" | "invalid";
 
-/** O que um truncamento removeu e como recuperar (S6, #603). */
+/** What a truncation removed and how to recover it (S6, #603). */
 export interface TruncationInfo {
   removed: number;
   total: number;
-  /** Unidade dos números: `entries`, `results`, `lines`. */
+  /** Unit of the numbers: `entries`, `results`, `lines`. */
   unit: string;
   hint: string;
 }
@@ -209,7 +209,7 @@ export type ApprovalSave =
   | { ok: true; pattern: string }
   | { ok: false; reason: string };
 
-/** Contrato de uma tool executável pelo agente. */
+/** Contract of a tool the agent can execute. */
 export interface Tool {
   manifest: ToolManifest;
   execute(input: unknown, ctx: ToolContext): Promise<ToolResult>;
@@ -226,10 +226,10 @@ export interface Tool {
     outcome: ToolDecisionAudit,
   ): { tipo: string; payload: Record<string, unknown> } | undefined;
   /**
-   * Detalhe material da chamada para o prompt de aprovação (#536, #578) quando
-   * ele não está no input — `run_tests` executa o comando da config, não do
-   * modelo. O executor normaliza (uma linha, redigido, truncado) antes do
-   * prompt; devolver `undefined` volta ao mapeamento por nome.
+   * Material detail of the call for the approval prompt (#536, #578) when it is
+   * not in the input — `run_tests` runs the command from the config, not from
+   * the model. The executor normalizes it (single line, redacted, truncated)
+   * before the prompt; returning `undefined` falls back to the name mapping.
    */
   approvalDetail?(input: unknown, ctx?: ToolContext): ApprovalDetail | undefined;
   /**
@@ -240,7 +240,7 @@ export interface Tool {
   rememberApproval?(input: unknown, ctx: ToolContext): ApprovalSave | undefined;
 }
 
-/** Erro de validação ou de política de uma tool. */
+/** Validation or policy error of a tool. */
 export class ToolError extends Error {
   constructor(message: string) {
     super(message);
@@ -249,8 +249,8 @@ export class ToolError extends Error {
 }
 
 /**
- * Recusa de política (S6, #603): o caminho foi negado por confinamento, não por
- * entrada malformada. O executor mapeia por causa, não por classe.
+ * Policy refusal (S6, #603): the path was denied by confinement, not by
+ * malformed input. The executor maps by cause, not by class.
  */
 export class ToolDeniedError extends ToolError {
   constructor(message: string) {

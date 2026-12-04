@@ -5,12 +5,12 @@ import { resolveWithin } from "./paths";
 import { ToolError, type Tool, type ToolResult } from "./types";
 
 /**
- * Tool `lsp` — análise de código TypeScript (definition, references, hover) via
- * API do TypeScript 7 (`typescript/unstable/async`), que conversa com o
- * compilador tsgo. A API async usa streams (compatível com Bun no Linux; a sync
- * dependia de `stdout._handle.fd`, que o Bun não expõe em POSIX). O servidor é
- * cacheado por diretório de trabalho e recriado quando os arquivos mudam
- * (assinatura de path+mtime).
+ * Tool `lsp` — TypeScript code analysis (definition, references, hover) via
+ * the TypeScript 7 API (`typescript/unstable/async`), which talks to the
+ * tsgo compiler. The async API uses streams (compatible with Bun on Linux;
+ * the sync one depended on `stdout._handle.fd`, which Bun does not expose on
+ * POSIX). The server is cached per working directory and recreated when the
+ * files change (path+mtime signature).
  */
 
 const SKIP_DIRS = new Set(["node_modules", ".git", ".astro", "dist", "coverage", ".worktrees"]);
@@ -30,28 +30,28 @@ interface LspInput {
 
 function parseInput(input: unknown): LspInput {
   if (typeof input !== "object" || input === null) {
-    throw new ToolError("entrada inválida: esperado { command, file, line, column }");
+    throw new ToolError("invalid input: expected { command, file, line, column }");
   }
   const raw = input as { command?: unknown; file?: unknown; line?: unknown; column?: unknown };
   const command = raw.command;
   if (command !== "definition" && command !== "references" && command !== "hover") {
     throw new ToolError(
-      `"command" inválido: ${JSON.stringify(command)} (esperado "definition", "references" ou "hover")`,
+      `invalid "command": ${JSON.stringify(command)} (expected "definition", "references" or "hover")`,
     );
   }
   if (typeof raw.file !== "string" || raw.file.length === 0) {
-    throw new ToolError('"file" deve ser uma string não vazia');
+    throw new ToolError('"file" must be a non-empty string');
   }
   if (typeof raw.line !== "number" || !Number.isInteger(raw.line) || raw.line < 1) {
-    throw new ToolError('"line" deve ser um inteiro >= 1');
+    throw new ToolError('"line" must be an integer >= 1');
   }
   if (typeof raw.column !== "number" || !Number.isInteger(raw.column) || raw.column < 1) {
-    throw new ToolError('"column" deve ser um inteiro >= 1');
+    throw new ToolError('"column" must be an integer >= 1');
   }
   return { command, file: raw.file, line: raw.line, column: raw.column };
 }
 
-// --- Tipos estruturais mínimos da API do tsgo (typescript/unstable/async) ---
+// --- Minimal structural types of the tsgo API (typescript/unstable/async) ---
 
 interface AstNode {
   kind: number;
@@ -112,13 +112,13 @@ interface AstModule {
   getTokenAtPosition(sourceFile: AstSourceFile, position: number): AstNode;
 }
 
-// --- Cache de sessão (um servidor tsgo por cwd, recriado quando arquivos mudam) ---
+// --- Session cache (one tsgo server per cwd, recreated when files change) ---
 
 interface LspSession {
   api: TsgoApi;
   snapshot: TsgoSnapshot;
   signature: string;
-  /** Mapeia path em lowercase → path com case original (tsgo lowercases no Windows). */
+  /** Maps a lowercase path → the path with its original case (tsgo lowercases on Windows). */
   fileByLower: Map<string, string>;
 }
 
@@ -138,7 +138,7 @@ async function loadModules(): Promise<{ api: AsyncModule; ast: AstModule }> {
   return { api: asyncMod, ast: astMod };
 }
 
-/** Lista todos os arquivos .ts/.tsx sob `root` (sem seguir symlinks). */
+/** Lists every .ts/.tsx file under `root` (without following symlinks). */
 function listTsFiles(root: string): string[] {
   const files: string[] = [];
   const stack: string[] = [root];
@@ -162,7 +162,7 @@ function listTsFiles(root: string): string[] {
   return files.sort();
 }
 
-/** Assinatura do workspace: arquivos + mtime, para invalidar o servidor. */
+/** Workspace signature: files + mtime, to invalidate the server. */
 function workspaceSignature(files: readonly string[]): string {
   const parts: string[] = [];
   for (const file of files) {
@@ -197,17 +197,17 @@ async function getSession(cwd: string): Promise<LspSession> {
   return session;
 }
 
-/** Fecha todos os servidores tsgo abertos (limpeza explícita em testes). */
+/** Closes every open tsgo server (explicit cleanup in tests). */
 export async function closeLspSessions(): Promise<void> {
   const closing: Promise<void>[] = [];
   for (const session of sessions.values()) {
-    closing.push(session.api.close().catch(() => {})); // sessão já morta: ignora
+    closing.push(session.api.close().catch(() => {})); // session already dead: ignore
   }
   sessions.clear();
   await Promise.allSettled(closing);
 }
 
-// --- Conversão de posições ---
+// --- Position conversion ---
 
 interface Location {
   file: string;
@@ -254,31 +254,31 @@ function dedupeLocations(locations: readonly Location[]): Location[] {
 
 // --- Tool ---
 
-/** Análise de código TypeScript (definition, references, hover) confinada ao cwd. */
+/** TypeScript code analysis (definition, references, hover) confined to the cwd. */
 export const lspTool: Tool = {
   manifest: {
     name: "lsp",
     description:
-      "Análise de código TypeScript: definition (vá para a definição), references (encontre " +
-      "referências) e hover (informações de tipo). Posições são 1-based.",
+      "TypeScript code analysis: definition (go to the definition), references (find " +
+      "references) and hover (type information). Positions are 1-based.",
     parameters: {
       type: "object",
       properties: {
         command: {
           type: "string",
-          description: "Sub-comando: 'definition', 'references' ou 'hover'.",
+          description: "Sub-command: 'definition', 'references' or 'hover'.",
         },
         file: {
           type: "string",
-          description: "Caminho do arquivo, relativo ao diretório de trabalho.",
+          description: "Path of the file, relative to the working directory.",
         },
         line: {
           type: "number",
-          description: "Linha (1-based).",
+          description: "Line (1-based).",
         },
         column: {
           type: "number",
-          description: "Coluna (1-based).",
+          description: "Column (1-based).",
         },
       },
       required: ["command", "file", "line", "column"],
@@ -301,26 +301,26 @@ export const lspTool: Tool = {
       try {
         stats = statSync(absPath);
       } catch {
-        return failure(`arquivo não existe: ${parsed.file}`);
+        return failure(`the file does not exist: ${parsed.file}`);
       }
       if (!stats.isFile()) {
-        return failure(`caminho não é um arquivo: ${parsed.file}`);
+        return failure(`the path is not a file: ${parsed.file}`);
       }
 
       const session = await getSession(ctx.cwd);
       const project = await session.snapshot.getDefaultProjectForFile(absPath);
       if (project === undefined) {
-        return failure(`arquivo fora do programa TypeScript: ${parsed.file}`);
+        return failure(`the file is outside the TypeScript program: ${parsed.file}`);
       }
       const sourceFile = await project.program.getSourceFile(absPath);
       if (sourceFile === undefined) {
-        return failure(`arquivo fora do programa TypeScript: ${parsed.file}`);
+        return failure(`the file is outside the TypeScript program: ${parsed.file}`);
       }
 
       const lineStarts = sourceFile.getLineStarts();
       const lineIndex = parsed.line - 1;
       if (lineIndex >= lineStarts.length) {
-        return failure(`linha ${parsed.line} além do fim do arquivo (${lineStarts.length} linhas)`);
+        return failure(`line ${parsed.line} is beyond the end of the file (${lineStarts.length} lines)`);
       }
       const position = lineStarts[lineIndex]! + (parsed.column - 1);
 
@@ -340,7 +340,7 @@ export const lspTool: Tool = {
         return { output: redactSecrets(hover) };
       }
 
-      // definition e references usam o token na posição + busca de símbolos
+      // definition and references use the token at the position + symbol lookup
       const { ast } = await loadModules();
       const token = ast.getTokenAtPosition(sourceFile, position);
       const entries = await project.checker.getReferencedSymbolsForNode(token, position);
@@ -353,7 +353,7 @@ export const lspTool: Tool = {
         return { output: JSON.stringify(dedupeLocations(locations)) };
       }
 
-      // references: definições + todas as referências, deduplicadas
+      // references: definitions + all references, deduplicated
       const pending: Promise<Location | null>[] = [];
       for (const entry of entries) {
         pending.push(handleToLocation(session, project, entry.definition));
@@ -365,7 +365,7 @@ export const lspTool: Tool = {
     } catch (error) {
       if (error instanceof ToolError) return failure(error.message);
       const message = error instanceof Error ? error.message : String(error);
-      return failure(`erro no lsp: ${message}`);
+      return failure(`error in lsp: ${message}`);
     }
   },
 };
