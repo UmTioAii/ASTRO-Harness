@@ -8,6 +8,7 @@ import type { CompletionRequest, CompletionResponse, Provider } from "../src/pro
 import type { ModelEntry } from "../src/core/registry";
 import { MaxRoundsError, runSession, type SessionOptions } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor";
+import type { ToolContext } from "../src/tools/types";
 import { readFileTool } from "../src/tools/read-file";
 import { writeFileTool } from "../src/tools/write-file";
 import { handoffTool } from "../src/tools/handoff";
@@ -55,6 +56,42 @@ test("um round de tool e depois resposta final", async () => {
   expect(r.steps).toBe(2);
   expect(s.ledger.readAll()).toHaveLength(2);
   expect(readFileSync(join(s.cwd, "a.txt"), "utf8")).toBe("x");
+});
+
+describe("approvalScope forwarding into the tool context (#770/#805)", () => {
+  const probeExecutor = (seen: ToolContext[]): ToolExecutor => ({
+    allow: ["probe"],
+    defs: () => [],
+    run: async (ctx: ToolContext) => {
+      seen.push(ctx);
+      return { output: "ok" };
+    },
+  }) as unknown as ToolExecutor;
+  const script = () => [
+    resp({ toolCalls: [{ id: "c1", name: "probe", arguments: "{}" }] }),
+    resp({ content: "feito" }),
+  ];
+
+  test("runSession forwards opts.approvalScope into the ctx passed to executor.run", async () => {
+    const seen: ToolContext[] = [];
+    const s = setup(script());
+    s.opts.executor = probeExecutor(seen);
+    (s.opts as Record<string, unknown>).approvalScope = { parentSessionID: "p1", childSessionID: "sub-1", generation: 2 };
+    const r = await runSession(s.opts, "probe");
+    expect(r.final).toBe("feito");
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.approvalScope).toEqual({ parentSessionID: "p1", childSessionID: "sub-1", generation: 2 });
+  });
+
+  test("the parent foreground run keeps approvalScope absent from the tool ctx", async () => {
+    const seen: ToolContext[] = [];
+    const s = setup(script());
+    s.opts.executor = probeExecutor(seen);
+    const r = await runSession(s.opts, "probe");
+    expect(r.final).toBe("feito");
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).not.toHaveProperty("approvalScope");
+  });
 });
 
 test("erro de tool volta ao modelo como mensagem e a sessão segue", async () => {
