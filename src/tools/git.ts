@@ -6,21 +6,21 @@ import { canonicalize, isWithin, resolveWithin } from "./paths";
 import { sanitizedEnv } from "./run-command";
 import { ToolError, type Tool, type ToolContext, type ToolResult } from "./types";
 
-/** Teto de saída da tool; o executor aplica o cap em tokens por cima (CMP-10). */
+/** Output ceiling of the tool; the executor applies the token cap on top (CMP-10). */
 const MAX_OUTPUT = 10_000;
-/** Teto de entradas do status: repositório enorme não vira saída gigante. */
+/** Status entry ceiling: a huge repository never becomes giant output. */
 const MAX_STATUS_ENTRIES = 500;
-/** Commit-ish aceito em `base`: só 40 hexadecimais, nunca flag/expressão de revisão. */
+/** Commit-ish accepted in `base`: only 40 hexadecimals, never a flag/revision expression. */
 const COMMIT_SHA = /^[0-9a-f]{40}$/i;
 
 /**
- * Variáveis que redirecionam o repositório, injetam config ou trocam o
- * programa de diff: descartadas antes de spawnar o git (sem
- * `--no-index`, sem diff externo, sem rede).
+ * Variables that redirect the repository, inject config or swap the diff
+ * program: dropped before git is spawned (no `--no-index`, no external diff,
+ * no network).
  */
 const DROP_ENV = /^(GIT_DIR|GIT_WORK_TREE|GIT_INDEX_FILE|GIT_OBJECT_DIRECTORY|GIT_ALTERNATE_OBJECT_DIRECTORIES|GIT_NAMESPACE|GIT_COMMON_DIR|GIT_CONFIG|GIT_CONFIG_SYSTEM|GIT_CONFIG_COUNT|GIT_CONFIG_PARAMETERS|GIT_CONFIG_(KEY|VALUE)_\d+|GIT_EXTERNAL_DIFF|GIT_DIFF_OPTS|GIT_PAGER|GIT_SSH_COMMAND)$/i;
 
-/** Erro tipado da tool: vira `ToolResult` com `code`, nunca throw para o executor. */
+/** Typed tool error: becomes a `ToolResult` with `code`, never a throw to the executor. */
 class GitToolError extends Error {
   constructor(readonly code: string, message: string) {
     super(message);
@@ -40,15 +40,15 @@ function failure(message: string): ToolResult {
 
 function objectInput(input: unknown): Record<string, unknown> {
   if (typeof input !== "object" || input === null) {
-    throw new ToolError("entrada inválida: esperado objeto");
+    throw new ToolError("invalid input: expected an object");
   }
   return input as Record<string, unknown>;
 }
 
 /**
- * Ambiente do git (I-03): o mesmo sanitizador do shell remove segredos, e o
- * git roda sem config global/de sistema, sem pager, sem prompt e sem lazy
- * fetch. Resultado: read-only, determinístico e sem rede.
+ * git environment (I-03): the same shell sanitizer removes secrets, and git
+ * runs with no global/system config, no pager, no prompt and no lazy fetch.
+ * Result: read-only, deterministic and network-free.
  */
 export function gitEnv(ctx: ToolContext): Record<string, string> {
   const source = sanitizedEnv((ctx.env ?? process.env) as NodeJS.ProcessEnv, ctx.secretEnvNames ?? []);
@@ -68,18 +68,18 @@ export function gitEnv(ctx: ToolContext): Record<string, string> {
   return env;
 }
 
-/** Lê o pipe do subprocesso; `stdout`/`stderr` só são stream com `"pipe"`. */
+/** Reads the subprocess pipe; `stdout`/`stderr` are only streams with `"pipe"`. */
 async function streamText(stream: number | ReadableStream<Uint8Array> | undefined): Promise<string> {
   return stream === undefined || typeof stream === "number" ? "" : new Response(stream).text();
 }
 
-/** Roda `git` por argv (nunca shell), com cwd confinado, timeout e cancelamento. */
+/** Runs `git` by argv (never shell), with a confined cwd, timeout and cancellation. */
 async function runGit(args: readonly string[], ctx: ToolContext, timeoutMs: number): Promise<GitOutcome> {
   let proc: ReturnType<typeof Bun.spawn>;
   try {
     proc = Bun.spawn({
-      // `--literal-pathspecs` é defesa em profundidade contra magic pathspec:
-      // `:(top)`, `:/`, `:(exclude)` e `:(glob)` deixam de ser interpretados.
+      // `--literal-pathspecs` is defense in depth against magic pathspec:
+      // `:(top)`, `:/`, `:(exclude)` and `:(glob)` are no longer interpreted.
       cmd: ["git", "--literal-pathspecs", ...args],
       cwd: ctx.cwd,
       stdin: "ignore",
@@ -89,7 +89,7 @@ async function runGit(args: readonly string[], ctx: ToolContext, timeoutMs: numb
     });
   } catch (error) {
     if ((error as { code?: string }).code === "ENOENT") {
-      throw new GitToolError("git_unavailable", "git não encontrado no PATH; instale o Git para usar git_status/git_diff");
+      throw new GitToolError("git_unavailable", "git not found on PATH; install Git to use git_status/git_diff");
     }
     throw error;
   }
@@ -99,7 +99,7 @@ async function runGit(args: readonly string[], ctx: ToolContext, timeoutMs: numb
     try {
       proc.kill();
     } catch {
-      // já saiu
+      // already exited
     }
   };
   const onAbort = (): void => kill();
@@ -120,49 +120,50 @@ async function runGit(args: readonly string[], ctx: ToolContext, timeoutMs: numb
   }
 }
 
-/** Erro do git vira resultado tipado: repo ausente tem código estável. */
+/** A git error becomes a typed result: a missing repo has a stable code. */
 function gitFailure(outcome: GitOutcome): ToolResult | undefined {
   if (outcome.code === 0) return undefined;
   const detail = redactSecrets(outcome.stderr.trim());
   const suffix = detail.length > 0 ? `: ${detail}` : "";
   if (/not a git repository/i.test(detail)) {
     return {
-      output: `não é um repositório git (git_not_repo); rode o git init ou use outro cwd${suffix}`,
+      output: `not a git repository (git_not_repo); run git init or use another cwd${suffix}`,
       isError: true,
       code: "git_not_repo",
     };
   }
-  return { output: `git falhou (código ${outcome.code})${suffix}`, isError: true, code: "git_failed" };
+  return { output: `git failed (code ${outcome.code})${suffix}`, isError: true, code: "git_failed" };
 }
 
 /**
- * Path do input vira pathspec relativo dentro do cwd (I-11): absoluto, `..`
- * e token começando com `-` são recusados, então nunca viram opção do git.
+ * The input path becomes a relative pathspec inside the cwd (I-11): absolute,
+ * `..` and a token starting with `-` are refused, so they never become a git
+ * option.
  */
 function relativePath(cwd: string, raw: unknown): string {
   if (raw === undefined || raw === "") return ".";
-  if (typeof raw !== "string") throw new ToolError("path inválido: esperado string");
-  if (raw.includes("\0")) throw new ToolError("path inválido: contém byte nulo");
-  if (raw.startsWith("-")) throw new ToolError(`path inválido: não pode começar com "-": ${raw}`);
-  // Magic pathspec (`:(top)`, `:/`, `:(exclude)`, `:(glob)`) escaparia do cwd.
-  if (raw.startsWith(":")) throw new ToolError(`path inválido: pathspec magic não é aceito: ${raw}`);
-  if (isAbsolute(raw)) throw new ToolError(`path inválido: use caminho relativo ao cwd: ${raw}`);
+  if (typeof raw !== "string") throw new ToolError("invalid path: expected a string");
+  if (raw.includes("\0")) throw new ToolError("invalid path: contains a null byte");
+  if (raw.startsWith("-")) throw new ToolError(`invalid path: cannot start with "-": ${raw}`);
+  // A magic pathspec (`:(top)`, `:/`, `:(exclude)`, `:(glob)`) would escape the cwd.
+  if (raw.startsWith(":")) throw new ToolError(`invalid path: magic pathspec is not accepted: ${raw}`);
+  if (isAbsolute(raw)) throw new ToolError(`invalid path: use a path relative to the cwd: ${raw}`);
   const target = resolveWithin(cwd, raw);
   const value = relative(resolve(cwd), target);
   return value.length === 0 ? "." : value.split(sep).join("/");
 }
 
-/** `base`/`ref` só aceitam commit de 40 hexadecimais; identicamente validados. */
+/** `base`/`ref` accept only a 40-hexadecimal commit; validated identically. */
 function commitBase(input: Record<string, unknown>): string | undefined {
   const raw = input.base ?? input.ref;
   if (raw === undefined) return undefined;
   if (typeof raw !== "string" || !COMMIT_SHA.test(raw)) {
-    throw new ToolError("base inválida: use um commit de 40 hexadecimais (sem nomes de branch, flags ou metacaracteres)");
+    throw new ToolError("invalid base: use a 40-hexadecimal commit (no branch names, flags or metacharacters)");
   }
   if (input.base !== undefined && input.ref !== undefined) {
     const base = String(input.base).toLowerCase();
     const ref = String(input.ref).toLowerCase();
-    if (base !== ref) throw new ToolError("base inválida: \"base\" e \"ref\" divergem");
+    if (base !== ref) throw new ToolError("invalid base: \"base\" and \"ref\" diverge");
   }
   return raw.toLowerCase();
 }
@@ -173,7 +174,7 @@ interface StatusEntry {
   path: string;
 }
 
-/** Separa `count` campos por espaço; o resto (com espaços) é o path. */
+/** Splits `count` fields by space; the rest (with spaces) is the path. */
 function splitFields(record: string, count: number): string[] {
   const fields: string[] = [];
   let start = 0;
@@ -188,9 +189,9 @@ function splitFields(record: string, count: number): string[] {
 }
 
 /**
- * Parse do `git status --porcelain=v2 -z`: `1` comum, `2` rename/copy (com o
- * path de origem no registro NUL seguinte), `u` unmerged, `?`/`!` sem XY.
- * `prefix` (`--show-prefix`) converte o path do repo para o path do cwd (I-11).
+ * Parse of `git status --porcelain=v2 -z`: `1` ordinary, `2` rename/copy (with
+ * the source path in the next NUL record), `u` unmerged, `?`/`!` without XY.
+ * `prefix` (`--show-prefix`) converts the repo path into the cwd path (I-11).
  */
 function parseStatus(stdout: string, prefix: string): StatusEntry[] {
   const strip = (path: string): string =>
@@ -228,8 +229,8 @@ function parseStatus(stdout: string, prefix: string): StatusEntry[] {
 }
 
 /**
- * Parse do `git diff --name-status -z`: `status\0path\0`, e em rename/copy
- * `status\0old\0new\0`. Devolve todos os paths para a classificação de segurança.
+ * Parse of `git diff --name-status -z`: `status\0path\0`, and in rename/copy
+ * `status\0old\0new\0`. Returns every path for the security classification.
  */
 function parseNameStatus(stdout: string): string[] {
   const parts = stdout.split("\0");
@@ -249,9 +250,9 @@ function parseNameStatus(stdout: string): string[] {
 }
 
 /**
- * ADR-0027: nenhum tool lê conteúdo hard-block, nem via diff. Cada path
- * alterado é classificado sobre o realpath (junction/symlink incluso); um
- * único hard-block recusa o diff inteiro antes de produzir conteúdo.
+ * ADR-0027: no tool reads hard-block content, not even through a diff. Every
+ * changed path is classified over its realpath (junction/symlink included); a
+ * single hard-block refuses the whole diff before any content is produced.
  */
 function hardBlockedPath(paths: readonly string[], repoRoot: string, ctx: ToolContext): string | undefined {
   if (paths.length === 0) return undefined;
@@ -265,8 +266,8 @@ function hardBlockedPath(paths: readonly string[], repoRoot: string, ctx: ToolCo
   const root = canonicalize(ctx.cwd);
   for (const path of paths) {
     const absolute = resolve(repoRoot, path);
-    // Contenção real (I-11): junction/symlink que sai do cwd é recusado antes
-    // do nome, porque o nome pode ser comum (`leak.txt`) e parecer normal.
+    // Real containment (I-11): a junction/symlink leaving the cwd is refused
+    // before the name, because the name can be common (`leak.txt`) and look normal.
     if (!isWithin(root, canonicalize(absolute))) return denyDisplayPath(ctx.cwd, absolute);
     if (classify(absolute) === "hard-block") return denyDisplayPath(ctx.cwd, absolute);
   }
@@ -274,9 +275,9 @@ function hardBlockedPath(paths: readonly string[], repoRoot: string, ctx: ToolCo
 }
 
 /**
- * Envelope do status com cap em bytes (não só em número de entradas): 500
- * paths longos não podem virar 100k de saída. `total`/`truncated` preservam a
- * contagem real quando o corte acontece.
+ * Status envelope with a byte cap (not only an entry-count cap): 500 long
+ * paths must not become 100k of output. `total`/`truncated` preserve the real
+ * count when the cut happens.
  */
 function boundedStatus(entries: StatusEntry[], total: number): string {
   const serialize = (kept: StatusEntry[]): string => {
@@ -304,30 +305,30 @@ function boundedStatus(entries: StatusEntry[], total: number): string {
   return output;
 }
 
-/** Conteúdo binário (NUL/controle) nunca vai para o contexto: vira `(binário)`. */
+/** Binary content (NUL/control) never reaches the context: it becomes `(binary)`. */
 function sanitizeBinary(body: string): string {
-  if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(body)) return "(binário)";
-  return body.replace(/^Binary files .* differ\r?$/gm, "(binário)");
+  if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(body)) return "(binary)";
+  return body.replace(/^Binary files .* differ\r?$/gm, "(binary)");
 }
 
-/** Envelope estruturado do diff; `truncated` é campo, não texto de cabeçalho. */
+/** Structured diff envelope; `truncated` is a field, not header text. */
 function diffEnvelope(staged: boolean, base: string | undefined, truncated: boolean, diff: string): string {
   return JSON.stringify({ staged, base: base ?? null, truncated, diff });
 }
 
 /**
- * Diff em envelope JSON e cap medido em bytes (o corpo pode crescer com o
- * escape do JSON). Acima do cap, corta com marcador explícito.
+ * Diff in a JSON envelope with a byte-measured cap (the body can grow with the
+ * JSON escape). Above the cap it is cut with an explicit marker.
  */
 function boundedDiff(raw: string, staged: boolean, base: string | undefined): string {
   const body = sanitizeBinary(redactSecrets(raw).replace(/\r\n/g, "\n"));
   const complete = diffEnvelope(staged, base, false, body);
   if (Buffer.byteLength(complete, "utf8") <= MAX_OUTPUT) return complete;
 
-  const marker = (omitted: number): string => `\n[... diff truncado: ${omitted} caracteres omitidos ...]`;
+  const marker = (omitted: number): string => `\n[... diff truncated: ${omitted} characters omitted ...]`;
   const build = (keep: number): string =>
     diffEnvelope(staged, base, true, body.slice(0, keep) + marker(body.length - keep));
-  // Maior prefixo cujo envelope ainda cabe no cap (escape do JSON incluído).
+  // Largest prefix whose envelope still fits the cap (JSON escape included).
   let low = 0;
   let high = body.length;
   while (low < high) {
@@ -338,19 +339,19 @@ function boundedDiff(raw: string, staged: boolean, base: string | undefined): st
   return build(low);
 }
 
-/** Estado estruturado do repositório: entradas compactas e confinadas ao cwd. */
+/** Structured repository state: compact entries confined to the cwd. */
 export const gitStatusTool: Tool = {
   manifest: {
     name: "git_status",
     description:
-      "Mostra o estado estruturado do repositório git no diretório de trabalho " +
-      "(index/worktree por path, rename como \"from -> to\"). Somente leitura.",
+      "Shows the structured state of the git repository in the working directory " +
+      "(index/worktree per path, rename as \"from -> to\"). Read-only.",
     parameters: {
       type: "object",
       properties: {
         path: {
           type: "string",
-          description: "Subdiretório relativo ao cwd (default: \".\").",
+          description: "Subdirectory relative to the cwd (default: \".\").",
         },
       },
       required: [],
@@ -368,8 +369,8 @@ export const gitStatusTool: Tool = {
     try {
       const raw = objectInput(input);
       const path = relativePath(ctx.cwd, raw.path);
-      // Prefixo do cwd dentro do repo: porcelain v2 sempre reporta path a partir
-      // da raiz do repositório, e a saída fica relativa ao cwd confinado.
+      // Prefix of the cwd inside the repository: porcelain v2 always reports the
+      // path from the repository root, and the output stays relative to the confined cwd.
       const prefixOutcome = await runGit(
         ["--no-pager", "--no-optional-locks", "rev-parse", "--show-prefix"],
         ctx,
@@ -378,7 +379,7 @@ export const gitStatusTool: Tool = {
       const prefixFailed = gitFailure(prefixOutcome);
       if (prefixFailed !== undefined) return prefixFailed;
       const prefix = prefixOutcome.stdout.trim();
-      // `--` + pathspec: o git nunca interpreta o path como opção e o cwd é o teto.
+      // `--` + pathspec: git never interprets the path as an option and the cwd is the ceiling.
       const outcome = await runGit(
         ["--no-pager", "--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=normal", "--", path],
         ctx,
@@ -395,37 +396,37 @@ export const gitStatusTool: Tool = {
       }
       if (error instanceof ToolError) return failure(error.message);
       const message = error instanceof Error ? error.message : String(error);
-      return failure(`erro no git_status: ${message}`);
+      return failure(`error in git_status: ${message}`);
     }
   },
 };
 
-/** Diff unificado do worktree ou do index, confinado ao cwd e limitado. */
+/** Unified diff of the worktree or the index, confined to the cwd and bounded. */
 export const gitDiffTool: Tool = {
   manifest: {
     name: "git_diff",
     description:
-      "Mostra o diff unificado do worktree (ou do index com staged) limitado ao " +
-      "diretório de trabalho. `base` aceita só commit de 40 hexadecimais. " +
-      "Saída JSON {staged, base, truncated, diff}. Somente leitura.",
+      "Shows the unified diff of the worktree (or the index with staged) confined " +
+      "to the working directory. `base` accepts only a 40-hexadecimal commit. " +
+      "JSON output {staged, base, truncated, diff}. Read-only.",
     parameters: {
       type: "object",
       properties: {
         path: {
           type: "string",
-          description: "Arquivo ou subdiretório relativo ao cwd (default: \".\").",
+          description: "File or subdirectory relative to the cwd (default: \".\").",
         },
         staged: {
           type: "boolean",
-          description: "Compara o index (--cached) em vez do worktree; default false.",
+          description: "Compares the index (--cached) instead of the worktree; default false.",
         },
         base: {
           type: "string",
-          description: "Commit de 40 hexadecimais para comparar; default o index/worktree.",
+          description: "40-hexadecimal commit to compare against; default the index/worktree.",
         },
         ref: {
           type: "string",
-          description: "Alias de `base`, com a mesma validação.",
+          description: "Alias of `base`, with the same validation.",
         },
       },
       required: [],
@@ -446,7 +447,7 @@ export const gitDiffTool: Tool = {
       const staged = raw.staged === true;
       const path = relativePath(ctx.cwd, raw.path);
       const timeout = gitDiffTool.manifest.timeoutMs;
-      // Raiz do repo para converter os paths do diff (repo-root) em absolutos.
+      // Repository root to convert the diff paths (repo-root) into absolute ones.
       const rootOutcome = await runGit(
         ["--no-pager", "--no-optional-locks", "rev-parse", "--show-toplevel"],
         ctx,
@@ -456,7 +457,7 @@ export const gitDiffTool: Tool = {
       if (rootFailed !== undefined) return rootFailed;
       const repoRoot = rootOutcome.stdout.trim();
 
-      // Enumera os paths alterados e barra hard-block ANTES de gerar conteúdo.
+      // Lists the changed paths and blocks hard-block BEFORE producing content.
       const listArgs = [
         "--no-pager", "--no-optional-locks", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--name-status", "-z",
       ];
@@ -469,7 +470,7 @@ export const gitDiffTool: Tool = {
       const blocked = hardBlockedPath(parseNameStatus(changed.stdout), repoRoot, ctx);
       if (blocked !== undefined) {
         return {
-          output: `diff negado (${PATH_HARD_BLOCKED}): "${blocked}" — conteúdo hard-block não é devolvido (ADR-0027); use \`path\` para os demais arquivos`,
+          output: `diff denied (${PATH_HARD_BLOCKED}): "${blocked}" — hard-block content is not returned (ADR-0027); use \`path\` for the remaining files`,
           isError: true,
           code: PATH_HARD_BLOCKED,
         };
@@ -489,7 +490,7 @@ export const gitDiffTool: Tool = {
       }
       if (error instanceof ToolError) return failure(error.message);
       const message = error instanceof Error ? error.message : String(error);
-      return failure(`erro no git_diff: ${message}`);
+      return failure(`error in git_diff: ${message}`);
     }
   },
 };

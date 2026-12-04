@@ -21,7 +21,7 @@ function git(cwd: string, ...args: string[]): string {
     stderr: "pipe",
   });
   if (proc.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")} falhou: ${proc.stderr.toString()}`);
+    throw new Error(`git ${args.join(" ")} failed: ${proc.stderr.toString()}`);
   }
   return proc.stdout.toString();
 }
@@ -45,7 +45,7 @@ function writeFiles(cwd: string, files: Record<string, string | Uint8Array>): vo
 
 const ctx = (cwd: string): ToolContext => ({ cwd, run: "r1", agent: "coder" });
 
-/** Git em Windows/CI pode passar de 5 s sob carga: timeout explícito por teste. */
+/** Git on Windows/CI can exceed 5 s under load: explicit per-test timeout. */
 const testGit = (name: string, fn: () => Promise<void> | void): void => {
   test(name, { timeout: 30_000 }, fn);
 };
@@ -83,7 +83,7 @@ async function diff(cwd: string, input: object = {}): Promise<DiffOutput> {
 }
 
 describe("git_status", () => {
-  testGit("manifesto é read-only (read_common, sem efeitos)", () => {
+  testGit("manifest is read-only (read_common, no side effects)", () => {
     expect(gitStatusTool.manifest.name).toBe("git_status");
     expect(gitStatusTool.manifest.class).toBe("read_common");
     expect(gitStatusTool.manifest.permission).toBe("read");
@@ -98,12 +98,12 @@ describe("git_status", () => {
     expect(params.required).toHaveLength(0);
   });
 
-  testGit("árvore limpa devolve clean e nenhuma entrada", async () => {
+  testGit("clean tree returns clean with no entries", async () => {
     const cwd = repo({ "a.txt": "um\n" });
     expect(await status(cwd)).toEqual({ clean: true, entries: [] });
   });
 
-  testGit("arquivo modificado separa index e worktree", async () => {
+  testGit("modified file separates index and worktree", async () => {
     const cwd = repo({ "a.txt": "um\n" });
     writeFileSync(join(cwd, "a.txt"), "dois\n");
     expect(await status(cwd)).toEqual({
@@ -112,7 +112,7 @@ describe("git_status", () => {
     });
   });
 
-  testGit("staged e worktree no mesmo arquivo viram MM", async () => {
+  testGit("staged and worktree on the same file become MM", async () => {
     const cwd = repo({ "a.txt": "um\n" });
     writeFileSync(join(cwd, "a.txt"), "dois\n");
     git(cwd, "add", "a.txt");
@@ -123,7 +123,7 @@ describe("git_status", () => {
     });
   });
 
-  testGit("rename aparece como from -> to", async () => {
+  testGit("rename appears as from -> to", async () => {
     const cwd = repo({ "velho.txt": "conteúdo\n" });
     git(cwd, "mv", "velho.txt", "novo.txt");
     expect(await status(cwd)).toEqual({
@@ -132,7 +132,7 @@ describe("git_status", () => {
     });
   });
 
-  testGit("path restringe ao subdiretório e não escapa do cwd (I-11)", async () => {
+  testGit("path confines to the subdirectory and never escapes the cwd (I-11)", async () => {
     const cwd = repo({ "a.txt": "um\n", "sub/b.txt": "um\n" });
     writeFileSync(join(cwd, "a.txt"), "dois\n");
     writeFileSync(join(cwd, "sub", "b.txt"), "dois\n");
@@ -144,7 +144,7 @@ describe("git_status", () => {
     expect(escaped.output).toContain("outside");
   });
 
-  testGit("cwd em subdiretório não mostra arquivos fora dele (I-11)", async () => {
+  testGit("a cwd inside a subdirectory shows no files outside it (I-11)", async () => {
     const cwd = repo({ "a.txt": "um\n", "sub/b.txt": "um\n" });
     writeFileSync(join(cwd, "a.txt"), "dois\n");
     writeFileSync(join(cwd, "sub", "b.txt"), "dois\n");
@@ -155,7 +155,7 @@ describe("git_status", () => {
     });
   });
 
-  testGit("cap em bytes preserva total/truncated com paths longos", async () => {
+  testGit("the byte cap preserves total/truncated with long paths", async () => {
     const cwd = repo({ "seed.txt": "x\n" });
     for (let i = 0; i < 500; i++) {
       const name = `${"y".repeat(120)}-${String(i).padStart(3, "0")}.txt`;
@@ -171,7 +171,7 @@ describe("git_status", () => {
     expect(result.clean).toBe(false);
   });
 
-  testGit("diretório sem repositório devolve erro tipado, não throw", async () => {
+  testGit("a directory without a repository returns a typed error, not a throw", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-nogit-"));
     const result = await gitStatusTool.execute({}, ctx(cwd));
     expect(result.isError).toBe(true);
@@ -180,7 +180,7 @@ describe("git_status", () => {
 });
 
 describe("git_diff", () => {
-  testGit("manifesto é read-only e aceita path, staged e base", () => {
+  testGit("manifest is read-only and accepts path, staged and base", () => {
     expect(gitDiffTool.manifest.name).toBe("git_diff");
     expect(gitDiffTool.manifest.class).toBe("read_common");
     expect(gitDiffTool.manifest.permission).toBe("read");
@@ -193,7 +193,7 @@ describe("git_diff", () => {
     expect(params.properties).toHaveProperty("base");
   });
 
-  testGit("worktree e staged são diferentes", async () => {
+  testGit("worktree and staged are different", async () => {
     const cwd = repo({ "a.txt": "um\n" });
     writeFileSync(join(cwd, "a.txt"), "dois\n");
     git(cwd, "add", "a.txt");
@@ -207,7 +207,7 @@ describe("git_diff", () => {
     expect(worktree.diff).toBe("");
   });
 
-  testGit("base de 40 hex compara com o commit", async () => {
+  testGit("a 40-hex base compares against the commit", async () => {
     const cwd = repo({ "a.txt": "um\n" });
     const base = git(cwd, "rev-parse", "HEAD").trim();
     writeFileSync(join(cwd, "a.txt"), "dois\n");
@@ -216,7 +216,7 @@ describe("git_diff", () => {
     expect(result.base).toBe(base);
   });
 
-  testGit("path restringe o diff", async () => {
+  testGit("path confines the diff", async () => {
     const cwd = repo({ "a.txt": "um\n", "b.txt": "um\n" });
     writeFileSync(join(cwd, "a.txt"), "dois\n");
     writeFileSync(join(cwd, "b.txt"), "dois\n");
@@ -225,7 +225,7 @@ describe("git_diff", () => {
     expect(result.diff).not.toContain("b.txt");
   });
 
-  testGit("diff acima do cap trunca com marcador explícito", async () => {
+  testGit("a diff above the cap is truncated with an explicit marker", async () => {
     const cwd = repo({ "grande.txt": "linha\n" });
     const linhas = Array.from({ length: 2000 }, (_, i) => `linha ${i} ${"x".repeat(80)}`);
     writeFileSync(join(cwd, "grande.txt"), linhas.join("\n") + "\n");
@@ -233,59 +233,59 @@ describe("git_diff", () => {
     expect(raw.isError).toBeFalsy();
     const result = JSON.parse(raw.output) as DiffOutput;
     expect(result.truncated).toBe(true);
-    expect(result.diff).toContain("diff truncado");
+    expect(result.diff).toContain("diff truncated");
     expect(Buffer.byteLength(raw.output, "utf8")).toBeLessThanOrEqual(10_000);
   });
 
-  testGit("binary reporta (binário), não conteúdo", async () => {
+  testGit("binary content reports (binary), not content", async () => {
     const cwd = repo({ "bin.dat": Buffer.from([0, 1, 2, 3]) });
     writeFileSync(join(cwd, "bin.dat"), Buffer.from([0, 9, 8, 7]));
     const result = await diff(cwd);
-    expect(result.diff).toContain("(binário)");
+    expect(result.diff).toContain("(binary)");
     expect(result.diff).not.toContain("Binary files");
   });
 
-  testGit(".gitattributes forçando binário devolve (binário)", async () => {
+  testGit(".gitattributes forcing binary returns (binary)", async () => {
     const cwd = repo({ "forcado.txt": "texto\n", ".gitattributes": "forcado.txt -diff\n" });
     writeFileSync(join(cwd, "forcado.txt"), "CONTEUDO-NAO-DEVE-SAIR\n");
     const result = await diff(cwd, { path: "forcado.txt" });
-    expect(result.diff).toContain("(binário)");
+    expect(result.diff).toContain("(binary)");
     expect(result.diff).not.toContain("CONTEUDO-NAO-DEVE-SAIR");
   });
 
-  testGit("base com metacaractere de shell é recusada sem spawnar git", async () => {
+  testGit("a base with a shell metacharacter is refused without spawning git", async () => {
     const cwd = repo({ "a.txt": "um\n" });
     const marker = join(cwd, "pwned");
     const result = await gitDiffTool.execute({ base: `HEAD; touch ${marker}` }, ctx(cwd));
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("base inválida");
+    expect(result.output).toContain("invalid base");
     expect(() => readFileSync(marker)).toThrow();
   });
 
-  testGit("ref com flag é recusado (sem injeção de opção)", async () => {
+  testGit("a ref with a flag is refused (no option injection)", async () => {
     const cwd = repo({ "a.txt": "um\n" });
     const result = await gitDiffTool.execute({ ref: "--upload-pack=touch pwned" }, ctx(cwd));
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("base inválida");
+    expect(result.output).toContain("invalid base");
   });
 
-  testGit("path absoluto ou com flag é recusado", async () => {
+  testGit("an absolute path or a flag is refused", async () => {
     const cwd = repo({ "a.txt": "um\n" });
     const absolute = await gitDiffTool.execute({ path: join(cwd, "a.txt") }, ctx(cwd));
     expect(absolute.isError).toBe(true);
     const flag = await gitDiffTool.execute({ path: "--no-index" }, ctx(cwd));
     expect(flag.isError).toBe(true);
-    expect(flag.output).toContain("path inválido");
+    expect(flag.output).toContain("invalid path");
   });
 
-  testGit("diretório sem repositório devolve erro tipado, não throw", async () => {
+  testGit("a directory without a repository returns a typed error, not a throw", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-nogit-"));
     const result = await gitDiffTool.execute({}, ctx(cwd));
     expect(result.isError).toBe(true);
     expect(result.code).toBe("git_not_repo");
   });
 
-  testGit("BLOCKER 1: magic pathspec é recusado em cwd de subdiretório", async () => {
+  testGit("BLOCKER 1: a magic pathspec is refused in a subdirectory cwd", async () => {
     const cwd = repo({ "outside.txt": "inicial\n", "sub/inside.txt": "um\n" });
     writeFileSync(join(cwd, "outside.txt"), "SEGREDO-TOPO\n");
     const sub = join(cwd, "sub");
@@ -294,13 +294,13 @@ describe("git_diff", () => {
       for (const tool of [gitStatusTool, gitDiffTool]) {
         const result = await tool.execute({ path: spec }, ctx(sub));
         expect(result.isError).toBe(true);
-        expect(result.output).toContain("path inválido");
+        expect(result.output).toContain("invalid path");
         expect(result.output).not.toContain("SEGREDO-TOPO");
       }
     }
   });
 
-  testGit("BLOCKER 2: git_diff recusa conteúdo hard-block", async () => {
+  testGit("BLOCKER 2: git_diff refuses hard-block content", async () => {
     const cwd = repo({
       "ok.txt": "um\n",
       ".env": "CHAVE=segredo-env\n",
@@ -318,7 +318,7 @@ describe("git_diff", () => {
   });
 
   test.skipIf(process.platform !== "win32")(
-    "BLOCKER 2: junction para fora do repo não vaza hard-block",
+    "BLOCKER 2: a junction pointing outside the repo does not leak hard-block",
     { timeout: 30_000 },
     async () => {
       const outside = mkdtempSync(join(tmpdir(), "astro-git-outside-"));
@@ -340,7 +340,7 @@ describe("git_diff", () => {
   );
 
   test.skipIf(process.platform !== "win32")(
-    "BLOCKER 2: junction fora do cwd com nome comum não vaza",
+    "BLOCKER 2: a junction outside the cwd with a common name does not leak",
     { timeout: 30_000 },
     async () => {
       const outside = mkdtempSync(join(tmpdir(), "astro-git-outside-common-"));
@@ -372,11 +372,11 @@ describe("git_diff", () => {
       expect(viaExecutor.isError).toBe(true);
       expect(viaExecutor.code).toBe("path_hard_blocked");
       expect(viaExecutor.output).not.toContain("SEGREDO-COMUM");
-      expect(viaExecutor.output).toContain("use `path` para os demais arquivos");
+      expect(viaExecutor.output).toContain("use `path` for the remaining files");
     },
   );
 
-  testGit("pathspec literal: a[1].txt não expande para a1.txt", async () => {
+  testGit("literal pathspec: a[1].txt does not expand to a1.txt", async () => {
     const cwd = repo({ "a[1].txt": "literal-um\n", "a1.txt": "outro-um\n" });
     writeFileSync(join(cwd, "a[1].txt"), "literal-dois\n");
     writeFileSync(join(cwd, "a1.txt"), "outro-dois\n");
@@ -386,7 +386,7 @@ describe("git_diff", () => {
     expect(result.diff).not.toContain("a1.txt");
   });
 
-  testGit("--no-relative mantém paths do repo com diff.relative=true", async () => {
+  testGit("--no-relative keeps the repo paths with diff.relative=true", async () => {
     const cwd = repo({ "sub/x.txt": "um\n" });
     git(cwd, "config", "diff.relative", "true");
     writeFileSync(join(cwd, "sub", "x.txt"), "dois\n");
@@ -395,7 +395,7 @@ describe("git_diff", () => {
     expect(result.diff).toContain("+dois");
   });
 
-  testGit("GIT_CONFIG_PARAMETERS e GIT_COMMON_DIR são neutralizados", async () => {
+  testGit("GIT_CONFIG_PARAMETERS and GIT_COMMON_DIR are neutralized", async () => {
     const cwd = repo({ "a.txt": "um\n" });
     writeFileSync(join(cwd, "a.txt"), "dois\n");
     const common = mkdtempSync(join(tmpdir(), "astro-git-common-"));
@@ -412,8 +412,8 @@ describe("git_diff", () => {
   });
 });
 
-describe("ambiente do git", () => {
-  testGit("GIT_LITERAL_PATHSPECS e DROP_ENV neutralizam injeção", () => {
+describe("git environment", () => {
+  testGit("GIT_LITERAL_PATHSPECS and DROP_ENV neutralize injection", () => {
     const env = gitEnv({
       ...ctx(process.cwd()),
       env: {
@@ -431,13 +431,13 @@ describe("ambiente do git", () => {
   });
 });
 
-describe("git tools no executor", () => {
-  testGit("sem path o gate classifica o próprio cwd (ADR-0027)", () => {
+describe("git tools in the executor", () => {
+  testGit("without a path the gate classifies the cwd itself (ADR-0027)", () => {
     expect(pathCandidatesOf({ name: "git_status", input: {} })).toEqual(["."]);
     expect(pathCandidatesOf({ name: "git_diff", input: {} })).toEqual(["."]);
   });
 
-  testGit("cwd hard-block é negado antes de rodar git", async () => {
+  testGit("a hard-block cwd is denied before git runs", async () => {
     const savedHome = process.env.ASTRO_HOME;
     const home = mkdtempSync(join(tmpdir(), "astro-git-hb-"));
     process.env.ASTRO_HOME = home;
@@ -462,7 +462,7 @@ describe("git tools no executor", () => {
     }
   });
 
-  testGit("rodam sem aprovação no modo ask e auditam só tool.call/tool.result", async () => {
+  testGit("they run without approval in ask mode and audit only tool.call/tool.result", async () => {
     const cwd = repo({ "a.txt": "um\n" });
     writeFileSync(join(cwd, "a.txt"), "dois\n");
     const tools = [gitStatusTool, gitDiffTool];
