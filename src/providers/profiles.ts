@@ -738,7 +738,7 @@ export function profileFromEnv(env: NodeJS.ProcessEnv): ProviderProfile | undefi
   let spec: EnvProviderSpec | undefined;
   if (selector === undefined) {
     if (complete.length > 1) {
-      const sets = complete.map((item) => `${item.prefix}_* (${item.id})`).join(" e ");
+      const sets = complete.map((item) => `${item.prefix}_* (${item.id})`).join(" and ");
       throw new ProviderEnvError(
         "provider_env_ambiguous",
         `ambiguous environment: ${sets} define complete providers; set ASTRO_PROVIDER to choose one`,

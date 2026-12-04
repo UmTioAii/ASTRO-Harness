@@ -195,7 +195,9 @@ describe("vault-import recusas (#311 B.3)", () => {
     } catch (error) { message = String(error); }
     // The refusal is owned by src/core/config.ts (its own translation block);
     // accept both languages so this file stays green across the two PRs.
-    expect(message).toMatch(/não é um nome de variável de ambiente|is neither an environment variable name/);
+    // The refusal is owned by src/core/config.ts (its own translation block):
+    // accept both spellings so this file stays green across the two PRs.
+    expect(message).toMatch(/não é um nome de variável de ambiente|is not an environment variable name|is neither an environment variable name/);
     expect(message).not.toContain(SENTINEL);
   });
 
