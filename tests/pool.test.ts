@@ -76,7 +76,7 @@ describe("modelPool no config (F-27)", () => {
     const self = failMessage(() =>
       validateConfig(baseConfig({ modelPool: { p1: { model: "openai/llama-3", fallback: ["p1"] } } })),
     );
-    expect(self).toContain("autorreferência");
+    expect(self).toContain("self-reference");
     const cycle = failMessage(() =>
       validateConfig(
         baseConfig({

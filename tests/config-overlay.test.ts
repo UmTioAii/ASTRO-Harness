@@ -323,13 +323,13 @@ test("rejeita: model e profile na mesma camada", () => {
 
 test("rejeita: models duplicados na camada de projeto", () => {
   expect(() => effective(undefined, project({ models: [model("p", "m"), model("p", "m", 4096)] })))
-    .toThrow(/modelo duplicado "p\/m" em "models"/);
+    .toThrow(/duplicate model "p\/m" in "models"/);
 });
 
 test("rejeita: model que aponta para um provider não declarado", () => {
   expect(() => effective(undefined, project({
     providers: {}, models: [model("p", "m")], agent: { model: "p/m", maxSteps: 4, tools: ["read_file"] },
-  }))).toThrow(/aponta para o provider "p", que não está declarado em "providers"/);
+  }))).toThrow(/points to the provider "p", which is not declared in "providers"/);
 });
 
 test("rejeita: o projeto eleva o teto de custo global", () => {
