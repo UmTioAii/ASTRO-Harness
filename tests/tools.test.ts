@@ -62,6 +62,23 @@ test("timeout devolve erro", async () => {
   expect(r.output.toLowerCase()).toContain("timeout");
 });
 
+test("timeoutMs 0 desliga o timeout: a tool interativa espera a resposta humana", async () => {
+  const cwd = dir();
+  let release: (() => void) | undefined;
+  const interactive: Tool = {
+    manifest: { name: "interactive", description: "x", parameters: {}, risk: "low", permission: "read", timeoutMs: 0, retryable: false, idempotent: true, sideEffects: "none", class: "read_common" },
+    execute: () => new Promise<ToolResult>((resolve) => { release = () => resolve({ output: "answered" }); }),
+  };
+  const ex = new ToolExecutor({ approveTool: () => true, tools: [interactive], allow: ["interactive"], audit: new Auditor(join(cwd, ".astro", "audit.jsonl")) });
+  const run = ex.run(ctx(cwd), { id: "1", name: "interactive", arguments: "{}" });
+  // Well past the 30 ms bound the previous test uses: only an explicit `0` keeps it alive.
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  release?.();
+  const r = await run;
+  expect(r.isError).not.toBe(true);
+  expect(r.output).toBe("answered");
+});
+
 test("emite tool.start antes da execução e tool.end com a duração (#600)", async () => {
   const cwd = dir();
   const events: Array<{ phase: string; callId: string; isError?: boolean; durationMs?: number }> = [];

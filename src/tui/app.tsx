@@ -9,6 +9,8 @@ import { sanitizeBlockText } from "../sanitize-external";
 import type { CommandState, Entry } from "./commands";
 import { COMMANDS, completionItems, suggestionWindow } from "./editor";
 import type { ApprovalBridge, ApprovalQuestion } from "./approvals";
+import { QUESTION_DISMISSED_RESULT, type PendingQuestion, type QuestionBridge } from "./question-bridge";
+import { QuestionPanel, questionPanelRows } from "./question-panel";
 import type { ShellRunner } from "./shell";
 import { budgetColor, footerBase, footerModel, modeBanner, modeColor, packageVersion } from "./footer";
 import { appendLog, laneLine, sessionHeaderLine, tailLog } from "./log";
@@ -36,6 +38,8 @@ export interface TuiAppProps {
   branch?: string;
   sessionApi?: SessionApi;
   approvals?: ApprovalBridge;
+  /** Q4 (#838): the question tool's bridge; when it has a pending question the panel takes over. */
+  questionBridge?: QuestionBridge;
   shell?: ShellRunner;
   manager?: import("../providers/profile-manager").ProfileManager;
   onExit?: () => void;
@@ -56,7 +60,7 @@ export interface TuiAppProps {
 /** The identity row. Exported so a width guard can name the one row <Static> prints before a resize. */
 export const WELCOME = "astro · /help para comandos · /exit para sair";
 
-export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, manager, onExit, toastTtlMs = TOAST_TTL_MS, streamThrottleMs = STREAM_THROTTLE_MS, historyLimit = HISTORY_LIMIT, saveSecret, discardSecret, onTimelineEntry }: TuiAppProps): ReactElement {
+export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBridge, shell, manager, onExit, toastTtlMs = TOAST_TTL_MS, streamThrottleMs = STREAM_THROTTLE_MS, historyLimit = HISTORY_LIMIT, saveSecret, discardSecret, onTimelineEntry }: TuiAppProps): ReactElement {
   const { columns, rows } = useWindowSize();
   const width = columns !== undefined && columns > 0 ? columns : 80;
   const [entries, setEntries] = useState<Entry[]>([{ kind: "info", text: WELCOME }]);
@@ -72,6 +76,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
     setEntries((current) => [...current, ...added]);
   };
   const [question, setQuestion] = useState<ApprovalQuestion | undefined>(() => approvals?.current());
+  // Q4 (#838): the question tool's pending question drives the panel (first dynamic block).
+  const [pendingQuestion, setPendingQuestion] = useState<PendingQuestion | undefined>(() => questionBridge?.current());
   const [files, setFiles] = useState<string[]>([]);
   const [selected, setSelected] = useState(0);
   const [input, setInputState] = useState("");
@@ -187,6 +193,11 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   }, [approvals]);
 
   useEffect(() => {
+    const unsubscribe = questionBridge?.subscribe((pending) => setPendingQuestion(pending));
+    return () => unsubscribe?.();
+  }, [questionBridge]);
+
+  useEffect(() => {
     setFiles(indexFiles(cwd));
   }, [cwd]);
 
@@ -214,6 +225,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
     ...(manager === undefined ? {} : { manager }),
     ...(shell === undefined ? {} : { shell }),
     ...(approvals === undefined ? {} : { approvals }),
+    ...(questionBridge === undefined ? {} : { questionBridge }),
     streamThrottleMs,
     ...(onTimelineEntry === undefined ? {} : { onTimelineEntry }),
     append: appendEntries,
@@ -248,7 +260,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
   const mode = session.permissionMode?.() ?? DEFAULT_PERMISSION_MODE;
 
   useTuiKeys({
-    suspended: screen !== undefined || modelPicker || configOpen || sessionPicker || diffOpen || logScreen !== undefined,
+    suspended: screen !== undefined || modelPicker || configOpen || sessionPicker || diffOpen || logScreen !== undefined || pendingQuestion !== undefined,
     ...(approvals === undefined ? {} : { approvals }),
     ...(question === undefined ? {} : { question }),
     diffOpen: diffOpenRef,
@@ -378,6 +390,9 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
     toastLines: toasts.reduce((total, toast) => total + estimateRows(toastLine(toast), width), 0),
     extraLines: (turn.queued > 0 ? estimateRows(`fila: ${turn.queued} na fila (enviada ao fim do turno)`, width) : 0)
       + (hiddenEntries > 0 ? estimateRows(`… ${hiddenEntries} mensagens anteriores`, width) : 0)
+      // Q4 (#838): the panel is chrome, not live timeline; price the editor row too so typing
+      // "other…" never grows the frame past the viewport.
+      + (pendingQuestion === undefined ? 0 : questionPanelRows(pendingQuestion.question, width, true))
       + (banner === undefined ? 0 : estimateRows(banner, width)),
   });
   return (
@@ -389,6 +404,17 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, shell, man
       <Static items={entries}>
         {(entry, index) => <EntryLine key={index} entry={entry} colors={colors} expanded={timelineExpanded} verbosity={verbosity} />}
       </Static>
+      {/* Q4 (#838): the pending question is the first dynamic block, above the live timeline. */}
+      {pendingQuestion === undefined ? null : (
+        <QuestionPanel
+          key={pendingQuestion.question.id}
+          question={pendingQuestion.question}
+          width={width}
+          colors={colors}
+          onAnswer={(answer) => pendingQuestion.resolve(answer)}
+          onDismiss={() => pendingQuestion.resolve(QUESTION_DISMISSED_RESULT)}
+        />
+      )}
       {/* #784: when the dynamic chrome alone fills the viewport the live zone is dropped (contract in viewport.ts). */}
       {liveViewWithVerbosity !== undefined && liveRows > 0
         ? <TimelineZone view={liveViewWithVerbosity} width={width} zone="timeline" maxLiveRows={liveRows} colors={colors} answerAsComponent />

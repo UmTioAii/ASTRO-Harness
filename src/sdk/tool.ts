@@ -48,9 +48,10 @@ export function validateManifest(value: unknown): ToolManifest {
   if (
     typeof m.timeoutMs !== "number" ||
     !Number.isInteger(m.timeoutMs) ||
-    m.timeoutMs <= 0
+    m.timeoutMs < 0
   ) {
-    throw new ToolError("manifesto.timeoutMs deve ser um inteiro positivo");
+    // `0` disables the bound for an interactive tool waiting on a human; the abort signal stays.
+    throw new ToolError("manifesto.timeoutMs deve ser um inteiro >= 0 em ms (0 desliga)");
   }
   if (typeof m.retryable !== "boolean") {
     throw new ToolError("manifesto.retryable deve ser booleano");

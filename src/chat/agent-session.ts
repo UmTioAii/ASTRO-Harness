@@ -9,6 +9,7 @@ import type { SwapApprover } from "../approval";
 import { Auditor } from "../audit";
 import { budgetStatus, type BudgetDecider, type BudgetStatus } from "../budget";
 import type { ToolApprover } from "../tools/executor";
+import type { QuestionAsker } from "../tools/question";
 import { TodoPlanStore } from "../tools/todo-write";
 import type { TrustAsk } from "../trust";
 import { canonicalFolder, TrustedFolders, trustStatePath } from "../trust";
@@ -68,6 +69,8 @@ export interface AgentSessionOptions {
   approveTool?: ToolApprover;
   /** Pergunta de trust da pasta no 1º open (I-11, #267); ausente = não interativo. */
   trustAsk?: TrustAsk;
+  /** Q4 (#838): interactive asker for the `question` tool (the TUI panel); absent = empty answers. */
+  questionAsk?: QuestionAsker;
   /** Injeção para testes do login device (sem rede real). */
   fetchLike?: FetchLike;
   /** `allow-critical` da CLI (ADR-0027 slice 5a): vai a cada runTask da sessão. */
@@ -217,6 +220,7 @@ export class AgentSession {
   readonly #budgetDecider: BudgetDecider | undefined;
   readonly #approveTool: ToolApprover | undefined;
   readonly #trustAsk: TrustAsk | undefined;
+  readonly #questionAsk: QuestionAsker | undefined;
   readonly #fetchLike: FetchLike | undefined;
   readonly #allowCritical: readonly string[] | undefined;
   readonly #allowSensitive: readonly string[] | undefined;
@@ -294,6 +298,7 @@ export class AgentSession {
     this.#budgetDecider = opts.onBudgetExceeded;
     this.#approveTool = opts.approveTool;
     this.#trustAsk = opts.trustAsk;
+    this.#questionAsk = opts.questionAsk;
     this.#fetchLike = opts.fetchLike;
     this.#allowCritical = opts.allowCritical;
     this.#allowSensitive = opts.allowSensitive;
@@ -1044,6 +1049,7 @@ export class AgentSession {
           ...(this.#budgetDecider === undefined ? {} : { onBudgetExceeded: this.#budgetDecider }),
           ...(this.#approveTool === undefined ? {} : { approveTool: this.#approveTool }),
           ...(this.#trustAsk === undefined ? {} : { trustAsk: this.#trustAsk }),
+          ...(this.#questionAsk === undefined ? {} : { questionAsk: this.#questionAsk }),
           ...(this.#allowCritical === undefined ? {} : { allowCritical: this.#allowCritical }),
           ...(this.#allowSensitive === undefined ? {} : { allowSensitive: this.#allowSensitive }),
           // Task 9 (#773): the live parent epoch handle flows to the run; inert until Task 10.

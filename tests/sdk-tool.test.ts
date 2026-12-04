@@ -33,7 +33,7 @@ describe("tool SDK (F7-3)", () => {
       [{ parameters: null }, /parameters/],
       [{ risk: "extreme" }, /risk/],
       [{ permission: " " }, /permission/],
-      [{ timeoutMs: 0 }, /timeoutMs/],
+      [{ timeoutMs: -1 }, /timeoutMs/],
       [{ timeoutMs: 1.5 }, /timeoutMs/],
       [{ retryable: "yes" }, /retryable/],
       [{ idempotent: "sim" }, /idempotent/],
@@ -43,6 +43,10 @@ describe("tool SDK (F7-3)", () => {
       const bad: unknown = { ...validManifest, ...override };
       expect(() => validateManifest(bad)).toThrow(pattern);
     }
+  });
+
+  test("validateManifest aceita timeoutMs 0: o teto desliga para uma tool interativa", () => {
+    expect(validateManifest({ ...validManifest, timeoutMs: 0 }).timeoutMs).toBe(0);
   });
 
   test("defineTool valida manifesto no momento da definição (falha cedo)", async () => {

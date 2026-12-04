@@ -35,8 +35,8 @@ export interface QuestionAnswer {
   text: string;
 }
 
-/** Classified dismissal result (I-19): a graceful stop, never a crash. */
-export const QUESTION_DISMISSED = "question_dismissed";
+/** Classified dismissal result (I-19): a graceful stop, never a crash. Owned by the tool (Q4). */
+export { QUESTION_DISMISSED } from "../tools/question";
 
 /** Borders + `paddingX={1}` lose 4 columns (same convention as `wrapToRows`). */
 function innerWidth(width: number): number {
