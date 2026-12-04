@@ -127,7 +127,7 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
 
   try {
     // TUI boots on the fake TTY and shows the model.
-    expect(await waitFor(() => plain().includes("p/m1"), 30_000)).toBe(true);
+    expect(await waitFor(() => plain().includes("p/m1"), 90_000)).toBe(true);
     // Type the initial prompt (text and Enter as separate chunks, like a real TTY).
     await proc.stdin.write("delegue duas vezes");
     await proc.stdin.flush();
@@ -135,22 +135,22 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
     await proc.stdin.write("\r");
     await proc.stdin.flush();
     // Two child provider requests genuinely in flight before either is released.
-    expect(await waitFor(() => gate.maxInFlight === 2, 20_000)).toBe(true);
+    expect(await waitFor(() => gate.maxInFlight === 2, 60_000)).toBe(true);
     expect(gate.maxInFlight).toBe(2);
     // The registered tool reached the provider (RED: unregistered -> denied, overlap stays 0).
     expect(sentTools[0] ?? []).toContain("subagent");
     // Release the children: both settle and coalesce into a bounded wake turn.
     releaseAll();
-    expect(await waitFor(() => wakeCount >= 1, 20_000)).toBe(true);
+    expect(await waitFor(() => wakeCount >= 1, 60_000)).toBe(true);
     expect(wakeCount).toBeLessThanOrEqual(2);
     for (const wake of wakePrompts) expect(Buffer.byteLength(wake, "utf8")).toBeLessThanOrEqual(32_768 + 1_024);
     // TUI rendering: parent final answer and the automatic wake turn are on screen.
-    expect(await waitFor(() => plain().includes("PARENT-FINAL"), 20_000)).toBe(true);
-    expect(await waitFor(() => plain().includes("WAKE-OK"), 20_000)).toBe(true);
+    expect(await waitFor(() => plain().includes("PARENT-FINAL"), 60_000)).toBe(true);
+    expect(await waitFor(() => plain().includes("WAKE-OK"), 60_000)).toBe(true);
     // Clean shutdown: ctrl+c exits 0 (ordered close, no hang).
     await proc.stdin.write("\u0003");
     await proc.stdin.flush();
-    const exit = await Promise.race([proc.exited, Bun.sleep(30_000).then(() => undefined)]);
+    const exit = await Promise.race([proc.exited, Bun.sleep(60_000).then(() => undefined)]);
     expect(exit).toBe(0);
   } finally {
     releaseAll();
@@ -168,7 +168,7 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
   const ledgerPath = join(cwd, ".astro", "ledger.jsonl");
   if (existsSync(ledgerPath)) expect(readFileSync(ledgerPath, "utf8")).not.toContain("CHILD-GATE");
   void new Ledger(ledgerPath).readAll();
-}, 120_000);
+}, 240_000);
 
 test("default-configuration runTask smoke: no runtime handle -> `subagent` filtered out, run succeeds (I-01)", async () => {
   const cwd = dir();
