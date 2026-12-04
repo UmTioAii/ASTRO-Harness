@@ -66,7 +66,9 @@ function panelContentRows(question: QuestionPanelQuestion, width: number, state:
     const prefix = optionPrefix(index, index === state.cursor, question.multiple, state.selected.includes(index));
     rows.push(clipLine(prefix + sanitizePromptText(option.label), inner));
     if (option.description.trim() !== "") {
-      for (const row of wrapToRows(sanitizePromptText(option.description), inner)) rows.push(`    ${row}`);
+      // Wrap at `inner - 4` BEFORE indenting: a description wrapped at the full inner width and
+      // then indented would be clipped back to inner, losing characters and the trailing ellipsis.
+      for (const row of wrapToRows(sanitizePromptText(option.description), Math.max(1, inner - 4))) rows.push(`    ${row}`);
     }
   });
   const otherIndex = question.options.length;

@@ -188,6 +188,20 @@ describe("question panel height and width (Q3, #833)", () => {
     expect(editing).toBe(closed + 1);
   });
 
+  test("a 56-character description at 60 columns keeps its full content (wrap before indent)", async () => {
+    // Regression: wrapping at the full inner width and then indenting clipped the description
+    // back to inner, losing 4 characters plus an ellipsis. Wrap at inner - 4 instead.
+    const description = "z".repeat(56);
+    const q = makeQuestion({ options: [{ label: "a", description }, { label: "b", description: "" }] });
+    const { frame } = await open(q, 60);
+    const text = frame();
+    // The full description is preserved across the wrapped rows (no characters lost to a clip):
+    // every one of the 56 description characters is present in the frame.
+    expect((text.match(/z/g) ?? []).length).toBe(56);
+    // And the priced height still equals the exact rendered height.
+    expect(questionPanelRows(q, 60)).toBe(text.split("\n").length);
+  });
+
   test("60 columns: no rendered line exceeds 60 display columns (double-width glyphs counted)", async () => {
     const { frame } = await open(makeQuestion(), 60);
     for (const line of frame().split("\n")) {
