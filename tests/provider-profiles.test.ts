@@ -184,7 +184,7 @@ test("rejeita headers de credencial menos óbvios", () => {
     { "x-client-secret": "x" },
   ]) {
     expect(() => validateProfileStore(storeWith({ ...baseProfile, headers })))
-      .toThrow(/header de autenticação/);
+      .toThrow(/an authentication header/);
   }
 });
 

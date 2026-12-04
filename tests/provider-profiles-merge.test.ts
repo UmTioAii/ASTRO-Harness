@@ -176,7 +176,7 @@ test("sem projeto, um perfil global basta e usa tools padrão com aprovação", 
   expect(result.config.permissions.mode).toBe("ask");
   expect(result.config.tools?.run_command).toBeUndefined();
   expect(result.providerSelection).toBe("store");
-  expect(result.warnings.join(" ")).toMatch(/tools padrão/);
+  expect(result.warnings.join(" ")).toMatch(/default tools/);
 });
 
 test("config de projeto continua sendo allowlist que estreita", () => {
@@ -257,7 +257,7 @@ test("loadEffectiveConfig sem nada configurado lança erro", () => {
 test("loadEffectiveConfig não tolera config explícita ausente", () => {
   const home = mkdtempSync(join(tmpdir(), "astro-missing-"));
   expect(() => loadEffectiveConfig(join(home, "typo.json"), { env: { ASTRO_HOME: home } }))
-    .toThrow(/configuração não encontrada/);
+    .toThrow(/configuration not found/);
 });
 
 test("loadEffectiveConfig com projeto e store no disco", () => {
@@ -354,7 +354,7 @@ test("--provider em projeto com agent.profile é erro explícito", () => {
     store: store(profile({ id: "q", name: "Q", models: [{ id: "m2", tags: [], context: 1000 }] })),
     providerFlag: "q",
     env: {},
-  })).toThrow(/agent\.profile tem precedência/);
+  })).toThrow(/agent\.profile takes precedence/);
 });
 
 test("origem de provider não ativo reflete o store, não o projeto", () => {
@@ -378,7 +378,7 @@ test("--provider desconhecido é erro", () => {
     store: store(),
     providerFlag: "nao-existe",
     env: {},
-  })).toThrow(/não está configurado/);
+  })).toThrow(/is not configured/);
 });
 
 test("modelo disabled não é escolhido", () => {
