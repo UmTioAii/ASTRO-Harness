@@ -107,6 +107,28 @@ export class TimelineTurnStore {
         this.#entries = next;
         return true;
       }
+      case "question": {
+        // A pending question is pinned (priority 0): it is never clipped by the
+        // live-area cap (ADR-0035, #726). One entry per id: a repeated start replaces the slot.
+        const entry: Extract<TimelineEntry, { kind: "question" }> = {
+          kind: "question", id: event.id, header: event.header, question: event.question,
+          options: event.options, multiple: event.multiple, answers: [],
+        };
+        const index = this.#entries.findIndex((item) => item.kind === "question" && item.id === event.id);
+        const next = index < 0 ? [...this.#entries, entry] : [...this.#entries];
+        if (index >= 0) next[index] = entry;
+        this.#entries = next;
+        return true;
+      }
+      case "question.end": {
+        const index = this.#entries.findIndex((item) => item.kind === "question" && item.id === event.id);
+        if (index < 0) return false;
+        const current = this.#entries[index] as Extract<TimelineEntry, { kind: "question" }>;
+        const next = [...this.#entries];
+        next[index] = { ...current, answers: event.answer };
+        this.#entries = next;
+        return true;
+      }
       case "turn.end":
         this.complete(event.status);
         return true;

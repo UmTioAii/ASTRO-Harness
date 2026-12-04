@@ -50,7 +50,7 @@ test("add rejeita nome duplicado", () => {
   const { m } = manager();
   m.add(draft());
   expect(() => m.add(draft({ baseUrl: "https://other.example/v1" })))
-    .toThrow(/já existe um provider com esse nome/);
+    .toThrow(/a provider with this name already exists/);
 });
 
 test("add rejeita nome de provider do projeto", () => {
@@ -267,7 +267,7 @@ test("list marca o provider do projeto quando agent.profile decide", () => {
 
 test("add rejeita id reservado env", () => {
   const { m } = manager();
-  expect(() => m.add(draft({ name: "env" }))).toThrow(/reservado/);
+  expect(() => m.add(draft({ name: "env" }))).toThrow(/reserved/);
 });
 
 test("add rejeita colisão com provider do projeto em qualquer caixa", () => {
@@ -319,7 +319,7 @@ test("remove recusa perfil referenciado pelo projeto", () => {
     }],
   }, join(home, "providers.json"));
   const m = new ProfileManager({ project: raw, env: { ASTRO_HOME: home } });
-  expect(() => m.remove("q")).toThrow(/usado por astro\.config\.json/);
+  expect(() => m.remove("q")).toThrow(/used by astro\.config\.json/);
 });
 
 test("env não é gravado por add/edit", () => {

@@ -53,7 +53,7 @@ test("save não deixa arquivo temporário", () => {
 test("JSON corrompido falha citando o caminho", () => {
   const path = join(tempHome(), "providers.json");
   writeFileSync(path, "{ nao é json");
-  expect(() => loadProfileStore(path)).toThrow(/inválido/);
+  expect(() => loadProfileStore(path)).toThrow(/invalid profile store/);
   expect(() => loadProfileStore(path)).toThrow(/providers\.json/);
   expect(readFileSync(path, "utf8")).toBe("{ nao é json");
 });
@@ -82,7 +82,7 @@ test("erro de JSON não ecoa o conteúdo colado", () => {
   const path = join(tempHome(), "providers.json");
   writeFileSync(path, '{ "apiKey": "sk-secret-fragment"');
   const call = () => loadProfileStore(path);
-  expect(call).toThrow(/JSON inválido/);
+  expect(call).toThrow(/invalid JSON/);
   expect(call).not.toThrow(/sk-secret/);
   expect(call).not.toThrow(/Unexpected|JSON Parse/);
 });

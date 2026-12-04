@@ -1,4 +1,4 @@
-/** Exportação da sessão para Markdown, confinada ao cwd (I-11). */
+/** Session export to Markdown, confined to the cwd (I-11). */
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -12,7 +12,7 @@ import { filterSubagentMessages } from "../subagents/persistence";
 const SYSTEM = new Set(["system"]);
 
 function roleTitle(role: ChatMessage["role"]): string {
-  return role === "user" ? "Usuário" : role === "assistant" ? "Assistente" : "Tool";
+  return role === "user" ? "User" : role === "assistant" ? "Assistant" : "Tool";
 }
 
 function toolSummary(call: { name: string; id: string; arguments: string }): string {
@@ -21,17 +21,17 @@ function toolSummary(call: { name: string; id: string; arguments: string }): str
   return `- \`${call.name}\` (${call.id}): \`${short}\``;
 }
 
-/** Remove controles/newlines e redige antes de interpolar metadado no Markdown. */
+/** Strips controls/newlines and redacts before interpolating metadata into the Markdown. */
 function safeLabel(value: string): string {
   return redactSecrets(value).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]|\p{Cf}/gu, " ");
 }
 
-/** Metadados de anexo; `ref`/hash, nunca bytes, caminho ou conteúdo (ADR-0026). */
+/** Attachment metadata; `ref`/hash, never bytes, path or content (ADR-0026). */
 function attachmentLines(message: ChatMessage): string[] {
   if (message.attachments === undefined || message.attachments.length === 0) return [];
-  const lines = ["Anexos:", ""];
+  const lines = ["Attachments:", ""];
   for (const attachment of message.attachments) {
-    const range = attachment.range === undefined ? "" : ` - linhas ${attachment.range.start}-${attachment.range.end}`;
+    const range = attachment.range === undefined ? "" : ` - lines ${attachment.range.start}-${attachment.range.end}`;
     const ref = attachment.ref === undefined ? "" : ` - ref ${safeLabel(attachment.ref)}`;
     lines.push(`- ${safeLabel(attachment.kind)} ${safeLabel(attachment.name)} (${attachmentSizeLabel(attachment)}, ${safeLabel(attachment.mediaType)})${range}${ref}`);
   }
@@ -39,20 +39,20 @@ function attachmentLines(message: ChatMessage): string[] {
   return lines;
 }
 
-/** Markdown da conversa (sem o system prompt) com metadados da sessão. */
+/** Conversation Markdown (without the system prompt) with session metadata. */
 export function renderMarkdown(snapshot: SessionSnapshot): string {
-  const cost = snapshot.costUsd === null ? "n/d" : `US$ ${snapshot.costUsd.toFixed(6)}`;
+  const cost = snapshot.costUsd === null ? "n/a" : `US$ ${snapshot.costUsd.toFixed(6)}`;
   const header = [
-    `# Sessão ${snapshot.id}`,
+    `# Session ${snapshot.id}`,
     "",
-    `- Início: ${snapshot.startedAt}`,
-    `- Modelo: ${snapshot.model}`,
-    `- Turnos: ${snapshot.turns}`,
-    `- Tokens: ${snapshot.tokensIn} entrada / ${snapshot.tokensOut} saída`,
-    `- Custo: ${cost}`,
+    `- Started: ${snapshot.startedAt}`,
+    `- Model: ${snapshot.model}`,
+    `- Turns: ${snapshot.turns}`,
+    `- Tokens: ${snapshot.tokensIn} in / ${snapshot.tokensOut} out`,
+    `- Cost: ${cost}`,
     ...(snapshot.resumedFrom === undefined
       ? []
-      : [`- Retomada de: ${snapshot.resumedFrom.id} (${snapshot.resumedFrom.startedAt})`]),
+      : [`- Resumed from: ${snapshot.resumedFrom.id} (${snapshot.resumedFrom.startedAt})`]),
     "",
   ];
   const body: string[] = [];
@@ -66,7 +66,7 @@ export function renderMarkdown(snapshot: SessionSnapshot): string {
       body.push(...attachmentLines(message));
     }
     if (message.toolCalls !== undefined && message.toolCalls.length > 0) {
-      body.push("Chamadas de tool:", "");
+      body.push("Tool calls:", "");
       for (const call of message.toolCalls) body.push(toolSummary(call));
       body.push("");
     }
@@ -74,32 +74,32 @@ export function renderMarkdown(snapshot: SessionSnapshot): string {
   return `${header.join("\n")}\n${body.join("\n")}`.trimEnd() + "\n";
 }
 
-/** Caminho dentro do cwd (real, sem symlink/junction) e fora do estado do harness. */
+/** Path inside the cwd (real, no symlink/junction) and outside the harness state. */
 export function exportPath(cwd: string, snapshot: SessionSnapshot, target?: string): string {
   const requested = target ?? join(".astro", "exports", `${snapshot.startedAt.replace(/[:.]/g, "-")}-${snapshot.id}.md`);
   let path: string;
   try {
     path = resolveWithin(cwd, requested);
   } catch {
-    throw new Error("caminho de exportação fora do cwd");
+    throw new Error("export path outside the cwd");
   }
   const parts = relative(resolve(cwd), path).split(sep);
   const folding = process.platform === "win32" || process.platform === "darwin";
-  // Win32 normaliza pontos/espaços à direita: `.astro.` e `.astro ` são o mesmo diretório.
+  // Win32 normalizes trailing dots/spaces: `.astro.` and `.astro ` are the same directory.
   const normalize = (value: string | undefined): string | undefined =>
     folding ? value?.toLowerCase().replace(/[ .]+$/, "") : value;
   const same = (value: string | undefined, expected: string): boolean => normalize(value) === expected;
   if (same(parts[0], ".astro") && !same(parts[1], "exports")) {
-    throw new Error("caminho reservado do harness; use .astro/exports");
+    throw new Error("reserved harness path; use .astro/exports");
   }
   return path;
 }
 
-/** Grava o Markdown de forma atômica e devolve o caminho. */
+/** Writes the Markdown atomically and returns the path. */
 export function exportSession(snapshot: SessionSnapshot, cwd: string, target?: string): string {
   const path = exportPath(cwd, snapshot, target);
   if (target !== undefined && existsSync(path)) {
-    throw new Error("arquivo já existe; escolha outro caminho");
+    throw new Error("file already exists; choose another path");
   }
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${randomUUID()}.tmp`;
@@ -110,7 +110,7 @@ export function exportSession(snapshot: SessionSnapshot, cwd: string, target?: s
     try {
       unlinkSync(tmp);
     } catch {
-      // tmp não chegou a existir
+      // the tmp file was never created
     }
     throw error;
   }

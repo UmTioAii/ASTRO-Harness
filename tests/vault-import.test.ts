@@ -147,7 +147,7 @@ describe("vault-import recusas (#311 B.3)", () => {
     const s = setup();
     expect(() => importVaultCredential({
       provider: "p", env: { ASTRO_HOME: s.dir }, configPath: s.configPath, vault: s.vault, apply: true,
-    })).toThrow(/defina KEY no ambiente/);
+    })).toThrow(/set KEY in the environment/);
     expect(existsSync(s.vault.path)).toBe(false);
   });
 
@@ -158,7 +158,7 @@ describe("vault-import recusas (#311 B.3)", () => {
     });
     expect(() => importVaultCredential({
       provider: "p", env: s.env, configPath: s.configPath, vault: s.vault, apply: true, platform: "win32",
-    })).toThrow(/já usa o cofre/);
+    })).toThrow(/already uses the vault/);
   });
 
   test("modo plain exige --allow-plain e avisa depois", () => {
@@ -170,7 +170,7 @@ describe("vault-import recusas (#311 B.3)", () => {
       provider: "p", env: s.env, configPath: s.configPath, vault: s.vault, apply: true, platform: "linux", allowPlain: true,
     });
     expect(result.warning).toContain("plain");
-    expect(formatVaultImport(result)).toContain("aviso:");
+    expect(formatVaultImport(result)).toContain("warning:");
   });
 
   test("perfil de ambiente é efêmero e não migra", () => {
@@ -179,7 +179,7 @@ describe("vault-import recusas (#311 B.3)", () => {
     expect(() => importVaultCredential({
       provider: "openai", env, configPath: join(dir, "astro.config.json"),
       vault: new Vault(join(dir, "vault.json"), fake), apply: true,
-    })).toThrow(/efêmero/);
+    })).toThrow(/ephemeral/);
   });
 
   test("ref que não é nome de env não é ecoada (I-03)", () => {
@@ -193,7 +193,11 @@ describe("vault-import recusas (#311 B.3)", () => {
         vault: new Vault(join(dir, "vault.json"), fake), apply: true, platform: "win32",
       });
     } catch (error) { message = String(error); }
-    expect(message).toContain("não é um nome de variável de ambiente");
+    // The refusal is owned by src/core/config.ts (its own translation block);
+    // accept both languages so this file stays green across the two PRs.
+    // The refusal is owned by src/core/config.ts (its own translation block):
+    // accept both spellings so this file stays green across the two PRs.
+    expect(message).toMatch(/não é um nome de variável de ambiente|is not an environment variable name|is neither an environment variable name/);
     expect(message).not.toContain(SENTINEL);
   });
 
@@ -209,6 +213,6 @@ describe("vault-import recusas (#311 B.3)", () => {
     expect(() => importVaultCredential({
       provider: "c", env: { ASTRO_HOME: dir }, configPath,
       vault: new Vault(join(dir, "vault.json"), fake), apply: true, platform: "win32",
-    })).toThrow(/não lê o cofre/);
+    })).toThrow(/does not read the vault/);
   });
 });

@@ -17,7 +17,7 @@ const summary: ConfigSummary = {
   permissionMode: "ask",
   approvalTimeoutMs: "300000 (default)",
   costs: [{ ref: "p/m1", inputPerM: 1, outputPerM: 2 }],
-  budget: "day · limite US$ 5.00 · aviso em 80% · ao exceder: ask",
+  budget: "day · limit US$ 5.00 · warning at 80% · when exceeded: ask",
   knobs: [{ key: "run.maxRoundsPerTurn", value: "12" }, { key: "permissions.mode", value: "ask" }],
 };
 
@@ -47,7 +47,7 @@ test("shows config, canonical rounds, mode, costs, budget and trusted folders (#
     expect(frame).toContain("run.maxRoundsPerTurn: 12");
     expect(frame).toContain("permissions.mode: ask");
     expect(frame).toContain("p/m1: in US$ 1.00/M · out US$ 2.00/M");
-    expect(frame).toContain("day · limite US$ 5.00");
+    expect(frame).toContain("day · limit US$ 5.00");
     expect(frame).toContain("/tmp/proj");
     expect(saved).toEqual([]);
   } finally {
@@ -243,7 +243,7 @@ test("r revoga a pasta selecionada com confirmação, persiste e atualiza a list
     await waitFor(() => instance.lastFrame()?.includes("trust revogado: /tmp/b") === true);
     const frame = instance.lastFrame() ?? "";
     expect(frame).toContain("  /tmp/a");
-    expect(frame).not.toContain("  /tmp/b"); // sumiu da lista de pastas confiáveis
+    expect(frame).not.toContain("  /tmp/b"); // gone from the trusted folders list
   } finally {
     instance.unmount();
   }
@@ -271,7 +271,7 @@ test("x cancela a revogação e r sem pastas só avisa (#267)", async () => {
     first.stdin.write("\r"); // pede confirmação
     await waitFor(() => first.lastFrame()?.includes('revogar trust de "/tmp/a"') === true);
     first.stdin.write("x"); // cancela
-    await waitFor(() => first.lastFrame()?.includes("pastas confiáveis:") === true);
+    await waitFor(() => first.lastFrame()?.includes("trusted folders:") === true);
     expect(revoked).toEqual([]);
   } finally {
     first.unmount();
@@ -290,7 +290,7 @@ test("x cancela a revogação e r sem pastas só avisa (#267)", async () => {
     await waitFor(() => empty.lastFrame()?.includes("Configuração") === true);
     empty.stdin.write("r");
     await waitFor(() => empty.lastFrame()?.includes("nenhuma pasta confiável para revogar") === true);
-    expect(empty.lastFrame()).toContain("pastas confiáveis: nenhuma");
+    expect(empty.lastFrame()).toContain("trusted folders: none");
   } finally {
     empty.unmount();
   }

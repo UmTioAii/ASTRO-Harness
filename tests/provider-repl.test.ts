@@ -112,7 +112,7 @@ test("ativar um add em projeto com agent.profile avisa e não derruba o REPL", a
   );
   expect(result.exit).toBe(0);
   expect(result.stdout).toContain("salvo: local");
-  expect(result.stdout).toContain("agent.profile tem precedência");
+  expect(result.stdout).toContain("agent.profile takes precedence");
   expect(profileStoreFromConfig(join(home, "config.json")).profiles.map((item) => item.id)).toEqual(["local"]);
 });
 
@@ -149,7 +149,7 @@ test("/provider add é recusado com --no-global-config e não grava arquivo", as
   );
 
   expect(result.exit).toBe(0);
-  expect(result.stdout).toContain("camada global desligada");
+  expect(result.stdout).toContain("the global layer is off");
   expect(result.stdout).not.toContain("salvo: local");
   expect(existsSync(join(home, "providers.json"))).toBe(false);
 

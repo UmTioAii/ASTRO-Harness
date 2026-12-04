@@ -129,7 +129,7 @@ test("ASTRO_PROVIDER desconhecido é erro", () => {
     project: project(),
     store: store(),
     env: { ASTRO_PROVIDER: "nao-existe" },
-  })).toThrow(/ASTRO_PROVIDER="nao-existe".*conhecidos: .*\bp\b/);
+  })).toThrow(/ASTRO_PROVIDER="nao-existe".*known: .*\bp\b/);
 });
 
 test("effective orphan stored selection remains explicit during composition", () => {
@@ -176,7 +176,7 @@ test("sem projeto, um perfil global basta e usa tools padrão com aprovação", 
   expect(result.config.permissions.mode).toBe("ask");
   expect(result.config.tools?.run_command).toBeUndefined();
   expect(result.providerSelection).toBe("store");
-  expect(result.warnings.join(" ")).toMatch(/tools padrão/);
+  expect(result.warnings.join(" ")).toMatch(/default tools/);
 });
 
 test("config de projeto continua sendo allowlist que estreita", () => {
@@ -200,7 +200,7 @@ test("env efêmero é usado sem escrever nada", () => {
 
 test("nada configurado é erro explicativo", () => {
   expect(() => resolveEffectiveConfig({ store: store(), env: {} }))
-    .toThrow(/nenhum provider configurado/);
+    .toThrow(/no provider configured/);
 });
 
 test("perfil sem chave entra no merge", () => {
@@ -251,13 +251,13 @@ test("agent.profile não avisa quando o provider pedido é o do projeto", () => 
 test("loadEffectiveConfig sem nada configurado lança erro", () => {
   const home = mkdtempSync(join(tmpdir(), "astro-empty-"));
   expect(() => loadEffectiveConfig(join(home, "astro.config.json"), { env: { ASTRO_HOME: home }, allowMissing: true }))
-    .toThrow(/nenhum provider configurado/);
+    .toThrow(/no provider configured/);
 });
 
 test("loadEffectiveConfig não tolera config explícita ausente", () => {
   const home = mkdtempSync(join(tmpdir(), "astro-missing-"));
   expect(() => loadEffectiveConfig(join(home, "typo.json"), { env: { ASTRO_HOME: home } }))
-    .toThrow(/configuração não encontrada/);
+    .toThrow(/configuration not found/);
 });
 
 test("loadEffectiveConfig com projeto e store no disco", () => {
@@ -296,7 +296,7 @@ test("OPENAI_BASE_URL com credencial é rejeitada", () => {
     OPENAI_API_KEY: "k",
     OPENAI_MODEL: "gpt-4o",
     OPENAI_BASE_URL: "https://user:sk-live@proxy.example/v1",
-  })).toThrow(/credencial/);
+  })).toThrow(/credential/);
 });
 
 test("perfil salvo com id do provider de env colide e avisa", () => {
@@ -306,7 +306,7 @@ test("perfil salvo com id do provider de env colide e avisa", () => {
     envProfile,
     env: {},
   });
-  expect(result.warnings.join(" ")).toMatch(/openai.*ignorado/);
+  expect(result.warnings.join(" ")).toMatch(/openai.*ignored/);
 });
 
 test("agents nomeados com profile sobrevivem à revalidação", () => {
@@ -354,7 +354,7 @@ test("--provider em projeto com agent.profile é erro explícito", () => {
     store: store(profile({ id: "q", name: "Q", models: [{ id: "m2", tags: [], context: 1000 }] })),
     providerFlag: "q",
     env: {},
-  })).toThrow(/agent\.profile tem precedência/);
+  })).toThrow(/agent\.profile takes precedence/);
 });
 
 test("origem de provider não ativo reflete o store, não o projeto", () => {
@@ -378,7 +378,7 @@ test("--provider desconhecido é erro", () => {
     store: store(),
     providerFlag: "nao-existe",
     env: {},
-  })).toThrow(/não está configurado/);
+  })).toThrow(/is not configured/);
 });
 
 test("modelo disabled não é escolhido", () => {

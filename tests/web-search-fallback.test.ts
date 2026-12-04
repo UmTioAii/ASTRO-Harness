@@ -152,14 +152,14 @@ describe("webSearch.fallback (#604)", () => {
       [PRIMARY_BASE, () => new Response("boom", { status: 503 })],
       [BRAVE_BASE, () => Response.json({ web: { results: [
         { title: "A", url: "https://Example.test/p/?utm_source=x", description: "curto" },
-        { title: "A2", url: "https://example.test/p", description: "trecho melhor" },
+        { title: "A2", url: "https://example.test/p", description: "a better snippet" },
       ] } })],
     ], calls);
     const { tool, audit, cwd } = setup(chain, { fetchImpl });
     const output = parse((await tool.execute({ query: "astro" }, ctx(cwd))).output);
     expect(output.provider).toBe("brave");
     // Dedupe and [n] survive the fallback: one entry, best snippet, id 1.
-    expect(output.results).toEqual([{ id: 1, title: "A2", url: "https://example.test/p", snippet: "trecho melhor" }]);
+    expect(output.results).toEqual([{ id: 1, title: "A2", url: "https://example.test/p", snippet: "a better snippet" }]);
     expect(calls.filter((url) => url.startsWith(PRIMARY_BASE))).toHaveLength(3);
     const payload = audit.readAll().find((item) => item.tipo === "web.search")?.payload;
     expect(payload).toMatchObject({ provider: "brave", status: 200, resultsCount: 1, cacheHit: false, backendsTotal: 2 });
@@ -201,7 +201,7 @@ describe("webSearch.fallback (#604)", () => {
     };
     const { tool, audit, cwd } = setup(chain, { fetchImpl });
     const result = await tool.execute({ query: "x" }, { ...ctx(cwd), signal: controller.signal });
-    expect(result.output).toContain("cancelada");
+    expect(result.output).toContain("cancelled");
     const payload = audit.readAll().find((item) => item.tipo === "web.search")?.payload;
     expect(payload).toMatchObject({ status: 0, resultsCount: 0, backendsTotal: 2 });
     expect(payload?.backends).toEqual([
@@ -249,7 +249,7 @@ describe("webSearch.fallback (#604)", () => {
     const controller = new AbortController();
     controller.abort();
     const result = await tool.execute({ query: "x" }, { ...ctx(cwd), signal: controller.signal });
-    expect(result.output).toContain("cancelada");
+    expect(result.output).toContain("cancelled");
     expect(calls.some((url) => url.startsWith(BRAVE_BASE))).toBe(false);
     expect(audit.readAll().find((item) => item.tipo === "web.search")?.payload?.backends).toEqual([
       { provider: "exa", status: 0, durationMs: expect.any(Number), reason: "aborted" },

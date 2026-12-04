@@ -49,9 +49,9 @@ test("config rejeita credencial embutida na baseUrl", () => {
   expect(() => validateConfig({
     ...raw,
     providers: { p: { ...providers.p, baseUrl: "https://user:sk-live@proxy.example/v1" } },
-  })).toThrow(/credencial/);
+  })).toThrow(/credential/);
   expect(() => validateConfig({
     ...raw,
     providers: { p: { ...providers.p, baseUrl: "https://proxy.example/v1?api_key=sk-live" } },
-  })).toThrow(/credencial/);
+  })).toThrow(/credential/);
 });

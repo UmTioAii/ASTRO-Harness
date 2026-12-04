@@ -74,21 +74,21 @@ test("rejeita id duplicado", () => {
   expect(() => validateProfileStore({
     version: 1,
     profiles: [baseProfile, { ...baseProfile, name: "Outro" }],
-  })).toThrow(/duplicado/);
+  })).toThrow(/duplicate/);
 });
 
 test("rejeita nome duplicado", () => {
   expect(() => validateProfileStore({
     version: 1,
     profiles: [baseProfile, { ...baseProfile, id: "outro" }],
-  })).toThrow(/duplicado/);
+  })).toThrow(/duplicate/);
 });
 
 test("rejeita tag fora do vocabulário", () => {
   expect(() => validateProfileStore(storeWith({
     ...baseProfile,
     models: [{ id: "gpt-4o", tags: ["frontend"], context: 128000 }],
-  }))).toThrow(/tag desconhecida/);
+  }))).toThrow(/unknown tag/);
 });
 
 test("rejeita perfil sem modelos", () => {
@@ -152,7 +152,7 @@ test("rejeita nome duplicado ignorando maiúsculas", () => {
   expect(() => validateProfileStore({
     version: 1,
     profiles: [baseProfile, { ...baseProfile, id: "outro", name: "openai work" }],
-  })).toThrow(/duplicado/);
+  })).toThrow(/duplicate/);
 });
 
 test("rejeita modelo duplicado no mesmo perfil", () => {
@@ -162,14 +162,14 @@ test("rejeita modelo duplicado no mesmo perfil", () => {
       { id: "gpt-4o", tags: [], context: 1000 },
       { id: "gpt-4o", tags: [], context: 2000 },
     ],
-  }))).toThrow(/modelo duplicado/);
+  }))).toThrow(/duplicate model/);
 });
 
 test("rejeita baseUrl que não é http(s)", () => {
   expect(() => validateProfileStore(storeWith({ ...baseProfile, baseUrl: "http//localhost:11434/v1" })))
-    .toThrow(/URL http\(s\)/);
+    .toThrow(/valid http\(s\) URL/);
   expect(() => validateProfileStore(storeWith({ ...baseProfile, baseUrl: "ftp://example/v1" })))
-    .toThrow(/URL http\(s\)/);
+    .toThrow(/valid http\(s\) URL/);
 });
 
 test("rejeita headers de credencial menos óbvios", () => {
@@ -184,7 +184,7 @@ test("rejeita headers de credencial menos óbvios", () => {
     { "x-client-secret": "x" },
   ]) {
     expect(() => validateProfileStore(storeWith({ ...baseProfile, headers })))
-      .toThrow(/header de autenticação/);
+      .toThrow(/an authentication header/);
   }
 });
 
@@ -192,14 +192,14 @@ test("rejeita valor de header com cara de chave", () => {
   expect(() => validateProfileStore(storeWith({
     ...baseProfile,
     headers: { "X-Custom": "sk-live-do-not-store" },
-  }))).toThrow(/credencial/);
+  }))).toThrow(/looks like it contains a credential/);
 });
 
 test("rejeita credencial embutida na baseUrl", () => {
   expect(() => validateProfileStore(storeWith({
     ...baseProfile,
     baseUrl: "https://user:sk-live-do-not-store@proxy.example/v1",
-  }))).toThrow(/credencial/);
+  }))).toThrow(/credential/);
   expect(() => validateProfileStore(storeWith({
     ...baseProfile,
     baseUrl: "https://proxy.example/v1?api_key=sk-live",

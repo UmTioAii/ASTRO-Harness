@@ -251,7 +251,7 @@ test("seletor com conjunto incompleto avisa e usa o provider configurado", () =>
   const env = { ASTRO_HOME: mkdtempSync(join(tmpdir(), "astro-env-warn-home-")), ASTRO_PROVIDER: "nvidia", NVIDIA_MODEL: "env-model" };
   const effective = loadEffectiveConfig(configPath, { env });
   expect(effective.activeProvider).toBe("nvidia");
-  expect(effective.warnings.join(" ")).toContain("NVIDIA_* incompleto");
+  expect(effective.warnings.join(" ")).toContain("incomplete NVIDIA_* set");
   expect(effective.warnings.join(" ")).toContain("NVIDIA_API_KEY");
 });
 
@@ -304,14 +304,14 @@ test("add e edit reservam os ids dos conjuntos de ambiente", () => {
   });
   const draft = { kind: "openai-compat", baseUrl: "https://x.example/v1", credentialRef: "X_KEY", models: [{ id: "x", tags: [], context: 1000 }] };
   for (const name of ["OpenAI", "NVIDIA", "OpenRouter"]) {
-    expect(() => manager.add({ name, ...draft })).toThrow(/reservado/);
+    expect(() => manager.add({ name, ...draft })).toThrow(/reserved/);
   }
   // Sem o conjunto no ambiente o id não colide (o preset do catálogo continua salvando).
   const free = new ProfileManager({ env: { ASTRO_HOME: mkdtempSync(join(tmpdir(), "astro-env-free-")) } });
   const saved = free.add({ name: "NVIDIA", ...draft });
   expect(saved.id).toBe("nvidia");
   const created = manager.add({ name: "Work", ...draft });
-  expect(() => manager.edit(created.id, { name: "openai", ...draft })).toThrow(/reservado/);
+  expect(() => manager.edit(created.id, { name: "openai", ...draft })).toThrow(/reserved/);
 });
 
 test("nenhuma mensagem de ProviderEnvError contém chave ou base URL", () => {
