@@ -2872,7 +2872,7 @@ function jsonErrorPosition(text: string, error: unknown): { line: number; column
 /** Mensagem de JSON inválido com linha/coluna quando disponível; nunca o conteúdo (I-03). */
 function invalidJsonMessage(path: string, text: string, error: unknown): string {
   const at = jsonErrorPosition(text, error);
-  const where = at === undefined ? "" : ` na linha ${at.line}, coluna ${at.column}`;
+  const where = at === undefined ? "" : ` at line ${at.line}, column ${at.column}`;
   return `invalid JSON in "${path}"${where} — fix the syntax; the file was not changed`;
 }
 

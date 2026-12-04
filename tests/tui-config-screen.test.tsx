@@ -197,13 +197,13 @@ test("falha de save mostra a mensagem específica uma única vez, sem linha gen�
     instance.stdin.write("\u001b[A"); // ask -> allow-edits
     await waitFor(() => instance.lastFrame()?.includes("→ allow-edits") === true);
     instance.stdin.write("\r"); // falha de save
-    await waitFor(() => instance.lastFrame()?.includes("configuração não encontrada") === true);
+    await waitFor(() => instance.lastFrame()?.includes("configuration not found") === true);
     const frame = instance.lastFrame() ?? "";
     expect(shown).toContain("configuration not found");
     expect(shown).toContain("--config"); // próximo passo no erro do core
     // mensagem específica aparece exatamente uma vez, sem a linha genérica antiga
     expect(frame.split("configuration not found").length - 1).toBe(1);
-    expect(frame).not.toContain("não foi possível atualizar");
+    expect(frame).not.toContain("could not update");
     expect(frame).toContain("--config");
     expect(frame).toContain("permissions.mode: ask"); // modo não mudou
   } finally {

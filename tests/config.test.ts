@@ -51,13 +51,13 @@ describe("config", () => {
     let message = "";
     try { withRef(secretish); } catch (error) { message = String(error); }
     expect(message).toContain("credentialRef");
-    expect(message).toContain("parece um segredo");
+    expect(message).toContain("looks like a secret");
     expect(message).not.toContain(secretish);
     // segredo com forma de nome de env (AWS) também é recusado sem eco (I-03)
     const awsSentinel = ["AKIA", "IOSFODNN7EXAMPLE"].join("");
     let awsMessage = "";
     try { withRef(awsSentinel); } catch (error) { awsMessage = String(error); }
-    expect(awsMessage).toContain("parece um segredo");
+    expect(awsMessage).toContain("looks like a secret");
     expect(awsMessage).not.toContain(awsSentinel);
     // nome de env é maiúsculo (documentado em docs/providers.md)
     expect(() => withRef("my_key")).toThrow(/credentialRef/);
@@ -122,7 +122,7 @@ describe("agents (F3-1)", () => {
   test("agent com tool fora da allowlist global → ConfigError", () => {
     const bad = structuredClone(validWithAgents);
     bad.agents!.planner.tools = ["read_file", "tool_inexistente"];
-    expect(() => validateConfig(bad)).toThrow(/agent.*tool.*desconhecida/);
+    expect(() => validateConfig(bad)).toThrow(/unknown tool.*of agent/);
   });
   test("agent sem maxSteps usa default do agent principal", () => {
     const noMaxSteps = structuredClone(validWithAgents);
@@ -312,7 +312,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
     expect(err.message).toContain(path);
     expect(err.message).toContain("--config");
     expect(err.message).not.toContain("leitura/JSON falhou");
-    expect(err.message).not.toContain("não foi possível atualizar"); // mensagem genérica sumiu
+    expect(err.message).not.toContain("could not update"); // mensagem genérica sumiu
     noTmp(dir);
   });
 
@@ -324,7 +324,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
     expect(err.message).toContain("could not read");
     expect(err.message).toContain(dir);
     expect(err.message).toContain("EISDIR");
-    expect(err.message).not.toContain("não foi possível atualizar");
+    expect(err.message).not.toContain("could not update");
     noTmp(dir);
   });
 
@@ -431,7 +431,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
     writeFileSync(path, "[1, 2]");
     const err = capture(() => updateConfigPermissionsMode(path, "ask"));
     expect(err.code).toBe("config_invalid_schema");
-    expect(err.message).toMatch(/raiz deve ser um objeto/);
+    expect(err.message).toMatch(/the root must be an object/);
     expect(err.message).toContain(path);
     expect(readFileSync(path, "utf8")).toBe("[1, 2]");
     noTmp(dir);
@@ -445,9 +445,9 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
     const err = capture(() => updateConfigPermissionsMode(path, "ask"));
     expect(err.code).toBe("config_invalid_schema");
     expect(err.message).toContain("agent.maxSteps");
-    expect(err.message).toContain("inteiro positivo");
-    expect(err.message).toContain("não foi alterado");
-    expect(err.message).not.toContain("não foi possível atualizar");
+    expect(err.message).toContain("must be a positive integer");
+    expect(err.message).toContain("was not changed");
+    expect(err.message).not.toContain("could not update");
     expect(readFileSync(path, "utf8")).toBe(original);
     noTmp(dir);
   });
