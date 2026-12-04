@@ -82,7 +82,7 @@ const WIDENING: [unknown, unknown, RegExp][] = [
     // `scope: "project"` também é mais estreito: o teto do time entra nele.
     [{ budget: { scope: "project", limitUsd: 500, warnAt: 0.8, onExceed: "ask" } }, project({ budget: { scope: "month", limitUsd: 500 } }), /widens the global budget/],
     // Agent nomeado: tools e perfil de permissão também não podem ampliar.
-    [twoAccounts({ coder: { tools: ["read_file"], permission: "read-only" } }), twoAccounts({ coder: { tools: ["read_file", "write_file"] } }), /outside the global allowlist \(/m],
+    [twoAccounts({ coder: { tools: ["read_file"], permission: "read-only" } }), twoAccounts({ coder: { tools: ["read_file", "write_file"] } }), /widens the global allowlist of the main agent/],
     [twoAccounts({ coder: { tools: ["read_file"], permission: "read-only" } }), twoAccounts({ coder: { permission: "full" } }), /widens the global permission of agent "coder"/],
     // O projeto não redireciona a credencial global para outro endpoint.
     [{ providers: { acme: { kind: "openai-compat", baseUrl: "https://acme.example/v1", credentialRef: "ACME_KEY" } } }, project({ providers: { p: provider("p"), acme: { baseUrl: "https://outro.example/v1" } } }), /redirects the global credential/],
