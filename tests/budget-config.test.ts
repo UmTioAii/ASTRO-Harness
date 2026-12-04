@@ -36,8 +36,8 @@ describe("budget config (F-05, #132 parte 1)", () => {
     const cases: [unknown, RegExp][] = [
       [{ scope: "semana", limitUsd: 1 }, /budget\.scope/],
       [{ scope: "day" }, /budget\.limitUsd/],
-      [{ scope: "day", limitUsd: null }, /não pode ser null/],
-      [{ scope: "use-as-you-go", limitUsd: 1 }, /deve ser null/],
+      [{ scope: "day", limitUsd: null }, /cannot be null/],
+      [{ scope: "use-as-you-go", limitUsd: 1 }, /must be null/],
       [{ scope: "day", limitUsd: -1 }, /budget\.limitUsd/],
       [{ scope: "day", limitUsd: 1, warnAt: 0 }, /budget\.warnAt/],
       [{ scope: "day", limitUsd: 1, warnAt: 1 }, /budget\.warnAt/],
