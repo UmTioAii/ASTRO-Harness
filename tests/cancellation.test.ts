@@ -107,7 +107,7 @@ describe("cancelamento explícito (F-06, #127)", () => {
       try {
         await runTask({ configPath: join(cwd, "astro.config.json"), task: "t", cwd, env: testEnv({ TEST_KEY: "x" }), signal: controller.signal });
       } catch (error) { caught = error; }
-      expect((caught as Error).message).toContain("cancelado");
+      expect((caught as Error).message).toContain("cancelled");
       const interrupted = new Ledger(join(cwd, "ledger.jsonl")).readStates().filter((s) => s.state === "interrupted");
       expect(interrupted).toHaveLength(1);
       expect(interrupted[0]!.reason).toBe("cancelled");

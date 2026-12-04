@@ -47,7 +47,7 @@ export function migrateConfigFile(
 ): ConfigMigrateReport {
   if (!existsSync(path)) {
     throw new ConfigError(
-      `configuração não encontrada: "${path}" — crie o arquivo explicitamente ou passe --config com outro caminho`,
+      `configuration not found: "${path}" — create the file explicitly or pass --config with another path`,
       "config_not_found",
     );
   }
@@ -74,7 +74,7 @@ export function migrateConfigFile(
       ...base,
       alreadyCurrent: true,
       written: false,
-      lines: [`config "${path}": schema ${meta.declaredVersion} (já suportado); nada a migrar`],
+      lines: [`config "${path}": schema ${meta.declaredVersion} (already supported); nothing to migrate`],
     };
   }
   if (!options.apply) {
@@ -83,8 +83,8 @@ export function migrateConfigFile(
       alreadyCurrent: false,
       written: false,
       lines: [
-        `config "${path}": schema ${from} -> ${CONFIG_SCHEMA_VERSION} (dry-run); nada foi gravado`,
-        "próximo passo: repita com --apply para migrar o arquivo",
+        `config "${path}": schema ${from} -> ${CONFIG_SCHEMA_VERSION} (dry-run); nothing was written`,
+        "next step: repeat with --apply to migrate the file",
       ],
     };
   }
