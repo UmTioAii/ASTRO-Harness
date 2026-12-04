@@ -535,14 +535,16 @@ describe("catalog precedence and narrowing (#716)", () => {
 });
 
 describe("catalog activation and account tiers (#716)", () => {
-  test("virtual agents and subagent stay invisible to Registry, task, handoff and default tools", async () => {
+  test("virtual agents stay invisible to Registry, task and handoff; `subagent` is not a BUILTIN tool (#805)", async () => {
     const config = validateConfig(configWith({ agent: { model: "p/routed", maxSteps: 50, tools: ["subagent"] } }));
     const registry = new Registry(config);
     expect(registry.getAgent("general")).toBeUndefined();
     expect(registry.getAgent("explore")).toBeUndefined();
     expect(registry.listAgentNames()).not.toContain("general");
     expect(registry.listAgentNames()).not.toContain("explore");
-    expect(DEFAULT_AGENT_TOOLS).not.toContain("subagent");
+    // Task 10 (#805): the name joins the default allowlist, but the tool instance
+    // is registered only with a live parent epoch handle — never a BUILTIN.
+    expect(DEFAULT_AGENT_TOOLS).toContain("subagent");
     expect(BUILTIN_TOOLS.map((tool) => tool.manifest.name)).not.toContain("subagent");
     const task = createTaskTool({ knownAgents: () => registry.listAgentNames(), delegate: async () => "unused", audit: { append: () => {} } });
     const ctx = { cwd: CWD, run: "r", agent: "parent" } as ToolContext;

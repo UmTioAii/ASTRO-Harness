@@ -172,6 +172,7 @@ test("sem projeto, um perfil global basta e usa tools padrão com aprovação", 
     "list_dir",
     "run_command",
     "question",
+    "subagent",
   ]);
   expect(result.config.permissions.mode).toBe("ask");
   expect(result.config.tools?.run_command).toBeUndefined();

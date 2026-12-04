@@ -99,7 +99,7 @@ class FakeSession implements ChatSession {
       ...(this.resumedFrom === undefined ? {} : { resumedFrom: this.resumedFrom }),
     };
   }
-  close(): void {}
+  close(): Promise<void> { return Promise.resolve(); }
 }
 
 /** A status bar quebra linha em terminais estreitos; normaliza antes de procurar. */

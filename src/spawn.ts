@@ -286,8 +286,11 @@ function assertSpawnAllowed(
  * only supply the already-resolved model choice.
  */
 export function commitSpawn(deps: SpawnToolDeps, ctx: ToolContext, req: SpawnCommitRequest): SpawnCommitResult {
-  assertSpawnAllowed(deps, ctx, req.tools, req.maxRounds);
-  const tools = [...req.tools];
+  // #805 (ADR-0008 amendment, I-01): no grandchild — `subagent` is stripped from
+  // every child allowlist, so the scope check and the registry both see the
+  // stripped list on both doors (model and declarative).
+  const tools = req.tools.filter((tool) => tool !== "subagent");
+  assertSpawnAllowed(deps, ctx, tools, req.maxRounds);
   if (tools.length > 0) {
     const entry = deps.registry.get(req.choice.candidate.model);
     if (!req.choice.candidate.tags.includes("tools") || entry?.capabilities?.tools !== true) {
@@ -417,7 +420,8 @@ export function spawnDeclaredChild(
     throw new SpawnRefusedError("spawn_unavailable", "spawn_agent só está disponível em run multi-agent");
   }
   const allow = new Set(parent.allow);
-  const tools = request.tools.filter((tool) => allow.has(tool) && tool !== "task" && tool !== "spawn_agent");
+  // #805: `subagent` joins `task`/`spawn_agent` in the declarative strip (no grandchild).
+  const tools = request.tools.filter((tool) => allow.has(tool) && tool !== "task" && tool !== "spawn_agent" && tool !== "subagent");
   return commitSpawn(
     deps,
     { cwd: deps.cwd, run: parent.run, agent: parent.agent, allow: [...allow], maxSteps: parent.maxSteps },
