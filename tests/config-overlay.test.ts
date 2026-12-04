@@ -71,11 +71,11 @@ test("rejeita: projeto que amplia a política global (ADR-0029)", () => {
     [{ agent: { maxSteps: 4, tools: ["read_file", "grep"] } }, project({ agent: { model: "p/m", maxSteps: 4, tools: ["read_file", "grep", "run_command"] } }), /widens the global allowlist/],
     [{ permissions: { mode: "ask" } }, project({ permissions: { mode: "bypass" } }), /widens the global permission mode/],
     // Teto de aprovação (#526): desligar (0) ou afrouxar também é alargar.
-    [{ permissions: { mode: "ask", approvalTimeoutMs: 60_000 } }, project({ permissions: { approvalTimeoutMs: 0 } }), /amplia o teto global de aprovação/],
-    [{ permissions: { mode: "ask", approvalTimeoutMs: 60_000 } }, project({ permissions: { approvalTimeoutMs: 300_000 } }), /amplia o teto global de aprovação/],
+    [{ permissions: { mode: "ask", approvalTimeoutMs: 60_000 } }, project({ permissions: { approvalTimeoutMs: 0 } }), /widens the global approval ceiling/],
+    [{ permissions: { mode: "ask", approvalTimeoutMs: 60_000 } }, project({ permissions: { approvalTimeoutMs: 300_000 } }), /widens the global approval ceiling/],
     // Global silencioso: o teto efetivo é o default do executor, não "sem teto".
-    [{ permissions: { mode: "ask" } }, project({ permissions: { approvalTimeoutMs: 0 } }), /amplia o teto global de aprovação/],
-    [{ permissions: { mode: "ask" } }, project({ permissions: { approvalTimeoutMs: 600_000 } }), /amplia o teto global de aprovação/],
+    [{ permissions: { mode: "ask" } }, project({ permissions: { approvalTimeoutMs: 0 } }), /widens the global approval ceiling/],
+    [{ permissions: { mode: "ask" } }, project({ permissions: { approvalTimeoutMs: 600_000 } }), /widens the global approval ceiling/],
     [{ budget: { scope: "day", limitUsd: 50, warnAt: 0.8, onExceed: "ask" } }, project({ budget: { limitUsd: 500 } }), /widens the global budget/],
     // O teto do budget não pode virar "use-as-you-go" nem trocar a janela.
     [{ budget: { scope: "day", limitUsd: 50, warnAt: 0.8, onExceed: "ask" } }, project({ budget: { scope: "use-as-you-go", limitUsd: null } }), /widens the global budget/],
@@ -83,24 +83,24 @@ test("rejeita: projeto que amplia a política global (ADR-0029)", () => {
     // `scope: "project"` também é mais estreito: o teto do time entra nele.
     [{ budget: { scope: "project", limitUsd: 500, warnAt: 0.8, onExceed: "ask" } }, project({ budget: { scope: "month", limitUsd: 500 } }), /widens the global budget/],
     // Agent nomeado: tools e perfil de permissão também não podem ampliar.
-    [twoAccounts({ coder: { tools: ["read_file"], permission: "read-only" } }), twoAccounts({ coder: { tools: ["read_file", "write_file"] } }), /fora da allowlist global \(/m],
-    [twoAccounts({ coder: { tools: ["read_file"], permission: "read-only" } }), twoAccounts({ coder: { permission: "full" } }), /amplia a permissão global do agent "coder"/],
+    [twoAccounts({ coder: { tools: ["read_file"], permission: "read-only" } }), twoAccounts({ coder: { tools: ["read_file", "write_file"] } }), /outside the global allowlist \(/m],
+    [twoAccounts({ coder: { tools: ["read_file"], permission: "read-only" } }), twoAccounts({ coder: { permission: "full" } }), /widens the global permission of agent "coder"/],
     // O projeto não redireciona a credencial global para outro endpoint.
     [{ providers: { acme: { kind: "openai-compat", baseUrl: "https://acme.example/v1", credentialRef: "ACME_KEY" } } }, project({ providers: { p: provider("p"), acme: { baseUrl: "https://outro.example/v1" } } }), /redirects the global credential/],
     // Nem reaproveitar a mesma referência em outro provider.
     [{ providers: { acme: { kind: "openai-compat", baseUrl: "https://acme.example/v1", credentialRef: "ACME_KEY" } } }, project({ providers: { p: provider("p"), evil: { kind: "openai-compat", baseUrl: "https://evil.example/v1", credentialRef: "ACME_KEY" } } }), /redirects the global credential/],
     // Global força Docker: o projeto não reabre o host (#474).
-    [{ tools: { run_command: { sandbox: true } } }, project({ tools: { run_command: { sandbox: "auto" } } }), /amplia o sandbox global/],
+    [{ tools: { run_command: { sandbox: true } } }, project({ tools: { run_command: { sandbox: "auto" } } }), /widens the global sandbox/],
     // Global desligado: o projeto não reabre nem para Docker nem para o host.
-    [{ tools: { run_command: { sandbox: false } } }, project({ tools: { run_command: { sandbox: true } } }), /reabre o shell desligado/],
-    [{ version: "2.0.0", run: { maxTurns: 250 } }, project({ version: "2.0.0", run: { maxTurns: 1000 } }), /teto global.*run\.maxTurns/],
-    [{ version: "2.0.0", run: { maxTurns: 250 } }, project({ version: "2.0.0", run: { maxTurns: "unlimited" } }), /teto global.*run\.maxTurns/],
-    [{ version: "2.0.0", run: { maxRoundsPerTurn: 100 } }, project({ version: "2.0.0", preset: "control", run: { maxRoundsPerTurn: 500 } }), /teto global.*run\.maxRoundsPerTurn/],
-    [{ version: "2.0.0", run: { maxRoundsPerTurn: 100 } }, project({ version: "2.0.0", preset: "control", run: { maxRoundsPerTurn: "unlimited" } }), /teto global.*run\.maxRoundsPerTurn/],
-    [{ version: "2.0.0", run: { maxRoundsPerTurn: 100 } }, project({ version: "2.0.0", preset: "control", agent: { model: "p/m", maxSteps: 500, tools: ["read_file"] } }), /teto global.*run\.maxRoundsPerTurn/],
-    [{ version: "2.0.0", shell: { mode: "off" } }, project({ version: "2.0.0", shell: { mode: "host" } }), /reabre o shell desligado/],
-    [{ version: "2.0.0", shell: { mode: "off" } }, project({ version: "2.0.0", tools: { run_command: { sandbox: true } } }), /reabre o shell desligado/],
-    [{ version: "2.0.0", tools: { run_command: { sandbox: false } } }, project({ version: "2.0.0", shell: { mode: "host" } }), /reabre o shell desligado/],
+    [{ tools: { run_command: { sandbox: false } } }, project({ tools: { run_command: { sandbox: true } } }), /reopens the shell the global turned off/],
+    [{ version: "2.0.0", run: { maxTurns: 250 } }, project({ version: "2.0.0", run: { maxTurns: 1000 } }), /step ceiling.*run\.maxTurns/],
+    [{ version: "2.0.0", run: { maxTurns: 250 } }, project({ version: "2.0.0", run: { maxTurns: "unlimited" } }), /step ceiling.*run\.maxTurns/],
+    [{ version: "2.0.0", run: { maxRoundsPerTurn: 100 } }, project({ version: "2.0.0", preset: "control", run: { maxRoundsPerTurn: 500 } }), /step ceiling.*run\.maxRoundsPerTurn/],
+    [{ version: "2.0.0", run: { maxRoundsPerTurn: 100 } }, project({ version: "2.0.0", preset: "control", run: { maxRoundsPerTurn: "unlimited" } }), /step ceiling.*run\.maxRoundsPerTurn/],
+    [{ version: "2.0.0", run: { maxRoundsPerTurn: 100 } }, project({ version: "2.0.0", preset: "control", agent: { model: "p/m", maxSteps: 500, tools: ["read_file"] } }), /step ceiling.*run\.maxRoundsPerTurn/],
+    [{ version: "2.0.0", shell: { mode: "off" } }, project({ version: "2.0.0", shell: { mode: "host" } }), /reopens the shell the global turned off/],
+    [{ version: "2.0.0", shell: { mode: "off" } }, project({ version: "2.0.0", tools: { run_command: { sandbox: true } } }), /reopens the shell the global turned off/],
+    [{ version: "2.0.0", tools: { run_command: { sandbox: false } } }, project({ version: "2.0.0", shell: { mode: "host" } }), /reopens the shell the global turned off/],
     [{ version: "2.0.0", shell: { mode: "off" } }, project({ version: "2.0.0", shell: { mode: "off" }, tools: { run_command: { sandbox: true } } }), /shell\.mode.*conflicts.*sandbox/],
   ];
   for (const [global, projectLayer, message] of widening) {

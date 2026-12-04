@@ -171,7 +171,7 @@ export function assertNarrowed(
   const toSandbox = projectSandbox === undefined ? undefined : SANDBOX_RANK[String(projectSandbox)];
   if (fromSandbox !== undefined && toSandbox !== undefined && toSandbox > fromSandbox) {
     const reason = fromSandbox === 0
-      ? "reabre o shell desligado no global"
+      ? "reopens the shell the global turned off"
       : "reopens the host (auto) where the global forces Docker";
     throw new ConfigError(
       `invalid config: the project widens the global sandbox (${reason}); use sandbox: true to harden`,

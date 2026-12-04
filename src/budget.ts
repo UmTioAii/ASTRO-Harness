@@ -183,7 +183,7 @@ const RAISE_DENIED_LABEL: Record<BudgetRaiseDenied, string> = {
   ceiling_not_confirmed: "physical ceiling not confirmed",
 };
 
-/** Texto em português para o motivo de recusa (D-30), estável para a UI/testes. */
+/** English label for the denial reason (D-30), stable for the UI and tests. */
 export function raiseDeniedLabel(reason: BudgetRaiseDenied): string {
   return RAISE_DENIED_LABEL[reason] ?? reason;
 }
