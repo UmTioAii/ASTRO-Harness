@@ -477,7 +477,7 @@ describe("compactação na sessão (S-17, CMP-8)", () => {
         expect((error as Error).message).toContain("provider boom");
         expect(ledger.lastState("r-multi-ceil")).toMatchObject({ state: "interrupted", reason: "ProviderError" });
       } else {
-        expect((error as Error).message).toMatch(/budget esgotado \(ceiling\)/);
+        expect((error as Error).message).toMatch(/budget exhausted \(ceiling\)/);
       }
     });
   }

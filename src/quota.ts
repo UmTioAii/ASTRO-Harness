@@ -138,21 +138,21 @@ export function assertWithinQuota(
 
   if (limit.dailyTokens !== undefined && usage.todayTokens >= limit.dailyTokens) {
     reasons.push(
-      `tokens de hoje (${usage.todayTokens}) atingiram o limite diário (${limit.dailyTokens})`,
+      `today's tokens (${usage.todayTokens}) reached the daily limit (${limit.dailyTokens})`,
     );
   }
   if (limit.monthlyCostUsd !== undefined && usage.monthCostUsd >= limit.monthlyCostUsd) {
     const spent = usage.monthCostKnown
       ? `US$ ${usage.monthCostUsd.toFixed(4)}`
-      : `pelo menos US$ ${usage.monthCostUsd.toFixed(4)}`;
+      : `at least US$ ${usage.monthCostUsd.toFixed(4)}`;
     reasons.push(
-      `custo do mês (${spent}) atingiu o limite mensal (US$ ${limit.monthlyCostUsd})`,
+      `month cost (${spent}) reached the monthly limit (US$ ${limit.monthlyCostUsd})`,
     );
   }
 
   if (reasons.length > 0) {
     throw new QuotaExceededError(
-      `quota excedida no domínio "${quotaDomain}": ${reasons.join("; ")}`,
+      `quota exceeded in domain "${quotaDomain}": ${reasons.join("; ")}`,
     );
   }
 }

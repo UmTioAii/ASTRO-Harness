@@ -1,7 +1,7 @@
 /**
  * Budget (F-05, B1–B10): status derivado do ledger — sem segundo contador.
  * Escopos day/month/project integram quota/team pelo limite mais restritivo;
- * use-as-you-go só registra/exibe (B2) e preço ausente é "n/d", nunca zero (B6).
+ * use-as-you-go só registra/exibe (B2) e preço ausente é "n/a", nunca zero (B6).
  */
 import type { BudgetConfig } from "./core/config";
 import type { Auditor } from "./audit";
@@ -23,13 +23,13 @@ export interface BudgetStatus {
   remainingUsd: number | null;
   /** Reservas ainda sem `released` (B9); já somadas em `spentUsd`. */
   reservedUsd: number;
-  /** Estimativa pronta para exibição; "n/d" quando o preço é desconhecido. */
+  /** Display-ready estimate; "n/a" when the price is unknown. */
   estimate: string;
 }
 
-/** Formata custo sem transformar desconhecido em zero (B6). */
+/** Formats cost without turning unknown into zero (B6). */
 export function formatBudgetEstimate(spentUsd: number | null): string {
-  return spentUsd === null ? "n/d" : `US$ ${spentUsd.toFixed(6)}`;
+  return spentUsd === null ? "n/a" : `US$ ${spentUsd.toFixed(6)}`;
 }
 
 /** Aplica o limite mais restritivo entre budget e quota/team (ADR-0013). */
@@ -175,15 +175,15 @@ export interface BudgetDecisionContext {
 }
 
 const RAISE_DENIED_LABEL: Record<BudgetRaiseDenied, string> = {
-  invalid_number: "valor inválido",
-  not_above_spend: "valor não supera o gasto + reserva",
-  not_above_limit: "valor não supera o limite atual",
-  ceiling_required: "valor excede o teto físico sem elevar o teto",
-  ceiling_not_raised: "novo teto não é maior que o atual",
-  ceiling_not_confirmed: "teto físico não confirmado",
+  invalid_number: "invalid value",
+  not_above_spend: "value does not exceed spend + reserve",
+  not_above_limit: "value does not exceed the current limit",
+  ceiling_required: "value exceeds the hard ceiling without raising the ceiling",
+  ceiling_not_raised: "new ceiling is not higher than the current one",
+  ceiling_not_confirmed: "hard ceiling not confirmed",
 };
 
-/** Texto em português para o motivo de recusa (D-30), estável para a UI/testes. */
+/** Denial-reason text (D-30), stable for the UI/tests. */
 export function raiseDeniedLabel(reason: BudgetRaiseDenied): string {
   return RAISE_DENIED_LABEL[reason] ?? reason;
 }
@@ -195,8 +195,8 @@ export class BudgetExceededError extends Error {
   /** Motivo da recusa quando o esgotamento veio de um pedido de aumento (D-30). */
   readonly raiseReason?: BudgetRaiseDenied;
   constructor(reason: BudgetExceededError["reason"], status: BudgetStatus, raiseReason?: BudgetRaiseDenied) {
-    const suffix = raiseReason === undefined ? "" : `; aumento recusado: ${raiseDeniedLabel(raiseReason)}`;
-    super(`budget esgotado (${reason}): ${status.estimate}${status.limitUsd === null ? "" : ` / US$ ${status.limitUsd}`}${suffix}`);
+    const suffix = raiseReason === undefined ? "" : `; raise denied: ${raiseDeniedLabel(raiseReason)}`;
+    super(`budget exhausted (${reason}): ${status.estimate}${status.limitUsd === null ? "" : ` / US$ ${status.limitUsd}`}${suffix}`);
     this.name = "BudgetExceededError";
     this.reason = reason;
     this.status = status;

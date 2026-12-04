@@ -163,7 +163,7 @@ describe("estado de execução (F-02)", () => {
     const reopened = new Ledger(path, { warn: (m) => warns.push(m) });
     expect(reopened.readAll()).toHaveLength(1);
     expect(reopened.record(structuredClone(entry), undefined).seq).toBe(2);
-    expect(warns.some((m) => m.includes("parcial"))).toBe(true);
+    expect(warns.some((m) => m.includes("partial"))).toBe(true);
   });
 
   test("readAll devolve só uso; readAllEntries devolve tudo na ordem", () => {

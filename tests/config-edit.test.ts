@@ -163,7 +163,7 @@ describe("updateConfigKnobs (#558)", () => {
     writeFileSync(join(home, "config.json"), JSON.stringify({ version: "2.0.0", run: { maxTurns: 250, maxRoundsPerTurn: 200 } }));
     for (const [key, widened, narrowed] of [["run.maxTurns", "1000", "250"], ["run.maxRoundsPerTurn", "500", "100"]] as const) {
       const path = writeProject({ ...BASE, preset: "control" }), before = readFileSync(path, "utf8");
-      expect(() => updateConfigKnobs(path, { [key]: widened }, { env: { ASTRO_HOME: home } })).toThrow(/teto global/);
+      expect(() => updateConfigKnobs(path, { [key]: widened }, { env: { ASTRO_HOME: home } })).toThrow(/global step ceiling/);
       expect(readFileSync(path, "utf8")).toBe(before);
       updateConfigKnobs(path, { [key]: narrowed }, { env: { ASTRO_HOME: home } });
       expect(loadConfigRaw(path).run).toMatchObject({ [key.split(".")[1]!]: Number(narrowed) });
