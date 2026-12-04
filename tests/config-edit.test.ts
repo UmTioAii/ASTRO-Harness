@@ -104,7 +104,7 @@ describe("applyConfigEditsToRaw (#558)", () => {
   test("chave fora da whitelist é recusada", () => {
     const raw = loadConfigRaw(writeProject(BASE));
     expect(() => applyConfigEditsToRaw(raw, { "agent.tools": "[]" } as never)).toThrow(/não editável/);
-    expect(() => applyConfigEditsToRaw(raw, {} as never)).toThrow(/nenhuma chave/);
+    expect(() => applyConfigEditsToRaw(raw, {} as never)).toThrow(/no key/);
   });
 
   test("Default leaves advanced knobs read-only and Control is reversible", () => {

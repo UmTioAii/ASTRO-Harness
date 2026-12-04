@@ -159,7 +159,7 @@ describe("reserva no run (B9, #132 parte 4)", () => {
     });
     try {
       await expect(runTask({ configPath, task: "x", cwd, env: { KEY: "k" } }))
-        .rejects.toThrow(/budget esgotado/);
+        .rejects.toThrow(/budget exhausted/);
       expect(calls()).toBe(0);
     } finally {
       stop();
@@ -170,7 +170,7 @@ describe("reserva no run (B9, #132 parte 4)", () => {
     const { cwd, configPath, calls, stop } = await profileRun();
     try {
       await expect(runTask({ configPath, task: "x", cwd, env: { KEY: "k" } }))
-        .rejects.toThrow(/budget esgotado/);
+        .rejects.toThrow(/budget exhausted/);
       expect(calls()).toBe(0); // reserva do profile caro já estoura o limite
     } finally {
       stop();
