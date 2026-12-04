@@ -129,7 +129,7 @@ test("ASTRO_PROVIDER desconhecido é erro", () => {
     project: project(),
     store: store(),
     env: { ASTRO_PROVIDER: "nao-existe" },
-  })).toThrow(/ASTRO_PROVIDER="nao-existe".*conhecidos: .*\bp\b/);
+  })).toThrow(/ASTRO_PROVIDER="nao-existe".*known: .*\bp\b/);
 });
 
 test("effective orphan stored selection remains explicit during composition", () => {

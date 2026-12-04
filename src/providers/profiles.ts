@@ -785,7 +785,7 @@ function unknownEnvProvider(requested: string, known: string[]): ProviderEnvErro
   const names = [...new Set(known)].sort();
   return new ProviderEnvError(
     "provider_unknown",
-    `ASTRO_PROVIDER="${requested}" does not match any known provider; known: ${names.length === 0 ? "none" : names.join(", ")} · defina OPENAI_*, NVIDIA_* ou OPENROUTER_* no ambiente ou use /provider add`,
+    `ASTRO_PROVIDER="${requested}" does not match any known provider; known: ${names.length === 0 ? "none" : names.join(", ")} · set OPENAI_*, NVIDIA_* or OPENROUTER_* in the environment or use /provider add`,
   );
 }
 

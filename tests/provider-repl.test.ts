@@ -149,7 +149,7 @@ test("/provider add é recusado com --no-global-config e não grava arquivo", as
   );
 
   expect(result.exit).toBe(0);
-  expect(result.stdout).toContain("camada global desligada");
+  expect(result.stdout).toContain("the global layer is off");
   expect(result.stdout).not.toContain("salvo: local");
   expect(existsSync(join(home, "providers.json"))).toBe(false);
 
