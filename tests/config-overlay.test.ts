@@ -478,7 +478,7 @@ test("rejeita: quotaDomain inválido usa a mensagem de schema", () => {
   };
   expect(() => effective(globalLayer, project({
     providers: { p: provider("p"), acme: { kind: "openai-compat", baseUrl: "https://acme.example/v1", credentialRef: "ACME_KEY", quotaDomain: 123 } },
-  }))).toThrow(/quotaDomain" must be a string/);
+  }))).toThrow(/quotaDomain" must be a non-empty string/);
 });
 
 test("não ecoa o detalhe do parser no erro de JSON inválido", () => {
