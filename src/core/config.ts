@@ -157,7 +157,7 @@ function validatePreset(value: unknown): Preset {
   if (value === undefined) return DEFAULT_PRESET;
   if (value === "default" || value === "simple") return "default";
   if (value === "control") return value;
-  return fail('config inválida: "preset" deve ser "default", "simple" ou "control"');
+  return fail('invalid config: "preset" must be "default", "simple" or "control"');
 }
 const DERIVED_PRESET = Symbol("astro.derivedPreset"), DERIVED_AGENT_MAX_STEPS = Symbol("astro.derivedAgentMaxSteps"), DERIVED_SHELL_SANDBOX = Symbol("astro.derivedShellSandbox"); const isDerivedPreset = (value: Record<string, unknown>): boolean => (value as Record<symbol, unknown>)[DERIVED_PRESET] === true;
 export function mergeDerivedPresetMetadata(base: Record<string, unknown>, overlay: Record<string, unknown>, merged: Record<string, unknown>): void {
@@ -181,8 +181,8 @@ function applySimplePreset(root: Record<string, unknown>): Record<string, unknow
     if (value === undefined) return;
     if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value <= SIMPLE_MAX_STEPS) return;
     fail(
-      `config inválida: "${field}" só pode ser alterado com "preset": "control" ` +
-        `(no Default o teto é ${SIMPLE_MAX_STEPS})`,
+      `invalid config: "${field}" can only be changed with "preset": "control" ` +
+        `(in Default the ceiling is ${SIMPLE_MAX_STEPS})`,
     );
   };
 
@@ -458,17 +458,17 @@ const DEFAULT_TUI_CONFIG: Readonly<TuiConfig> = {
 /** Valida a seção `tui` (verbosity e streamThrottleMs). */
 function validateTui(value: unknown): TuiConfig {
   if (value === undefined) return { ...DEFAULT_TUI_CONFIG };
-  if (!isPlainObject(value)) fail('config inválida: "tui" deve ser um objeto');
+  if (!isPlainObject(value)) fail('invalid config: "tui" must be an object');
   const raw = value as Record<string, unknown>;
   for (const key of Object.keys(raw)) {
     if (key !== "verbosity" && key !== "streamThrottleMs") {
-      fail(`config inválida: "tui.${key}" desconhecido`);
+      fail(`invalid config: unknown "tui.${key}"`);
     }
   }
   let verbosity: TuiConfig["verbosity"] = DEFAULT_TUI_CONFIG.verbosity;
   if (raw.verbosity !== undefined) {
     if (typeof raw.verbosity !== "string" || !["minimal", "standard", "full"].includes(raw.verbosity)) {
-      fail('config inválida: "tui.verbosity" deve ser "minimal", "standard" ou "full"');
+      fail('invalid config: "tui.verbosity" must be "minimal", "standard" or "full"');
     }
     verbosity = raw.verbosity as TuiConfig["verbosity"];
   }
@@ -476,7 +476,7 @@ function validateTui(value: unknown): TuiConfig {
   if (raw.streamThrottleMs !== undefined) {
     const throttle = raw.streamThrottleMs;
     if (typeof throttle !== "number" || !Number.isInteger(throttle) || throttle < 0) {
-      fail('config inválida: "tui.streamThrottleMs" deve ser inteiro >= 0');
+      fail('invalid config: "tui.streamThrottleMs" must be an integer >= 0');
     }
     streamThrottleMs = throttle;
   }
@@ -603,35 +603,35 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
 
 function expectObject(value: unknown, field: string): Record<string, unknown> {
   if (!isPlainObject(value)) {
-    fail(`config inválida: "${field}" deve ser um objeto`);
+    fail(`invalid config: "${field}" must be an object`);
   }
   return value;
 }
 
 function expectString(value: unknown, field: string): string {
   if (typeof value !== "string" || value.trim().length === 0) {
-    fail(`config inválida: "${field}" deve ser uma string não vazia`);
+    fail(`invalid config: "${field}" must be a non-empty string`);
   }
   return value;
 }
 
 function expectStringArray(value: unknown, field: string): string[] {
   if (!Array.isArray(value)) {
-    fail(`config inválida: "${field}" deve ser uma lista de strings`);
+    fail(`invalid config: "${field}" must be a list of strings`);
   }
   return value.map((item: unknown, index: number) => expectString(item, `${field}[${index}]`));
 }
 
 function expectNonNegativeNumber(value: unknown, field: string): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    fail(`config inválida: "${field}" deve ser um número finito maior ou igual a zero`);
+    fail(`invalid config: "${field}" must be a finite number greater than or equal to zero`);
   }
   return value;
 }
 
 function expectPositiveInteger(value: unknown, field: string): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
-    fail(`config inválida: "${field}" deve ser um inteiro positivo`);
+    fail(`invalid config: "${field}" must be a positive integer`);
   }
   return value;
 }
@@ -640,7 +640,7 @@ function expectPositiveInteger(value: unknown, field: string): number {
 function expectProviderTimeout(value: unknown, field: string): number {
   const n = expectPositiveInteger(value, field);
   if (n > MAX_TIMEOUT_MS) {
-    fail(`config inválida: "${field}" deve ser no máximo ${MAX_TIMEOUT_MS}ms`);
+    fail(`invalid config: "${field}" must be at most ${MAX_TIMEOUT_MS}ms`);
   }
   return n;
 }
@@ -648,14 +648,14 @@ function expectProviderTimeout(value: unknown, field: string): number {
 function expectNonNegativeInteger(value: unknown, field: string): number {
   const n = expectNonNegativeNumber(value, field);
   if (!Number.isInteger(n)) {
-    fail(`config inválida: "${field}" deve ser um inteiro não negativo`);
+    fail(`invalid config: "${field}" must be a non-negative integer`);
   }
   return n;
 }
 
 function expectBoolean(value: unknown, field: string): boolean {
   if (typeof value !== "boolean") {
-    fail(`config inválida: "${field}" deve ser booleano`);
+    fail(`invalid config: "${field}" must be a boolean`);
   }
   return value;
 }
@@ -697,14 +697,14 @@ function validateHeaders(value: unknown, field: string): Record<string, string> 
   const headers: Record<string, string> = Object.create(null);
   for (const [name, headerValue] of Object.entries(raw)) {
     if (name.trim().length === 0) {
-      fail(`config inválida: "${field}" contém um nome de header vazio`);
+      fail(`invalid config: "${field}" contains an empty header name`);
     }
     if (isAuthHeader(name)) {
-      fail(`config inválida: "${field}.${name}" é header de autenticação; use credentialRef`);
+      fail(`invalid config: "${field}.${name}" is an authentication header; use credentialRef`);
     }
     const text = expectString(headerValue, `${field}.${name}`);
     if (looksLikeSecret(text)) {
-      fail(`config inválida: "${field}.${name}" parece conter uma credencial; use credentialRef`);
+      fail(`invalid config: "${field}.${name}" looks like it contains a credential; use credentialRef`);
     }
     headers[name] = text;
   }
@@ -716,7 +716,7 @@ function validateProvider(name: string, value: unknown): ProviderConfig {
   const raw = expectObject(value, field);
   const kind = raw.kind;
   if (typeof kind !== "string" || kind.length === 0) {
-    fail(`config inválida: "${field}.kind" deve ser uma string não vazia`);
+    fail(`invalid config: "${field}.kind" must be a non-empty string`);
   }
 
   const quotaDomain =
@@ -738,7 +738,7 @@ function validateProvider(name: string, value: unknown): ProviderConfig {
     const baseUrl = expectString(raw.baseUrl, `${field}.baseUrl`);
     // baseUrl recebe prompts e saída de tools: mesma regra de saída (SSRF/exfiltração).
     const baseUrlIssue = outboundUrlProblem(baseUrl);
-    if (baseUrlIssue !== undefined) fail(`config inválida: "${field}.baseUrl" ${baseUrlIssue}`);
+    if (baseUrlIssue !== undefined) fail(`invalid config: "${field}.baseUrl" ${baseUrlIssue}`);
     const credentialRef = raw.credentialRef === undefined
       ? undefined
       : expectString(raw.credentialRef, `${field}.credentialRef`);
@@ -747,8 +747,8 @@ function validateProvider(name: string, value: unknown): ProviderConfig {
     // `webSearch.apiKeyEnv`). Mensagem nomeia o campo e nunca ecoa o valor.
     if (credentialRef !== undefined && (looksLikeSecret(credentialRef) || (!isEnvName(credentialRef) && !isVaultCredentialRef(credentialRef)))) {
       fail(looksLikeSecret(credentialRef)
-        ? `config inválida: "${field}.credentialRef" parece um segredo; use um nome de variável de ambiente ou vault:<credentialId>`
-        : `config inválida: "${field}.credentialRef" não é um nome de variável de ambiente nem vault:<credentialId>`);
+        ? `invalid config: "${field}.credentialRef" looks like a secret; use an environment variable name or vault:<credentialId>`
+        : `invalid config: "${field}.credentialRef" is neither an environment variable name nor vault:<credentialId>`);
     }
     return {
       kind,
@@ -764,7 +764,7 @@ function validateProvider(name: string, value: unknown): ProviderConfig {
     const baseUrl = raw.baseUrl === undefined ? undefined : expectString(raw.baseUrl, `${field}.baseUrl`);
     if (baseUrl !== undefined) {
       const baseUrlIssue = outboundUrlProblem(baseUrl);
-      if (baseUrlIssue !== undefined) fail(`config inválida: "${field}.baseUrl" ${baseUrlIssue}`);
+      if (baseUrlIssue !== undefined) fail(`invalid config: "${field}.baseUrl" ${baseUrlIssue}`);
     }
     return {
       kind,
@@ -788,7 +788,7 @@ function validateProvider(name: string, value: unknown): ProviderConfig {
 
 function validateStatus(value: unknown, field: string): ModelStatus {
   if (typeof value !== "string" || !(MODEL_STATUSES as readonly string[]).includes(value)) {
-    fail(`config inválida: "${field}" deve ser "active", "deprecated" ou "disabled"`);
+    fail(`invalid config: "${field}" must be "active", "deprecated" or "disabled"`);
   }
   return value as ModelStatus;
 }
@@ -810,7 +810,7 @@ function validateCapabilities(value: unknown, field: string): Partial<Record<Cap
   for (const [key, flag] of Object.entries(raw)) {
     if (!isKnownCapability(key)) {
       fail(
-        `config inválida: capability "${key}" desconhecida em "${field}" ` +
+        `invalid config: unknown capability "${key}" in "${field}" ` +
           `(conhecidas: ${CAPABILITY_KEYS.join(", ")})`,
       );
     }
@@ -829,11 +829,11 @@ const UNSAFE_PATH_SEGMENTS: ReadonlySet<string> = new Set(["__proto__", "prototy
 function validateParamPath(path: string, field: string): void {
   const parts = path.split(".");
   if (parts.some((part) => part.length === 0 || UNSAFE_PATH_SEGMENTS.has(part))) {
-    fail(`config inválida: "${field}" contém caminho de parâmetro inválido "${path}"`);
+    fail(`invalid config: "${field}" contains the invalid parameter path "${path}"`);
   }
   const root = parts[0]!;
   if ((PROTECTED_FORBIDDEN_ROOTS as readonly string[]).includes(root)) {
-    fail(`config inválida: "${field}" não pode apontar para a raiz protegida "${root}"`);
+    fail(`invalid config: "${field}" cannot point to the protected root "${root}"`);
   }
 }
 
@@ -841,7 +841,7 @@ function validateParamPath(path: string, field: string): void {
 function validateCall(value: unknown, field: string): CallConfig {
   const raw = expectObject(value, field);
   for (const key of Object.keys(raw)) {
-    if (!CALL_KEYS.has(key)) fail(`config inválida: "${field}.${key}" desconhecido em call`);
+    if (!CALL_KEYS.has(key)) fail(`invalid config: unknown "${field}.${key}" in call`);
   }
 
   let thinking: CallConfig["thinking"];
@@ -849,27 +849,27 @@ function validateCall(value: unknown, field: string): CallConfig {
     const f = `${field}.thinking`;
     const t = expectObject(raw.thinking, f);
     for (const key of Object.keys(t)) {
-      if (!THINKING_KEYS.has(key)) fail(`config inválida: "${f}.${key}" desconhecido em call.thinking`);
+      if (!THINKING_KEYS.has(key)) fail(`invalid config: unknown "${f}.${key}" in call.thinking`);
     }
     const mode = expectString(t.mode, `${f}.mode`);
     if (!THINKING_MODES.has(mode)) {
-      fail(`config inválida: "${f}.mode" deve ser toggle, always, adaptive ou none`);
+      fail(`invalid config: "${f}.mode" must be toggle, always, adaptive or none`);
     }
     const param = expectString(t.param, `${f}.param`);
     validateParamPath(param, `${f}.param`);
     const on = t.on === undefined ? undefined : expectString(t.on, `${f}.on`);
     const off = t.off === undefined ? undefined : expectString(t.off, `${f}.off`);
     if (mode !== "none" && on === undefined) {
-      fail(`config inválida: "${f}.on" é obrigatório no modo "${mode}"`);
+      fail(`invalid config: "${f}.on" is required in "${mode}" mode`);
     }
     if (mode === "toggle" && off === undefined) {
-      fail(`config inválida: "${f}.off" é obrigatório no modo "toggle"`);
+      fail(`invalid config: "${f}.off" is required in "toggle" mode`);
     }
     if (mode === "none" && (on !== undefined || off !== undefined)) {
-      fail(`config inválida: "${f}.on"/"${f}.off" não se aplicam ao modo "none"`);
+      fail(`invalid config: "${f}.on"/"${f}.off" do not apply to "none" mode`);
     }
     if ((mode === "always" || mode === "adaptive") && off !== undefined) {
-      fail(`config inválida: "${f}.off" não se aplica ao modo "${mode}"`);
+      fail(`invalid config: "${f}.off" does not apply to "${mode}" mode`);
     }
     thinking = {
       mode: mode as ThinkingMode,
@@ -884,14 +884,14 @@ function validateCall(value: unknown, field: string): CallConfig {
     const f = `${field}.effort`;
     const e = expectObject(raw.effort, f);
     for (const key of Object.keys(e)) {
-      if (key !== "param" && key !== "map") fail(`config inválida: "${f}.${key}" desconhecido em call.effort`);
+      if (key !== "param" && key !== "map") fail(`invalid config: unknown "${f}.${key}" in call.effort`);
     }
     const param = expectString(e.param, `${f}.param`);
     validateParamPath(param, `${f}.param`);
     const mapRaw = expectObject(e.map, `${f}.map`);
     for (const key of Object.keys(mapRaw)) {
       if (!(EFFORT_LEVELS as readonly string[]).includes(key)) {
-        fail(`config inválida: "${f}.map.${key}" não é um nível de esforço (0..4)`);
+        fail(`invalid config: "${f}.map.${key}" is not an effort level (0..4)`);
       }
     }
     const map = {} as Record<EffortLevel, string>;
@@ -904,7 +904,7 @@ function validateCall(value: unknown, field: string): CallConfig {
   let forbidden: string[] | undefined;
   if (raw.forbidden !== undefined) {
     if (!Array.isArray(raw.forbidden)) {
-      fail(`config inválida: "${field}.forbidden" deve ser uma lista de parâmetros`);
+      fail(`invalid config: "${field}.forbidden" must be a list of parameters`);
     }
     forbidden = raw.forbidden.map((item: unknown, index: number) => {
       const name = expectString(item, `${field}.forbidden[${index}]`);
@@ -913,7 +913,7 @@ function validateCall(value: unknown, field: string): CallConfig {
     });
     const seen = new Set<string>();
     for (const name of forbidden) {
-      if (seen.has(name)) fail(`config inválida: "${field}.forbidden" contém "${name}" duplicado`);
+      if (seen.has(name)) fail(`invalid config: "${field}.forbidden" contains the duplicate "${name}"`);
       seen.add(name);
     }
   }
@@ -931,13 +931,13 @@ function validateModel(value: unknown, index: number): ModelConfig {
   const provider = expectString(raw.provider, `${field}.provider`);
   const id = expectString(raw.id, `${field}.id`);
   if (!Array.isArray(raw.tags)) {
-    fail(`config inválida: "${field}.tags" deve ser uma lista de tags`);
+    fail(`invalid config: "${field}.tags" must be a list of tags`);
   }
   const tags = raw.tags.map((tag: unknown, tagIndex: number) => {
     const name = expectString(tag, `${field}.tags[${tagIndex}]`);
     if (!isKnownTag(name)) {
       fail(
-        `config inválida: tag "${name}" desconhecida em "${field}.tags" ` +
+        `invalid config: unknown tag "${name}" in "${field}.tags" ` +
           `(papel: ${ROLE_TAGS.join(", ")}; capacidade: ${CAPACITY_TAGS.join(", ")})`,
       );
     }
@@ -956,7 +956,7 @@ function validateModel(value: unknown, index: number): ModelConfig {
     ? undefined
     : expectNonNegativeNumber(raw.efficiency, `${field}.efficiency`);
   if (efficiency !== undefined && efficiency > 1) {
-    fail(`config inválida: "${field}.efficiency" deve estar entre 0 e 1`);
+    fail(`invalid config: "${field}.efficiency" must be between 0 and 1`);
   }
 
   return {
@@ -983,16 +983,16 @@ function validateModelPool(value: unknown, models: ModelConfig[], checkReference
   const byKey = new Map(models.map((m) => [`${m.provider}/${m.id}`, m]));
 
   for (const [name, profileRaw] of Object.entries(raw)) {
-    if (name.trim().length === 0) fail('config inválida: "modelPool" contém um nome de profile vazio');
+    if (name.trim().length === 0) fail('invalid config: "modelPool" contains an empty profile name');
     const field = `modelPool.${name}`;
     const p = expectObject(profileRaw, field);
     const model = expectString(p.model, `${field}.model`);
     const entry = byKey.get(model);
     if (checkReferences && entry === undefined) {
-      fail(`config inválida: profile "${name}" referencia o modelo "${model}", que não está declarado em "models"`);
+      fail(`invalid config: profile "${name}" references the model "${model}", which is not declared in "models"`);
     }
     if (checkReferences && entry !== undefined && entry.status !== "active") {
-      fail(`config inválida: profile "${name}" referencia o modelo "${model}" que não está active (status: "${entry.status}")`);
+      fail(`invalid config: profile "${name}" references the model "${model}" that is not active (status: "${entry.status}")`);
     }
 
     let capabilities: Capability[] | undefined;
@@ -1000,13 +1000,13 @@ function validateModelPool(value: unknown, models: ModelConfig[], checkReference
       const capsRaw = expectStringArray(p.capabilities, `${field}.capabilities`);
       for (const cap of capsRaw) {
         if (!isKnownCapability(cap)) {
-          fail(`config inválida: capability "${cap}" desconhecida em "${field}.capabilities" (conhecidas: ${CAPABILITY_KEYS.join(", ")})`);
+          fail(`invalid config: unknown capability "${cap}" in "${field}.capabilities" (known: ${CAPABILITY_KEYS.join(", ")})`);
         }
       }
       capabilities = capsRaw as Capability[];
       const missing = checkReferences && entry !== undefined ? missingCapabilities(entry, capabilities) : [];
       if (missing.length > 0) {
-        fail(`config inválida: profile "${name}" exige capabilities ausentes no modelo "${model}": ${missing.join(", ")}`);
+        fail(`invalid config: profile "${name}" requires capabilities missing from the model "${model}": ${missing.join(", ")}`);
       }
     }
 
@@ -1021,10 +1021,10 @@ function validateModelPool(value: unknown, models: ModelConfig[], checkReference
   for (const [name, profile] of Object.entries(result)) {
     for (const target of profile.fallback ?? []) {
       if (checkReferences && !Object.hasOwn(result, target)) {
-        fail(`config inválida: "modelPool.${name}.fallback" aponta para o profile "${target}", que não está declarado em "modelPool"`);
+        fail(`invalid config: "modelPool.${name}.fallback" points to the profile "${target}", which is not declared in "modelPool"`);
       }
       if (target === name) {
-        fail(`config inválida: "modelPool.${name}.fallback" não pode referenciar o próprio profile (autorreferência)`);
+        fail(`invalid config: "modelPool.${name}.fallback" cannot reference its own profile (self-reference)`);
       }
     }
   }
@@ -1037,7 +1037,7 @@ function validateModelPool(value: unknown, models: ModelConfig[], checkReference
     if (result[name] === undefined || visited.has(name)) return;
     if (visiting.has(name)) {
       const cycle = [...stack.slice(stack.indexOf(name)), name].join(" -> ");
-      fail(`config inválida: ciclo em "modelPool.*.fallback": ${cycle}`);
+      fail(`invalid config: cycle in "modelPool.*.fallback": ${cycle}`);
     }
     visiting.add(name);
     stack.push(name);
@@ -1060,11 +1060,11 @@ function resolveProfileField(
 ): { profile: string; model: string } {
   const profile = expectString(raw.profile, `${field}.profile`);
   if (raw.model !== undefined) {
-    fail(`config inválida: "${field}" define "model" e "profile"; use apenas um — o profile substitui o model (ADR-0007)`);
+    fail(`invalid config: "${field}" defines both "model" and "profile"; use only one — the profile replaces the model (ADR-0007)`);
   }
   const entry = modelPool?.[profile];
   if (entry === undefined) {
-    if (checkReferences) fail(`config inválida: "${field}.profile" referencia o profile "${profile}", que não está declarado em "modelPool"`);
+    if (checkReferences) fail(`invalid config: "${field}.profile" references the profile "${profile}", which is not declared in "modelPool"`);
     return { profile, model: "" };
   }
   return { profile, model: entry.model };
@@ -1074,7 +1074,7 @@ function resolveProfileField(
 function expectCheckpointName(name: string, field: string): string {
   const problem = checkpointIdProblem(name);
   if (problem !== undefined) {
-    fail(`config inválida: "${field}" não serve como nome de checkpoint (${problem}); use letras, números, "_", ".", "-", até 120 caracteres, sem separador, dois-pontos, ".." ou controle`);
+    fail(`invalid config: "${field}" does not work as a checkpoint name (${problem}); use letters, numbers, "_", ".", "-", up to 120 characters, with no separator, colon, ".." or control character`);
   }
   return name;
 }
@@ -1128,7 +1128,7 @@ function validatePaths(value: unknown): PathsConfig {
 /** Perfil de permissão do agent nomeado (#58); vocabulário fechado. */
 function expectAgentPermission(value: unknown, field: string): AgentPermission {
   if (!isAgentPermission(value)) {
-    fail(`config inválida: "${field}" deve ser read-only, write, execute ou full`);
+    fail(`invalid config: "${field}" must be read-only, write, execute or full`);
   }
   return value;
 }
@@ -1146,29 +1146,29 @@ function validateModelRouting(
   const baseProvider = allModels.find((entry) => `${entry.provider}/${entry.id}` === baseModelKey)?.provider;
   for (const key of Object.keys(raw)) {
     if (key !== "cheapModel" && key !== "strongModel") {
-      fail(`config inválida: "${field}.${key}" desconhecido`);
+      fail(`invalid config: unknown "${field}.${key}"`);
     }
   }
   const pick = (key: "cheapModel" | "strongModel"): string | undefined => {
     if (raw[key] === undefined) return undefined;
     const id = expectString(raw[key], `${field}.${key}`);
     if (checkReferences && !knownModels.has(id)) {
-      fail(`config inválida: "${field}.${key}" referencia modelo "${id}" não declarado em "models"`);
+      fail(`invalid config: "${field}.${key}" references the model "${id}", not declared in "models"`);
     }
     const model = allModels.find((entry) => `${entry.provider}/${entry.id}` === id);
     if (checkReferences && model !== undefined && model.status !== "active") {
-      fail(`config inválida: "${field}.${key}" referencia modelo "${id}" que não está active (status: "${model.status}")`);
+      fail(`invalid config: "${field}.${key}" references the model "${id}" that is not active (status: "${model.status}")`);
     }
     // I-08/A4: trocar de provider na rota mudaria a conta sem aprovação.
     if (model !== undefined && baseProvider !== undefined && model.provider !== baseProvider) {
-      fail(`config inválida: "${field}.${key}" deve usar o provider "${baseProvider}" do agente; troca de conta exige aprovação`);
+      fail(`invalid config: "${field}.${key}" must use the agent's provider "${baseProvider}"; switching account requires approval`);
     }
     return id;
   };
   const cheapModel = pick("cheapModel");
   const strongModel = pick("strongModel");
   if (cheapModel === undefined && strongModel === undefined) {
-    fail(`config inválida: "${field}" deve declarar cheapModel e/ou strongModel`);
+    fail(`invalid config: "${field}" must declare cheapModel and/or strongModel`);
   }
   return {
     ...(cheapModel === undefined ? {} : { cheapModel }),
@@ -1254,7 +1254,7 @@ function validateNamedAgent(
     tools = expectStringArray(raw.tools, `${field}.tools`);
     for (const tool of tools) {
       if (!knownTools.has(tool)) {
-        fail(`config inválida: agent "${name}" tool "${tool}" desconhecida (disponíveis: ${[...knownTools].join(", ")})`);
+        fail(`invalid config: unknown tool "${tool}" of agent "${name}" (available: ${[...knownTools].join(", ")})`);
       }
     }
   }
@@ -1262,7 +1262,7 @@ function validateNamedAgent(
   // F-27 (ADR-0007): profile substitui model; os dois juntos são ambíguos.
   if (raw.profile !== undefined) {
     if (raw.modelRouting !== undefined) {
-      fail(`config inválida: "${field}" não pode combinar profile com modelRouting`);
+      fail(`invalid config: "${field}" cannot combine profile with modelRouting`);
     }
     const { profile, model } = resolveProfileField(field, raw, modelPool, checkReferences);
     return {
@@ -1275,12 +1275,12 @@ function validateNamedAgent(
 
   const model = raw.model === undefined ? baseAgent.model : expectString(raw.model, `${field}.model`);
   if (checkReferences && !knownModels.has(model)) {
-    fail(`config inválida: agent "${name}" referencia modelo "${model}" não declarado em "models"`);
+    fail(`invalid config: agent "${name}" references the model "${model}", not declared in "models"`);
   }
   // Verificar se o modelo está active
   const modelEntry = allModels.find((m) => `${m.provider}/${m.id}` === model);
   if (checkReferences && modelEntry && modelEntry.status !== "active") {
-    fail(`config inválida: agent "${name}" referencia modelo "${model}" que não está active (status: "${modelEntry.status}")`);
+    fail(`invalid config: agent "${name}" references the model "${model}" that is not active (status: "${modelEntry.status}")`);
   }
   const modelRouting = raw.modelRouting === undefined
     ? undefined
@@ -1313,7 +1313,7 @@ function validateQuota(value: unknown): Record<string, QuotaLimitConfig> {
 
   for (const [domain, limitRaw] of Object.entries(raw)) {
     if (domain.trim().length === 0) {
-      fail('config inválida: "quota" contém um domínio vazio');
+      fail('invalid config: "quota" contains an empty domain');
     }
     const field = `quota.${domain}`;
     const limit = expectObject(limitRaw, field);
@@ -1327,7 +1327,7 @@ function validateQuota(value: unknown): Record<string, QuotaLimitConfig> {
         : expectNonNegativeNumber(limit.monthlyCostUsd, `${field}.monthlyCostUsd`);
 
     if (dailyTokens === undefined && monthlyCostUsd === undefined) {
-      fail(`config inválida: "${field}" precisa de dailyTokens ou monthlyCostUsd`);
+      fail(`invalid config: "${field}" needs dailyTokens or monthlyCostUsd`);
     }
     result[domain] = {
       ...(dailyTokens === undefined ? {} : { dailyTokens }),
@@ -1343,7 +1343,7 @@ const TEAM_KEYS: readonly string[] = ["projectBudgetUsd", "sessionBudgetUsd", "w
 function validateTeam(value: unknown): TeamSectionConfig {
   const raw = expectObject(value, "team");
   for (const key of Object.keys(raw)) {
-    if (!TEAM_KEYS.includes(key)) fail(`config inválida: "team.${key}" desconhecido`);
+    if (!TEAM_KEYS.includes(key)) fail(`invalid config: unknown "team.${key}"`);
   }
   const result: TeamSectionConfig = Object.create(null);
 
@@ -1359,7 +1359,7 @@ function validateTeam(value: unknown): TeamSectionConfig {
   if (raw.auditWebhook !== undefined) {
     const webhook = expectString(raw.auditWebhook, "team.auditWebhook");
     const issue = outboundUrlProblem(webhook);
-    if (issue !== undefined) fail(`config inválida: "team.auditWebhook" ${issue}`);
+    if (issue !== undefined) fail(`invalid config: "team.auditWebhook" ${issue}`);
     result.auditWebhook = webhook;
   }
   if (raw.agentQuotas !== undefined) {
@@ -1377,7 +1377,7 @@ function validateTeam(value: unknown): TeamSectionConfig {
           ? undefined
           : expectNonNegativeNumber(quota.monthlyCostUsd, `${field}.monthlyCostUsd`);
       if (dailyTokens === undefined && monthlyCostUsd === undefined) {
-        fail(`config inválida: "${field}" precisa de dailyTokens ou monthlyCostUsd`);
+        fail(`invalid config: "${field}" needs dailyTokens or monthlyCostUsd`);
       }
       agentQuotas[agent] = {
         ...(dailyTokens === undefined ? {} : { dailyTokens }),
@@ -1396,23 +1396,23 @@ function validateBudget(value: unknown): BudgetConfig {
   const raw = expectObject(value, "budget");
   const scope = raw.scope;
   if (!BUDGET_SCOPES.includes(scope as BudgetScope)) {
-    fail('config inválida: "budget.scope" deve ser day, month, project ou use-as-you-go');
+    fail('invalid config: "budget.scope" must be day, month, project or use-as-you-go');
   }
   if (!Object.hasOwn(raw, "limitUsd")) {
-    fail('config inválida: "budget.limitUsd" é obrigatório (use null para use-as-you-go)');
+    fail('invalid config: "budget.limitUsd" is required (use null for use-as-you-go)');
   }
   let limitUsd: number | null;
   if (scope === "use-as-you-go") {
-    if (raw.limitUsd !== null) fail('config inválida: "budget.limitUsd" deve ser null em scope "use-as-you-go"');
+    if (raw.limitUsd !== null) fail('invalid config: "budget.limitUsd" must be null in scope "use-as-you-go"');
     limitUsd = null;
   } else {
-    if (raw.limitUsd === null) fail(`config inválida: "budget.limitUsd" não pode ser null em scope "${scope}"`);
+    if (raw.limitUsd === null) fail(`invalid config: "budget.limitUsd" cannot be null in scope "${scope}"`);
     limitUsd = expectNonNegativeNumber(raw.limitUsd, "budget.limitUsd");
   }
   const warnAt = raw.warnAt === undefined ? 0.8 : expectNonNegativeNumber(raw.warnAt, "budget.warnAt");
-  if (warnAt <= 0 || warnAt >= 1) fail('config inválida: "budget.warnAt" deve estar entre 0 e 1 (exclusivo)');
+  if (warnAt <= 0 || warnAt >= 1) fail('invalid config: "budget.warnAt" must be between 0 and 1 (exclusive)');
   const onExceed = raw.onExceed === undefined ? "ask" : raw.onExceed;
-  if (onExceed !== "ask" && onExceed !== "stop") fail('config inválida: "budget.onExceed" deve ser "ask" ou "stop"');
+  if (onExceed !== "ask" && onExceed !== "stop") fail('invalid config: "budget.onExceed" must be "ask" or "stop"');
   const hardCeilingUsd =
     raw.hardCeilingUsd === undefined
       ? undefined
@@ -1431,7 +1431,7 @@ function validateEffort(value: unknown): EffortEscalationConfig {
   const raw = expectObject(value, "effort");
   for (const key of Object.keys(raw)) {
     if (!["auto", "autoJumpMax", "maxCumulativeJump"].includes(key)) {
-      fail(`config inválida: "effort.${key}" desconhecido`);
+      fail(`invalid config: unknown "effort.${key}"`);
     }
   }
   const auto = raw.auto === undefined ? DEFAULT_EFFORT_ESCALATION.auto : expectBoolean(raw.auto, "effort.auto");
@@ -1439,13 +1439,13 @@ function validateEffort(value: unknown): EffortEscalationConfig {
     ? DEFAULT_EFFORT_ESCALATION.autoJumpMax
     : expectPositiveInteger(raw.autoJumpMax, "effort.autoJumpMax");
   if (autoJumpMax > MAX_AUTO_JUMP) {
-    fail(`config inválida: "effort.autoJumpMax" deve ser um inteiro entre 1 e ${MAX_AUTO_JUMP}`);
+    fail(`invalid config: "effort.autoJumpMax" must be an integer between 1 and ${MAX_AUTO_JUMP}`);
   }
   const maxCumulativeJump = raw.maxCumulativeJump === undefined
     ? DEFAULT_EFFORT_ESCALATION.maxCumulativeJump
     : expectNonNegativeInteger(raw.maxCumulativeJump, "effort.maxCumulativeJump");
   if (maxCumulativeJump > MAX_EFFORT_LEVEL) {
-    fail(`config inválida: "effort.maxCumulativeJump" deve ser um inteiro entre 0 e ${MAX_EFFORT_LEVEL}`);
+    fail(`invalid config: "effort.maxCumulativeJump" must be an integer between 0 and ${MAX_EFFORT_LEVEL}`);
   }
   return { auto, autoJumpMax, maxCumulativeJump };
 }
@@ -1459,17 +1459,17 @@ function validateRunTests(value: unknown): RunTestsConfig {
   const raw = expectObject(value, "run.tests");
   for (const key of Object.keys(raw)) {
     if (key !== "command" && key !== "timeoutMs") {
-      fail(`config inválida: "run.tests.${key}" desconhecido (permitidos: "command" e "timeoutMs")`);
+      fail(`invalid config: unknown "run.tests.${key}" (allowed: "command" and "timeoutMs")`);
     }
   }
   const command = expectStringArray(raw.command, "run.tests.command");
   if (command.length === 0) {
-    fail('config inválida: "run.tests.command" precisa do executável (ex.: ["bun", "test"])');
+    fail('invalid config: "run.tests.command" needs the executable (e.g. ["bun", "test"])');
   }
   if (/\s/.test(command[0]!)) {
     fail(
-      'config inválida: "run.tests.command" é um argv, não uma string de shell; ' +
-        'separe executável e argumentos (ex.: ["bun", "test"], nunca ["bun test"])',
+      'invalid config: "run.tests.command" is an argv, not a shell string; ' +
+        'split the executable and the arguments (e.g. ["bun", "test"], never ["bun test"])',
     );
   }
   const timeoutMs = raw.timeoutMs === undefined
@@ -1477,7 +1477,7 @@ function validateRunTests(value: unknown): RunTestsConfig {
     : expectPositiveInteger(raw.timeoutMs, "run.tests.timeoutMs");
   if (timeoutMs > MAX_RUN_TESTS_TIMEOUT_MS) {
     fail(
-      `config inválida: "run.tests.timeoutMs" deve ser no máximo ${MAX_RUN_TESTS_TIMEOUT_MS} (1h); ` +
+      `invalid config: "run.tests.timeoutMs" must be at most ${MAX_RUN_TESTS_TIMEOUT_MS} (1h); ` +
         'acima disso o timer satura e o run falha por timeout em ~1ms',
     );
   }
@@ -1491,7 +1491,7 @@ function validateRunLimit(value: unknown, field: string, choices: readonly numbe
   // The /config menu offers the choices; a hand-written config may use any positive
   // integer (the acceptance of #594 exercises maxTurns: 1), bounded by the physical cap.
   if (value === "unlimited" || (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_RUN_LIMIT)) return value;
-  return fail(`config inválida: "${field}" deve ser um inteiro entre 1 e ${MAX_RUN_LIMIT} / ${choices.join(" / ")} / unlimited`);
+  return fail(`invalid config: "${field}" must be an integer between 1 and ${MAX_RUN_LIMIT} / ${choices.join(" / ")} / unlimited`);
 }
 interface DerivedRunLimits { maxTurns?: RunLimit; maxRoundsPerTurn?: RunLimit; roundAlias?: boolean; legacyGuards: boolean; }
 /** Non-serializable metadata makes validation idempotent without weakening raw input checks. */
@@ -1559,13 +1559,13 @@ function validateRun(value: unknown, legacyRounds: number): RunConfig {
 
   const checkpointAt = raw.checkpointAt === undefined ? 0.8 : expectNonNegativeNumber(raw.checkpointAt, "run.checkpointAt");
   if (checkpointAt <= 0 || checkpointAt >= 1) {
-    fail('config inválida: "run.checkpointAt" deve estar entre 0 e 1 (exclusivo)');
+    fail('invalid config: "run.checkpointAt" must be between 0 and 1 (exclusive)');
   }
   const noProgressSegments =
     raw.noProgressSegments === undefined ? 3 : expectPositiveInteger(raw.noProgressSegments, "run.noProgressSegments");
   const judge = raw.judge === undefined ? "off" : raw.judge;
   if (!isJudgeMode(judge)) {
-    fail('config inválida: "run.judge" deve ser "off", "on" ou "auto"');
+    fail('invalid config: "run.judge" must be "off", "on" or "auto"');
   }
   const tests = raw.tests === undefined ? undefined : validateRunTests(raw.tests);
   return withDerivedRunLimits({ maxTurns, maxRoundsPerTurn, checkpointAt, noProgressSegments, judge, ...(tests === undefined ? {} : { tests }) }, metadata);
@@ -1584,16 +1584,16 @@ function validateAttachments(value: unknown): AttachmentsConfig {
   const raw = value === undefined ? {} : expectObject(value, "attachments");
   for (const key of Object.keys(raw)) {
     if (key !== "image" && key !== "directory" && key !== "artifactTtlDays" && key !== "artifactMaxBytes") {
-      fail(`config inválida: "attachments.${key}" desconhecido`);
+      fail(`invalid config: unknown "attachments.${key}"`);
     }
   }
   const imageRaw = raw.image === undefined ? {} : expectObject(raw.image, "attachments.image");
   for (const key of Object.keys(imageRaw)) {
-    if (key !== "autoResize") fail(`config inválida: "attachments.image.${key}" desconhecido`);
+    if (key !== "autoResize") fail(`invalid config: unknown "attachments.image.${key}"`);
   }
   const directoryRaw = raw.directory === undefined ? {} : expectObject(raw.directory, "attachments.directory");
   for (const key of Object.keys(directoryRaw)) {
-    if (key !== "showHidden") fail(`config inválida: "attachments.directory.${key}" desconhecido`);
+    if (key !== "showHidden") fail(`invalid config: unknown "attachments.directory.${key}"`);
   }
   const autoResize =
     imageRaw.autoResize === undefined
@@ -1602,7 +1602,7 @@ function validateAttachments(value: unknown): AttachmentsConfig {
   // Sem dependência de runtime e sem decodificador de imagem, resize não existe:
   // aceitar `true` em silêncio prometeria um comportamento que não acontece.
   if (autoResize) {
-    fail('config inválida: "attachments.image.autoResize" não é suportado nesta versão (use false); redimensionamento exige implementação própria e ADR');
+    fail('invalid config: "attachments.image.autoResize" is not supported in this version (use false); resizing requires its own implementation and an ADR');
   }
   return {
     image: { autoResize },
@@ -1638,7 +1638,7 @@ function validateHandoff(value: unknown): HandoffConfig {
 function validateSpawn(value: unknown): SpawnConfig {
   const raw = expectObject(value, "spawn");
   for (const key of Object.keys(raw)) {
-    if (key !== "parallel" && key !== "maxActive" && key !== "maxConcurrent") fail(`config inválida: "spawn.${key}" desconhecido`);
+    if (key !== "parallel" && key !== "maxActive" && key !== "maxConcurrent") fail(`invalid config: unknown "spawn.${key}"`);
   }
   const maxConcurrent = raw.maxConcurrent === undefined
     ? undefined
@@ -1658,7 +1658,7 @@ function validatePermissions(value: unknown): PermissionsConfig {
   const raw = value === undefined ? {} : expectObject(value, "permissions");
   const mode = raw.mode ?? DEFAULT_PERMISSION_MODE;
   if (!isPermissionMode(mode)) {
-    fail('config inválida: "permissions.mode" deve ser bypass, allow-edits ou ask');
+    fail('invalid config: "permissions.mode" must be bypass, allow-edits or ask');
   }
   const rawApprovalTimeout = raw.approvalTimeoutMs;
   let approvalTimeoutMs: number | undefined;
@@ -1669,7 +1669,7 @@ function validatePermissions(value: unknown): PermissionsConfig {
       !Number.isInteger(rawApprovalTimeout) ||
       rawApprovalTimeout < 0
     ) {
-      fail('config inválida: "permissions.approvalTimeoutMs" deve ser um inteiro >= 0 em ms (0 desliga)');
+      fail('invalid config: "permissions.approvalTimeoutMs" must be an integer >= 0 in ms (0 disables)');
     }
     approvalTimeoutMs = rawApprovalTimeout;
   }
@@ -1684,12 +1684,12 @@ function validatePermissions(value: unknown): PermissionsConfig {
 function validateSecurity(value: unknown): SecurityConfig {
   const raw = expectObject(value, "security");
   for (const key of Object.keys(raw)) {
-    if (key !== "entropyThreshold") fail(`config inválida: "security.${key}" desconhecido`);
+    if (key !== "entropyThreshold") fail(`invalid config: unknown "security.${key}"`);
   }
   if (raw.entropyThreshold === undefined) return {};
   if (!isValidEntropyThreshold(raw.entropyThreshold)) {
     fail(
-      `config inválida: "security.entropyThreshold" deve ser um número finito em (0, ${MAX_ENTROPY_THRESHOLD}] bits/char`,
+      `invalid config: "security.entropyThreshold" must be a finite number in (0, ${MAX_ENTROPY_THRESHOLD}] bits/char`,
     );
   }
   return { entropyThreshold: raw.entropyThreshold };
@@ -1701,7 +1701,7 @@ export const MCP_TRANSPORTS: readonly MCPServerConfig["transport"][] = ["stdio",
 function stringRecord(raw: Record<string, unknown>, field: string): Record<string, string> {
   const out = Object.create(null) as Record<string, string>;
   for (const [key, val] of Object.entries(raw)) {
-    if (typeof val !== "string") fail(`config inválida: "${field}.${key}" deve ser string`);
+    if (typeof val !== "string") fail(`invalid config: "${field}.${key}" must be a string`);
     out[key] = val;
   }
   return out;
@@ -1712,16 +1712,16 @@ function mcpHeaders(raw: Record<string, unknown>, field: string): Record<string,
   const headers = stringRecord(raw, field);
   for (const [name, value] of Object.entries(headers)) {
     if (!isValidHeaderName(name)) {
-      fail(`config inválida: "${field}.${name}" não é um nome de header válido`);
+      fail(`invalid config: "${field}.${name}" is not a valid header name`);
     }
     if (value.startsWith("env:")) {
       if (headerEnvName(value) === undefined) {
-        fail(`config inválida: "${field}.${name}" deve usar "env:NOME_DA_VARIAVEL"`);
+        fail(`invalid config: "${field}.${name}" must use "env:VAR_NAME"`);
       }
       continue;
     }
     if (isAuthHeader(name) || looksLikeSecret(value)) {
-      fail(`config inválida: "${field}.${name}" parece conter credencial; use "env:NOME_DA_VARIAVEL"`);
+      fail(`invalid config: "${field}.${name}" looks like it contains a credential; use "env:VAR_NAME"`);
     }
   }
   return headers;
@@ -1734,31 +1734,31 @@ function validateMcpServers(value: unknown): Record<string, MCPServerConfig> {
   for (const [name, serverRaw] of Object.entries(raw)) {
     const field = `mcpServers.${name}`;
     if (name.includes("__") || !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name)) {
-      fail(`config inválida: "mcpServers.${name}" deve ser um nome com letras, números, "_" ou "-" (sem "__" nem "/")`);
+      fail(`invalid config: "mcpServers.${name}" must be a name with letters, numbers, "_" or "-" (no "__" and no "/")`);
     }
     const raw2 = expectObject(serverRaw, field);
     const transport = raw2.transport;
     if (typeof transport !== "string" || !MCP_TRANSPORTS.includes(transport as MCPServerConfig["transport"])) {
-      fail(`config inválida: "${field}.transport" deve ser stdio, sse ou http`);
+      fail(`invalid config: "${field}.transport" must be stdio, sse or http`);
     }
     const trans = transport as MCPServerConfig["transport"];
     if (raw2.command !== undefined && typeof raw2.command !== "string") {
-      fail(`config inválida: "${field}.command" deve ser string`);
+      fail(`invalid config: "${field}.command" must be a string`);
     }
     if (trans === "stdio" && (raw2.command === undefined || (raw2.command as string).trim() === "")) {
-      fail(`config inválida: "${field}.command" obrigatório para transport stdio`);
+      fail(`invalid config: "${field}.command" is required for the stdio transport`);
     }
     if (trans !== "stdio" && (raw2.url === undefined || typeof raw2.url !== "string")) {
-      fail(`config inválida: "${field}.url" obrigatório para transport ${trans}`);
+      fail(`invalid config: "${field}.url" is required for the ${trans} transport`);
     }
     if (trans !== "stdio") {
       const urlIssue = outboundUrlProblem(raw2.url as string);
-      if (urlIssue !== undefined) fail(`config inválida: "${field}.url" ${urlIssue}`);
+      if (urlIssue !== undefined) fail(`invalid config: "${field}.url" ${urlIssue}`);
     }
     let args: string[] = [];
     if (raw2.args !== undefined) {
       if (!Array.isArray(raw2.args) || raw2.args.some((arg) => typeof arg !== "string")) {
-        fail(`config inválida: "${field}.args" deve ser uma lista de strings`);
+        fail(`invalid config: "${field}.args" must be a list of strings`);
       }
       args = raw2.args as string[];
     }
@@ -1767,7 +1767,7 @@ function validateMcpServers(value: unknown): Record<string, MCPServerConfig> {
     // em forma de segredo é recusado nomeando só o campo, nunca o valor.
     const secretField = mcpSecretProblem({ [name]: { args, ...(env === undefined ? {} : { env }) } });
     if (secretField !== undefined) {
-      fail(`config inválida: "${secretField}" parece conter credencial; remova o valor da config (em headers use "env:NOME")`);
+      fail(`invalid config: "${secretField}" looks like it contains a credential; remove the value from the config (in headers use "env:NAME")`);
     }
     const headers = raw2.headers === undefined ? undefined : mcpHeaders(expectObject(raw2.headers, `${field}.headers`), `${field}.headers`);
     const timeoutMs = raw2.timeoutMs === undefined ? 30_000 : expectPositiveInteger(raw2.timeoutMs, `${field}.timeoutMs`);
@@ -1799,7 +1799,7 @@ function validateTelemetry(value: unknown): TelemetryConfig {
       ? "https://telemetry.astro.local/v1/runs"
       : expectString(raw.endpoint, "telemetry.endpoint");
   const endpointIssue = outboundUrlProblem(endpoint);
-  if (endpointIssue !== undefined) fail(`config inválida: "telemetry.endpoint" ${endpointIssue}`);
+  if (endpointIssue !== undefined) fail(`invalid config: "telemetry.endpoint" ${endpointIssue}`);
   let sampleRate = raw.sampleRate === undefined ? 1 : expectNonNegativeNumber(raw.sampleRate, "telemetry.sampleRate");
   if (sampleRate > 1) sampleRate = 1;
   return { enabled, endpoint, sampleRate };
@@ -1831,32 +1831,32 @@ function validateShell(value: unknown, legacySandbox?: boolean | "auto" | "docke
   const effects: readonly unknown[] = ["allow", "ask", "deny"];
   for (const key of Object.keys(raw)) {
     if (key !== "default" && key !== "mode" && key !== "rules" && key !== "approvals" && key !== "externalDirectory") {
-      fail(`config inválida: "shell.${key}" desconhecido`);
+      fail(`invalid config: unknown "shell.${key}"`);
     }
   }
   if (raw.default !== undefined) {
     const shell = expectString(raw.default, "shell.default");
     if (!isHostShell(shell)) {
-      fail(`config inválida: "shell.default" deve ser ${HOST_SHELLS.join(", ")} (recebido: "${shell}")`);
+      fail(`invalid config: "shell.default" must be ${HOST_SHELLS.join(", ")} (received: "${shell}")`);
     }
     result.default = shell;
   }
   // Only `false` has an exact schema-2 equivalent before the #599 runtime migration.
   const mode = raw.mode ?? (legacySandbox === false ? "off" : undefined);
-  if (mode !== undefined && mode !== "host" && mode !== "off") fail('config inválida: "shell.mode" deve ser "host" ou "off"');
+  if (mode !== undefined && mode !== "host" && mode !== "off") fail('invalid config: "shell.mode" must be "host" or "off"');
   if (mode !== undefined) result.mode = mode;
   const rules = (value: unknown, label: string): ShellRule[] => {
-    if (!Array.isArray(value)) fail(`config inválida: "${label}" deve ser uma lista`);
+    if (!Array.isArray(value)) fail(`invalid config: "${label}" must be a list`);
     return (value as unknown[]).map((item: unknown, index: number): ShellRule => {
       const entry = `${label}[${index}]`;
-      if (!isPlainObject(item)) fail(`config inválida: "${entry}" deve ser um objeto`);
+      if (!isPlainObject(item)) fail(`invalid config: "${entry}" must be an object`);
       if (Object.keys(item).some((key) => key !== "match" && key !== "effect")) {
-        fail(`config inválida: "${entry}" tem chave desconhecida`);
+        fail(`invalid config: "${entry}" has an unknown key`);
       }
       if (typeof item.match !== "string" || item.match.trim().length === 0) {
-        fail(`config inválida: "${entry}.match" deve ser uma string não vazia`);
+        fail(`invalid config: "${entry}.match" must be a non-empty string`);
       }
-      if (!effects.includes(item.effect)) fail(`config inválida: "${entry}.effect" deve ser "allow", "ask" ou "deny"`);
+      if (!effects.includes(item.effect)) fail(`invalid config: "${entry}.effect" must be "allow", "ask" or "deny"`);
       return { match: item.match, effect: item.effect as ShellRuleEffect };
     });
   };
@@ -1864,7 +1864,7 @@ function validateShell(value: unknown, legacySandbox?: boolean | "auto" | "docke
   if (raw.approvals !== undefined) result.approvals = rules(raw.approvals, "shell.approvals");
   if (raw.externalDirectory !== undefined) {
     if (!effects.includes(raw.externalDirectory)) {
-      fail('config inválida: "shell.externalDirectory" deve ser "allow", "ask" ou "deny"');
+      fail('invalid config: "shell.externalDirectory" must be "allow", "ask" or "deny"');
     }
     result.externalDirectory = raw.externalDirectory as ShellExternalDirectory;
   }
@@ -1877,11 +1877,11 @@ function validateShell(value: unknown, legacySandbox?: boolean | "auto" | "docke
  */
 function validateOutputLimit(value: unknown): OutputLimitConfig {
   if (value === undefined) return { ...DEFAULT_OUTPUT_LIMIT };
-  if (!isPlainObject(value)) fail('config inválida: "outputLimit" deve ser um objeto');
+  if (!isPlainObject(value)) fail('invalid config: "outputLimit" must be an object');
   const raw = value as Record<string, unknown>;
   for (const key of Object.keys(raw)) {
     if (key !== "maxTokens" && key !== "shareOfWindow") {
-      fail(`config inválida: "outputLimit.${key}" desconhecido`);
+      fail(`invalid config: unknown "outputLimit.${key}"`);
     }
   }
   const maxTokens = raw.maxTokens === undefined
@@ -1891,7 +1891,7 @@ function validateOutputLimit(value: unknown): OutputLimitConfig {
   if (raw.shareOfWindow !== undefined) {
     const share = raw.shareOfWindow;
     if (typeof share !== "number" || !Number.isFinite(share) || share <= 0 || share > 1) {
-      fail('config inválida: "outputLimit.shareOfWindow" deve ser um número em (0, 1]');
+      fail('invalid config: "outputLimit.shareOfWindow" must be a number in (0, 1]');
     }
     shareOfWindow = share;
   }
@@ -1903,11 +1903,11 @@ function validateOutputLimit(value: unknown): OutputLimitConfig {
  */
 function validateCompaction(value: unknown): CompactionConfig {
   if (value === undefined) return { ...DEFAULT_COMPACTION_CONFIG };
-  if (!isPlainObject(value)) fail('config inválida: "compaction" deve ser um objeto');
+  if (!isPlainObject(value)) fail('invalid config: "compaction" must be an object');
   const raw = value as Record<string, unknown>;
   for (const key of Object.keys(raw)) {
     if (key !== "buffer" && key !== "summaryModel" && key !== "summaryProvider" && key !== "maxRetries" && key !== "retryBackoffMs") {
-      fail(`config inválida: "compaction.${key}" desconhecido`);
+      fail(`invalid config: unknown "compaction.${key}"`);
     }
   }
   
@@ -1916,7 +1916,7 @@ function validateCompaction(value: unknown): CompactionConfig {
     if (raw.buffer === null) {
       buffer = null;
     } else if (typeof raw.buffer !== "number" || !Number.isInteger(raw.buffer) || raw.buffer < 0) {
-      fail('config inválida: "compaction.buffer" deve ser inteiro >= 0 ou null');
+      fail('invalid config: "compaction.buffer" must be an integer >= 0 or null');
     } else {
       buffer = raw.buffer;
     }
@@ -1925,7 +1925,7 @@ function validateCompaction(value: unknown): CompactionConfig {
   let summaryModel: string | undefined;
   if (raw.summaryModel !== undefined) {
     if (typeof raw.summaryModel !== "string" || raw.summaryModel.trim() === "") {
-      fail('config inválida: "compaction.summaryModel" deve ser string não vazia (ex.: "openai/gpt-4o-mini")');
+      fail('invalid config: "compaction.summaryModel" must be a non-empty string (e.g. "openai/gpt-4o-mini")');
     }
     summaryModel = raw.summaryModel.trim();
   }
@@ -1933,7 +1933,7 @@ function validateCompaction(value: unknown): CompactionConfig {
   let summaryProvider: string | undefined;
   if (raw.summaryProvider !== undefined) {
     if (typeof raw.summaryProvider !== "string" || raw.summaryProvider.trim() === "") {
-      fail('config inválida: "compaction.summaryProvider" deve ser string não vazia');
+      fail('invalid config: "compaction.summaryProvider" must be a non-empty string');
     }
     summaryProvider = raw.summaryProvider.trim();
   }
@@ -1942,7 +1942,7 @@ function validateCompaction(value: unknown): CompactionConfig {
   if (raw.maxRetries !== undefined) {
     const retries = raw.maxRetries;
     if (typeof retries !== "number" || !Number.isInteger(retries) || retries < 0 || retries > 10) {
-      fail('config inválida: "compaction.maxRetries" deve ser inteiro entre 0 e 10');
+      fail('invalid config: "compaction.maxRetries" must be an integer between 0 and 10');
     }
     maxRetries = retries;
   }
@@ -1951,7 +1951,7 @@ function validateCompaction(value: unknown): CompactionConfig {
   if (raw.retryBackoffMs !== undefined) {
     const backoff = raw.retryBackoffMs;
     if (typeof backoff !== "number" || !Number.isInteger(backoff) || backoff < 0 || backoff > 60000) {
-      fail('config inválida: "compaction.retryBackoffMs" deve ser inteiro entre 0 e 60000');
+      fail('invalid config: "compaction.retryBackoffMs" must be an integer between 0 and 60000');
     }
     retryBackoffMs = backoff;
   }
@@ -1964,16 +1964,16 @@ function validateCompaction(value: unknown): CompactionConfig {
  * do loader (DEFAULT_MEMORY_MAX_CHARS), então a config não congela o número.
  */
 function validateMemory(value: unknown): MemoryConfig {
-  if (!isPlainObject(value)) fail('config inválida: "memory" deve ser um objeto');
+  if (!isPlainObject(value)) fail('invalid config: "memory" must be an object');
   const raw = value as Record<string, unknown>;
   for (const key of Object.keys(raw)) {
-    if (key !== "maxChars") fail(`config inválida: "memory.${key}" desconhecido`);
+    if (key !== "maxChars") fail(`invalid config: unknown "memory.${key}"`);
   }
   const maxChars = raw.maxChars === undefined
     ? DEFAULT_MEMORY_MAX_CHARS
     : expectPositiveInteger(raw.maxChars, "memory.maxChars");
   if (maxChars < MIN_MEMORY_MAX_CHARS) {
-    fail(`config inválida: "memory.maxChars" deve ser >= ${MIN_MEMORY_MAX_CHARS} (recebido: ${maxChars})`);
+    fail(`invalid config: "memory.maxChars" must be >= ${MIN_MEMORY_MAX_CHARS} (received: ${maxChars})`);
   }
   return { maxChars };
 }
@@ -1981,7 +1981,7 @@ const WEB_SEARCH_PROVIDERS: readonly WebSearchProvider[] = ["exa", "brave", "goo
 
 function expectWebSearchProvider(value: unknown, field: string): WebSearchProvider {
   if (typeof value !== "string" || !WEB_SEARCH_PROVIDERS.includes(value as WebSearchProvider)) {
-    fail(`config inválida: "${field}" deve ser exa, brave, google ou custom`);
+    fail(`invalid config: "${field}" must be exa, brave, google or custom`);
   }
   return value as WebSearchProvider;
 }
@@ -1990,7 +1990,7 @@ function expectWebSearchProvider(value: unknown, field: string): WebSearchProvid
 function expectWebSearchKeyEnv(value: unknown, field: string): string {
   const name = expectString(value, field);
   if (!isEnvName(name) || looksLikeSecret(name)) {
-    fail(`config inválida: "${field}" deve ser o NOME de uma variável de ambiente; nunca o valor da chave (I-03)`);
+    fail(`invalid config: "${field}" must be the NAME of an environment variable; never the key value (I-03)`);
   }
   return name;
 }
@@ -2004,17 +2004,17 @@ function validateWebSearchBackend(value: unknown, field: string): WebSearchBacke
   const raw = expectObject(value, field);
   const known = new Set(["provider", "apiKeyEnv", "baseUrl"]);
   for (const key of Object.keys(raw)) {
-    if (!known.has(key)) fail(`config inválida: "${field}.${key}" desconhecido`);
+    if (!known.has(key)) fail(`invalid config: unknown "${field}.${key}"`);
   }
   const provider = expectWebSearchProvider(raw.provider, `${field}.provider`);
   const apiKeyEnv = raw.apiKeyEnv === undefined ? undefined : expectWebSearchKeyEnv(raw.apiKeyEnv, `${field}.apiKeyEnv`);
   const baseUrl = raw.baseUrl === undefined ? undefined : expectString(raw.baseUrl, `${field}.baseUrl`);
   if (baseUrl !== undefined) {
     const problem = urlProblem(baseUrl);
-    if (problem !== undefined) fail(`config inválida: "${field}.baseUrl" ${problem}`);
+    if (problem !== undefined) fail(`invalid config: "${field}.baseUrl" ${problem}`);
   }
   if (provider === "custom" && baseUrl === undefined) {
-    fail(`config inválida: "${field}.baseUrl" é obrigatório para o provider "custom" na cadeia`);
+    fail(`invalid config: "${field}.baseUrl" is required for the "custom" provider in the chain`);
   }
   return {
     provider,
@@ -2033,36 +2033,36 @@ function validateWebSearch(value: unknown): WebSearchConfig {
   const raw = expectObject(value, "webSearch");
   const known = new Set(["provider", "apiKeyEnv", "baseUrl", "defaultMaxResults", "fallback"]);
   for (const key of Object.keys(raw)) {
-    if (!known.has(key)) fail(`config inválida: "webSearch.${key}" desconhecido`);
+    if (!known.has(key)) fail(`invalid config: unknown "webSearch.${key}"`);
   }
   const provider = expectWebSearchProvider(raw.provider, "webSearch.provider");
   const apiKeyEnv = expectWebSearchKeyEnv(raw.apiKeyEnv, "webSearch.apiKeyEnv");
   const baseUrl = raw.baseUrl === undefined ? undefined : expectString(raw.baseUrl, "webSearch.baseUrl");
   if (baseUrl !== undefined) {
     const problem = urlProblem(baseUrl);
-    if (problem !== undefined) fail(`config inválida: "webSearch.baseUrl" ${problem}`);
+    if (problem !== undefined) fail(`invalid config: "webSearch.baseUrl" ${problem}`);
   }
   if (provider === "custom" && baseUrl === undefined) {
-    fail('config inválida: "webSearch.baseUrl" é obrigatório para o provider "custom"');
+    fail('invalid config: "webSearch.baseUrl" is required for the "custom" provider');
   }
   let defaultMaxResults: number | undefined;
   if (raw.defaultMaxResults !== undefined) {
     defaultMaxResults = expectPositiveInteger(raw.defaultMaxResults, "webSearch.defaultMaxResults");
     if (defaultMaxResults > 10) {
-      fail('config inválida: "webSearch.defaultMaxResults" deve ser no máximo 10');
+      fail('invalid config: "webSearch.defaultMaxResults" must be at most 10');
     }
   }
   let fallback: WebSearchBackendConfig[] | undefined;
   if (raw.fallback !== undefined) {
     if (!Array.isArray(raw.fallback)) {
-      fail('config inválida: "webSearch.fallback" deve ser uma lista de backends');
+      fail('invalid config: "webSearch.fallback" must be a list of backends');
     }
     fallback = raw.fallback.map((entry: unknown, index: number) =>
       validateWebSearchBackend(entry, `webSearch.fallback[${index}]`));
     const seen = new Set<string>([provider]);
     for (const [index, entry] of fallback.entries()) {
       if (seen.has(entry.provider)) {
-        fail(`config inválida: "webSearch.fallback[${index}].provider" repete o backend "${entry.provider}"; cada backend aparece uma vez na cadeia`);
+        fail(`invalid config: "webSearch.fallback[${index}].provider" repeats the backend "${entry.provider}"; each backend appears once in the chain`);
       }
       seen.add(entry.provider);
     }
@@ -2229,7 +2229,7 @@ interface ParsedConfigVersion {
 const CONFIG_VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)$/;
 
 function configLabel(source: string | undefined): string {
-  return source === undefined ? "config" : `configuração em "${source}"`;
+  return source === undefined ? "config" : `configuration at "${source}"`;
 }
 
 /** Forma de `version` (ADR-0028 passo 1); o valor cru nunca aparece na mensagem (I-03). */
@@ -2242,7 +2242,7 @@ function parseConfigVersion(
   const match = typeof value === "string" ? CONFIG_VERSION_PATTERN.exec(value) : null;
   if (match === null) {
     throw new ConfigError(
-      `${configLabel(source)}: "version" deve ser semver x.y.z (formato esperado: ${CONFIG_SCHEMA_VERSION}) — nada foi alterado`,
+      `${configLabel(source)}: "version" must be semver x.y.z (expected format: ${CONFIG_SCHEMA_VERSION}) — nothing was changed`,
       "config_invalid_schema",
     );
   }
@@ -2310,8 +2310,8 @@ function assertKnownConfigKeys(
   if (first === undefined) return;
   const hint = options.minorAhead ? " e o arquivo declara um minor mais novo que este harness" : "";
   throw new ConfigError(
-    `${configLabel(options.source)}: chave desconhecida "${first}" (major ${CONFIG_SCHEMA_MAJOR} de destino${hint}) — ` +
-      'se a config veio de outra versão, rode "astro config migrate"; nada foi alterado',
+    `${configLabel(options.source)}: unknown key "${first}" (target major ${CONFIG_SCHEMA_MAJOR}${hint}) — ` +
+      'if the config came from another version, run "astro config migrate"; nothing was changed',
     "config_unknown_key",
   );
 }
@@ -2322,7 +2322,7 @@ function validateConfigMetadata(document: Record<string, unknown>, source: strin
     const value = document.$schema;
     if (typeof value !== "string" || !/^[a-z][a-z0-9+.-]*:/i.test(value.trim())) {
       throw new ConfigError(
-        `${configLabel(source)}: "$schema" deve ser uma URI em string — nada foi alterado`,
+        `${configLabel(source)}: "$schema" must be a URI string — nothing was changed`,
         "config_invalid_schema",
       );
     }
@@ -2336,7 +2336,7 @@ function validateConfigMetadata(document: Record<string, unknown>, source: strin
       typeof provenance.plugins !== "boolean"
     ) {
       throw new ConfigError(
-        `${configLabel(source)}: "provenance" deve ser {registry: string, plugins: boolean} — nada foi alterado`,
+        `${configLabel(source)}: "provenance" must be {registry: string, plugins: boolean} — nothing was changed`,
         "config_invalid_schema",
       );
     }
@@ -2516,8 +2516,8 @@ export function runConfigMigrations(
     const step = steps[major];
     if (step === undefined) {
       throw new ConfigError(
-        `${configLabel(source)}: não há migração do major ${major} para ${major + 1} rumo ao major ` +
-          `${CONFIG_SCHEMA_MAJOR} — nada foi alterado`,
+        `${configLabel(source)}: there is no migration from major ${major} to ${major + 1} toward major ` +
+          `${CONFIG_SCHEMA_MAJOR} — nothing was changed`,
         "config_migration_required",
       );
     }
@@ -2525,8 +2525,8 @@ export function runConfigMigrations(
     const problem = migrationSecurityProblem(current, next);
     if (problem !== undefined) {
       throw new ConfigError(
-        `${configLabel(source)}: a migração ${major}->${major + 1} reduziria a chave de segurança "${problem}"; ` +
-          "recusada — nada foi alterado",
+        `${configLabel(source)}: the migration ${major}->${major + 1} would reduce the security key "${problem}"; ` +
+          "refused — nothing was changed",
         "config_migration_required",
       );
     }
@@ -2570,8 +2570,8 @@ export function inspectConfigDocument(
   const declared = parseConfigVersion(raw, source);
   if (declared !== undefined && declared.major > CONFIG_SCHEMA_MAJOR) {
     throw new ConfigError(
-      `${configLabel(source)} declara schema ${declared.text}, mas este harness suporta até ` +
-        `${CONFIG_SCHEMA_VERSION} (major ${CONFIG_SCHEMA_MAJOR}) — atualize o harness; nada foi alterado`,
+      `${configLabel(source)} declares schema ${declared.text}, but this harness supports up to ` +
+        `${CONFIG_SCHEMA_VERSION} (major ${CONFIG_SCHEMA_MAJOR}) — upgrade the harness; nothing was changed`,
       "config_ahead_of_harness",
     );
   }
@@ -2643,7 +2643,7 @@ export function validateConfig(raw: unknown, options: { source?: string; aliases
   }
 
   if (!Array.isArray(root.models)) {
-    fail('config inválida: "models" deve ser uma lista de modelos');
+    fail('invalid config: "models" must be a list of models');
   }
   const models = root.models.map((modelRaw: unknown, index: number) => validateModel(modelRaw, index));
 
@@ -2651,13 +2651,13 @@ export function validateConfig(raw: unknown, options: { source?: string; aliases
   for (const model of models) {
     if (checkReferences && !Object.hasOwn(providers, model.provider)) {
       fail(
-        `config inválida: modelo "${model.provider}/${model.id}" aponta para o provider ` +
-          `"${model.provider}", que não está declarado em "providers"`,
+        `invalid config: model "${model.provider}/${model.id}" points to the provider ` +
+          `"${model.provider}", which is not declared in "providers"`,
       );
     }
     const key = `${model.provider}/${model.id}`;
     if (seenModels.has(key)) {
-      fail(`config inválida: modelo duplicado "${key}" em "models"`);
+      fail(`invalid config: duplicate model "${key}" in "models"`);
     }
     seenModels.add(key);
   }
@@ -2666,7 +2666,7 @@ export function validateConfig(raw: unknown, options: { source?: string; aliases
   for (const [name, provider] of Object.entries(providers)) {
     for (const target of provider.fallback ?? []) {
       if (checkReferences && !Object.hasOwn(providers, target)) {
-        fail(`config inválida: "providers.${name}.fallback" aponta para o provider "${target}", que não está declarado`);
+        fail(`invalid config: "providers.${name}.fallback" points to the provider "${target}", which is not declared`);
       }
     }
   }
@@ -2678,7 +2678,7 @@ export function validateConfig(raw: unknown, options: { source?: string; aliases
     const table: Record<string, PriceConfig> = Object.create(null);
     for (const [key, priceRaw] of Object.entries(pricingRaw)) {
       if (checkReferences && !seenModels.has(key)) {
-        fail(`config inválida: "pricing.${key}" não corresponde a um modelo declarado em "models"`);
+        fail(`invalid config: "pricing.${key}" does not match a model declared in "models"`);
       }
       table[key] = validatePrice(priceRaw, `pricing.${key}`);
     }
@@ -2692,8 +2692,8 @@ export function validateConfig(raw: unknown, options: { source?: string; aliases
   const agent = validateAgent(root.agent, modelPool, checkReferences);
   if (checkReferences && !seenModels.has(agent.model)) {
     fail(
-      `config inválida: "agent.model" referencia o modelo "${agent.model}", ` +
-        `que não está declarado em "models"`,
+      `invalid config: "agent.model" references the model "${agent.model}", ` +
+        `which is not declared in "models"`,
     );
   }
 
@@ -2786,7 +2786,7 @@ export function loadConfigRaw(path: string): Record<string, unknown> {
     text = readFileSync(path, "utf8");
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    throw new ConfigError(`não foi possível ler a configuração em "${path}": ${detail}`);
+    throw new ConfigError(`could not read the configuration at "${path}": ${detail}`);
   }
 
   let raw: unknown;
@@ -2794,10 +2794,10 @@ export function loadConfigRaw(path: string): Record<string, unknown> {
     raw = JSON.parse(text);
   } catch {
     // I-03: o detalhe do parser de JSON pode citar o conteúdo do arquivo — não ecoar.
-    throw new ConfigError(`configuração em "${path}" não é JSON válido`);
+    throw new ConfigError(`the configuration at "${path}" is not valid JSON`);
   }
 
-  if (!isPlainObject(raw)) fail('config inválida: "config" deve ser um objeto');
+  if (!isPlainObject(raw)) fail('invalid config: "config" must be an object');
   return raw;
 }
 
@@ -2821,18 +2821,18 @@ function readConfigFailure(path: string, error: unknown): ConfigError {
   const code = fsCode(error);
   if (code === "ENOENT") {
     return new ConfigError(
-      `configuração não encontrada: "${path}" — crie o arquivo explicitamente ou passe --config com outro caminho`,
+      `configuration not found: "${path}" — create the file explicitly or pass --config with another path`,
       "config_not_found",
     );
   }
   if (code === "EACCES" || code === "EPERM") {
     return new ConfigError(
-      `sem permissão para ler "${path}" (${code}) — corrija as permissões do arquivo ou escolha outro caminho`,
+      `no permission to read "${path}" (${code}) — fix the file permissions or choose another path`,
       "config_read_denied",
     );
   }
   return new ConfigError(
-    `não foi possível ler "${path}"${code === undefined ? "" : ` (${code})`} — verifique o caminho; nada foi gravado`,
+    `could not read "${path}"${code === undefined ? "" : ` (${code})`} — check the path; nothing was written`,
     "config_read_failed",
   );
 }
@@ -2873,7 +2873,7 @@ function jsonErrorPosition(text: string, error: unknown): { line: number; column
 function invalidJsonMessage(path: string, text: string, error: unknown): string {
   const at = jsonErrorPosition(text, error);
   const where = at === undefined ? "" : ` na linha ${at.line}, coluna ${at.column}`;
-  return `JSON inválido em "${path}"${where} — corrija a sintaxe; o arquivo não foi alterado`;
+  return `invalid JSON in "${path}"${where} — fix the syntax; the file was not changed`;
 }
 
 /** Falha de escrita classificada por `code` (#470); o original fica intacto. */
@@ -2881,12 +2881,12 @@ function writeConfigFailure(path: string, error: unknown): ConfigError {
   const code = fsCode(error);
   if (code === "EACCES" || code === "EPERM") {
     return new ConfigError(
-      `sem permissão para gravar "${path}" (${code}) — corrija as permissões ou escolha outro caminho; o arquivo original não foi alterado`,
+      `no permission to write "${path}" (${code}) — fix the permissions or choose another path; the original file was not changed`,
       "config_write_denied",
     );
   }
   return new ConfigError(
-    `não foi possível gravar "${path}"${code === undefined ? "" : ` (${code})`} — verifique permissões e espaço em disco; o arquivo original não foi alterado`,
+    `could not write "${path}"${code === undefined ? "" : ` (${code})`} — check permissions and disk space; the original file was not changed`,
     "config_write_failed",
   );
 }
@@ -2901,13 +2901,13 @@ export function writeConfigFileAtomic(path: string, contents: string): void {
   try {
     if (lstatSync(path).isSymbolicLink()) {
       throw new ConfigError(
-        `não foi possível gravar "${path}": o destino é um symlink — use um arquivo regular; nada foi gravado`,
+        `could not write "${path}": the destination is a symlink — use a regular file; nothing was written`,
         "config_write_denied",
       );
     }
     if (existsSync(path) && !statSync(path).isFile()) {
       throw new ConfigError(
-        `não foi possível gravar "${path}": o destino não é um arquivo regular; nada foi gravado`,
+        `could not write "${path}": the destination is not a regular file; nothing was written`,
         "config_write_denied",
       );
     }
@@ -2933,7 +2933,7 @@ export function writeConfigFileAtomic(path: string, contents: string): void {
         hardenWindowsAclFile(tmp);
       } catch {
         throw new ConfigError(
-          `não foi possível gravar "${path}": a ACL owner-only do arquivo temporário não pôde ser aplicada; nada foi gravado`,
+          `could not write "${path}": the owner-only ACL of the temporary file could not be applied; nothing was written`,
           "config_write_denied",
         );
       }
@@ -2982,7 +2982,7 @@ function updateConfigFile(path: string, mutate: (raw: Record<string, unknown>) =
   }
   if (!isPlainObject(raw)) {
     throw new ConfigError(
-      `config inválida em "${path}": a raiz deve ser um objeto — corrija o arquivo; nada foi gravado`,
+      `invalid config at "${path}": the root must be an object — fix the file; nothing was written`,
       "config_invalid_schema",
     );
   }
@@ -2992,7 +2992,7 @@ function updateConfigFile(path: string, mutate: (raw: Record<string, unknown>) =
   } catch (error) {
     // O detalhe já é a mensagem classificada (campo + valor esperado), sem conteúdo do arquivo.
     const detail = error instanceof Error ? error.message : String(error);
-    throw new ConfigError(`${detail} — corrija o campo indicado em "${path}"; o arquivo não foi alterado`, "config_invalid_schema");
+    throw new ConfigError(`${detail} — fix the indicated field in "${path}"; the file was not changed`, "config_invalid_schema");
   }
   writeConfigFileAtomic(path, `${JSON.stringify(raw, null, 2)}\n`);
 }
@@ -3002,7 +3002,7 @@ function updateConfigFile(path: string, mutate: (raw: Record<string, unknown>) =
  */
 export function updateConfigPermissionsMode(path: string, mode: PermissionMode): void {
   if (!isPermissionMode(mode)) {
-    throw new ConfigError('config inválida: "permissions.mode" deve ser bypass, allow-edits ou ask');
+    throw new ConfigError('invalid config: "permissions.mode" must be bypass, allow-edits or ask');
   }
   updateConfigFile(path, (raw) => {
     raw.permissions = { ...(isPlainObject(raw.permissions) ? raw.permissions : {}), mode };
@@ -3016,16 +3016,16 @@ export function updateConfigPermissionsMode(path: string, mode: PermissionMode):
  */
 export function updateConfigProviderCredentialRef(path: string, provider: string, credentialRef: string): void {
   if (!isVaultCredentialRef(credentialRef)) {
-    throw new ConfigError('credentialRef de vault inválido: use vault:<credentialId>');
+    throw new ConfigError('invalid vault credentialRef: use vault:<credentialId>');
   }
   updateConfigFile(path, (raw) => {
     const providers = raw.providers;
     if (!isPlainObject(providers) || !isPlainObject(providers[provider])) {
-      throw new ConfigError(`config inválida: provider "${provider}" não encontrado`);
+      throw new ConfigError(`invalid config: provider "${provider}" not found`);
     }
     const entry = providers[provider];
     if (entry.kind !== "openai-compat") {
-      throw new ConfigError(`config inválida: provider "${provider}" não é openai-compat`);
+      throw new ConfigError(`invalid config: provider "${provider}" is not openai-compat`);
     }
     entry.credentialRef = credentialRef;
   });
