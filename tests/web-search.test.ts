@@ -236,7 +236,7 @@ describe("web_search canonical dedupe, citations and cache (#604)", () => {
       results: [
         { title: "A", url: "https://Example.test/post/?utm_source=x#top", text: "curto" },
         { title: "A2", url: "https://example.test/post?utm_source=y", text: "a much more complete snippet" },
-        { title: "C", url: "https://other.test/", text: "outro" },
+        { title: "C", url: "https://other.test/", text: "other" },
       ],
     }));
     const { tool, audit, cwd } = setup({ provider: "exa", apiKeyEnv: "WEB_KEY" }, { fetchImpl });
