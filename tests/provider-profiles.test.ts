@@ -192,7 +192,7 @@ test("rejeita valor de header com cara de chave", () => {
   expect(() => validateProfileStore(storeWith({
     ...baseProfile,
     headers: { "X-Custom": "sk-live-do-not-store" },
-  }))).toThrow(/credencial/);
+  }))).toThrow(/looks like it contains a credential/);
 });
 
 test("rejeita credencial embutida na baseUrl", () => {
