@@ -158,7 +158,7 @@ describe("vault-import recusas (#311 B.3)", () => {
     });
     expect(() => importVaultCredential({
       provider: "p", env: s.env, configPath: s.configPath, vault: s.vault, apply: true, platform: "win32",
-    })).toThrow(/já usa o cofre/);
+    })).toThrow(/already uses the vault/);
   });
 
   test("modo plain exige --allow-plain e avisa depois", () => {
@@ -193,7 +193,7 @@ describe("vault-import recusas (#311 B.3)", () => {
         vault: new Vault(join(dir, "vault.json"), fake), apply: true, platform: "win32",
       });
     } catch (error) { message = String(error); }
-    expect(message).toContain("não é um nome de variável de ambiente");
+    expect(message).toContain("is not an environment variable name");
     expect(message).not.toContain(SENTINEL);
   });
 
@@ -209,6 +209,6 @@ describe("vault-import recusas (#311 B.3)", () => {
     expect(() => importVaultCredential({
       provider: "c", env: { ASTRO_HOME: dir }, configPath,
       vault: new Vault(join(dir, "vault.json"), fake), apply: true, platform: "win32",
-    })).toThrow(/não lê o cofre/);
+    })).toThrow(/does not read the vault/);
   });
 });

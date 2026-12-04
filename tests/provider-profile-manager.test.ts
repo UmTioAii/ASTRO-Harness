@@ -50,7 +50,7 @@ test("add rejeita nome duplicado", () => {
   const { m } = manager();
   m.add(draft());
   expect(() => m.add(draft({ baseUrl: "https://other.example/v1" })))
-    .toThrow(/já existe um provider com esse nome/);
+    .toThrow(/a provider with this name already exists/);
 });
 
 test("add rejeita nome de provider do projeto", () => {
