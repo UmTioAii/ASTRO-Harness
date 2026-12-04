@@ -73,7 +73,7 @@ describe("gate de troca no handoff multi-agent (F-19, #161)", () => {
     const { cwd, configPath, seen, env, stop, audit, ledger } = setup();
     try {
       await expect(runTask({ configPath, task: "x", cwd, env }))
-        .rejects.toThrow(/troca não aprovada \(pending\)/);
+        .rejects.toThrow(/not approved \(pending\)/);
       expect(seen).toEqual([{ provider: "a", model: "m1" }]); // coder (b/m2) não foi chamado
       const requested = audit().find((e) => e.tipo === "swap.requested");
       expect(requested?.payload).toMatchObject({ reason: "handoff", to: { provider: "b", model: "m2" } });
@@ -107,7 +107,7 @@ describe("gate de troca no handoff multi-agent (F-19, #161)", () => {
     const { cwd, configPath, seen, env, stop, audit } = setup();
     try {
       await expect(runTask({ configPath, task: "x", cwd, env, approveSwap: () => false }))
-        .rejects.toThrow(/troca não aprovada \(denied\)/);
+        .rejects.toThrow(/not approved \(denied\)/);
       expect(seen).toEqual([{ provider: "a", model: "m1" }]);
       const denied = audit().find((e) => e.tipo === "swap.denied");
       expect(denied).toMatchObject({ agent: "planner", payload: { reason: "handoff" } });
@@ -208,7 +208,7 @@ describe("gate de troca no handoff multi-agent (F-19, #161)", () => {
       ledger.recordHandoff("handoff.created", "r1", artifact, { agent: "planner" });
 
       await expect(runTask({ configPath, task: "x", cwd, env, resume: "r1", approveSwap: () => false }))
-        .rejects.toThrow(/troca não aprovada \(denied\)/);
+        .rejects.toThrow(/not approved \(denied\)/);
       expect(seen).toEqual([]); // nem planner nem coder executam antes do gate
       expect(audit().some((e) => e.tipo === "swap.denied")).toBe(true);
     } finally {

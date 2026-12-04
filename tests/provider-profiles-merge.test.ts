@@ -378,7 +378,7 @@ test("--provider desconhecido é erro", () => {
     store: store(),
     providerFlag: "nao-existe",
     env: {},
-  })).toThrow(/is not configured/);
+  })).toThrow(/não está configurado/);
 });
 
 test("modelo disabled não é escolhido", () => {
