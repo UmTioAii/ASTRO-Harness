@@ -1478,7 +1478,7 @@ function validateRunTests(value: unknown): RunTestsConfig {
   if (timeoutMs > MAX_RUN_TESTS_TIMEOUT_MS) {
     fail(
       `invalid config: "run.tests.timeoutMs" must be at most ${MAX_RUN_TESTS_TIMEOUT_MS} (1h); ` +
-        'acima disso o timer satura e o run falha por timeout em ~1ms',
+        'above that the timer saturates and the run fails by timeout in ~1ms',
     );
   }
   return { command, timeoutMs };
@@ -2308,7 +2308,7 @@ function assertKnownConfigKeys(
   if (options.strictSections) collectUnknownKeys(document, CONFIG_SHAPE, "", problems);
   const first = [...problems][0];
   if (first === undefined) return;
-  const hint = options.minorAhead ? " e o arquivo declara um minor mais novo que este harness" : "";
+  const hint = options.minorAhead ? " and the file declares a newer minor than this harness" : "";
   throw new ConfigError(
     `${configLabel(options.source)}: unknown key "${first}" (target major ${CONFIG_SCHEMA_MAJOR}${hint}) — ` +
       'if the config came from another version, run "astro config migrate"; nothing was changed',
