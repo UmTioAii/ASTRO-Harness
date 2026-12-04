@@ -7,12 +7,13 @@ import {
   type QuestionPanelQuestion,
   type QuestionAnswer,
 } from "../src/tui/question-panel";
+import { getThemeColors } from "../src/tui/theme";
 import { waitFor } from "./helpers/wait";
 
 // Built at runtime so the gate never sees a secret literal in the diff.
 const SECRET = ["s", "k", "-"].join("") + "live-question-panel-secret-987654";
 
-const colors = { accent: "blue", success: "green", warning: "yellow", error: "red" } as const;
+const colors = getThemeColors("dark");
 
 function makeQuestion(overrides: Partial<QuestionPanelQuestion> = {}): QuestionPanelQuestion {
   return {
@@ -97,9 +98,9 @@ describe("question panel keys (Q3, #833)", () => {
     const { key, frame } = open(makeQuestion());
     const cursorLine = () => frame().split("\n").find((line) => line.includes("❯")) ?? "";
     expect(cursorLine()).toContain("1 · yes");
-    await key("B"); // down arrow (B = ESC[B)
+    await key("[B"); // down arrow
     expect(cursorLine()).toContain("2 · no");
-    await key("A"); // up arrow (A = ESC[A)
+    await key("[A"); // up arrow
     expect(cursorLine()).toContain("1 · yes");
     await key("3"); // digit jumps straight to option 3
     expect(cursorLine()).toContain("3 · show me both timings first");
@@ -114,7 +115,7 @@ describe("question panel keys (Q3, #833)", () => {
   test("space toggles in multi-select and Enter returns every chosen label", async () => {
     const { key, answers } = open(makeQuestion({ multiple: true }));
     await key(" "); // select option 1
-    await key("B"); // down to option 2
+    await key("[B"); // down to option 2
     await key(" "); // select option 2
     await key("\r");
     expect(answers).toEqual([{ choice: ["yes, use Docker (Recommended)", "no, stay on the host"], text: "" }]);
@@ -131,7 +132,7 @@ describe("question panel keys (Q3, #833)", () => {
 
   test("esc dismisses with a classified question_dismissed result and no answer (I-19)", async () => {
     const { key, answers, dismissals } = open(makeQuestion());
-    await key(""); // escape
+    await key(String.fromCharCode(27)); // escape
     expect(dismissals).toEqual([QUESTION_DISMISSED]);
     expect(answers).toEqual([]);
   });

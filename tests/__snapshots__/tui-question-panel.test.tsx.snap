@@ -1,0 +1,40 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`question panel height and width (Q3, #833) snapshots at 120/80/60 for the initial panel state: panel-120 1`] = `
+"╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Runtime choice                                                                                    │
+│ Use Docker to run the tests?                                                                      │
+│                                                                                                   │
+│ ❯ 1 · yes, use Docker (Recommended)                                                               │
+│     Build takes 4 min on the host; in Docker, 40 s.                                               │
+│   2 · no, stay on the host                                                                        │
+│   3 · show me both timings first                                                                  │
+│   4 · other… (type and Enter)                                                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯"
+`;
+
+exports[`question panel height and width (Q3, #833) snapshots at 120/80/60 for the initial panel state: panel-80 1`] = `
+"╭──────────────────────────────────────────────────────────────────────────────╮
+│ Runtime choice                                                               │
+│ Use Docker to run the tests?                                                 │
+│                                                                              │
+│ ❯ 1 · yes, use Docker (Recommended)                                          │
+│     Build takes 4 min on the host; in Docker, 40 s.                          │
+│   2 · no, stay on the host                                                   │
+│   3 · show me both timings first                                             │
+│   4 · other… (type and Enter)                                                │
+╰──────────────────────────────────────────────────────────────────────────────╯"
+`;
+
+exports[`question panel height and width (Q3, #833) snapshots at 120/80/60 for the initial panel state: panel-60 1`] = `
+"╭──────────────────────────────────────────────────────────╮
+│ Runtime choice                                           │
+│ Use Docker to run the tests?                             │
+│                                                          │
+│ ❯ 1 · yes, use Docker (Recommended)                      │
+│     Build takes 4 min on the host; in Docker, 40 s.      │
+│   2 · no, stay on the host                               │
+│   3 · show me both timings first                         │
+│   4 · other… (type and Enter)                            │
+╰──────────────────────────────────────────────────────────╯"
+`;
