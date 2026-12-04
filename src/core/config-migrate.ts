@@ -83,7 +83,7 @@ export function migrateConfigFile(
       alreadyCurrent: false,
       written: false,
       lines: [
-        `config "${path}": schema ${from} -> ${CONFIG_SCHEMA_VERSION} (dry-run); nada foi gravado`,
+        `config "${path}": schema ${from} -> ${CONFIG_SCHEMA_VERSION} (dry-run); nothing was written`,
         "next step: repeat with --apply to migrate the file",
       ],
     };

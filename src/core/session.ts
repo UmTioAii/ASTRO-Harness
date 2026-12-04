@@ -475,7 +475,7 @@ export async function runSession(
   ) {
     throw new VisionUnsupportedError(
       `model "${opts.model.provider}/${opts.model.id}" does not declare capabilities.vision; ` +
-        "anexos de imagem exigem um modelo com vision",
+        "image attachments require a model with vision",
     );
   }
   /** Journal por sessão (F-03): dedup de calls idênticos no mesmo step. */
@@ -752,7 +752,7 @@ export async function runSession(
               ? (opts.taskHash === undefined ? "[task not recorded]" : `task #${opts.taskHash}`)
               : response.content,
             changedFiles: touchedFiles,
-            nextStep: `continuar a partir do passo ${step + 1}`,
+            nextStep: `continue from step ${step + 1}`,
           }, opts.cwd);
           saveCheckpoint(checkpoint, checkpointPath(opts.cwd, opts.run, opts.agent));
           opts.audit.append({ run: opts.run, agent: opts.agent, tipo: "loop.checkpoint",
@@ -1333,7 +1333,7 @@ export async function runMultiAgentSession(
           ? (opts.taskHash === undefined ? "[task not recorded]" : `task #${opts.taskHash}`)
           : response.content,
         changedFiles: touchedFiles,
-        nextStep: `continuar a partir do passo ${step + 1}`,
+        nextStep: `continue from step ${step + 1}`,
       }, opts.cwd);
       saveCheckpoint(checkpoint, checkpointPath(opts.cwd, opts.run, agent));
       opts.audit.append({ run: opts.run, agent, tipo: "loop.checkpoint",

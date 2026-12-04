@@ -1007,7 +1007,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     resumed = planResume(ledger, run);
     const agentId = resumed.agent.agent_id;
     if (resumed.agent.model === undefined) {
-      throw new ReplayIncompleteError(`agente "${agentId}" sem modelo gravado; replay incompleto`);
+      throw new ReplayIncompleteError(`agent "${agentId}" has no recorded model; replay incomplete`);
     }
     if (resumed.agent.provider !== undefined) {
       const ledgerRef = `${resumed.agent.provider}/${resumed.agent.model}`;
@@ -1027,7 +1027,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
         throw new ReplayIncompleteError(`run "${run}" belongs to agent "${agentId}", but the config has no agents; replay incomplete`);
       }
       if (resumed.agent.model !== model.id) {
-        throw new ReplayIncompleteError(`modelo do agente "${agentId}" mudou (gravado "${resumed.agent.model}", config "${model.id}"); replay incompleto`);
+        throw new ReplayIncompleteError(`the model of agent "${agentId}" changed (recorded "${resumed.agent.model}", config "${model.id}"); replay incomplete`);
       }
       assertResumeIdentity(resumed.agent, identityFor(model), ledger, run, spawnConcurrencyCap(config).cap);
       resumedModel = model;
@@ -1038,7 +1038,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
       }
       const resolved = registry.resolveModel(agent);
       if (resumed.agent.model !== resolved.id) {
-        throw new ReplayIncompleteError(`modelo do agente "${agentId}" mudou (gravado "${resumed.agent.model}", config "${resolved.id}"); replay incompleto`);
+        throw new ReplayIncompleteError(`the model of agent "${agentId}" changed (recorded "${resumed.agent.model}", config "${resolved.id}"); replay incomplete`);
       }
       assertResumeIdentity(resumed.agent, identityFor(resolved), ledger, run, spawnConcurrencyCap(config).cap);
       resumedModel = resolved;

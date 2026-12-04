@@ -167,7 +167,7 @@ describe("execução de resume (F-22, #131)", () => {
       const ledger = seedInterrupted(cwd, "r1", "m2", deadPid());
 
       await expect(runTask({ configPath, task: "continue", cwd, env: testEnv({ TEST_KEY: "x" }), resume: "r1" }))
-        .rejects.toThrow(/modelo do agente "coder" mudou/);
+        .rejects.toThrow(/the model of agent "coder" changed/);
 
       const events = ledger.readAllEntries().filter((e) => e.kind === "agent" && e.run === "r1");
       expect(events.some((e) => (e as { reason?: string }).reason === "crash_recovered")).toBe(false);
@@ -217,7 +217,7 @@ describe("execução de resume (F-22, #131)", () => {
       const ledger = new Ledger(join(cwd, ".astro", "ledger.jsonl"));
       ledger.recordAgentCreated({ run: "r1", agent_id: "coder", session_id: "r1" }); // sem model
       ledger.recordState("r1", "interrupted", { agent: "coder", reason: "cancelled" });
-      await expect(runTask({ configPath, task: "x", cwd, env: testEnv({ TEST_KEY: "x" }), resume: "r1" })).rejects.toThrow(/sem modelo gravado/);
+      await expect(runTask({ configPath, task: "x", cwd, env: testEnv({ TEST_KEY: "x" }), resume: "r1" })).rejects.toThrow(/has no recorded model/);
       expect(seen).toEqual([]);
     } finally {
       server.stop(true);
@@ -241,7 +241,7 @@ describe("execução de resume (F-22, #131)", () => {
     const { cwd, configPath, seen, server } = setup("m2");
     try {
       seedInterrupted(cwd, "r1", "m-old");
-      await expect(runTask({ configPath, task: "x", cwd, env: testEnv({ TEST_KEY: "x" }), resume: "r1" })).rejects.toThrow(/modelo do agente "coder" mudou/);
+      await expect(runTask({ configPath, task: "x", cwd, env: testEnv({ TEST_KEY: "x" }), resume: "r1" })).rejects.toThrow(/the model of agent "coder" changed/);
       expect(seen).toEqual([]);
     } finally {
       server.stop(true);
