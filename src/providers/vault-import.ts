@@ -33,7 +33,7 @@ export interface VaultImportResult {
   warning?: string;
 }
 
-const PLAIN_WARNING = 'aviso: cofre em modo "plain" (sem cifra do SO); o segredo fica em arquivo 0600';
+const PLAIN_WARNING = 'warning: vault in "plain" mode (no OS cipher); the secret stays in a 0600 file';
 
 /** Troca a ref de um perfil global: `config.json` (#491) ou store injetado (testes). */
 function rewriteProfileRef(path: string | undefined, id: string, ref: string, env: NodeJS.ProcessEnv): void {
@@ -87,7 +87,7 @@ export function importVaultCredential(input: VaultImportInput): VaultImportResul
   }
   const secret = input.env[ref];
   if (secret === undefined || secret === "") {
-    throw new ConfigError(`defina ${ref} no ambiente para migrar`);
+    throw new ConfigError(`set ${ref} in the environment to migrate`);
   }
   const { providerSource } = providerIdentityFor(effective, input.provider);
   if (providerSource === "env") {

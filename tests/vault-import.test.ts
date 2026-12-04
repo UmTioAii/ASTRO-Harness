@@ -147,7 +147,7 @@ describe("vault-import recusas (#311 B.3)", () => {
     const s = setup();
     expect(() => importVaultCredential({
       provider: "p", env: { ASTRO_HOME: s.dir }, configPath: s.configPath, vault: s.vault, apply: true,
-    })).toThrow(/defina KEY no ambiente/);
+    })).toThrow(/set KEY in the environment/);
     expect(existsSync(s.vault.path)).toBe(false);
   });
 
@@ -170,7 +170,7 @@ describe("vault-import recusas (#311 B.3)", () => {
       provider: "p", env: s.env, configPath: s.configPath, vault: s.vault, apply: true, platform: "linux", allowPlain: true,
     });
     expect(result.warning).toContain("plain");
-    expect(formatVaultImport(result)).toContain("aviso:");
+    expect(formatVaultImport(result)).toContain("warning:");
   });
 
   test("perfil de ambiente é efêmero e não migra", () => {
@@ -179,7 +179,7 @@ describe("vault-import recusas (#311 B.3)", () => {
     expect(() => importVaultCredential({
       provider: "openai", env, configPath: join(dir, "astro.config.json"),
       vault: new Vault(join(dir, "vault.json"), fake), apply: true,
-    })).toThrow(/efêmero/);
+    })).toThrow(/ephemeral/);
   });
 
   test("ref que não é nome de env não é ecoada (I-03)", () => {
