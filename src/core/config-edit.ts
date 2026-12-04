@@ -63,66 +63,66 @@ export function parseConfigEditValue(key: EditableConfigKey, raw: string): unkno
     const choices = key === "run.maxTurns" ? [250, 500, 1000] : [100, 200, 500];
     const value = Number(text);
     if (!choices.includes(value)) {
-      throw new ConfigError(`valor inválido para "${key}": deve ser ${choices.join(" / ")} / unlimited`);
+      throw new ConfigError(`invalid value for "${key}": must be ${choices.join(" / ")} / unlimited`);
     }
     return value;
   }
   if (key === "preset") {
     if (text === "default" || text === "control") return text;
-    throw new ConfigError(`valor inválido para "preset": deve ser default ou control`);
+    throw new ConfigError(`invalid value for "preset": must be default or control`);
   }
   if (USD_KEYS.has(key)) {
     if (text.toLowerCase() === "null") {
-      if (key !== "budget.limitUsd") throw new ConfigError(`valor inválido para "${key}": null só vale em "budget.limitUsd" (use-as-you-go)`);
+      if (key !== "budget.limitUsd") throw new ConfigError(`invalid value for "${key}": null only applies to "budget.limitUsd" (use-as-you-go)`);
       return null;
     }
     const value = Number(text);
     if (text === "" || !Number.isFinite(value) || value < 0) {
-      throw new ConfigError(`valor inválido para "${key}": deve ser número >= 0`);
+      throw new ConfigError(`invalid value for "${key}": must be a number >= 0`);
     }
     return value;
   }
   if (key === "budget.warnAt") {
     const value = Number(text);
     if (text === "" || !Number.isFinite(value) || value <= 0 || value >= 1) {
-      throw new ConfigError(`valor inválido para "budget.warnAt": deve ser número entre 0 e 1 exclusive (ex.: 0.8)`);
+      throw new ConfigError(`invalid value for "budget.warnAt": must be a number between 0 and 1 exclusive (e.g. 0.8)`);
     }
     return value;
   }
   if (key === "budget.scope") {
     if (!BUDGET_SCOPES.includes(text)) {
-      throw new ConfigError(`valor inválido para "budget.scope": deve ser ${BUDGET_SCOPES.join(", ")}`);
+      throw new ConfigError(`invalid value for "budget.scope": must be ${BUDGET_SCOPES.join(", ")}`);
     }
     return text;
   }
   if (key === "budget.onExceed") {
     if (text !== "ask" && text !== "stop") {
-      throw new ConfigError(`valor inválido para "budget.onExceed": deve ser ask ou stop`);
+      throw new ConfigError(`invalid value for "budget.onExceed": must be ask or stop`);
     }
     return text;
   }
   // permissions.mode
   if (key === "shell.default") {
     if (!isHostShell(text)) {
-      throw new ConfigError(`valor inválido para "shell.default": deve ser ${HOST_SHELLS.join(", ")}`);
+      throw new ConfigError(`invalid value for "shell.default": must be ${HOST_SHELLS.join(", ")}`);
     }
     return text;
   }
   if (key === "tui.verbosity") {
     if (!["minimal", "standard", "full"].includes(text)) {
-      throw new ConfigError(`valor inválido para "tui.verbosity": deve ser minimal, standard ou full`);
+      throw new ConfigError(`invalid value for "tui.verbosity": must be minimal, standard or full`);
     }
     return text;
   }
   if (key === "tui.streamThrottleMs") {
     const value = Number(text);
     if (text === "" || !Number.isInteger(value) || value < 0) {
-      throw new ConfigError(`valor inválido para "tui.streamThrottleMs": deve ser inteiro >= 0`);
+      throw new ConfigError(`invalid value for "tui.streamThrottleMs": must be an integer >= 0`);
     }
     return value;
   }
   if (!isPermissionMode(text)) {
-    throw new ConfigError(`valor inválido para "permissions.mode": deve ser bypass, allow-edits ou ask`);
+    throw new ConfigError(`invalid value for "permissions.mode": must be bypass, allow-edits or ask`);
   }
   return text;
 }
@@ -152,18 +152,18 @@ export function applyConfigEditsToRaw(
 ): void {
   const entries = Object.entries(edits) as [string, string][];
   if (entries.length === 0) {
-    throw new ConfigError(`nenhuma chave para editar — editáveis via /config: ${EDITABLE_CONFIG_KEYS.join(", ")}`);
+    throw new ConfigError(`no key to edit — editable via /config: ${EDITABLE_CONFIG_KEYS.join(", ")}`);
   }
   for (const [key] of entries) {
     if (!isEditableConfigKey(key)) {
-      throw new ConfigError(`chave não editável via /config — editáveis: ${EDITABLE_CONFIG_KEYS.join(", ")}`);
+      throw new ConfigError(`key not editable via /config — editable: ${EDITABLE_CONFIG_KEYS.join(", ")}`);
     }
   }
   if (!inheritedControl && raw.preset !== "control" && edits.preset !== "control") {
     for (const [key] of entries) {
       if (CONTROL_ONLY_KEYS.has(key)) {
         throw new ConfigError(
-          `"${key}" só pode ser alterado com "preset": "control" — no preset Default o /config fica read-only nesse knob`,
+          `"${key}" can only be changed with "preset": "control" — in the Default preset /config is read-only for this knob`,
         );
       }
     }

@@ -259,7 +259,7 @@ export interface SessionOptions {
 }
 
 export const DEFAULT_SYSTEM_PROMPT =
-  "Você é um agente de código; use as tools para inspecionar e alterar arquivos no diretório de trabalho.";
+  "You are a coding agent; use the tools to inspect and change files in the working directory.";
 
 /** Typed round limit: the turn ran out of rounds before a final answer. */
 export class MaxRoundsError extends Error {
@@ -334,14 +334,14 @@ function isHandoffResult(output: string): HandoffResult | null {
   try {
     const p = JSON.parse(output);
     if (p?.handoff === true && typeof p.to === "string" && typeof p.draft === "object" && p.draft !== null) return p as HandoffResult;
-  } catch { /* não é JSON ou não é handoff */ }
+  } catch { /* not JSON or not a handoff */ }
   return null;
 }
 
 function assertKnownTarget(call: { name: string; arguments: string }, knownAgents: readonly string[] | undefined): void {
   if (call.name !== "handoff" || knownAgents === undefined) return;
   const parsed = (() => { try { return JSON.parse(call.arguments) as { to?: unknown }; } catch { return {}; } })();
-  if (typeof parsed.to === "string" && !knownAgents.includes(parsed.to)) throw new HandoffError("handoff_target_not_found", `agent destino "${parsed.to}" não encontrado na configuração`);
+  if (typeof parsed.to === "string" && !knownAgents.includes(parsed.to)) throw new HandoffError("handoff_target_not_found", `destination agent "${parsed.to}" not found in the configuration`);
 }
 
 function budgetSpent(ledger: Ledger, run: string): { tokens: number; usd: number } {
@@ -381,7 +381,7 @@ async function awaitAck(perform: () => unknown, timeoutMs: number): Promise<"ok"
 /** Detalhe recuperado do ledger quando o nível compacto foi truncado (F-25). */
 function resumeDetail(ledger: Ledger, artifact: HandoffArtifactV1): string {
   if (artifact.truncated !== true || artifact.source_refs === undefined) return "";
-  return ` recuperação: ${JSON.stringify(readSourceRefs(ledger, artifact.source_refs))}`;
+  return ` recovery: ${JSON.stringify(readSourceRefs(ledger, artifact.source_refs))}`;
 }
 /** Remove segredos do prompt antes de enviar ao provider (I-03). */
 const SECRET_KEY_NAME = /(token|secret|password|api[-_]?key|access[-_]?key)/i;
@@ -480,7 +480,7 @@ export async function runSession(
     opts.model.capabilities?.vision !== true
   ) {
     throw new VisionUnsupportedError(
-      `modelo "${opts.model.provider}/${opts.model.id}" não declara capabilities.vision; ` +
+      `model "${opts.model.provider}/${opts.model.id}" does not declare capabilities.vision; ` +
         "anexos de imagem exigem um modelo com vision",
     );
   }
@@ -554,10 +554,10 @@ export async function runSession(
   };
   const judgeGoal = async (output: string, step: number): Promise<JudgeVerdict | undefined> => {
     if (judgeMode === "off") return undefined;
-    completions += 1; // só completion elegível conta para o gate do `auto`
+    completions += 1; // only an eligible completion counts for the `auto` gate
     if (judgeMode === "auto" && completions > 1 && !judgeSignal) return undefined;
     judgeSignal = false;
-    throwIfAborted(opts.signal); // cancelamento não vira sucesso do juiz (F-06)
+    throwIfAborted(opts.signal); // cancellation never becomes judge success (F-06)
     const limit = judgeLimit();
     if (limit !== undefined) {
       opts.audit.append({ run: opts.run, agent: opts.agent, tipo: "judge.skipped",
@@ -607,7 +607,7 @@ export async function runSession(
     let effectiveMaxRounds = opts.maxSteps;
     let budgetCut = false;
     for (let step = 1; step <= effectiveMaxRounds; step++) {
-      throwIfAborted(opts.signal); // ponto seguro: não inicia step após cancelamento (F-06)
+      throwIfAborted(opts.signal); // safe point: no step starts after cancellation (F-06)
       // Quota (F6-3): bloqueia a chamada antes de gastar
       assertWithinQuota(opts.ledger, opts.quotaLimits ?? {}, opts.quotaDomain);
       // Budget (B3): avisa uma vez ao cruzar warnAt
@@ -719,7 +719,7 @@ export async function runSession(
         {
           run: opts.run,
           agent: opts.agent,
-          provider: identity.provider, // C6/F-31d: provider efetivo, não o wrapper
+          provider: identity.provider, // C6/F-31d: effective provider, not the wrapper
           model: identity.model,
           credentialRef: identity.credentialRef,
           quotaDomain: identity.quotaDomain,
@@ -755,7 +755,7 @@ export async function runSession(
           const checkpoint = buildCheckpoint({
             // nunca o prompt cru: só taskHash (o prompt do usuário não é persistido)
             summary: response.content.trim() === ""
-              ? (opts.taskHash === undefined ? "[tarefa não registrada]" : `tarefa #${opts.taskHash}`)
+              ? (opts.taskHash === undefined ? "[task not recorded]" : `task #${opts.taskHash}`)
               : response.content,
             changedFiles: touchedFiles,
             nextStep: `continuar a partir do passo ${step + 1}`,
@@ -786,7 +786,7 @@ export async function runSession(
           messages.push(assistantMessage, nudge);
           appended.push(assistantMessage, nudge);
           tracer?.end(stepSpan, { "tool.calls": 0, judge: "continue" });
-          continue; // limitado por maxSteps e pelo teto físico (B10)
+          continue; // bounded by maxSteps and by the physical ceiling (B10)
         }
         opts.ledger.recordState(opts.run, "completed", { agent: opts.agent });
         if (opts.inheritAgentLock !== true) {
@@ -810,7 +810,7 @@ export async function runSession(
       let toolErrors = 0;
       const stepTouched: string[] = [];
       for (const call of response.toolCalls) {
-        throwIfAborted(opts.signal); // ponto seguro: nenhuma tool nova após cancelamento (I-16)
+        throwIfAborted(opts.signal); // safe point: no new tool after cancellation (I-16)
         assertKnownTarget(call, knownAgents);
         const toolSpan = tracer?.start(
           "tool.exec",
@@ -1345,7 +1345,7 @@ export async function runMultiAgentSession(
       const checkpoint = buildCheckpoint({
         // nunca o prompt cru: só taskHash (o prompt do usuário não é persistido)
         summary: response.content.trim() === ""
-          ? (opts.taskHash === undefined ? "[tarefa não registrada]" : `tarefa #${opts.taskHash}`)
+          ? (opts.taskHash === undefined ? "[task not recorded]" : `task #${opts.taskHash}`)
           : response.content,
         changedFiles: touchedFiles,
         nextStep: `continuar a partir do passo ${step + 1}`,
@@ -1426,14 +1426,14 @@ export async function runMultiAgentSession(
       const reason = resume.reason === undefined ? "" : `: ${redactSecrets(resume.reason)}`;
       throw new HandoffError(
         "handoff_mismatch",
-        `handoff ${resume.handoff_id} falhou permanentemente e não será reexecutado${reason}`,
+        `handoff ${resume.handoff_id} failed permanently and will not be re-executed${reason}`,
         { hexIdentifiers: true },
       );
     }
     if (resume !== undefined && resume.state === "pending") {
       const pending = resume;
       const toAgent = resolveAgent(pending.artifact.to);
-      if (toAgent === undefined) throw new HandoffError("handoff_target_not_found", `agent destino "${pending.artifact.to}" não encontrado na configuração`);
+      if (toAgent === undefined) throw new HandoffError("handoff_target_not_found", `destination agent "${pending.artifact.to}" not found in the configuration`);
       const toModel = modelFor(toAgent); // profile resolvido antes da retomada (F-29)
       await approveHandoff(currentModel, currentAgent, toModel, toAgent);
       saveAgentState(currentAgentName);
@@ -1481,7 +1481,7 @@ export async function runMultiAgentSession(
     let effectiveBaseMaxSteps = opts.baseMaxSteps;
     let baseBudgetCut = false;
     while (step < effectiveBaseMaxSteps) {
-      throwIfAborted(opts.signal); // ponto seguro: não inicia step após cancelamento (F-06)
+      throwIfAborted(opts.signal); // safe point: no step starts after cancellation (F-06)
       // Verificar limite do agent atual
       if (agentSteps >= currentMaxSteps) {
         tracer?.end(rootSpan, { status: "error", "error.class": "MaxRoundsError" });
@@ -1628,7 +1628,7 @@ export async function runMultiAgentSession(
         {
           run: opts.run,
           agent: currentAgentName,
-          provider: identity.provider, // C6/F-31d: provider efetivo, não o wrapper
+          provider: identity.provider, // C6/F-31d: effective provider, not the wrapper
           model: identity.model,
           credentialRef: identity.credentialRef,
           quotaDomain: identity.quotaDomain,
@@ -1671,7 +1671,7 @@ export async function runMultiAgentSession(
       let toolErrors = 0;
       const stepTouched: string[] = [];
       for (const [callIndex, call] of response.toolCalls.entries()) {
-        throwIfAborted(opts.signal); // ponto seguro: nenhuma tool nova após cancelamento (I-16)
+        throwIfAborted(opts.signal); // safe point: no new tool after cancellation (I-16)
         const known = knownFor(currentAgentName);
         assertKnownTarget(call, known);
         const toolSpan = tracer?.start(
@@ -1714,7 +1714,7 @@ export async function runMultiAgentSession(
         if (handoff) {
           const toAgent = resolveAgent(handoff.to);
           if (toAgent === undefined) throw new HandoffError("handoff_target_not_found",
-            `agent destino "${handoff.to}" não encontrado na configuração`);
+            `destination agent "${handoff.to}" not found in the configuration`);
           const toModel = modelFor(toAgent); // profile do receptor resolvido ANTES do swap (F-29)
           // #773 (spec §5): refusal guards run before ANY handoff side effect — no
           // artifact, no emitter destruction — while children are active/paused,
@@ -1802,7 +1802,7 @@ export async function runMultiAgentSession(
           activeHandoff = entry;
           messages.push({ role: "system", content: `[Sistema: handoff ${entry.handoff_id} para "${entry.artifact.to}": ${JSON.stringify(entry.artifact)}]${resumeDetail(opts.ledger, entry.artifact)}` });
           handoffTriggered = true;
-          break; // interrompe execução das outras tools deste step
+          break; // stops the execution of the other tools of this step
         }
     }
 
@@ -1814,7 +1814,7 @@ export async function runMultiAgentSession(
     if (handoffTriggered) {
       tracer?.end(stepSpan, { handoff: redactSecrets(currentAgentName) });
       messages.push({ role: "system", content: `[Sistema: controle transferido para agent "${redactSecrets(currentAgentName)}"]` });
-      continue; // próximo step com novo agent
+      continue; // next step with a new agent
     }
     tracer?.end(stepSpan);
     }

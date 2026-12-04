@@ -44,20 +44,20 @@ export class Registry {
   require(key: string, required?: readonly Capability[]): ModelEntry {
     const model = this.#models.get(key);
     if (model === undefined) {
-      throw new ConfigError(`modelo "${key}" não encontrado na configuração`);
+      throw new ConfigError(`model "${key}" not found in the configuration`);
     }
     if (model.status !== "active") {
       throw new ConfigError(
-        `modelo "${key}" não está active (status: "${model.status}"); ` +
-          `selecione um modelo active na configuração`,
+        `model "${key}" is not active (status: "${model.status}"); ` +
+          `select an active model in the configuration`,
       );
     }
     if (required !== undefined && required.length > 0) {
       const missing = missingCapabilities(model, required);
       if (missing.length > 0) {
         throw new ConfigError(
-          `modelo "${key}" não atende às capabilities exigidas: ${missing.join(", ")}; ` +
-            `declare as capabilities do modelo ou escolha outro na configuração`,
+          `model "${key}" does not meet the required capabilities: ${missing.join(", ")}; ` +
+            `declare the capabilities of the model or choose another one in the configuration`,
         );
       }
     }
@@ -86,7 +86,7 @@ export class Registry {
   requireAgent(name: string): AgentEntry {
     const agent = this.#agents.get(name);
     if (agent === undefined) {
-      throw new ConfigError(`agent "${name}" não encontrado na configuração`);
+      throw new ConfigError(`agent "${name}" not found in the configuration`);
     }
     return agent;
   }
@@ -104,8 +104,8 @@ export class Registry {
     if (profile === undefined) {
       throw new ConfigError(
         this.#profiles.size === 0
-          ? `profile "${name}" não encontrado: a config não declara "modelPool"`
-          : `profile "${name}" não encontrado na modelPool da configuração`,
+          ? `profile "${name}" not found: the config does not declare "modelPool"`
+          : `profile "${name}" not found in the modelPool of the configuration`,
       );
     }
     return this.require(profile.model);

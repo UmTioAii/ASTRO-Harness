@@ -274,7 +274,7 @@ interface ProviderSetup {
 function providerConfigFor(config: AstroConfig, model: ModelEntry): ProviderConfig {
   const providerConfig = config.providers[model.provider];
   if (providerConfig === undefined) {
-    throw new ConfigError(`provider "${model.provider}" não encontrado na configuração`);
+    throw new ConfigError(`provider "${model.provider}" not found in the configuration`);
   }
   return providerConfig;
 }
@@ -289,7 +289,7 @@ function providerIdentity(
 ): { credentialRef?: string; quotaDomain: string } {
   const providerConfig = config.providers[provider];
   if (providerConfig === undefined) {
-    throw new ConfigError(`provider "${provider}" não encontrado na configuração`);
+    throw new ConfigError(`provider "${provider}" not found in the configuration`);
   }
   const quotaDomain = providerConfig.quotaDomain ?? "default";
   if (isOpenAICompat(providerConfig)) {
@@ -704,12 +704,12 @@ function resolveTools(
     if (tool !== undefined) return [tool];
     // Tool MCP que não conectou fica indisponível, sem derrubar a sessão (C2, #56).
     if (name.startsWith("mcp__") && warn !== undefined) {
-      warn(`tool MCP "${name}" indisponível; seguindo sem ela`);
+      warn(`MCP tool "${name}" unavailable; continuing without it`);
       return [];
     }
     throw new ConfigError(
-      `config inválida: tool "${name}" desconhecida em "agent.tools" ` +
-        `(disponíveis: ${[...toolsByName.keys()].join(", ")})`,
+      `invalid config: unknown tool "${name}" in "agent.tools" ` +
+        `(available: ${[...toolsByName.keys()].join(", ")})`,
     );
   });
 }
@@ -951,10 +951,10 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
   recoverDeadAgentLocks(ledger, audit, undefined, opts.resume === undefined ? {} : { excludeRun: opts.resume });
 
   if (opts.runId !== undefined && opts.resume !== undefined) {
-    throw new ConfigError("runId e resume são mutuamente exclusivos");
+    throw new ConfigError("runId and resume are mutually exclusive");
   }
   if (opts.model !== undefined && opts.resume !== undefined) {
-    throw new ConfigError("model e resume são mutuamente exclusivos");
+    throw new ConfigError("model and resume are mutually exclusive");
   }
   const run = opts.runId ?? opts.resume ?? randomUUID();
   // Allowlists da CLI (ADR-0027 slice 5a): audit de load por entrada, sem conteúdo (I-03).
@@ -1029,7 +1029,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     if (model === undefined) model = assertModelReference(effective, registry, configuredModelRef);
     if (!hasAgents) {
       if (agentId !== AGENT_NAME) {
-        throw new ReplayIncompleteError(`run "${run}" pertence ao agente "${agentId}", mas a config não tem agents; replay incompleto`);
+        throw new ReplayIncompleteError(`run "${run}" belongs to agent "${agentId}", but the config has no agents; replay incomplete`);
       }
       if (resumed.agent.model !== model.id) {
         throw new ReplayIncompleteError(`modelo do agente "${agentId}" mudou (gravado "${resumed.agent.model}", config "${model.id}"); replay incompleto`);
@@ -1039,7 +1039,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     } else {
       const agent = config.agents?.[agentId];
       if (agent === undefined) {
-        throw new ReplayIncompleteError(`agente "${agentId}" do run não existe mais na configuração; replay incompleto`);
+        throw new ReplayIncompleteError(`agent "${agentId}" of the run no longer exists in the configuration; replay incomplete`);
       }
       const resolved = registry.resolveModel(agent);
       if (resumed.agent.model !== resolved.id) {
@@ -1477,11 +1477,11 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
       const targetProvider = config.providers[targetModel.provider];
       const parallel = config.spawn?.parallel === true;
       if (targetProvider === undefined) {
-        throw new Error(`task: provider "${targetModel.provider}" do agent "${agent}" não está configurado`);
+        throw new Error(`task: provider "${targetModel.provider}" of agent "${agent}" is not configured`);
       }
       const sameAccount = providerAccountRefFor(targetModel.provider, targetProvider) === parentAccount;
       if (!sameAccount && !parallel) {
-        throw new Error(`task: agent "${agent}" usa outra conta; delegação entre contas exige spawn.parallel`);
+        throw new Error(`task: agent "${agent}" uses another account; delegation across accounts requires spawn.parallel`);
       }
       const parentAllow = new Set(callerAllow ?? childAllowBase);
       // Teto = allowlist efetiva do chamador, sem recursão de task nem neto via
@@ -2002,19 +2002,19 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
         tipo: "run.stopped",
         payload: { reason: "cancelled" },
       });
-      throw new Error("run cancelado pelo usuário", { cause: error });
+      throw new Error("run cancelled by the user", { cause: error });
     }
 
     // Troca não aprovada (F-19): o estado interrupted já foi gravado pela sessão
     if (error instanceof BudgetExceededError) {
       audit.append({ run, agent: activeAgent.name, tipo: "run.stopped",
         payload: { reason: "budget_exceeded", budget: error.reason } });
-      throw new Error(`budget esgotado (${error.reason})${error.raiseReason === undefined ? "" : ` — ${raiseDeniedLabel(error.raiseReason)}`}; run parado em ponto seguro`, { cause: error });
+      throw new Error(`budget exhausted (${error.reason})${error.raiseReason === undefined ? "" : ` — ${raiseDeniedLabel(error.raiseReason)}`}; run stopped at a safe point`, { cause: error });
     }
     if (error instanceof SwapDeniedError) {
       audit.append({ run, agent: error.request.agent ?? activeAgent.name, tipo: "run.stopped",
         payload: { reason: "swap_denied", from: error.request.from, to: error.request.to } });
-      throw new Error(`troca não aprovada (${error.decision}); run parado em ponto seguro`, { cause: error });
+      throw new Error(`swap not approved (${error.decision}); run stopped at a safe point`, { cause: error });
     }
 
     // Falha terminal: auditar reason e classe do erro (I-04), sem segredo (I-03)
@@ -2030,7 +2030,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     });
     throw error;
   } finally {
-    mcpRegistry?.close(); // sem processo/cliente órfão ao fim do run
+    mcpRegistry?.close(); // no orphan process/client at the end of the run
   }
 
   // #476: custo do run sai só das entradas deste processo. Preço desconhecido em
