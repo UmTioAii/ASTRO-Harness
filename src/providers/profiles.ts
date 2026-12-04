@@ -45,26 +45,26 @@ const PROFILE_ID = /^[a-z0-9][a-z0-9-]*$/;
 const ENV_NAME = /^[A-Z_][A-Z0-9_]*$/;
 
 function fail(message: string): never {
-  throw new Error(`perfil inválido: ${message}`);
+  throw new Error(`invalid profile: ${message}`);
 }
 
 function asObject(value: unknown, field: string): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    fail(`"${field}" deve ser um objeto`);
+    fail(`"${field}" must be an object`);
   }
   return value as Record<string, unknown>;
 }
 
 function asString(value: unknown, field: string): string {
   if (typeof value !== "string" || value.trim() === "") {
-    fail(`"${field}" deve ser uma string não vazia`);
+    fail(`"${field}" must be a non-empty string`);
   }
   return value;
 }
 
 function rejectUnknown(raw: Record<string, unknown>, allowed: Set<string>, field: string): void {
   for (const key of Object.keys(raw)) {
-    if (!allowed.has(key)) fail(`campo desconhecido: "${field}.${key}"`);
+    if (!allowed.has(key)) fail(`unknown field: "${field}.${key}"`);
   }
 }
 
@@ -73,11 +73,11 @@ function validateHeaders(raw: unknown, field: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [name, value] of Object.entries(headers)) {
     if (isAuthHeader(name)) {
-      fail(`header de autenticação não é permitido em "${field}": "${name.toLowerCase()}"`);
+      fail(`an authentication header is not allowed in "${field}": "${name.toLowerCase()}"`);
     }
     const text = asString(value, `${field}.${name}`);
     if (looksLikeSecret(text)) {
-      fail(`"${field}.${name}" parece conter uma credencial; use credentialRef`);
+      fail(`"${field}.${name}" looks like it contains a credential; use credentialRef`);
     }
     out[name] = text;
   }
@@ -88,16 +88,16 @@ function validateModel(raw: unknown, field: string): ProfileModel {
   const model = asObject(raw, field);
   rejectUnknown(model, new Set(["id", "tags", "context"]), field);
   const id = asString(model.id, `${field}.id`);
-  if (!Array.isArray(model.tags)) fail(`"${field}.tags" deve ser uma lista de tags`);
+  if (!Array.isArray(model.tags)) fail(`"${field}.tags" must be a list of tags`);
   const tags = model.tags.map((tag, index) => {
     const name = asString(tag, `${field}.tags[${index}]`);
     // I-03: não ecoar a tag — ela pode ser um valor colado por engano.
-    if (!isKnownTag(name)) fail(`tag desconhecida em "${field}.tags"`);
+    if (!isKnownTag(name)) fail(`unknown tag in "${field}.tags"`);
     return name;
   });
   const context = model.context;
   if (typeof context !== "number" || !Number.isInteger(context) || context <= 0) {
-    fail(`"${field}.context" deve ser um inteiro positivo`);
+    fail(`"${field}.context" must be a positive integer`);
   }
   return { id, tags, context };
 }
@@ -114,7 +114,7 @@ function validateProfile(raw: unknown, field: string): ProviderProfile {
   rejectUnknown(profile, PROFILE_KEYS, field);
   const id = asString(profile.id, `${field}.id`);
   if (!PROFILE_ID.test(id) || id.length > 64) {
-    fail(`"${field}.id" deve ser um slug (minúsculas, dígitos e hífen; até 64 caracteres)`);
+    fail(`"${field}.id" must be a slug (lowercase, digits and hyphen; up to 64 characters)`);
   }
   const name = asString(profile.name, `${field}.name`);
   const kind = asString(profile.kind, `${field}.kind`);
@@ -123,7 +123,7 @@ function validateProfile(raw: unknown, field: string): ProviderProfile {
     ? undefined
     : asString(profile.credentialRef, `${field}.credentialRef`);
   if (credentialRef !== undefined && !ENV_NAME.test(credentialRef) && !isVaultCredentialRef(credentialRef)) {
-    fail(`"${field}.credentialRef" deve ser um nome de variável de ambiente (ex.: OPENAI_API_KEY) ou vault:<credentialId>`);
+    fail(`"${field}.credentialRef" must be an environment variable name (e.g. OPENAI_API_KEY) or vault:<credentialId>`);
   }
   const credentialsPath = profile.credentialsPath === undefined
     ? undefined
@@ -135,20 +135,20 @@ function validateProfile(raw: unknown, field: string): ProviderProfile {
     ? undefined
     : validateHeaders(profile.headers, `${field}.headers`);
   if (!Array.isArray(profile.models) || profile.models.length === 0) {
-    fail(`"${field}.models" deve ter ao menos um modelo`);
+    fail(`"${field}.models" must have at least one model`);
   }
   const models = profile.models.map((model, index) => validateModel(model, `${field}.models[${index}]`));
   const modelIds = new Set<string>();
   for (const model of models) {
-    if (modelIds.has(model.id)) fail(`modelo duplicado em "${field}.models": "${model.id}"`);
+    if (modelIds.has(model.id)) fail(`duplicate model in "${field}.models": "${model.id}"`);
     modelIds.add(model.id);
   }
 
   if (kind === "openai-compat" && baseUrl === undefined) {
-    fail(`"${field}.baseUrl" é obrigatório para kind "openai-compat"`);
+    fail(`"${field}.baseUrl" is required for kind "openai-compat"`);
   }
   if (kind === "codex-oauth" && credentialsPath === undefined) {
-    fail(`"${field}.credentialsPath" é obrigatório para kind "codex-oauth"`);
+    fail(`"${field}.credentialsPath" is required for kind "codex-oauth"`);
   }
 
   return {
@@ -166,17 +166,17 @@ function validateProfile(raw: unknown, field: string): ProviderProfile {
 export function validateProfileStore(raw: unknown): ProviderStore {
   const root = asObject(raw, "store");
   rejectUnknown(root, ROOT_KEYS, "store");
-  if (root.version !== 1) fail(`"version" deve ser 1`);
-  if (!Array.isArray(root.profiles)) fail(`"profiles" deve ser uma lista`);
+  if (root.version !== 1) fail(`"version" must be 1`);
+  if (!Array.isArray(root.profiles)) fail(`"profiles" must be a list`);
   const profiles = root.profiles.map((profile, index) => validateProfile(profile, `profiles[${index}]`));
 
   const ids = new Set<string>();
   const names = new Set<string>();
   for (const profile of profiles) {
-    if (ids.has(profile.id)) fail(`id duplicado: "${profile.id}"`);
+    if (ids.has(profile.id)) fail(`duplicate id: "${profile.id}"`);
     const nameKey = profile.name.toLowerCase();
     // I-03: o nome é conteúdo do arquivo (pode ser um segredo colado); nunca ecoar.
-    if (names.has(nameKey)) fail(`nome duplicado em "profiles"`);
+    if (names.has(nameKey)) fail(`duplicate name in "profiles"`);
     ids.add(profile.id);
     names.add(nameKey);
   }
@@ -201,7 +201,7 @@ export function profilesPath(env: NodeJS.ProcessEnv = process.env): string {
 export class ProfileStoreError extends Error {
   override name = "ProfileStoreError";
   constructor(readonly path: string, detail: string) {
-    super(`store de perfis inválido em "${path}": ${detail}`);
+    super(`invalid profile store at "${path}": ${detail}`);
   }
 }
 
@@ -210,7 +210,7 @@ export class ProfileStoreMigratedError extends Error {
   override name = "ProfileStoreMigratedError";
   readonly code = "profile_store_migrated";
   constructor(readonly configPath: string) {
-    super(`store de perfis migrado para "${configPath}"; edite a configuração global`);
+    super(`profile store migrated to "${configPath}"; edit the global configuration`);
   }
 }
 
@@ -245,7 +245,7 @@ export function loadProfileStore(path: string = profilesPath()): ProviderStore {
   } catch {
     // Nunca ecoar o detalhe do parser: ele cita os primeiros caracteres do
     // conteúdo colado, que pode ser uma chave (I-03).
-    throw new ProfileStoreError(path, "JSON inválido");
+    throw new ProfileStoreError(path, "invalid JSON");
   }
   try {
     return validateProfileStore(parsed);
@@ -340,7 +340,7 @@ export function saveProfileStoreToConfig(store: ProviderStore, configPath: strin
     models: nextModels,
     ...(valid.activeProfileId === undefined ? {} : { activeProfileId: valid.activeProfileId }),
   };
-  assertLayerSchema(output); // a camada resultante tem de carregar no próximo open
+  assertLayerSchema(output); // the resulting layer must load on the next open
   writeConfigRaw(output, configPath);
 }
 
@@ -351,17 +351,17 @@ export function saveProfileStoreToConfig(store: ProviderStore, configPath: strin
 export function updateGlobalProviderCredentialRef(env: NodeJS.ProcessEnv, provider: string, ref: string): void {
   // Mesma regra do gêmeo de projeto: nunca um valor cru no arquivo (I-03).
   if (!isVaultCredentialRef(ref) && !isEnvName(ref)) {
-    throw new ConfigError('credentialRef inválido: use "vault:<credentialId>" ou um nome de variável de ambiente', "config_invalid_schema");
+    throw new ConfigError('invalid credentialRef: use "vault:<credentialId>" or an environment variable name', "config_invalid_schema");
   }
   const path = globalConfigPath(env);
   const raw = existsSync(path) ? loadConfigRaw(path) : {};
   const providers = isPlainObject(raw.providers) ? raw.providers : undefined;
   const entry = providers?.[provider];
   if (!isPlainObject(entry)) {
-    throw new ConfigError(`provider "${provider}" não está no "${path}"`, "config_invalid_schema");
+    throw new ConfigError(`provider "${provider}" is not in "${path}"`, "config_invalid_schema");
   }
   if (entry.kind !== "openai-compat") {
-    throw new ConfigError(`provider "${provider}" usa kind "${String(entry.kind)}" e não lê o cofre`, "config_invalid_schema");
+    throw new ConfigError(`provider "${provider}" uses kind "${String(entry.kind)}" and does not read the vault`, "config_invalid_schema");
   }
   entry.credentialRef = ref;
   assertLayerSchema(raw);
@@ -379,18 +379,18 @@ export function updateProjectProviderCredentialRef(
   configPath: string, env: NodeJS.ProcessEnv, provider: string, ref: string,
 ): void {
   if (!isVaultCredentialRef(ref) && !isEnvName(ref)) {
-    throw new ConfigError('credentialRef inválido: use "vault:<credentialId>" ou um nome de variável de ambiente', "config_invalid_schema");
+    throw new ConfigError('invalid credentialRef: use "vault:<credentialId>" or an environment variable name', "config_invalid_schema");
   }
   const raw = loadConfigRaw(configPath);
   const entry = (isPlainObject(raw.providers) ? raw.providers : undefined)?.[provider];
   if (!isPlainObject(entry)) {
-    throw new ConfigError(`provider "${provider}" não está em "${configPath}"`, "config_invalid_schema");
+    throw new ConfigError(`provider "${provider}" is not in "${configPath}"`, "config_invalid_schema");
   }
   if (entry.kind !== "openai-compat") {
-    throw new ConfigError(`provider "${provider}" usa kind "${String(entry.kind)}" e não lê o cofre`, "config_invalid_schema");
+    throw new ConfigError(`provider "${provider}" uses kind "${String(entry.kind)}" and does not read the vault`, "config_invalid_schema");
   }
   entry.credentialRef = ref;
-  validateProjectLayer(raw, env, configPath); // a camada parcial só é válida mesclada (ADR-0029)
+  validateProjectLayer(raw, env, configPath); // the partial layer is only valid when merged (ADR-0029)
   writeConfigRaw(raw, configPath);
 }
 
@@ -518,7 +518,7 @@ export function saveProfileStore(store: ProviderStore, path: string = profilesPa
     writeFileSync(tmp, `${JSON.stringify(valid, null, 2)}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" });
     renameSync(tmp, path);
   } catch (error) {
-    try { unlinkSync(tmp); } catch { /* tmp já não existe */ }
+    try { unlinkSync(tmp); } catch { /* tmp no longer exists */ }
     throw error;
   }
 }
@@ -738,10 +738,10 @@ export function profileFromEnv(env: NodeJS.ProcessEnv): ProviderProfile | undefi
   let spec: EnvProviderSpec | undefined;
   if (selector === undefined) {
     if (complete.length > 1) {
-      const sets = complete.map((item) => `${item.prefix}_* (${item.id})`).join(" e ");
+      const sets = complete.map((item) => `${item.prefix}_* (${item.id})`).join(" and ");
       throw new ProviderEnvError(
         "provider_env_ambiguous",
-        `ambiente ambíguo: ${sets} definem providers completos; defina ASTRO_PROVIDER para escolher`,
+        `ambiguous environment: ${sets} define complete providers; set ASTRO_PROVIDER to choose one`,
       );
     }
     spec = complete[0];
@@ -764,7 +764,7 @@ export function profileFromEnv(env: NodeJS.ProcessEnv): ProviderProfile | undefi
   if (new URL(valid.baseUrl!).protocol === "http:" && envValue(env, "ASTRO_ALLOW_INSECURE_BASE_URL") !== "1") {
     throw new ProviderEnvError(
       "provider_env_insecure_url",
-      `${spec.baseUrlVar} usa http:// (sem TLS); confirme com ASTRO_ALLOW_INSECURE_BASE_URL=1 ou use https://`,
+      `${spec.baseUrlVar} uses http:// (no TLS); confirm with ASTRO_ALLOW_INSECURE_BASE_URL=1 or use https://`,
     );
   }
   return valid;
@@ -785,7 +785,7 @@ function unknownEnvProvider(requested: string, known: string[]): ProviderEnvErro
   const names = [...new Set(known)].sort();
   return new ProviderEnvError(
     "provider_unknown",
-    `ASTRO_PROVIDER="${requested}" não corresponde a nenhum provider conhecido; conhecidos: ${names.length === 0 ? "nenhum" : names.join(", ")} · defina OPENAI_*, NVIDIA_* ou OPENROUTER_* no ambiente ou use /provider add`,
+    `ASTRO_PROVIDER="${requested}" does not match any known provider; known: ${names.length === 0 ? "none" : names.join(", ")} · set OPENAI_*, NVIDIA_* or OPENROUTER_* in the environment or use /provider add`,
   );
 }
 
@@ -835,7 +835,7 @@ export class NoProviderError extends Error {
 }
 
 export const NO_PROVIDER_MESSAGE =
-  "nenhum provider configurado: rode /provider add ou defina um conjunto de ambiente (OPENAI_*, NVIDIA_* ou OPENROUTER_*, com a chave e o modelo)";
+  "no provider configured: run /provider add or define an environment set (OPENAI_*, NVIDIA_* or OPENROUTER_*, with the key and the model)";
 
 /**
  * Provider sintético do diagnóstico (#523): quando não há provider, ele permite
@@ -909,14 +909,14 @@ export function resolveEffectiveConfig(input: {
     const id = envProfile.id;
     if (profiles.has(id)) {
       // O ambiente preenche só id ausente; perfil salvo vence (#472, revisão).
-      warnings.push(`perfil salvo "${id}" foi ignorado nesta sessão; conjunto de ambiente não foi aplicado`);
+      warnings.push(`the saved profile "${id}" was ignored in this session; the environment set was not applied`);
     } else if (Object.hasOwn(layerProviders, id)) {
       // Provider declarado numa camada vence; injetar o modelo do ambiente
       // mandaria um modelo para o endpoint/credencial de outro provider (#472).
       if (selector === id) {
         throw new ProviderEnvError(
           "provider_env_collision",
-          `ASTRO_PROVIDER="${id}" conflita com o provider "${id}" declarado na configuração; remova o conjunto ${envProviderSpec(id)?.prefix ?? id}_* ou o provider declarado`,
+          `ASTRO_PROVIDER="${id}" conflicts with the provider "${id}" declared in the configuration; remove the ${envProviderSpec(id)?.prefix ?? id}_* set or the declared provider`,
         );
       }
     } else {
@@ -966,12 +966,12 @@ export function resolveEffectiveConfig(input: {
       if (Object.hasOwn(providers, selector)) {
         // Conjunto incompleto não é erro quando há provider configurado com o nome.
         warnings.push(
-          `ASTRO_PROVIDER="${selector}" aponta para o conjunto ${spec.prefix}_* incompleto (falta ${missing.join(", ")}); usando o provider configurado "${selector}"`,
+          `ASTRO_PROVIDER="${selector}" points to the incomplete ${spec.prefix}_* set (missing ${missing.join(", ")}); using the configured provider "${selector}"`,
         );
       } else {
         throw new ProviderEnvError(
           "provider_env_incomplete",
-          `ASTRO_PROVIDER="${selector}" aponta para o conjunto ${spec.prefix}_* incompleto: falta ${missing.join(", ")}`,
+          `ASTRO_PROVIDER="${selector}" points to the incomplete ${spec.prefix}_* set: missing ${missing.join(", ")}`,
         );
       }
     }
@@ -989,9 +989,9 @@ export function resolveEffectiveConfig(input: {
   if (pooled) {
     if (requested !== undefined && requested !== projectProvider) {
       if (requestKind === "flag") {
-        throw new Error(`provider "${requested}" não pode ser aplicado: agent.profile tem precedência`);
+        throw new Error(`provider "${requested}" cannot be applied: agent.profile takes precedence`);
       }
-      warnings.push("agent.profile tem precedência sobre a troca de provider");
+      warnings.push("agent.profile takes precedence over the provider switch");
     }
     requested = undefined;
     requestKind = undefined;
@@ -1011,7 +1011,7 @@ export function resolveEffectiveConfig(input: {
       // #472: seletor desconhecido é erro tipado, nunca fallback silencioso.
       throw unknownEnvProvider(requested, Object.keys(providers));
     } else {
-      throw new Error(`provider "${requested}" não está configurado`);
+      throw new Error(`provider "${requested}" is not configured`);
     }
   }
   if (activeProvider === undefined) {
@@ -1058,7 +1058,7 @@ export function resolveEffectiveConfig(input: {
   const baselineTools = !isPlainObject(declared.agent) || declared.agent.tools === undefined;
   if (project === undefined && baselineTools && isPlainObject(base.permissions) && base.permissions.mode === "ask") {
     warnings.push(
-      "sem astro.config.json: usando tools padrão; escrita e shell pedem aprovação",
+      "no astro.config.json: using the default tools; write and shell ask for approval",
     );
   }
 
@@ -1166,7 +1166,7 @@ export function loadEffectiveConfig(
   const useGlobal = homeEnv.ASTRO_NO_GLOBAL_CONFIG !== "1" && opts.noGlobalConfig !== true;
   const exists = existsSync(configPath);
   if (!exists && opts.allowMissing !== true) {
-    throw new ConfigError(`configuração não encontrada: "${configPath}"`);
+    throw new ConfigError(`configuration not found: "${configPath}"`);
   }
   const projectRaw = exists ? loadConfigRaw(configPath) : undefined;
   const globalRaw = useGlobal ? loadGlobalConfig(homeEnv) : undefined;
@@ -1186,7 +1186,7 @@ export function loadEffectiveConfig(
     const declaredModels = Array.isArray(merged.models) ? merged.models : [];
     if (typeof declaredAgent.model === "string"
       && !declaredModels.some((model) => isPlainObject(model) && `${String(model.provider)}/${String(model.id)}` === declaredAgent.model)) {
-      throw new ConfigError(`config inválida: "agent.model" referencia o modelo "${declaredAgent.model}", que não está declarado em "models"`);
+      throw new ConfigError(`invalid config: "agent.model" references the model "${declaredAgent.model}", which is not declared in "models"`);
     }
   }
   // Store legado só é lido com store injetado ou antes da migração; depois dela a
@@ -1236,7 +1236,7 @@ export function referenceSourcesForRemoval(options: {
   };
   let project: Record<string, unknown> | undefined;
   if (options.project !== undefined) {
-    if (!isPlainObject(options.project)) throw new ConfigError("camada de projeto inválida");
+    if (!isPlainObject(options.project)) throw new ConfigError("invalid project layer");
     project = canonicalizeConfigAliases(
       inspectConfigDocument(options.project, { ...(options.configPath === undefined ? {} : { source: options.configPath }) }).document,
     );

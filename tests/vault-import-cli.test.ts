@@ -24,7 +24,7 @@ test("providers vault-import é dry-run por default e não vaza o segredo (#311)
   const out = await new Response(proc.stdout).text();
   const err = await new Response(proc.stderr).text();
   expect(await proc.exited).toBe(0);
-  expect(out).toContain("plano:");
+  expect(out).toContain("plan:");
   expect(out).toContain("--apply");
   expect(out).not.toContain(SENTINEL);
   expect(err).not.toContain(SENTINEL);

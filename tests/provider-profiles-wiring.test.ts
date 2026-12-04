@@ -98,7 +98,7 @@ test("primeiro turno sem config expõe tools padrão com aprovação", async () 
     });
     expect(result.exit).toBe(0);
     expect(result.stdout).toContain("ok da baseline");
-    expect(result.stderr).toContain("escrita e shell pedem aprovação");
+    expect(result.stderr).toContain("using the default tools; write and shell ask for approval");
     expect(sentTools).toEqual([
       "read_file",
       "write_file",
@@ -189,7 +189,7 @@ test("--config explícito ausente falha em vez de usar baseline", async () => {
     stdin: "/exit\n",
   });
   expect(result.exit).toBe(1);
-  expect(result.stderr).toMatch(/configuração não encontrada/);
+  expect(result.stderr).toMatch(/configuration not found/);
 });
 
 test("run sem config falha", async () => {
@@ -199,7 +199,7 @@ test("run sem config falha", async () => {
     env: { OPENAI_API_KEY: "k", OPENAI_MODEL: "gpt-4o" },
   });
   expect(result.exit).toBe(1);
-  expect(result.stderr).toMatch(/configuração não encontrada/);
+  expect(result.stderr).toMatch(/configuration not found/);
 });
 
 test("--no-global-config é aceita depois de outra flag e desliga a camada global", async () => {
@@ -219,9 +219,9 @@ test("--no-global-config é aceita depois de outra flag e desliga a camada globa
   expect(withGlobal.exit).toBe(0);
   // A flag depois de outra flag é aceita (e desliga a camada global).
   const isolated = await runCli(["models", "list", "--seeds", "--no-global-config"], { cwd, env: { ASTRO_HOME: home } });
-  expect(isolated.stderr).not.toMatch(/opção desconhecida/);
+  expect(isolated.stderr).not.toMatch(/unknown option/);
   expect(isolated.exit).toBe(1);
-  expect(isolated.stderr).toMatch(/não está declarado em "models"/);
+  expect(isolated.stderr).toMatch(/is not declared in "models"/);
 });
 
 test("--provider desconhecido falha", async () => {
@@ -232,5 +232,5 @@ test("--provider desconhecido falha", async () => {
     stdin: "/exit\n",
   });
   expect(result.exit).toBe(1);
-  expect(result.stderr).toMatch(/provider "nao-existe" não está configurado/);
+  expect(result.stderr).toMatch(/provider "nao-existe" is not configured/);
 });

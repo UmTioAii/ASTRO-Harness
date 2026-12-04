@@ -139,7 +139,7 @@ export function readReferenceSources(options: ReadReferenceSourcesOptions): Refe
     ? undefined
     : readLayer(options.configPath, "project");
   if (project === undefined && options.allowMissing !== true) {
-    throw new ConfigError(`configuração não encontrada: "${options.configPath}"`);
+    throw new ConfigError(`configuration not found: "${options.configPath}"`);
   }
   const useGlobal = env.ASTRO_NO_GLOBAL_CONFIG !== "1" && options.noGlobalConfig !== true;
   const globalPath = globalConfigPath(env);
