@@ -139,7 +139,7 @@ export function importVaultCredential(input: VaultImportInput): VaultImportResul
 /** Linha de saída do comando, sem o segredo. */
 export function formatVaultImport(result: VaultImportResult): string {
   const line = result.status === "planned"
-    ? `plano: importar ${result.envName} do provider "${result.provider}" para o cofre e trocar credentialRef por vault:<novo> (use --apply para gravar)`
+    ? `plan: import ${result.envName} of provider "${result.provider}" into the vault and replace credentialRef with vault:<new-id> (use --apply to write)`
     : `importado: provider "${result.provider}" agora usa ${result.vaultRef}`;
   return result.warning === undefined ? line : `${result.warning}\n${line}`;
 }

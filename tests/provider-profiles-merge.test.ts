@@ -200,7 +200,7 @@ test("env efêmero é usado sem escrever nada", () => {
 
 test("nada configurado é erro explicativo", () => {
   expect(() => resolveEffectiveConfig({ store: store(), env: {} }))
-    .toThrow(/nenhum provider configurado/);
+    .toThrow(/no provider configured/);
 });
 
 test("perfil sem chave entra no merge", () => {
@@ -251,7 +251,7 @@ test("agent.profile não avisa quando o provider pedido é o do projeto", () => 
 test("loadEffectiveConfig sem nada configurado lança erro", () => {
   const home = mkdtempSync(join(tmpdir(), "astro-empty-"));
   expect(() => loadEffectiveConfig(join(home, "astro.config.json"), { env: { ASTRO_HOME: home }, allowMissing: true }))
-    .toThrow(/nenhum provider configurado/);
+    .toThrow(/no provider configured/);
 });
 
 test("loadEffectiveConfig não tolera config explícita ausente", () => {
@@ -306,7 +306,7 @@ test("perfil salvo com id do provider de env colide e avisa", () => {
     envProfile,
     env: {},
   });
-  expect(result.warnings.join(" ")).toMatch(/openai.*ignorado/);
+  expect(result.warnings.join(" ")).toMatch(/openai.*ignored/);
 });
 
 test("agents nomeados com profile sobrevivem à revalidação", () => {

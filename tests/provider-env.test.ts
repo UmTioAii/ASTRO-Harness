@@ -251,7 +251,7 @@ test("seletor com conjunto incompleto avisa e usa o provider configurado", () =>
   const env = { ASTRO_HOME: mkdtempSync(join(tmpdir(), "astro-env-warn-home-")), ASTRO_PROVIDER: "nvidia", NVIDIA_MODEL: "env-model" };
   const effective = loadEffectiveConfig(configPath, { env });
   expect(effective.activeProvider).toBe("nvidia");
-  expect(effective.warnings.join(" ")).toContain("NVIDIA_* incompleto");
+  expect(effective.warnings.join(" ")).toContain("incomplete NVIDIA_* set");
   expect(effective.warnings.join(" ")).toContain("NVIDIA_API_KEY");
 });
 

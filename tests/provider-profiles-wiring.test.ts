@@ -189,7 +189,7 @@ test("--config explícito ausente falha em vez de usar baseline", async () => {
     stdin: "/exit\n",
   });
   expect(result.exit).toBe(1);
-  expect(result.stderr).toMatch(/configuração não encontrada/);
+  expect(result.stderr).toMatch(/configuration not found/);
 });
 
 test("run sem config falha", async () => {
@@ -199,7 +199,7 @@ test("run sem config falha", async () => {
     env: { OPENAI_API_KEY: "k", OPENAI_MODEL: "gpt-4o" },
   });
   expect(result.exit).toBe(1);
-  expect(result.stderr).toMatch(/configuração não encontrada/);
+  expect(result.stderr).toMatch(/configuration not found/);
 });
 
 test("--no-global-config é aceita depois de outra flag e desliga a camada global", async () => {
@@ -232,5 +232,5 @@ test("--provider desconhecido falha", async () => {
     stdin: "/exit\n",
   });
   expect(result.exit).toBe(1);
-  expect(result.stderr).toMatch(/provider "nao-existe" não está configurado/);
+  expect(result.stderr).toMatch(/provider "nao-existe" is not configured/);
 });

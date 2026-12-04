@@ -50,7 +50,7 @@ function fail(message: string): never {
 
 function asObject(value: unknown, field: string): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    fail(`"${field}" deve ser um objeto`);
+    fail(`"${field}" must be an object`);
   }
   return value as Record<string, unknown>;
 }
@@ -64,7 +64,7 @@ function asString(value: unknown, field: string): string {
 
 function rejectUnknown(raw: Record<string, unknown>, allowed: Set<string>, field: string): void {
   for (const key of Object.keys(raw)) {
-    if (!allowed.has(key)) fail(`campo desconhecido: "${field}.${key}"`);
+    if (!allowed.has(key)) fail(`unknown field: "${field}.${key}"`);
   }
 }
 
@@ -77,7 +77,7 @@ function validateHeaders(raw: unknown, field: string): Record<string, string> {
     }
     const text = asString(value, `${field}.${name}`);
     if (looksLikeSecret(text)) {
-      fail(`"${field}.${name}" parece conter uma credencial; use credentialRef`);
+      fail(`"${field}.${name}" looks like it contains a credential; use credentialRef`);
     }
     out[name] = text;
   }
@@ -88,16 +88,16 @@ function validateModel(raw: unknown, field: string): ProfileModel {
   const model = asObject(raw, field);
   rejectUnknown(model, new Set(["id", "tags", "context"]), field);
   const id = asString(model.id, `${field}.id`);
-  if (!Array.isArray(model.tags)) fail(`"${field}.tags" deve ser uma lista de tags`);
+  if (!Array.isArray(model.tags)) fail(`"${field}.tags" must be a list of tags`);
   const tags = model.tags.map((tag, index) => {
     const name = asString(tag, `${field}.tags[${index}]`);
     // I-03: não ecoar a tag — ela pode ser um valor colado por engano.
-    if (!isKnownTag(name)) fail(`tag desconhecida em "${field}.tags"`);
+    if (!isKnownTag(name)) fail(`unknown tag in "${field}.tags"`);
     return name;
   });
   const context = model.context;
   if (typeof context !== "number" || !Number.isInteger(context) || context <= 0) {
-    fail(`"${field}.context" deve ser um inteiro positivo`);
+    fail(`"${field}.context" must be a positive integer`);
   }
   return { id, tags, context };
 }
@@ -135,12 +135,12 @@ function validateProfile(raw: unknown, field: string): ProviderProfile {
     ? undefined
     : validateHeaders(profile.headers, `${field}.headers`);
   if (!Array.isArray(profile.models) || profile.models.length === 0) {
-    fail(`"${field}.models" deve ter ao menos um modelo`);
+    fail(`"${field}.models" must have at least one model`);
   }
   const models = profile.models.map((model, index) => validateModel(model, `${field}.models[${index}]`));
   const modelIds = new Set<string>();
   for (const model of models) {
-    if (modelIds.has(model.id)) fail(`modelo duplicado em "${field}.models": "${model.id}"`);
+    if (modelIds.has(model.id)) fail(`duplicate model in "${field}.models": "${model.id}"`);
     modelIds.add(model.id);
   }
 
@@ -166,17 +166,17 @@ function validateProfile(raw: unknown, field: string): ProviderProfile {
 export function validateProfileStore(raw: unknown): ProviderStore {
   const root = asObject(raw, "store");
   rejectUnknown(root, ROOT_KEYS, "store");
-  if (root.version !== 1) fail(`"version" deve ser 1`);
-  if (!Array.isArray(root.profiles)) fail(`"profiles" deve ser uma lista`);
+  if (root.version !== 1) fail(`"version" must be 1`);
+  if (!Array.isArray(root.profiles)) fail(`"profiles" must be a list`);
   const profiles = root.profiles.map((profile, index) => validateProfile(profile, `profiles[${index}]`));
 
   const ids = new Set<string>();
   const names = new Set<string>();
   for (const profile of profiles) {
-    if (ids.has(profile.id)) fail(`id duplicado: "${profile.id}"`);
+    if (ids.has(profile.id)) fail(`duplicate id: "${profile.id}"`);
     const nameKey = profile.name.toLowerCase();
     // I-03: o nome é conteúdo do arquivo (pode ser um segredo colado); nunca ecoar.
-    if (names.has(nameKey)) fail(`nome duplicado em "profiles"`);
+    if (names.has(nameKey)) fail(`duplicate name in "profiles"`);
     ids.add(profile.id);
     names.add(nameKey);
   }
@@ -764,7 +764,7 @@ export function profileFromEnv(env: NodeJS.ProcessEnv): ProviderProfile | undefi
   if (new URL(valid.baseUrl!).protocol === "http:" && envValue(env, "ASTRO_ALLOW_INSECURE_BASE_URL") !== "1") {
     throw new ProviderEnvError(
       "provider_env_insecure_url",
-      `${spec.baseUrlVar} usa http:// (sem TLS); confirme com ASTRO_ALLOW_INSECURE_BASE_URL=1 ou use https://`,
+      `${spec.baseUrlVar} uses http:// (no TLS); confirm with ASTRO_ALLOW_INSECURE_BASE_URL=1 or use https://`,
     );
   }
   return valid;
@@ -835,7 +835,7 @@ export class NoProviderError extends Error {
 }
 
 export const NO_PROVIDER_MESSAGE =
-  "nenhum provider configurado: rode /provider add ou defina um conjunto de ambiente (OPENAI_*, NVIDIA_* ou OPENROUTER_*, com a chave e o modelo)";
+  "no provider configured: run /provider add or define an environment set (OPENAI_*, NVIDIA_* or OPENROUTER_*, with the key and the model)";
 
 /**
  * Provider sintético do diagnóstico (#523): quando não há provider, ele permite
@@ -916,7 +916,7 @@ export function resolveEffectiveConfig(input: {
       if (selector === id) {
         throw new ProviderEnvError(
           "provider_env_collision",
-          `ASTRO_PROVIDER="${id}" conflita com o provider "${id}" declarado na configuração; remova o conjunto ${envProviderSpec(id)?.prefix ?? id}_* ou o provider declarado`,
+          `ASTRO_PROVIDER="${id}" conflicts with the provider "${id}" declared in the configuration; remove the ${envProviderSpec(id)?.prefix ?? id}_* set or the declared provider`,
         );
       }
     } else {
@@ -966,12 +966,12 @@ export function resolveEffectiveConfig(input: {
       if (Object.hasOwn(providers, selector)) {
         // Conjunto incompleto não é erro quando há provider configurado com o nome.
         warnings.push(
-          `ASTRO_PROVIDER="${selector}" aponta para o conjunto ${spec.prefix}_* incompleto (falta ${missing.join(", ")}); usando o provider configurado "${selector}"`,
+          `ASTRO_PROVIDER="${selector}" points to the incomplete ${spec.prefix}_* set (missing ${missing.join(", ")}); using the configured provider "${selector}"`,
         );
       } else {
         throw new ProviderEnvError(
           "provider_env_incomplete",
-          `ASTRO_PROVIDER="${selector}" aponta para o conjunto ${spec.prefix}_* incompleto: falta ${missing.join(", ")}`,
+          `ASTRO_PROVIDER="${selector}" points to the incomplete ${spec.prefix}_* set: missing ${missing.join(", ")}`,
         );
       }
     }
