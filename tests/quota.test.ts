@@ -30,7 +30,7 @@ describe("config quota (F6-3)", () => {
 
   test("limite sem campos → ConfigError", () => {
     const raw = { ...structuredClone(baseConfig), quota: { nvidia: {} } };
-    expect(() => validateConfig(raw)).toThrow(/dailyTokens ou monthlyCostUsd/);
+    expect(() => validateConfig(raw)).toThrow(/dailyTokens or monthlyCostUsd/);
   });
 
   test("dailyTokens inválido → ConfigError", () => {

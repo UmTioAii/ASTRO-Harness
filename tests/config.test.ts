@@ -342,7 +342,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
     // Bun põe no erro o line/column do frame que chamou JSON.parse (config.ts), não o do
     // JSON; posição fora do arquivo nunca é reportada. Parser sem posição na mensagem
     // (Bun) => nenhuma linha/coluna é afirmada.
-    const reported = /linha (\d+), coluna (\d+)/.exec(err.message);
+    const reported = /at line (\d+), column (\d+)/.exec(err.message);
     if (reported !== null) {
       const line = Number(reported[1]);
       expect(line).toBeGreaterThanOrEqual(1);
@@ -380,22 +380,22 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
     });
     withParseError(new SyntaxError("Bad JSON at position 4 (line 99 column 2)"), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).not.toMatch(/linha \d+/); // fora do arquivo (4 linhas): descarta
+      expect(err.message).not.toMatch(/at line \d+/); // fora do arquivo (4 linhas): descarta
     });
     // Offset bruto além do fim do arquivo: descartado, não realocado para o EOF
     // (realocar daria uma linha plausível e falsa).
     withParseError(new SyntaxError("Unexpected end of JSON input at position 9999"), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).not.toMatch(/linha \d+/);
+      expect(err.message).not.toMatch(/at line \d+/);
     });
     // Offset com dígitos demais (Number -> Infinity) e offset não inteiro seguro (2^53).
     withParseError(new SyntaxError(`Bad JSON at position ${"9".repeat(400)}`), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).not.toMatch(/linha \d+/);
+      expect(err.message).not.toMatch(/at line \d+/);
     });
     withParseError(new SyntaxError("Bad JSON at position 9007199254740992"), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).not.toMatch(/linha \d+/);
+      expect(err.message).not.toMatch(/at line \d+/);
     });
     // Fim da entrada: continua válido, uma coluna depois do último caractere.
     withParseError(new SyntaxError(`Unexpected end of JSON input at position ${content.length}`), () => {
@@ -405,12 +405,12 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
     // Coluna além do fim da linha citada: mesma régua do offset.
     withParseError(new SyntaxError("Bad JSON at position 4 (line 1 column 999)"), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).not.toMatch(/linha \d+/);
+      expect(err.message).not.toMatch(/at line \d+/);
     });
     // Bun: line/column do frame da pilha (config.ts:1714), sem posição na mensagem.
     withParseError(Object.assign(new SyntaxError("JSON Parse error: Property name must be a string literal"), { line: 1714, column: 5 }), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).not.toMatch(/linha \d+/);
+      expect(err.message).not.toMatch(/at line \d+/);
     });
     expect(readFileSync(path, "utf8")).toBe(content);
     noTmp(dir);
