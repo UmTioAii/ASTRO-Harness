@@ -57,7 +57,7 @@ export class SwapDeniedError extends Error {
   constructor(request: SwapRequest, decision: SwapDecision) {
     super(
       `troca de ${request.from.provider}/${request.from.model ?? "?"} para ` +
-        `${request.to.provider}/${request.to.model ?? "?"} não aprovada (${decision})`,
+        `${request.to.provider}/${request.to.model ?? "?"} not approved (${decision})`,
     );
     this.name = "SwapDeniedError";
     this.request = request;
