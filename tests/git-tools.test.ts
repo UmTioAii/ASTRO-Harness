@@ -412,7 +412,7 @@ describe("git_diff", () => {
   });
 });
 
-describe("ambiente do git", () => {
+describe("git environment", () => {
   testGit("GIT_LITERAL_PATHSPECS and DROP_ENV neutralize injection", () => {
     const env = gitEnv({
       ...ctx(process.cwd()),
@@ -431,7 +431,7 @@ describe("ambiente do git", () => {
   });
 });
 
-describe("git tools no executor", () => {
+describe("git tools in the executor", () => {
   testGit("without a path the gate classifies the cwd itself (ADR-0027)", () => {
     expect(pathCandidatesOf({ name: "git_status", input: {} })).toEqual(["."]);
     expect(pathCandidatesOf({ name: "git_diff", input: {} })).toEqual(["."]);
