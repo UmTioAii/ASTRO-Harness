@@ -514,7 +514,7 @@ describe("AgentSession configSummary / savePermissionMode (#273)", () => {
     try {
       const chat = session({ env: testEnv({ KEY: "k", ASTRO_HOME: home }) });
       const before = readFileSync(configPath, "utf8");
-      expect(() => chat.savePermissionMode("bypass")).toThrow(/permissions\.mode.*mais amplo que o teto global \(ask\)/);
+      expect(() => chat.savePermissionMode("bypass")).toThrow(/permissions\.mode.*is wider than the global ceiling \(ask\)/);
       expect(readFileSync(configPath, "utf8")).toBe(before); // arquivo byte a byte intacto
       expect(chat.permissionMode()).toBe("ask"); // sessão inalterada
       chat.close();
@@ -536,7 +536,7 @@ describe("AgentSession configSummary / savePermissionMode (#273)", () => {
     try {
       const chat = session({ env: { KEY: "k" } });
       const before = readFileSync(configPath, "utf8");
-      expect(() => chat.savePermissionMode("bypass")).toThrow(/mais amplo que o teto global \(ask\)/);
+      expect(() => chat.savePermissionMode("bypass")).toThrow(/is wider than the global ceiling \(ask\)/);
       expect(readFileSync(configPath, "utf8")).toBe(before);
       chat.close();
     } finally {
@@ -704,7 +704,7 @@ describe("AgentSession.applyConfigEdits — /config edita e persiste (#558)", ()
       const before = readFileSync(configPath, "utf8");
       const editable = chat as unknown as Editable;
       expect(typeof editable.applyConfigEdits).toBe("function");
-      expect(() => editable.applyConfigEdits!({ "run.maxRoundsPerTurn": "500" })).toThrow(/teto global/);
+      expect(() => editable.applyConfigEdits!({ "run.maxRoundsPerTurn": "500" })).toThrow(/global step ceiling/);
       expect(readFileSync(configPath, "utf8")).toBe(before);
       expect(chat.configSummary().maxSteps).toBe(3);
       chat.close();
