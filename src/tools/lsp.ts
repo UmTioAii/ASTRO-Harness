@@ -274,11 +274,11 @@ export const lspTool: Tool = {
         },
         line: {
           type: "number",
-          description: "Linha (1-based).",
+          description: "Line (1-based).",
         },
         column: {
           type: "number",
-          description: "Coluna (1-based).",
+          description: "Column (1-based).",
         },
       },
       required: ["command", "file", "line", "column"],
