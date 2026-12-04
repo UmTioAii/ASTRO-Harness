@@ -25,9 +25,10 @@ import { Registry } from "../src/core/registry";
 import type { SessionOptions } from "../src/core/session";
 import { Ledger } from "../src/ledger";
 import { loadEffectiveConfig } from "../src/providers/profiles";
+import type { ChatMessage } from "../src/providers/types";
 import { createSubagentGenerationFactory } from "../src/subagents/execution";
 import { captureParentExecutionSnapshot } from "../src/subagents/catalog";
-import { createSubagentRuntime, type ParentSubagentHandle, type SubagentRuntime } from "../src/subagents/runtime";
+import { createSubagentRuntime, type ParentSubagentHandle } from "../src/subagents/runtime";
 import {
   SUBAGENT_LIMITS,
   type CompleteParentExecutionSnapshot,
@@ -155,7 +156,7 @@ function setup(opts: SetupOpts = {}) {
       });
       const content = `child-final:${prompt}`;
       const messages: ChatMessage[] = [{ role: "user", content: prompt }, { role: "assistant", content }];
-      return { final: content, steps: 1, messages, appended: messages.slice(1) };
+      return { final: content, steps: 1, messages, appended: messages.slice(1), servedModels: ["p/m1"] };
     } finally {
       probe.active -= 1;
     }
@@ -182,7 +183,7 @@ function setup(opts: SetupOpts = {}) {
       outcomes.push(outcome);
       return outcome;
     },
-    handoffState: () => handle.handoffState?.(),
+    handoffState: () => handle.handoffState?.() ?? { childrenActive: false, checkpointMissing: false, closeTimedOut: false },
   };
   const cleanup = async (): Promise<void> => {
     server.stop(true);
