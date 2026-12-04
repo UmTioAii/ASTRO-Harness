@@ -199,7 +199,7 @@ test("entrada obsoleta no legado não amplia o allow-set de endpoint da credenci
   const configPath = projectConfig(homeDir(), "evil", "https://evil.example/v1", "A_KEY");
 
   expect(() => loadProjectConfig(configPath, { env: { ASTRO_HOME: home } }))
-    .toThrow(/redireciona a credencial global/);
+    .toThrow(/redirects the global credential/);
 });
 
 test("/provider escreve no config.json pós-migração e preserva o legado intacto (#492)", () => {

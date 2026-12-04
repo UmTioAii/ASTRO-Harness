@@ -221,7 +221,7 @@ describe("aumento de budget com aprovação (D-30, #372)", () => {
     const error = await enforceBudget(opts).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(BudgetExceededError);
     expect((error as BudgetExceededError).raiseReason).toBe("ceiling_not_confirmed");
-    expect((error as Error).message).toContain("não confirmado");
+    expect((error as Error).message).toContain("not confirmed");
     expect(cfg.hardCeilingUsd).toBe(3);
     expect(opts.audit.readAll().some((e) => e.tipo === "budget.raise_denied"
       && (e.payload as { reason?: string }).reason === "ceiling_not_confirmed")).toBe(true);
@@ -447,7 +447,7 @@ describe("corte de budget no run (F-05, #132 parte 3)", () => {
     try {
       await expect(runTask({ configPath, task: "x", cwd, env: { KEY: "k" }, onBudgetExceeded: () => ({
         choice: "raise", limitUsd: 20, hardCeilingUsd: 30 }) }))
-        .rejects.toThrow(/teto físico não confirmado/);
+        .rejects.toThrow(/hard ceiling not confirmed/);
     } finally {
       stop();
     }

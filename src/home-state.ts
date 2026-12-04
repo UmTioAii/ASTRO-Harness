@@ -39,9 +39,9 @@ const EMPTY_STATE: AstroHomeState = {
 export class HomeStateUnwritableError extends Error {
   readonly code = "state_unwritable";
   constructor(readonly path: string, readonly step: "create" | "write" = "create") {
-    super(`estado global não gravável em "${path}": ${step === "create"
-      ? "o diretório não pode ser criado"
-      : "o estado não pode ser gravado"}`);
+    super(`global state not writable at "${path}": ${step === "create"
+      ? "the directory cannot be created"
+      : "the state cannot be written"}`);
     this.name = "HomeStateUnwritableError";
   }
 }
@@ -53,50 +53,50 @@ const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 /** One consent record; `field` names it in the error, and the value is never echoed. */
 function validateConsent(value: unknown, field: "terms" | "shell"): ConsentRecord {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error(`estado global inválido: "${field}" deve ser um objeto`);
+    throw new Error(`invalid global state: "${field}" must be an object`);
   }
   const record = value as Record<string, unknown>;
   // Campo desconhecido é erro, nunca ignorado: o registro guarda só versão e data.
   if (Object.keys(record).some((key) => key !== "version" && key !== "acceptedAt")) {
-    throw new Error(`estado global inválido: "${field}" contém campo desconhecido`);
+    throw new Error(`invalid global state: "${field}" contains an unknown field`);
   }
   if (typeof record.version !== "string" || !CONSENT_VERSION_PATTERN.test(record.version)) {
-    throw new Error(`estado global inválido: "${field}.version" deve ser uma versão curta`);
+    throw new Error(`invalid global state: "${field}.version" must be a short version`);
   }
   if (
     typeof record.acceptedAt !== "string"
     || !ISO_DATE_PATTERN.test(record.acceptedAt)
     || Number.isNaN(Date.parse(record.acceptedAt))
   ) {
-    throw new Error(`estado global inválido: "${field}.acceptedAt" deve ser uma data ISO`);
+    throw new Error(`invalid global state: "${field}.acceptedAt" must be an ISO date`);
   }
   return { version: record.version, acceptedAt: record.acceptedAt };
 }
 
 function validateHomeState(value: unknown): AstroHomeState {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error("estado global inválido: raiz deve ser um objeto");
+    throw new Error("invalid global state: root must be an object");
   }
   const root = value as Record<string, unknown>;
   if (Object.keys(root).some((key) => !["version", "trust", "migrations", "terms", "shell"].includes(key))) {
-    throw new Error("estado global inválido: campo desconhecido");
+    throw new Error("invalid global state: unknown field");
   }
-  if (root.version !== 1) throw new Error('estado global inválido: "version" deve ser 1');
+  if (root.version !== 1) throw new Error('invalid global state: "version" must be 1');
   if (typeof root.trust !== "object" || root.trust === null || Array.isArray(root.trust)) {
-    throw new Error('estado global inválido: "trust" deve ser um objeto');
+    throw new Error('invalid global state: "trust" must be an object');
   }
   const trust = root.trust as Record<string, unknown>;
   if (Object.keys(trust).some((key) => key !== "folders") || !Array.isArray(trust.folders)) {
-    throw new Error('estado global inválido: "trust.folders" deve ser uma lista');
+    throw new Error('invalid global state: "trust.folders" must be a list');
   }
   const folders = trust.folders.map((folder) => {
     if (typeof folder !== "string" || folder.trim() === "" || looksLikeSecret(folder)) {
-      throw new Error('estado global inválido: "trust.folders" contém entrada inválida');
+      throw new Error('invalid global state: "trust.folders" contains an invalid entry');
     }
     return folder;
   });
   if (typeof root.migrations !== "object" || root.migrations === null || Array.isArray(root.migrations)) {
-    throw new Error('estado global inválido: "migrations" deve ser um objeto');
+    throw new Error('invalid global state: "migrations" must be an object');
   }
   const migrations = root.migrations as Record<string, unknown>;
   if (
@@ -104,7 +104,7 @@ function validateHomeState(value: unknown): AstroHomeState {
     || typeof migrations.providers !== "boolean"
     || typeof migrations.trust !== "boolean"
   ) {
-    throw new Error("estado global inválido: migrações inválidas");
+    throw new Error("invalid global state: invalid migrations");
   }
   let terms: ConsentRecord | undefined;
   if (root.terms !== undefined) {
@@ -126,18 +126,18 @@ export function loadHomeState(path: string = statePath()): AstroHomeState {
   try {
     text = readFileSync(path, "utf8");
   } catch (error) {
-    throw new Error(`estado global inválido em "${path}": ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`invalid global state at "${path}": ${error instanceof Error ? error.message : String(error)}`);
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new Error(`estado global inválido em "${path}": JSON inválido`);
+    throw new Error(`invalid global state at "${path}": invalid JSON`);
   }
   try {
     return validateHomeState(parsed);
   } catch (error) {
-    throw new Error(`estado global inválido em "${path}": ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`invalid global state at "${path}": ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 

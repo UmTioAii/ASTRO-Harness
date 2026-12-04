@@ -281,13 +281,13 @@ export class Ledger {
     // Modelo FREE (ADR-0025) tem custo conhecido zero, mesmo sem preço curado (#476).
     const costUsd = estimateCost(e.tokensIn, e.tokensOut, price) ?? (isFreeModel(e.model, price) ? 0 : null);
     if (e.lvl !== undefined && (!Number.isInteger(e.lvl) || e.lvl < 0 || e.lvl > 4)) {
-      throw new Error(`nível de esforço inválido no ledger: ${String(e.lvl)} (esperado inteiro 0..4)`);
+      throw new Error(`invalid effort level in ledger: ${String(e.lvl)} (expected integer 0..4)`);
     }
     if (costUsd === null) {
       const key = redactSecrets(`${e.provider}/${e.model}`);
       if (!this.warnedNoPrice.has(key)) {
         this.warnedNoPrice.add(key);
-        this.warn(`sem preço curado para o modelo "${key}"; custo não calculado`);
+        this.warn(`no curated price for model "${key}"; cost not calculated`);
       }
     }
     const stripped = e["param.stripped"] === undefined
@@ -353,10 +353,10 @@ export class Ledger {
 
   /** Todas as entradas do JSONL: uso, estado, handoff e legado, na ordem em que foram gravadas. */
   readAllEntries(): LedgerAnyEntry[] {
-    const parsed = parseJsonl<LedgerAnyEntry>(this.readText(), `ledger em "${this.path}"`);
+    const parsed = parseJsonl<LedgerAnyEntry>(this.readText(), `ledger at "${this.path}"`);
     if (parsed.droppedTail && !this.warnedPartialTail) {
       this.warnedPartialTail = true;
-      this.warn(`ledger em "${this.path}": última linha parcial descartada`);
+      this.warn(`ledger at "${this.path}": last partial line dropped`);
     }
     return parsed.entries;
   }

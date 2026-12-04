@@ -19,7 +19,7 @@ test("registra e calcula custo por 1M de tokens (cria subdiretório)", () => {
   expect(e.costUsd).toBeCloseTo(0.002, 10); // 1000/1e6*1 + 500/1e6*2
 });
 
-test("sem preço curado → costUsd null + aviso", () => {
+test("no curated price → costUsd null + warning", () => {
   const warns: string[] = [];
   const l = new Ledger(join(dir(), "ledger.jsonl"), { warn: (m) => warns.push(m) });
   const e = l.record(structuredClone(entry), undefined);
@@ -163,7 +163,7 @@ describe("estado de execução (F-02)", () => {
     const reopened = new Ledger(path, { warn: (m) => warns.push(m) });
     expect(reopened.readAll()).toHaveLength(1);
     expect(reopened.record(structuredClone(entry), undefined).seq).toBe(2);
-    expect(warns.some((m) => m.includes("parcial"))).toBe(true);
+    expect(warns.some((m) => m.includes("partial"))).toBe(true);
   });
 
   test("readAll devolve só uso; readAllEntries devolve tudo na ordem", () => {
@@ -295,7 +295,7 @@ describe("novos kinds e campos de usage (S-05, #122)", () => {
     test("lvl fora de 0..4 falha na escrita", () => {
       const l = new Ledger(join(testDir(), "ledger.jsonl"));
       expect(() => l.record({ ...entry, tokensIn: 1, tokensOut: 1, lvl: 5 }, undefined))
-        .toThrow(/nível de esforço inválido/);
+        .toThrow(/invalid effort level/);
     });
   });
 
@@ -524,7 +524,7 @@ describe("#476 preço ausente: n/d no status e aviso uma vez por modelo por sess
     l.record(structuredClone(entry), undefined);
     l.record(structuredClone(entry), undefined);
     l.record(structuredClone(entry), undefined);
-    expect(warns.filter((m) => m.includes("sem preço curado")).length).toBe(1);
+    expect(warns.filter((m) => m.includes("no curated price")).length).toBe(1);
   });
 
   test("modelos distintos sem preço avisam um cada, repetições não", () => {
@@ -534,7 +534,7 @@ describe("#476 preço ausente: n/d no status e aviso uma vez por modelo por sess
     l.record({ ...entry, model: "modelo-b" }, undefined);
     l.record({ ...entry, model: "modelo-a" }, undefined);
     l.record({ ...entry, model: "modelo-b" }, undefined);
-    expect(warns.filter((m) => m.includes("sem preço curado")).length).toBe(2);
+    expect(warns.filter((m) => m.includes("no curated price")).length).toBe(2);
   });
 
   test("modelo FREE (slug :free) sem preço curado não avisa e grava custo 0", () => {
@@ -603,5 +603,5 @@ test("#476 aviso de preço ausente é uma vez por sessão, mesmo com outro Ledge
   const second = new Ledger(path, { warn: (m) => warns.push(m), warnedNoPrice: warned });
   first.record(structuredClone(entry), undefined);
   second.record(structuredClone(entry), undefined);
-  expect(warns.filter((m) => m.includes("sem preço curado")).length).toBe(1);
+  expect(warns.filter((m) => m.includes("no curated price")).length).toBe(1);
 });

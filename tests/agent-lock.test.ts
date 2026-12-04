@@ -194,7 +194,7 @@ describe("lock exclusivo de conta por agente ativo (A4, PS-5)", () => {
       provider: "nvidia",
       credentialRef: "NVIDIA_API_KEY",
     });
-    expect(() => assertWithinQuota(ledger, { nvidia: { dailyTokens: 100 } }, "nvidia")).toThrow(/quota excedida/);
+    expect(() => assertWithinQuota(ledger, { nvidia: { dailyTokens: 100 } }, "nvidia")).toThrow(/quota exceeded/);
   });
 
   test("recuperação de crash destrói órfãos do run com crash_recovered e libera a conta", () => {

@@ -70,7 +70,7 @@ describe("assertWithinQuota (F6-3)", () => {
     expect(() => assertWithinQuota(ledger, { d: { dailyTokens: 100 } }, "d", now)).not.toThrow();
   });
 
-  test("tokens de hoje no limite → QuotaExceededError hard_quota", () => {
+  test("today's tokens at the limit → QuotaExceededError hard_quota", () => {
     const dir = mkdtempSync(join(tmpdir(), "astro-quota-"));
     const ledger = new Ledger(join(dir, "ledger.jsonl"), { warn: () => {} });
     const entry = ledger.record(
@@ -81,7 +81,7 @@ describe("assertWithinQuota (F6-3)", () => {
     const err = capture(() => assertWithinQuota(ledger, { d: { dailyTokens: 100 } }, "d", now));
     expect(err).toBeInstanceOf(QuotaExceededError);
     expect(err.errClass).toBe("hard_quota");
-    expect(err.message).toContain("limite diário");
+    expect(err.message).toContain("daily limit");
     expect(err.message).toContain("100");
   });
 
@@ -96,7 +96,7 @@ describe("assertWithinQuota (F6-3)", () => {
     expect(() => assertWithinQuota(ledger, { d: { dailyTokens: 100 } }, "d", now)).not.toThrow();
   });
 
-  test("custo do mês no limite bloqueia", () => {
+  test("month cost at the limit blocks", () => {
     const dir = mkdtempSync(join(tmpdir(), "astro-quota-"));
     const ledger = new Ledger(join(dir, "ledger.jsonl"), { warn: () => {} });
     const entry = ledger.record(
@@ -106,7 +106,7 @@ describe("assertWithinQuota (F6-3)", () => {
     const now = new Date(entry.ts);
     const err = capture(() => assertWithinQuota(ledger, { d: { monthlyCostUsd: 0.5 } }, "d", now));
     expect(err).toBeInstanceOf(QuotaExceededError);
-    expect(err.message).toContain("limite mensal");
+    expect(err.message).toContain("monthly limit");
   });
 });
 
@@ -198,7 +198,7 @@ describe("sessão com quota (F6-3)", () => {
     content: "", toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 }, ...p,
   });
 
-  test("quota excedida bloqueia o provider ANTES da chamada", async () => {
+  test("quota exceeded blocks the provider BEFORE the call", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-quota-s-"));
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"), { warn: () => {} });
@@ -271,5 +271,5 @@ test("#476 quota mensal com preço desconhecido ainda dispara quando o piso atin
     }
   })();
   expect(error).toBeInstanceOf(QuotaExceededError);
-  expect(error?.message).toContain("(pelo menos US$ 12.0000)");
+  expect(error?.message).toContain("(at least US$ 12.0000)");
 });
