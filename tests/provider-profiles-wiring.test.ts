@@ -221,7 +221,7 @@ test("--no-global-config é aceita depois de outra flag e desliga a camada globa
   const isolated = await runCli(["models", "list", "--seeds", "--no-global-config"], { cwd, env: { ASTRO_HOME: home } });
   expect(isolated.stderr).not.toMatch(/unknown option/);
   expect(isolated.exit).toBe(1);
-  expect(isolated.stderr).toMatch(/is not declared in "models"/);
+  expect(isolated.stderr).toMatch(/não está declarado em "models"/);
 });
 
 test("--provider desconhecido falha", async () => {

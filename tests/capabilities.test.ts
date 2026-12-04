@@ -71,7 +71,7 @@ describe("capabilities no config (F-07)", () => {
 
   test("valor não-booleano é rejeitado", () => {
     expect(() => validateConfig(baseConfig([baseModel({ capabilities: { tools: "sim" } })]))).toThrow(
-      /booleano/,
+      /boolean/,
     );
   });
 

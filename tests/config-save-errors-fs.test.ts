@@ -75,10 +75,10 @@ describe("falhas de fs no save do /config (#470)", () => {
     try {
       const err = capture(() => updateConfigPermissionsMode(path, "allow-edits"));
       expect(err.code).toBe("config_write_failed");
-      expect(err.message).toContain("não foi possível gravar");
+      expect(err.message).toContain("could not write");
       expect(err.message).toContain(path);
       expect(err.message).toContain("ENOSPC");
-      expect(err.message).toContain("original não foi alterado");
+      expect(err.message).toContain("the original file was not changed");
       expect(readFileSync(path, "utf8")).toBe(original);
       noTmp(dir);
     } finally {
@@ -92,7 +92,7 @@ describe("falhas de fs no save do /config (#470)", () => {
     try {
       const err = capture(() => updateConfigPermissionsMode(path, "allow-edits"));
       expect(err.code).toBe("config_write_denied");
-      expect(err.message).toMatch(/sem permissão para gravar/);
+      expect(err.message).toMatch(/no permission to write/);
       expect(err.message).toContain("EPERM");
       expect(readFileSync(path, "utf8")).toBe(original);
       noTmp(dir);
@@ -107,7 +107,7 @@ describe("falhas de fs no save do /config (#470)", () => {
     try {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
       expect(err.code).toBe("config_read_denied");
-      expect(err.message).toMatch(/sem permissão para ler/);
+      expect(err.message).toMatch(/no permission to read/);
       expect(err.message).toContain("EPERM");
     } finally {
       failure = null;
@@ -120,7 +120,7 @@ describe("falhas de fs no save do /config (#470)", () => {
     try {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
       expect(err.code).toBe("config_read_failed");
-      expect(err.message).toContain("não foi possível ler");
+      expect(err.message).toContain("could not read");
     } finally {
       failure = null;
     }

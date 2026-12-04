@@ -31,17 +31,17 @@ test("config aceita header de metadado terminado em -key", () => {
 
 test("config rejeita header de autenticação com valor literal", () => {
   expect(() => configWithMcpHeaders({ Authorization: "Bearer sk-live-do-not-store" }))
-    .toThrow(/env:NOME_DA_VARIAVEL/);
+    .toThrow(/env:VAR_NAME/);
 });
 
 test("config rejeita valor com cara de credencial em header neutro", () => {
   expect(() => configWithMcpHeaders({ "X-Custom": "sk-live-do-not-store" }))
-    .toThrow(/credencial/);
+    .toThrow(/credential/);
 });
 
 test("config rejeita env: com nome de variável inválido", () => {
   expect(() => configWithMcpHeaders({ Authorization: "env:lower-case" }))
-    .toThrow(/env:NOME_DA_VARIAVEL/);
+    .toThrow(/env:VAR_NAME/);
 });
 
 test("resolveMcpHeaders troca a referência pelo valor do ambiente", () => {
@@ -76,14 +76,14 @@ function mcpHttpServer() {
 
 test("config rejeita header com nome inválido", () => {
   expect(() => configWithMcpHeaders({ "Authorization ": "env:MCP_TOKEN" }))
-    .toThrow(/não é um nome de header válido/);
+    .toThrow(/is not a valid header name/);
 });
 
 test("config rejeita JWT e Basic em header neutro", () => {
   expect(() => configWithMcpHeaders({ "X-Custom": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig" }))
-    .toThrow(/credencial/);
+    .toThrow(/credential/);
   expect(() => configWithMcpHeaders({ "X-Custom": "Basic dXNlcjpwYXNz" }))
-    .toThrow(/credencial/);
+    .toThrow(/credential/);
 });
 
 test("config aceita prosa com Basic/Bearer em header neutro", () => {
@@ -91,7 +91,7 @@ test("config aceita prosa com Basic/Bearer em header neutro", () => {
     .toEqual({ "X-Note": "Basic authentication required" });
   expect(configWithMcpHeaders({ "X-Note": "Bearer tokens are used" }).mcpServers!.api.headers)
     .toEqual({ "X-Note": "Bearer tokens are used" });
-  expect(() => configWithMcpHeaders({ "X-Note": "Bearer tok-12345" })).toThrow(/credencial/);
+  expect(() => configWithMcpHeaders({ "X-Note": "Bearer tok-12345" })).toThrow(/credential/);
 });
 
 test("resolveMcpHeaders rejeita caractere de controle sem ecoar o valor", () => {
