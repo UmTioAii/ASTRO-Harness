@@ -1,9 +1,9 @@
-/** Validação de URL de provider compartilhada por config e store (I-03). */
+/** Provider URL validation shared by config and store (I-03). */
 import { lookup } from "node:dns/promises";
 
 const SENSITIVE_QUERY = /^(api[-_]?key|key|token|access[-_]?token|secret)$/i;
 
-/** Hosts de metadados de nuvem conhecidos (nunca são destinos legítimos). */
+/** Known cloud metadata hosts (never legitimate destinations). */
 const METADATA_HOSTS = new Set([
   "metadata.google.internal",
   "metadata.goog",
@@ -47,12 +47,12 @@ function isIpv6Literal(hostname: string): boolean {
   return hostname.startsWith("[") && hostname.endsWith("]");
 }
 
-/** Prefixos ULA de metadados: AWS IMDS/EKS Pod Identity e GCP. */
+/** Metadata ULA prefixes: AWS IMDS/EKS Pod Identity and GCP. */
 function isMetadataIpv6(host: string): boolean {
   return host.startsWith("fd00:ec2:") || host.startsWith("fd20:ce:");
 }
 
-/** IPv4 link-local (169.254/16) ou CGNAT (100.64/10), sempre metadados. */
+/** IPv4 link-local (169.254/16) or CGNAT (100.64/10), always metadata. */
 function ipv4LinkLocalOrCgnat(host: string): boolean {
   const parts = host.split(".");
   if (parts.length !== 4) return false;
@@ -62,7 +62,7 @@ function ipv4LinkLocalOrCgnat(host: string): boolean {
   return (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
 }
 
-/** IPv4 embutido em IPv6 mapeado (`::ffff:a.b.c.d` ou `::ffff:xxxx:xxxx`). */
+/** IPv4 embedded in mapped IPv6 (`::ffff:a.b.c.d` or `::ffff:xxxx:xxxx`). */
 function mappedIpv4(host: string): string | undefined {
   const mapped = /^::ffff:(.+)$/.exec(host);
   if (mapped === null) return undefined;
@@ -109,32 +109,32 @@ function isPrivateHost(url: URL): boolean {
   return ipv4Private(bare) || ipv6Private(url.hostname);
 }
 
-/** Opt-in explícito para destinos privados em desenvolvimento local. */
+/** Explicit opt-in for private destinations in local development. */
 export function privateUrlsAllowed(): boolean {
   return process.env.ASTRO_ALLOW_PRIVATE_URLS === "1";
 }
 
 export function urlProblem(raw: string): string | undefined {
   const url = parse(raw);
-  if (url === undefined) return "não é uma URL http(s) válida";
-  if (url.protocol !== "http:" && url.protocol !== "https:") return "não é uma URL http(s) válida";
-  if (url.username !== "" || url.password !== "") return "não pode embutir credencial; use credentialRef";
+  if (url === undefined) return "not a valid http(s) URL";
+  if (url.protocol !== "http:" && url.protocol !== "https:") return "not a valid http(s) URL";
+  if (url.username !== "" || url.password !== "") return "cannot embed a credential; use credentialRef";
   if (isMetadataOrLinkLocal(url)) {
-    return "aponta para host de metadados ou link-local; destino recusado";
+    return "points to a metadata or link-local host; destination refused";
   }
   for (const key of url.searchParams.keys()) {
     if (SENSITIVE_QUERY.test(key)) {
-      return `não pode levar credencial na query (${key}); use credentialRef`;
+      return `cannot carry a credential in the query (${key}); use credentialRef`;
     }
   }
   return undefined;
 }
 
 /**
- * URL de saída que recebe dado do harness (webhook, telemetria, MCP, instalação
- * de skill). Além das regras de `urlProblem`, recusa loopback e faixas privadas
- * para evitar SSRF/exfiltração; `allowPrivate` (opt-in de dev) libera loopback,
- * RFC1918, ULA e faixas reservadas, nunca metadados/link-local.
+ * Outbound URL that receives harness data (webhook, telemetry, MCP, skill
+ * installation). Beyond the `urlProblem` rules, it refuses loopback and private
+ * ranges to avoid SSRF/exfiltration; `allowPrivate` (dev opt-in) releases
+ * loopback, RFC1918, ULA and reserved ranges, never metadata/link-local.
  */
 export function outboundUrlProblem(raw: string, opts: { allowPrivate?: boolean } = {}): string | undefined {
   const base = urlProblem(raw);
@@ -142,14 +142,15 @@ export function outboundUrlProblem(raw: string, opts: { allowPrivate?: boolean }
   const url = parse(raw)!;
   const allowPrivate = opts.allowPrivate ?? privateUrlsAllowed();
   if (allowPrivate) return undefined;
-  if (isPrivateHost(url)) return "aponta para host privado ou loopback; destino recusado";
+  if (isPrivateHost(url)) return "points to a private or loopback host; destination refused";
   return undefined;
 }
 
 /**
- * `fetch` com `redirect: "error"` recusou seguir um 3xx. Bun expõe
- * `UnexpectedRedirect` na mensagem; Node/undici põe `unexpected redirect` na
- * `cause`. Usado só para classificar o erro, nunca para decidir o destino.
+ * `fetch` with `redirect: "error"` refused to follow a 3xx. Bun exposes
+ * `UnexpectedRedirect` in the message; Node/undici puts `unexpected redirect`
+ * in the `cause`. Used only to classify the error, never to decide the
+ * destination.
  */
 export function isRedirectRefusal(error: unknown): boolean {
   let current: unknown = error;
@@ -161,9 +162,9 @@ export function isRedirectRefusal(error: unknown): boolean {
 }
 
 /**
- * Valida o literal e todos os endereços resolvidos (SSRF/DNS rebinding).
- * Assíncrono porque consulta o DNS; use antes de cada request de saída, em
- * especial depois de cada redirect.
+ * Validates the literal and every resolved address (SSRF/DNS rebinding).
+ * Async because it consults DNS; use before every outbound request, especially
+ * after each redirect.
  */
 export async function resolvedOutboundUrlProblem(
   raw: string,
@@ -176,9 +177,9 @@ export async function resolvedOutboundUrlProblem(
   try {
     addresses = await lookup(host, { all: true });
   } catch {
-    return "não foi possível resolver o host";
+    return "could not resolve the host";
   }
-  if (addresses.length === 0) return "host sem endereço";
+  if (addresses.length === 0) return "host without an address";
   for (const { address } of addresses) {
     const blocked = outboundUrlProblem(`http://${address.includes(":") ? `[${address}]` : address}/`, opts);
     if (blocked !== undefined) return blocked;
