@@ -1,5 +1,5 @@
 /** Camada global (ADR-0029, #401): merge `global < projeto` e estreitamento. */
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -65,8 +65,7 @@ test("merge: agent, providers e models (três linhas de resultado da tabela do #
   expect(exclusive.agent.profile).toBeUndefined();
 });
 
-test("rejeita: projeto que amplia a política global (ADR-0029)", () => {
-  const widening: [unknown, unknown, RegExp][] = [
+const WIDENING: [unknown, unknown, RegExp][] = [
     // As três linhas de rejeição da tabela do #401.
     [{ agent: { maxSteps: 4, tools: ["read_file", "grep"] } }, project({ agent: { model: "p/m", maxSteps: 4, tools: ["read_file", "grep", "run_command"] } }), /widens the global allowlist/],
     [{ permissions: { mode: "ask" } }, project({ permissions: { mode: "bypass" } }), /widens the global permission mode/],
@@ -102,15 +101,14 @@ test("rejeita: projeto que amplia a política global (ADR-0029)", () => {
     [{ version: "2.0.0", shell: { mode: "off" } }, project({ version: "2.0.0", tools: { run_command: { sandbox: true } } }), /reopens the shell the global turned off/],
     [{ version: "2.0.0", tools: { run_command: { sandbox: false } } }, project({ version: "2.0.0", shell: { mode: "host" } }), /reopens the shell the global turned off/],
     [{ version: "2.0.0", shell: { mode: "off" } }, project({ version: "2.0.0", shell: { mode: "off" }, tools: { run_command: { sandbox: true } } }), /shell\.mode.*conflicts.*sandbox/],
-  ];
-  // One assertion per row: a single bad row must not mask the rest of the table.
-  describe.each(widening)("widening row %#", ([globalLayer, projectLayer, message]) => {
-    test(`refuses: ${message.source}`, () => {
-      expect(() => effective(globalLayer, projectLayer)).toThrow(message);
-    });
-  });
-});
+];
 
+// One assertion per row: a single bad row must not mask the rest of the table.
+for (const [globalLayer, projectLayer, message] of WIDENING) {
+  test(`refuses: ${message.source}`, () => {
+    expect(() => effective(globalLayer, projectLayer)).toThrow(message);
+  });
+}
 test("projeto pode endurecer o sandbox global (auto → Docker/desligado), mas auto herdado fica auto (#474)", () => {
   const hardened = effective(
     { tools: { run_command: { sandbox: "auto" } } },
