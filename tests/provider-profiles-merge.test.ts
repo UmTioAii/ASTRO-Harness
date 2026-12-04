@@ -296,7 +296,7 @@ test("OPENAI_BASE_URL com credencial é rejeitada", () => {
     OPENAI_API_KEY: "k",
     OPENAI_MODEL: "gpt-4o",
     OPENAI_BASE_URL: "https://user:sk-live@proxy.example/v1",
-  })).toThrow(/credencial/);
+  })).toThrow(/credential/);
 });
 
 test("perfil salvo com id do provider de env colide e avisa", () => {

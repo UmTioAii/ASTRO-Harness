@@ -91,7 +91,7 @@ trace. `src/core/session.ts:196-204` already raises `MaxStepsError`; that become
 Both profiles show input/output/written tokens and the accumulated cost of the active model
 and session. Control adds elapsed turn/round counts, the session/week/month windows and the
 remaining budget. Default never shows turn, round or tool counters. A model without a
-curated price shows `n/d` once and never breaks the sum.
+curated price shows `n/a` once and never breaks the sum.
 
 ## 9. Acceptance
 

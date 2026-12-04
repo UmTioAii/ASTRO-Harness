@@ -121,7 +121,7 @@ test("o banner saiu: a identidade vem da zona vazia da timeline (#595)", async (
     const frame = instance.lastFrame() ?? "";
     // No version/provider/health header line survives: the wordmark is the empty-state identity zone.
     expect(frame).not.toMatch(/ASTRO v\d+\.\d+\.\d+/);
-    expect(frame).not.toContain("· n/d");
+    expect(frame).not.toContain("· n/a");
     expect(frame).not.toContain("https://");
     // The empty state still opens with the identity zone and the welcome line.
     expect(frame).toMatch(/ASTRO|█▀▀█/);
@@ -943,7 +943,7 @@ test("/config revoga trust com store real, preserva o resto do state e esc não 
     instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("revogar trust de") === true);
     instance.stdin.write("\u001b"); // cancela a confirmação sem revogar
-    await waitFor(() => instance.lastFrame()?.includes("pastas confiáveis:") === true);
+    await waitFor(() => instance.lastFrame()?.includes("trusted folders:") === true);
     expect(new TrustedFolders(path).list()).toEqual([second]);
   } finally {
     instance.unmount();
@@ -996,7 +996,7 @@ test("footer sem budgetStatus não mostra segmento de budget (#63)", async () =>
   }
 }, 20_000);
 
-test("/usage na TUI imprime uso da sessão e budget no painel (#63)", async () => {
+test("/usage in the TUI prints session usage and budget in the panel (#63)", async () => {
   const session = new BudgetSession();
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-usage-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
@@ -1004,10 +1004,10 @@ test("/usage na TUI imprime uso da sessão e budget no painel (#63)", async () =
     await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/usage");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "uso da sessão:"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "session usage:"), "footer frame", 15_000, () => lastFrameOf(instance));
     const frame = (instance.lastFrame() ?? "").replace(/\s+/g, " ");
-    expect(frame).toContain("uso da sessão: in 0 / out 0 tokens · custo US$ 0.001000");
-    expect(frame).toContain("budget day: gasto US$ 1.000000 / limite US$ 5.000000 (20%) · restante US$ 4.000000 · aviso em 80%");
+    expect(frame).toContain("session usage: in 0 / out 0 tokens · cost US$ 0.001000");
+    expect(frame).toContain("budget day: spend US$ 1.000000 / limit US$ 5.000000 (20%) · remaining US$ 4.000000 · warning at 80%");
   } finally {
     instance.unmount();
   }
@@ -1096,7 +1096,7 @@ test("erro aparece uma vez no histórico, com próximo passo e sem toast (#480)"
   }
 });
 
-test("turno concluído não gera toast e o footer não repete contadores (#480, #594)", async () => {
+test("completed turn does not toast and the footer does not repeat counters (#480, #594)", async () => {
   const session = new FakeSession();
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-toast-ok-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
@@ -1106,7 +1106,7 @@ test("turno concluído não gera toast e o footer não repete contadores (#480, 
     instance.stdin.write("\r");
     await waitFor(() => frameHas(instance, "eco:oi"), "footer frame", 15_000, () => lastFrameOf(instance));
     expect(frameHas(instance, "turno concluído")).toBe(false);
-    expect(frameHas(instance, "turno(s)")).toBe(false);
+    expect(frameHas(instance, "turn(s)")).toBe(false);
     expect(frameHas(instance, "tokens")).toBe(true);
   } finally {
     instance.unmount();
@@ -1159,7 +1159,7 @@ class WarningQuotaSession extends FakeSession {
   }
 }
 
-test("toast de quota aparece quando o domínio entra em aviso (#64)", async () => {
+test("quota toast appears when the domain enters the warning band (#64)", async () => {
   const session = new WarningQuotaSession();
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-toast-quota-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
@@ -1168,7 +1168,7 @@ test("toast de quota aparece quando o domínio entra em aviso (#64)", async () =
     expect(frameHas(instance, "⚠ quota")).toBe(false);
     instance.stdin.write("oi");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "⚠ quota d: 90% dos tokens do dia (90/100)"));
+    await waitFor(() => frameHas(instance, "⚠ quota d: 90% of daily tokens (90/100)"));
   } finally {
     instance.unmount();
   }
@@ -1425,7 +1425,7 @@ test("picker: enter retoma a sessão selecionada pelo id (#64)", async () => {
 
 
 
-test("footer não mostra zero nem custo n/d antes do primeiro turno (#480)", async () => {
+test("footer shows neither zero nor cost n/a before the first turn (#480)", async () => {
   const instance = render(<TuiApp session={new FakeSession()} cwd="/tmp/astro" branch="main" />);
   try {
     await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
@@ -1433,9 +1433,9 @@ test("footer não mostra zero nem custo n/d antes do primeiro turno (#480)", asy
     const footer = frame.trimEnd().split("\n").at(-1) ?? "";
     expect(frame).toContain("/tmp/astro (main)");
     expect(frame).toContain("modo: ask");
-    expect(footer).not.toContain("turno(s)");
+    expect(footer).not.toContain("turn(s)");
     expect(footer).not.toContain("tokens");
-    expect(footer).not.toContain("n/d");
+    expect(footer).not.toContain("n/a");
   } finally {
     instance.unmount();
   }

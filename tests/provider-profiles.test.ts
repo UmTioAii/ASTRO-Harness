@@ -167,9 +167,9 @@ test("rejeita modelo duplicado no mesmo perfil", () => {
 
 test("rejeita baseUrl que não é http(s)", () => {
   expect(() => validateProfileStore(storeWith({ ...baseProfile, baseUrl: "http//localhost:11434/v1" })))
-    .toThrow(/URL http\(s\)/);
+    .toThrow(/valid http\(s\) URL/);
   expect(() => validateProfileStore(storeWith({ ...baseProfile, baseUrl: "ftp://example/v1" })))
-    .toThrow(/URL http\(s\)/);
+    .toThrow(/valid http\(s\) URL/);
 });
 
 test("rejeita headers de credencial menos óbvios", () => {
@@ -199,7 +199,7 @@ test("rejeita credencial embutida na baseUrl", () => {
   expect(() => validateProfileStore(storeWith({
     ...baseProfile,
     baseUrl: "https://user:sk-live-do-not-store@proxy.example/v1",
-  }))).toThrow(/credencial/);
+  }))).toThrow(/credential/);
   expect(() => validateProfileStore(storeWith({
     ...baseProfile,
     baseUrl: "https://proxy.example/v1?api_key=sk-live",

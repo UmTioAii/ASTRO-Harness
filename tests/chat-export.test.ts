@@ -23,19 +23,19 @@ const snapshot = (overrides: Partial<SessionSnapshot> = {}): SessionSnapshot => 
   ...overrides,
 });
 
-describe("exportar sessão em Markdown (T2, #63)", () => {
-  test("inclui metadados, papéis e tool calls; omite o system", () => {
+describe("export session to Markdown (T2, #63)", () => {
+  test("includes metadata, roles and tool calls; omits the system", () => {
     const markdown = renderMarkdown(snapshot());
-    expect(markdown).toContain("# Sessão s1");
-    expect(markdown).toContain("- Modelo: p/m1");
-    expect(markdown).toContain("## Usuário");
-    expect(markdown).toContain("## Assistente");
+    expect(markdown).toContain("# Session s1");
+    expect(markdown).toContain("- Model: p/m1");
+    expect(markdown).toContain("## User");
+    expect(markdown).toContain("## Assistant");
     expect(markdown).toContain("read_file");
     expect(markdown).not.toContain("instruções privadas");
     expect(markdown.endsWith("\n")).toBe(true);
   });
 
-  test("grava em .astro/exports com nome estável e modo restrito", () => {
+  test("writes to .astro/exports with a stable name and restricted mode", () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-export-"));
     const path = exportSession(snapshot(), cwd);
     expect(path).toContain(join(".astro", "exports"));
@@ -43,7 +43,7 @@ describe("exportar sessão em Markdown (T2, #63)", () => {
     expect(readFileSync(path, "utf8")).toContain("olá");
   });
 
-  test("exporta metadados de anexo e nunca o conteúdo/base64", () => {
+  test("exports attachment metadata and never the content/base64", () => {
     const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
     const markdown = renderMarkdown(snapshot({ messages: [
       { role: "user", content: "olhe", images: [{ mediaType: "image/png", dataBase64: png }], attachments: [
@@ -52,12 +52,12 @@ describe("exportar sessão em Markdown (T2, #63)", () => {
       ] },
     ] }));
     expect(markdown).toContain("- image a.png (70 bytes decodificados, image/png) - ref session-abc/def");
-    expect(markdown).toContain("- text notas.txt (12 bytes, text/plain) - linhas 1-2");
+    expect(markdown).toContain("- text notas.txt (12 bytes, text/plain) - lines 1-2");
     expect(markdown).not.toContain(png);
     expect(markdown).not.toContain("deadbeefdeadbeef");
   });
 
-  test("sanitiza separadores/invisíveis e kind", () => {
+  test("sanitizes separators/invisible chars and kind", () => {
     const markdown = renderMarkdown(snapshot({ messages: [
       { role: "user", content: "x", attachments: [
         { kind: "text\u2028## Kind" as never, name: "a\u2028## Name", sizeBytes: 1, mediaType: "text/plain\u2029" },
@@ -69,24 +69,24 @@ describe("exportar sessão em Markdown (T2, #63)", () => {
     expect(markdown).not.toContain("\n## Name");
   });
 
-  test("sanitiza newline/controle no nome e no mediaType", () => {
+  test("sanitizes newline/control chars in name and mediaType", () => {
     const markdown = renderMarkdown(snapshot({ messages: [
       { role: "user", content: "x", attachments: [
-        { kind: "text", name: "a\n## Assistente", sizeBytes: 1, mediaType: "text/plain\n## Tool" },
+        { kind: "text", name: "a\n## Assistant", sizeBytes: 1, mediaType: "text/plain\n## Tool" },
       ] },
     ] }));
-    expect(markdown).not.toContain("\n## Assistente");
+    expect(markdown).not.toContain("\n## Assistant");
     expect(markdown).not.toContain("\n## Tool");
   });
 
-  test("aceita caminho relativo dentro do cwd e recusa fora", () => {
+  test("accepts a relative path inside the cwd and refuses outside", () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-export-rel-"));
     const path = exportSession(snapshot(), cwd, "notas/transcript.md");
     expect(path).toBe(join(cwd, "notas", "transcript.md"));
     expect(existsSync(path)).toBe(true);
     expect(exportPath(cwd, snapshot(), "ok.md").startsWith(cwd)).toBe(true);
-    expect(() => exportPath(cwd, snapshot(), "../escape.md")).toThrow(/fora do cwd/);
-    expect(() => exportPath(cwd, snapshot(), join(tmpdir(), "abs.md"))).toThrow(/fora do cwd/);
+    expect(() => exportPath(cwd, snapshot(), "../escape.md")).toThrow(/outside the cwd/);
+    expect(() => exportPath(cwd, snapshot(), join(tmpdir(), "abs.md"))).toThrow(/outside the cwd/);
   });
 });
 
@@ -121,18 +121,18 @@ function supportsDirectoryLink(): boolean {
   }
 }
 
-describe("confinamento da exportação (T2, #63)", () => {
-  test("recusa junction/symlink para fora e o diretório de sessões", () => {
+describe("export confinement (T2, #63)", () => {
+  test("refuses junction/symlink to outside and the sessions directory", () => {
     if (!supportsDirectoryLink()) return;
     const cwd = mkdtempSync(join(tmpdir(), "astro-export-link-"));
     const outside = mkdtempSync(join(tmpdir(), "astro-export-out-"));
     symlinkSync(outside, join(cwd, "link"), process.platform === "win32" ? "junction" : "dir");
-    expect(() => exportSession(snapshot(), cwd, "link/escape.md")).toThrow(/fora do cwd/);
+    expect(() => exportSession(snapshot(), cwd, "link/escape.md")).toThrow(/outside the cwd/);
     expect(existsSync(join(outside, "escape.md"))).toBe(false);
-    expect(() => exportSession(snapshot(), cwd, join(".astro", "sessions", "x.json"))).toThrow(/reservado/);
+    expect(() => exportSession(snapshot(), cwd, join(".astro", "sessions", "x.json"))).toThrow(/reserved/);
   });
 
-  test("redige segredo nos argumentos da tool call", () => {
+  test("redacts secrets in tool call arguments", () => {
     const markdown = renderMarkdown(snapshot({
       messages: [{
         role: "assistant", content: "x",
@@ -143,23 +143,23 @@ describe("confinamento da exportação (T2, #63)", () => {
     expect(markdown).not.toContain("sk-live-SECRETO");
   });
 
-  test("não sobrescreve arquivo existente e protege o estado do harness", () => {
+  test("does not overwrite an existing file and protects the harness state", () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-export-safe-"));
     writeFileSync(join(cwd, "README.md"), "original", "utf8");
-    expect(() => exportSession(snapshot(), cwd, "README.md")).toThrow(/já existe/);
+    expect(() => exportSession(snapshot(), cwd, "README.md")).toThrow(/already exists/);
     expect(readFileSync(join(cwd, "README.md"), "utf8")).toBe("original");
-    expect(() => exportSession(snapshot(), cwd, join(".astro", "audit.jsonl"))).toThrow(/reservado/);
+    expect(() => exportSession(snapshot(), cwd, join(".astro", "audit.jsonl"))).toThrow(/reserved/);
 
     const first = exportSession(snapshot(), cwd);
-    exportSession(snapshot(), cwd); // o destino padrão pode ser reescrito
+    exportSession(snapshot(), cwd); // the default target may be rewritten
     expect(readFileSync(first, "utf8")).toContain("olá");
   });
-  test("reserva .astro também em caixa diferente no filesystem case-insensitive", () => {
+  test("also reserves .astro in a different case on case-insensitive filesystems", () => {
     if (process.platform !== "win32" && process.platform !== "darwin") return;
     const cwd = mkdtempSync(join(tmpdir(), "astro-export-case-"));
-    expect(() => exportSession(snapshot(), cwd, ".ASTRO/sessions/fake.json")).toThrow(/reservado/);
-    expect(() => exportSession(snapshot(), cwd, ".astro./sessions/fake.json")).toThrow(/reservado/);
-    expect(() => exportSession(snapshot(), cwd, ".astro /sessions/fake.json")).toThrow(/reservado/);
+    expect(() => exportSession(snapshot(), cwd, ".ASTRO/sessions/fake.json")).toThrow(/reserved/);
+    expect(() => exportSession(snapshot(), cwd, ".astro./sessions/fake.json")).toThrow(/reserved/);
+    expect(() => exportSession(snapshot(), cwd, ".astro /sessions/fake.json")).toThrow(/reserved/);
   });
 
   test("subagent canaries never reach the export (#773, spec §5)", () => {
