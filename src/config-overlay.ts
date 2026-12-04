@@ -285,8 +285,8 @@ function assertToolsWithin(allowed: readonly unknown[], declared: unknown, name:
   if (!Array.isArray(declared)) return;
   const extra = declared.filter((tool) => !allowed.map(String).includes(String(tool)));
   if (extra.length === 0) return;
-  const source = fromGlobal ? "global" : "of the main agent";
-  throw new ConfigError(`invalid config: the agent "${name}" uses tools outside the allowlist ${source} (${extra.join(", ")})`);
+  const source = fromGlobal ? "global" : "main agent's";
+  throw new ConfigError(`invalid config: the agent "${name}" uses tools outside the ${source} allowlist (${extra.join(", ")})`);
 }
 
 /** Tools e perfil de permissão de um agent: só o que o global permite. */

@@ -82,7 +82,7 @@ const WIDENING: [unknown, unknown, RegExp][] = [
     // `scope: "project"` também é mais estreito: o teto do time entra nele.
     [{ budget: { scope: "project", limitUsd: 500, warnAt: 0.8, onExceed: "ask" } }, project({ budget: { scope: "month", limitUsd: 500 } }), /widens the global budget/],
     // Agent nomeado: tools e perfil de permissão também não podem ampliar.
-    [twoAccounts({ coder: { tools: ["read_file"], permission: "read-only" } }), twoAccounts({ coder: { tools: ["read_file", "write_file"] } }), /widens the global allowlist of the main agent/],
+    [twoAccounts({ coder: { tools: ["read_file"], permission: "read-only" } }), twoAccounts({ coder: { tools: ["read_file", "write_file"] } }), /outside the global allowlist/],
     [twoAccounts({ coder: { tools: ["read_file"], permission: "read-only" } }), twoAccounts({ coder: { permission: "full" } }), /widens the global permission of agent "coder"/],
     // O projeto não redireciona a credencial global para outro endpoint.
     [{ providers: { acme: { kind: "openai-compat", baseUrl: "https://acme.example/v1", credentialRef: "ACME_KEY" } } }, project({ providers: { p: provider("p"), acme: { baseUrl: "https://outro.example/v1" } } }), /redirects the global credential/],
@@ -136,7 +136,7 @@ test("agent nomeado só no projeto herda o teto global do agent principal (#548)
   // Ampliar tools de um nomeado que só existe no projeto é recusado.
   expect(() => effective(global, project({
     agents: { coder: { model: "p/m", maxSteps: 5, tools: ["read_file", "run_command"] } },
-  }))).toThrow(/outside the allowlist of the main agent \(/m);
+  }))).toThrow(/outside the main agent's allowlist \(/m);
   // O `permission` só existe no nomeado (D-28): sem declaração global desse
   // nomeado não há teto a comparar, e o default do runtime é full.
   expect(effective(global, project({
@@ -162,7 +162,7 @@ test("sem tools em nenhuma camada, o nomeado fica no default de D-07 (#548)", ()
     agents: { coder: { model: "p/m", maxSteps: 5, tools: [tool] } },
   });
   expect(effective(global, withCoder("read_file")).config.agents?.coder?.tools).toEqual(["read_file"]);
-  expect(() => effective(global, withCoder("handoff"))).toThrow(/outside the allowlist of the main agent \(/m);
+  expect(() => effective(global, withCoder("handoff"))).toThrow(/outside the main agent's allowlist \(/m);
 });
 
 test("o principal pode declarar tools quando o global é silencioso, e o nomeado as herda (#548)", () => {
@@ -179,7 +179,7 @@ test("o principal pode declarar tools quando o global é silencioso, e o nomeado
   expect(() => effective(global, project({
     agent: { model: "p/m", maxSteps: 4, tools: ["read_file", "handoff"] },
     agents: { coder: { model: "p/m", maxSteps: 5, tools: ["spawn_agent"] } },
-  }))).toThrow(/outside the allowlist of the main agent \(/m);
+  }))).toThrow(/outside the main agent's allowlist \(/m);
 });
 
 test("`agent.permission` não existe no schema: é rejeitado como chave desconhecida (#548, ADR-0028)", () => {
