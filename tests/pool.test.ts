@@ -87,7 +87,7 @@ describe("modelPool no config (F-27)", () => {
         }),
       ),
     );
-    expect(cycle).toContain("ciclo");
+    expect(cycle).toContain("cycle");
     expect(cycle).toContain("p1");
     expect(cycle).toContain("p2");
   });

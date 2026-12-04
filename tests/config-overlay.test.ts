@@ -323,13 +323,13 @@ test("rejeita: model e profile na mesma camada", () => {
 
 test("rejeita: models duplicados na camada de projeto", () => {
   expect(() => effective(undefined, project({ models: [model("p", "m"), model("p", "m", 4096)] })))
-    .toThrow(/duplicate model "p\/m" in "models"/);
+    .toThrow(/modelo duplicado "p\/m" em "models"/);
 });
 
 test("rejeita: model que aponta para um provider não declarado", () => {
   expect(() => effective(undefined, project({
     providers: {}, models: [model("p", "m")], agent: { model: "p/m", maxSteps: 4, tools: ["read_file"] },
-  }))).toThrow(/points to the provider "p", which is not declared in "providers"/);
+  }))).toThrow(/aponta para o provider "p", que n\u00e3o est\u00e1 declarado em "providers"/);
 });
 
 test("rejeita: o projeto eleva o teto de custo global", () => {
@@ -391,7 +391,7 @@ test("rejeita: projeto sem provider usa a mensagem de schema", () => {
   // `origin/main` (e `chat`/`tui`) dizem que o config é inválido; o erro de
   // "nenhum provider configurado" aponta para a correção errada.
   expect(() => effective(undefined, { permissions: { mode: "ask" }, paths: PATHS }))
-    .toThrow(/"providers" deve ser um objeto/);
+    .toThrow(/"providers" must be an object/);
 });
 
 test("aceita: fontes globais que divergem no domínio não quebram o projeto", () => {
@@ -467,7 +467,7 @@ test("rejeita: quotaDomain vazio usa a mensagem de schema", () => {
   };
   expect(() => effective(globalLayer, project({
     providers: { p: provider("p"), acme: { kind: "openai-compat", baseUrl: "https://acme.example/v1", credentialRef: "ACME_KEY", quotaDomain: "" } },
-  }))).toThrow(/quotaDomain" deve ser uma string não vazia/);
+  }))).toThrow(/quotaDomain" must be a non-empty string/);
 });
 
 test("rejeita: quotaDomain inválido usa a mensagem de schema", () => {
@@ -478,7 +478,7 @@ test("rejeita: quotaDomain inválido usa a mensagem de schema", () => {
   };
   expect(() => effective(globalLayer, project({
     providers: { p: provider("p"), acme: { kind: "openai-compat", baseUrl: "https://acme.example/v1", credentialRef: "ACME_KEY", quotaDomain: 123 } },
-  }))).toThrow(/quotaDomain" deve ser uma string/);
+  }))).toThrow(/quotaDomain" must be a string/);
 });
 
 test("não ecoa o detalhe do parser no erro de JSON inválido", () => {
@@ -493,7 +493,7 @@ test("não ecoa o detalhe do parser no erro de JSON inválido", () => {
   } catch (error) {
     message = error instanceof Error ? error.message : String(error);
   }
-  expect(message).toMatch(/não é JSON válido/);
+  expect(message).toMatch(/is not valid JSON/);
   expect(message).not.toContain("segredo");
 });
 
