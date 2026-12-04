@@ -71,7 +71,7 @@ export function assertLayerSchema(raw: unknown): void {
   for (const entry of models) {
     if (!isPlainObject(entry)) continue;
     const key = `${String(entry.provider)}/${String(entry.id)}`;
-    if (seen.has(key)) throw new ConfigError(`config inválida: modelo duplicado "${key}" em "models"`);
+    if (seen.has(key)) throw new ConfigError(`invalid config: duplicate model "${key}" in "models"`);
     seen.add(key);
   }
 }
@@ -85,8 +85,8 @@ export function assertDeclaredProviders(declared: Record<string, unknown>): void
     const provider = String(entry.provider);
     if (!Object.hasOwn(providers, provider)) {
       throw new ConfigError(
-        `config inválida: modelo "${provider}/${String(entry.id)}" aponta para o provider ` +
-          `"${provider}", que não está declarado em "providers"`,
+        `invalid config: model "${provider}/${String(entry.id)}" points to the provider ` +
+          `"${provider}", which is not declared in "providers"`,
       );
     }
   }
@@ -97,7 +97,7 @@ function assertExclusiveModel(agent: unknown, field: string): void {
   if (!isPlainObject(agent)) return;
   if (agent.model !== undefined && agent.profile !== undefined) {
     throw new ConfigError(
-      `config inválida: "${field}" define "model" e "profile"; use apenas um — o profile substitui o model (ADR-0007)`,
+      `invalid config: "${field}" defines both "model" and "profile"; use only one — the profile replaces the model (ADR-0007)`,
     );
   }
 }
@@ -127,7 +127,7 @@ export function assertNarrowed(
   if (typeof globalTurnLimit === "number") assertStepsCeiling(mergedRun?.maxTurns, "run.maxTurns", globalTurnLimit);
   const globalRoundLimit = declaredRunLimit(globalRun, "maxRoundsPerTurn");
   if (typeof globalRoundLimit === "number") assertStepsCeiling(mergedRun?.maxRoundsPerTurn, "run.maxRoundsPerTurn", globalRoundLimit);
-  if (main !== undefined && mainAfter !== undefined) assertAgentNarrowed(main, mainAfter, "do agent principal");
+  if (main !== undefined && mainAfter !== undefined) assertAgentNarrowed(main, mainAfter, "of the main agent");
   const named = isPlainObject(global.agents) ? global.agents : {};
   const namedAfter = isPlainObject(merged.agents) ? merged.agents : {};
   // Um nomeado declarado só no projeto não escapa do teto (#548): as tools
@@ -140,7 +140,7 @@ export function assertNarrowed(
     if (!isPlainObject(after)) continue;
     const globalAgent = isPlainObject(named[name]) ? named[name] : undefined;
     if (globalAgent !== undefined) {
-      assertNotWider(globalAgent.permission, after.permission, PERMISSION_RANK, `a permissão global do agent "${name}"`);
+      assertNotWider(globalAgent.permission, after.permission, PERMISSION_RANK, `the global permission of agent "${name}"`);
     }
     const tools = globalAgent?.tools;
     const fromGlobal = Array.isArray(tools);
@@ -158,7 +158,7 @@ export function assertNarrowed(
   // Modo de permissão do gate: o projeto só pode ser mais restrito.
   const globalMode = isPlainObject(global.permissions) ? global.permissions.mode : undefined;
   const mergedMode = isPlainObject(merged.permissions) ? merged.permissions.mode : undefined;
-  assertNotWider(globalMode, mergedMode, MODE_RANK, "o modo de permissão global");
+  assertNotWider(globalMode, mergedMode, MODE_RANK, "the global permission mode");
   // Sandbox do shell (#474/#599): host (default) > Docker > desligado.
   // Global Docker pode ser forçado; o projeto endurece para Docker/desligado,
   // nunca reabre o host.
@@ -172,9 +172,9 @@ export function assertNarrowed(
   if (fromSandbox !== undefined && toSandbox !== undefined && toSandbox > fromSandbox) {
     const reason = fromSandbox === 0
       ? "reabre o shell desligado no global"
-      : "reabre o host (auto) onde o global força Docker";
+      : "reopens the host (auto) where the global forces Docker";
     throw new ConfigError(
-      `config inválida: o projeto amplia o sandbox global (${reason}); use sandbox: true para endurecer`,
+      `invalid config: the project widens the global sandbox (${reason}); use sandbox: true to harden`,
     );
   }
   // Teto da espera por aprovação (#526): `0` desliga o limite, então é
@@ -186,13 +186,13 @@ export function assertNarrowed(
   if (typeof mergedTimeout === "number" && timeoutCeiling > 0
     && (mergedTimeout === 0 || mergedTimeout > timeoutCeiling)) {
     throw new ConfigError(
-      `config inválida: o projeto amplia o teto global de aprovação (permissions.approvalTimeoutMs acima de ${timeoutCeiling})`,
+      `invalid config: the project widens the global approval ceiling (permissions.approvalTimeoutMs above ${timeoutCeiling})`,
     );
   }
   // Escalada de effort é política do usuário: o projeto não liga o auto nem
   // sobe caps (nem para desligar, para não abrir caminho de widening).
   if (isPlainObject(projectLayer?.effort)) {
-    throw new ConfigError('config inválida: o projeto não pode declarar "effort" (escalada automática é política global do usuário)');
+    throw new ConfigError("invalid config: the project cannot declare \"effort\" (automatic escalation is the user global policy)");
   }
   // Budget: teto, janela e escopo não podem crescer.
   const globalBudget = isPlainObject(global.budget) ? global.budget : {};
@@ -202,10 +202,10 @@ export function assertNarrowed(
   const scopeFrom = SCOPE_RANK[String(globalBudget.scope)];
   const scopeTo = SCOPE_RANK[String(mergedBudget.scope)];
   if (scopeFrom !== undefined && scopeTo !== undefined && scopeTo > scopeFrom) {
-    throw new ConfigError("config inválida: o projeto amplia o budget global (a janela do escopo não pode alargar)");
+    throw new ConfigError("invalid config: the project widens the global budget (the scope window cannot be widened)");
   }
   if (globalBudget.onExceed === "stop" && mergedBudget.onExceed === "ask") {
-    throw new ConfigError("config inválida: o projeto amplia o budget global (onExceed: stop → ask)");
+    throw new ConfigError("invalid config: the project widens the global budget (onExceed: stop → ask)");
   }
   // Teto do time e das quotas: o custo efetivo não cresce com o budget intacto.
   const globalTeam = isPlainObject(global.team) ? global.team : {};
@@ -248,7 +248,7 @@ export function assertNarrowed(
       if (typeof ref !== "string") continue;
       const allowed = endpoints.get(credentialKey(key, ref));
       if (allowed !== undefined && !allowed.has(endpoint)) {
-        throw new ConfigError(`config inválida: o projeto redireciona a credencial global do provider "${id}" (a mesma referência já está declarada em outro endpoint)`);
+        throw new ConfigError(`invalid config: the project redirects the global credential of provider "${id}" (the same reference is already declared in another endpoint)`);
       }
     }
   }
@@ -266,7 +266,7 @@ export function assertNarrowed(
       const ref = provider[key];
       if (typeof ref !== "string") continue;
       for (const source of globalByRef.get(credentialKey(key, ref)) ?? []) {
-        if (source.id === id) continue; // o mesmo provider, não outra conta
+        if (source.id === id) continue; // the same provider, not another account
         sources.push(source);
       }
     }
@@ -285,8 +285,8 @@ function assertToolsWithin(allowed: readonly unknown[], declared: unknown, name:
   if (!Array.isArray(declared)) return;
   const extra = declared.filter((tool) => !allowed.map(String).includes(String(tool)));
   if (extra.length === 0) return;
-  const source = fromGlobal ? "global" : "do agent principal";
-  throw new ConfigError(`config inválida: o agent "${name}" usa tools fora da allowlist ${source} (${extra.join(", ")})`);
+  const source = fromGlobal ? "global" : "of the main agent";
+  throw new ConfigError(`invalid config: the agent "${name}" uses tools outside the allowlist ${source} (${extra.join(", ")})`);
 }
 
 /** Tools e perfil de permissão de um agent: só o que o global permite. */
@@ -295,16 +295,16 @@ function assertAgentNarrowed(globalAgent: Record<string, unknown>, mergedAgent: 
   const declared = mergedAgent.tools;
   if (Array.isArray(allowed) && Array.isArray(declared)) {
     const extra = declared.filter((tool) => !allowed.map(String).includes(String(tool)));
-    if (extra.length > 0) throw new ConfigError(`config inválida: o projeto amplia a allowlist global ${label} (${extra.join(", ")})`);
+    if (extra.length > 0) throw new ConfigError(`invalid config: the project widens the global allowlist ${label} (${extra.join(", ")})`);
   }
-  assertNotWider(globalAgent.permission, mergedAgent.permission, PERMISSION_RANK, `a permissão global ${label}`);
+  assertNotWider(globalAgent.permission, mergedAgent.permission, PERMISSION_RANK, `the global permission ${label}`);
 }
 
 /** Teto de passos (#473): o valor mesclado não pode passar do teto (global ou padrão embutido). */
 function assertStepsCeiling(steps: unknown, field: string, ceiling: number): void {
   if (steps === "unlimited" || (typeof steps === "number" && steps > ceiling)) {
     throw new ConfigError(
-      `config inválida: o projeto amplia o teto global de passos (${field}: ${steps} acima do teto ${ceiling})`,
+      `invalid config: the project widens the global step ceiling (${field}: ${steps} above the ceiling ${ceiling})`,
     );
   }
 }
@@ -318,7 +318,7 @@ export function assertModeWithinGlobal(globalMode: unknown, mode: string): void 
   const to = MODE_RANK[mode];
   if (from !== undefined && to !== undefined && to > from) {
     throw new ConfigError(
-      `config inválida: "permissions.mode" (${mode}) é mais amplo que o teto global (${String(globalMode)})`,
+      `invalid config: "permissions.mode" (${mode}) is wider than the global ceiling (${String(globalMode)})`,
     );
   }
 }
@@ -328,7 +328,7 @@ function assertNotWider(globalValue: unknown, mergedValue: unknown, table: Recor
   const from = typeof globalValue === "string" ? table[globalValue] : undefined;
   const to = typeof mergedValue === "string" ? table[mergedValue] : undefined;
   if (from !== undefined && to !== undefined && to > from) {
-    throw new ConfigError(`config inválida: o projeto amplia ${label} ("${String(globalValue)}" → "${String(mergedValue)}")`);
+    throw new ConfigError(`invalid config: the project widens ${label} ("${String(globalValue)}" → "${String(mergedValue)}")`);
   }
 }
 
@@ -336,7 +336,7 @@ function assertNotWider(globalValue: unknown, mergedValue: unknown, table: Recor
 function assertCeiling(globalValue: unknown, mergedValue: unknown, label: string): void {
   if (typeof globalValue !== "number") return;
   if (typeof mergedValue !== "number" || mergedValue > globalValue) {
-    throw new ConfigError(`config inválida: o projeto amplia o budget global (${label} acima do teto global)`);
+    throw new ConfigError(`invalid config: the project widens the global budget (${label} above the global ceiling)`);
   }
 }
 
@@ -392,8 +392,8 @@ function assertQuotaDomain(
   // domínio: um destino sem teto passaria sem limite).
   if (isPlainObject(limits[domain])) return;
   throw new ConfigError(
-    `config inválida: o projeto amplia o budget global (o domínio de quota do provider "${id}" ` +
-      `não pode mudar para "${domain}": o teto global está em "${ceilingDomains.join('", "')}")`,
+    `invalid config: the project widens the global budget (the quota domain of provider "${id}" ` +
+      `cannot change to "${domain}": the global ceiling is at "${ceilingDomains.join('", "')}")`,
   );
 }
 

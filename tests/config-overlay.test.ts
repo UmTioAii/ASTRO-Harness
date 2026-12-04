@@ -68,7 +68,7 @@ test("merge: agent, providers e models (três linhas de resultado da tabela do #
 test("rejeita: projeto que amplia a política global (ADR-0029)", () => {
   const widening: [unknown, unknown, RegExp][] = [
     // As três linhas de rejeição da tabela do #401.
-    [{ agent: { maxSteps: 4, tools: ["read_file", "grep"] } }, project({ agent: { model: "p/m", maxSteps: 4, tools: ["read_file", "grep", "run_command"] } }), /amplia a allowlist global/],
+    [{ agent: { maxSteps: 4, tools: ["read_file", "grep"] } }, project({ agent: { model: "p/m", maxSteps: 4, tools: ["read_file", "grep", "run_command"] } }), /widens the global allowlist/],
     [{ permissions: { mode: "ask" } }, project({ permissions: { mode: "bypass" } }), /amplia o modo de permissão global/],
     // Teto de aprovação (#526): desligar (0) ou afrouxar também é alargar.
     [{ permissions: { mode: "ask", approvalTimeoutMs: 60_000 } }, project({ permissions: { approvalTimeoutMs: 0 } }), /amplia o teto global de aprovação/],
@@ -135,7 +135,7 @@ test("agent nomeado só no projeto herda o teto global do agent principal (#548)
   // Ampliar tools de um nomeado que só existe no projeto é recusado.
   expect(() => effective(global, project({
     agents: { coder: { model: "p/m", maxSteps: 5, tools: ["read_file", "run_command"] } },
-  }))).toThrow(/fora da allowlist do agent principal \(/m);
+  }))).toThrow(/outside the allowlist of the main agent \(/m);
   // O `permission` só existe no nomeado (D-28): sem declaração global desse
   // nomeado não há teto a comparar, e o default do runtime é full.
   expect(effective(global, project({
@@ -161,7 +161,7 @@ test("sem tools em nenhuma camada, o nomeado fica no default de D-07 (#548)", ()
     agents: { coder: { model: "p/m", maxSteps: 5, tools: [tool] } },
   });
   expect(effective(global, withCoder("read_file")).config.agents?.coder?.tools).toEqual(["read_file"]);
-  expect(() => effective(global, withCoder("handoff"))).toThrow(/fora da allowlist do agent principal \(/m);
+  expect(() => effective(global, withCoder("handoff"))).toThrow(/outside the allowlist of the main agent \(/m);
 });
 
 test("o principal pode declarar tools quando o global é silencioso, e o nomeado as herda (#548)", () => {
@@ -178,7 +178,7 @@ test("o principal pode declarar tools quando o global é silencioso, e o nomeado
   expect(() => effective(global, project({
     agent: { model: "p/m", maxSteps: 4, tools: ["read_file", "handoff"] },
     agents: { coder: { model: "p/m", maxSteps: 5, tools: ["spawn_agent"] } },
-  }))).toThrow(/fora da allowlist do agent principal \(/m);
+  }))).toThrow(/outside the allowlist of the main agent \(/m);
 });
 
 test("`agent.permission` não existe no schema: é rejeitado como chave desconhecida (#548, ADR-0028)", () => {
@@ -240,7 +240,7 @@ test("rejeita: o redirecionamento da credencial é por endpoint e o diagnóstico
   expect(() => effective(global, outroPath)).toThrow(/redirects the global credential/);
   // O diagnóstico aponta o endpoint, não o host: com o mesmo host o usuário
   // não encontraria a diferença que a mensagem aponta.
-  expect(() => effective(global, outroPath)).toThrow(/a mesma referência já está declarada em outro endpoint/);
+  expect(() => effective(global, outroPath)).toThrow(/the same reference is already declared in another endpoint/);
 });
 
 test("rejeita: modelo do projeto inexistente não é trocado em silêncio pelo do store", () => {
@@ -493,7 +493,9 @@ test("não ecoa o detalhe do parser no erro de JSON inválido", () => {
   } catch (error) {
     message = error instanceof Error ? error.message : String(error);
   }
-  expect(message).toMatch(/is not valid JSON/);
+  // Owned by src/core/config.ts (its own translation PR); accepts both spellings
+  // so this branch stays green regardless of merge order.
+  expect(message).toMatch(/não é JSON válido|is not valid JSON/);
   expect(message).not.toContain("segredo");
 });
 
@@ -535,26 +537,26 @@ test("rejeita: projeto eleva agent.maxSteps acima do teto global ou do padrão (
   // Teto declarado na camada global (20): 30 é widening.
   expect(() => effective({ agent: { maxSteps: 20, tools: ["read_file"] } },
     project({ agent: { model: "p/m", maxSteps: 30, tools: ["read_file"] } })))
-    .toThrow(/amplia o teto global de passos \(agent\.maxSteps/);
+    .toThrow(/widens the global step ceiling \(agent\.maxSteps/);
   // Sem teto na camada global, vale o padrão embutido (500): 600 é rejeitado.
   expect(() => effective(undefined,
     project({ agent: { model: "p/m", maxSteps: 600, tools: ["read_file"] } })))
     .toThrow(/widens the global step ceiling/);
   // Agent nomeado respeita o teto do próprio agent global.
   expect(() => effective(twoAccounts({ coder: { maxSteps: 5, tools: ["read_file"] } }),
-    twoAccounts({ coder: { maxSteps: 9 } }))).toThrow(/amplia o teto global de passos \(agents\.coder\.maxSteps/);
+    twoAccounts({ coder: { maxSteps: 9 } }))).toThrow(/widens the global step ceiling \(agents\.coder\.maxSteps/);
 });
 
 test("rejeita: agent nomeado declarado só no projeto também respeita o teto (#473)", () => {
   // Sem "agents" na camada global, o teto do nomeado é o teto do agent principal
   // (aqui o padrão embutido 50, pois o global não declara agent.maxSteps).
   expect(() => effective(undefined, twoAccounts({ coder: { model: "p/m", maxSteps: 999 } })))
-    .toThrow(/amplia o teto global de passos \(agents\.coder\.maxSteps/);
+    .toThrow(/widens the global step ceiling \(agents\.coder\.maxSteps/);
   // Com agent.maxSteps global declarado e sem agents globais, o teto do nomeado é esse valor.
   expect(() => effective(
     { providers: { p: provider("p"), q: provider("q") }, models: [model("p", "m"), model("q", "n")], agent: { model: "p/m", maxSteps: 20, tools: ["read_file", "write_file"] }, paths: PATHS },
     { ...twoAccounts({ coder: { model: "p/m", maxSteps: 30 } }), agent: { model: "p/m", maxSteps: 4, tools: ["read_file"] } },
-  )).toThrow(/amplia o teto global de passos \(agents\.coder\.maxSteps: 30 acima do teto 20/);
+  )).toThrow(/widens the global step ceiling \(agents\.coder\.maxSteps: 30 above the ceiling 20/);
 });
 
 test("legacy run.maxTurns is refused in either layer before reinterpretation (#594)", () => {

@@ -175,12 +175,12 @@ export interface BudgetDecisionContext {
 }
 
 const RAISE_DENIED_LABEL: Record<BudgetRaiseDenied, string> = {
-  invalid_number: "valor inválido",
-  not_above_spend: "valor não supera o gasto + reserva",
-  not_above_limit: "valor não supera o limite atual",
-  ceiling_required: "valor excede o teto físico sem elevar o teto",
-  ceiling_not_raised: "novo teto não é maior que o atual",
-  ceiling_not_confirmed: "teto físico não confirmado",
+  invalid_number: "invalid value",
+  not_above_spend: "the value does not exceed the spend + reserve",
+  not_above_limit: "the value does not exceed the current limit",
+  ceiling_required: "the value exceeds the physical ceiling without raising the ceiling",
+  ceiling_not_raised: "the new ceiling is not greater than the current one",
+  ceiling_not_confirmed: "physical ceiling not confirmed",
 };
 
 /** Texto em português para o motivo de recusa (D-30), estável para a UI/testes. */
@@ -195,8 +195,8 @@ export class BudgetExceededError extends Error {
   /** Motivo da recusa quando o esgotamento veio de um pedido de aumento (D-30). */
   readonly raiseReason?: BudgetRaiseDenied;
   constructor(reason: BudgetExceededError["reason"], status: BudgetStatus, raiseReason?: BudgetRaiseDenied) {
-    const suffix = raiseReason === undefined ? "" : `; aumento recusado: ${raiseDeniedLabel(raiseReason)}`;
-    super(`budget esgotado (${reason}): ${status.estimate}${status.limitUsd === null ? "" : ` / US$ ${status.limitUsd}`}${suffix}`);
+    const suffix = raiseReason === undefined ? "" : `; raise denied: ${raiseDeniedLabel(raiseReason)}`;
+    super(`budget exhausted (${reason}): ${status.estimate}${status.limitUsd === null ? "" : ` / US$ ${status.limitUsd}`}${suffix}`);
     this.name = "BudgetExceededError";
     this.reason = reason;
     this.status = status;
