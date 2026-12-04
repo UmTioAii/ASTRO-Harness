@@ -45,7 +45,7 @@ function rewriteProfileRef(path: string | undefined, id: string, ref: string, en
   // `storePath` injetado: writer atômico do store legado (testes e uso explícito).
   const store = loadProfileStore(path);
   const index = store.profiles.findIndex((item) => item.id === id);
-  if (index < 0) throw new ConfigError(`provider "${id}" não está no store global`);
+  if (index < 0) throw new ConfigError(`provider "${id}" is not in the global store`);
   const profiles = [...store.profiles];
   profiles[index] = { ...profiles[index]!, credentialRef: ref };
   saveProfileStore({ ...store, profiles }, path);
@@ -63,27 +63,27 @@ export function importVaultCredential(input: VaultImportInput): VaultImportResul
   });
   const providerConfig = effective.config.providers[input.provider];
   if (providerConfig === undefined) {
-    throw new ConfigError(`provider "${input.provider}" não configurado`);
+    throw new ConfigError(`provider "${input.provider}" is not configured`);
   }
   // Só openai-compat resolve `vault:` hoje; plugin/codex não leem o cofre.
   const compat = providerConfig as { kind: string; credentialRef?: unknown };
   if (compat.kind !== "openai-compat") {
-    throw new ConfigError(`provider "${input.provider}" usa kind "${compat.kind}" e não lê o cofre`);
+    throw new ConfigError(`provider "${input.provider}" uses kind "${compat.kind}" and does not read the vault`);
   }
   const ref = typeof compat.credentialRef === "string" ? compat.credentialRef : undefined;
   if (ref === undefined || ref === "") {
-    throw new ConfigError(`provider "${input.provider}" não tem credentialRef para migrar`);
+    throw new ConfigError(`provider "${input.provider}" has no credentialRef to migrate`);
   }
   if (isVaultRef(ref)) {
     // Só ecoa o ref quando ele é um id de cofre bem formado; ref malformada
     // pode ser um segredo colado e nunca vai para a mensagem (I-03).
     if (isVaultCredentialRef(ref)) {
-      throw new ConfigError(`provider "${input.provider}" já usa o cofre (${ref})`);
+      throw new ConfigError(`provider "${input.provider}" already uses the vault (${ref})`);
     }
-    throw new ConfigError(`provider "${input.provider}" tem referência de vault inválida`);
+    throw new ConfigError(`provider "${input.provider}" has an invalid vault reference`);
   }
   if (!isEnvName(ref)) {
-    throw new ConfigError(`credentialRef do provider "${input.provider}" não é um nome de variável de ambiente`);
+    throw new ConfigError(`the credentialRef of provider "${input.provider}" is not an environment variable name`);
   }
   const secret = input.env[ref];
   if (secret === undefined || secret === "") {
@@ -92,7 +92,7 @@ export function importVaultCredential(input: VaultImportInput): VaultImportResul
   const { providerSource } = providerIdentityFor(effective, input.provider);
   if (providerSource === "env") {
     throw new ConfigError(
-      "perfil de ambiente é efêmero e não pode ser migrado; crie um perfil com /provider add",
+      "an environment profile is ephemeral and cannot be migrated; create a profile with /provider add",
     );
   }
   const source = providerSource === "project" ? "project" : "global";

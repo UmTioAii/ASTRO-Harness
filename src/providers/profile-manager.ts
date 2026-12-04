@@ -48,7 +48,7 @@ export class GlobalStoreDisabledError extends Error {
   override name = "GlobalStoreDisabledError";
   readonly code = "global_store_disabled";
   constructor() {
-    super("camada global desligada (--no-global-config); /provider não grava perfis");
+    super("the global layer is off (--no-global-config); /provider does not save profiles");
   }
 }
 
@@ -72,7 +72,7 @@ function reservedEnvId(id: string, env: NodeJS.ProcessEnv): boolean {
 function slug(name: string): string {
   const normalized = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const id = normalized.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
-  if (id === "") throw new Error("nome do provider precisa ter ao menos uma letra ou número");
+  if (id === "") throw new Error("the provider name needs at least one letter or digit");
   return id;
 }
 
@@ -160,10 +160,10 @@ export class ProfileManager {
     this.#reload();
     const name = draft.name.trim();
     const id = slug(name);
-    if (reservedEnvId(id, this.#env)) throw new Error(`"${id}" é reservado para o perfil efêmero de ambiente`);
+    if (reservedEnvId(id, this.#env)) throw new Error(`"${id}" is reserved for the ephemeral environment profile`);
     this.#assertNoConfigCollision(name);
     if (this.#store.profiles.some((profile) => profile.id === id)) {
-      throw new Error(`já existe um provider com esse nome: "${name}"`);
+      throw new Error(`a provider with this name already exists: "${name}"`);
     }
     const profile: ProviderProfile = { id, ...draft, name };
     this.#save({ ...this.#store, profiles: [...this.#store.profiles, profile] });
@@ -174,12 +174,12 @@ export class ProfileManager {
     this.#reload();
     this.#requireEditable(id);
     const index = this.#store.profiles.findIndex((profile) => profile.id === id);
-    if (index < 0) throw new Error(`provider "${id}" não existe no store`);
+    if (index < 0) throw new Error(`provider "${id}" does not exist in the store`);
     const name = draft.name.trim();
     // Renomear para o próprio id de um perfil salvo é permitido; criar um id
     // reservado pelo ambiente não é (#472).
     if (slug(name) !== id && reservedEnvId(slug(name), this.#env)) {
-      throw new Error(`"${slug(name)}" é reservado para o perfil efêmero de ambiente`);
+      throw new Error(`"${slug(name)}" is reserved for the ephemeral environment profile`);
     }
     this.#assertNoConfigCollision(name);
     const profile: ProviderProfile = { ...draft, id, name };
@@ -193,10 +193,10 @@ export class ProfileManager {
     this.#reload();
     this.#requireEditable(id);
     const index = this.#store.profiles.findIndex((profile) => profile.id === id);
-    if (index < 0) throw new Error(`provider "${id}" não existe no store`);
+    if (index < 0) throw new Error(`provider "${id}" does not exist in the store`);
     const reference = this.#project === undefined ? undefined : projectReferences(this.#project, id, this.#projectRefs);
     if (reference !== undefined) {
-      throw new Error(`provider "${id}" é usado por astro.config.json (${reference}); troque a referência antes`);
+      throw new Error(`provider "${id}" is used by astro.config.json (${reference}); change the reference first`);
     }
     const { activeProfileId, ...rest } = this.#store;
     const profiles = this.#store.profiles.filter((profile) => profile.id !== id);
@@ -260,13 +260,13 @@ export class ProfileManager {
     this.#reload();
     this.#requireEditable(id);
     if (this.#project?.agent.profile !== undefined) {
-      throw new Error("agent.profile tem precedência; ajuste o profile no astro.config.json");
+      throw new Error("agent.profile takes precedence; adjust the profile in astro.config.json");
     }
     if (this.#env.ASTRO_PROVIDER !== undefined && this.#env.ASTRO_PROVIDER !== "") {
-      throw new Error("ASTRO_PROVIDER está definido nesta sessão; remova para salvar o ativo");
+      throw new Error("ASTRO_PROVIDER is defined in this session; remove it to save the active one");
     }
     const profile = this.#store.profiles.find((item) => item.id === id);
-    if (profile === undefined) throw new Error(`provider "${id}" não existe no store`);
+    if (profile === undefined) throw new Error(`provider "${id}" does not exist in the store`);
     this.#save({ ...this.#store, activeProfileId: id });
     return profile;
   }
@@ -275,13 +275,13 @@ export class ProfileManager {
     const wanted = slug(name);
     for (const key of this.#projectRefs.providers) {
       if (key === name || slug(key) === wanted) {
-        throw new Error(`provider "${name}" está definido no astro.config.json; edite o arquivo`);
+        throw new Error(`provider "${name}" is defined in astro.config.json; edit the file`);
       }
     }
     for (const key of this.#globalProviders) {
       if (key === name || slug(key) === wanted) {
         throw new Error(
-          `provider "${name}" está definido em "${globalConfigPath(this.#env)}"; edite o arquivo`,
+          `provider "${name}" is defined in "${globalConfigPath(this.#env)}"; edit the file`,
         );
       }
     }
@@ -335,15 +335,15 @@ export class ProfileManager {
 
   #requireEditable(id: string): void {
     if (this.#projectRefs.providers.includes(id)) {
-      throw new Error(`provider "${id}" está definido no astro.config.json; edite o arquivo`);
+      throw new Error(`provider "${id}" is defined in astro.config.json; edit the file`);
     }
     if (this.#globalProviders.includes(id)) {
-      throw new Error(`provider "${id}" está definido em "${globalConfigPath(this.#env)}"; edite o arquivo`);
+      throw new Error(`provider "${id}" is defined in "${globalConfigPath(this.#env)}"; edit the file`);
     }
     // Perfil salvo com o mesmo id do conjunto de ambiente continua editável; o
     // ambiente só ocupa id ausente (#472, revisão).
     if (this.#envProfile()?.id === id && !this.#store.profiles.some((profile) => profile.id === id)) {
-      throw new Error(`perfil "${id}" é efêmero (env) e não pode ser editado`);
+      throw new Error(`profile "${id}" is ephemeral (env) and cannot be edited`);
     }
   }
 

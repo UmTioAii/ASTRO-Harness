@@ -73,7 +73,7 @@ export class ProfileFallbackProvider implements Provider {
     if (requested === undefined) return this.#base.complete(req, signal);
     const start = this.#profiles.get(requested);
     if (start === undefined) {
-      throw new ProviderError("invalid_request", `profile "${requested}" não declarado na modelPool; verifique "agent.profile"`);
+      throw new ProviderError("invalid_request", `profile "${requested}" is not declared in the modelPool; check "agent.profile"`);
     }
 
     const chain = this.#flatten(start);
