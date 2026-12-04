@@ -21,6 +21,7 @@ import { saveHomeState } from "../src/home-state";
 import { TERMS_VERSION } from "../src/terms";
 import { SHELL_CONSENT_VERSION } from "../src/shell-consent";
 import { canonicalFolder } from "../src/trust";
+import { stepEnv } from "../scripts/release-check";
 import { testEnv } from "./setup";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -109,7 +110,14 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
   const proc = Bun.spawn(["bun", "run", "dev", "--no-global-config"], {
     cwd, // project = cwd; config from ./astro.config.json
     stdin: "pipe", stdout: "pipe", stderr: "pipe",
-    env: { ...process.env, KEY: "k", ASTRO_HOME: home, ASTRO_ALLOW_PRIVATE_URLS: "1", NO_COLOR: "1" } as Record<string, string>,
+    // Base-env allowlist like the packed smoke (stepEnv): the child must not see
+    // CI/GITHUB_ACTIONS — Ink's is-in-ci then forces non-interactive mode, which
+    // writes only the <Static> welcome and never the dynamic frame with the
+    // model, so the boot wait below would hang on CI runners (#805).
+    env: {
+      ...stepEnv(process.env),
+      KEY: "k", ASTRO_HOME: home, ASTRO_ALLOW_PRIVATE_URLS: "1", NO_COLOR: "1",
+    },
   });
   let out = "";
   let err = "";
