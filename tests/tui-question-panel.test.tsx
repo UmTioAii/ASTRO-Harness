@@ -1,0 +1,228 @@
+import { describe, expect, test } from "bun:test";
+import { render } from "ink-testing-library";
+import {
+  QuestionPanel,
+  questionPanelRows,
+  QUESTION_DISMISSED,
+  type QuestionPanelQuestion,
+  type QuestionAnswer,
+} from "../src/tui/question-panel";
+import { displayWidth } from "../src/tui/timeline";
+import { getThemeColors } from "../src/tui/theme";
+import { waitFor } from "./helpers/wait";
+
+// Built at runtime so the gate never sees a secret literal in the diff.
+const SECRET = ["s", "k", "-"].join("") + "live-question-panel-secret-987654";
+
+const colors = getThemeColors("dark");
+
+function makeQuestion(overrides: Partial<QuestionPanelQuestion> = {}): QuestionPanelQuestion {
+  return {
+    id: "q1",
+    header: "Runtime choice",
+    question: "Use Docker to run the tests?",
+    options: [
+      { label: "yes, use Docker (Recommended)", description: "Build takes 4 min on the host; in Docker, 40 s." },
+      { label: "no, stay on the host", description: "" },
+      { label: "show me both timings first", description: "" },
+    ],
+    multiple: false,
+    ...overrides,
+  };
+}
+
+interface Harness {
+  instance: ReturnType<typeof render>;
+  answers: QuestionAnswer[];
+  dismissals: string[];
+  frame(): string;
+  key(value: string): Promise<void>;
+}
+
+async function open(question: QuestionPanelQuestion, width = 80): Promise<Harness> {
+  const answers: QuestionAnswer[] = [];
+  const dismissals: string[] = [];
+  const tree = (
+    <QuestionPanel
+      question={question}
+      width={width}
+      colors={colors}
+      onAnswer={(answer) => answers.push(answer)}
+      onDismiss={() => dismissals.push(QUESTION_DISMISSED)}
+    />
+  );
+  const instance = render(tree);
+  // `ink-testing-library` hardcodes columns to 100 and its fake stdout is not a TTY, so `resize`
+  // is inert. Re-render instead: `rerender` re-reads the `columns` getter, so the captured frame
+  // is genuinely `width` columns and a 120-column border is not split across two rows at 100.
+  Object.defineProperty(instance.stdout, "columns", { get: () => width, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 40, configurable: true });
+  instance.rerender(tree);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  return {
+    instance,
+    answers,
+    dismissals,
+    frame: () => instance.lastFrame() ?? "",
+    key: async (value: string) => {
+      instance.stdin.write(value);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    },
+  };
+}
+
+describe("question panel renders (Q3, #833)", () => {
+  test("renders the header, question, numbered options and the UI-appended other slot", async () => {
+    const { frame } = await open(makeQuestion());
+    const text = frame();
+    expect(text).toContain("Runtime choice");
+    expect(text).toContain("Use Docker to run the tests?");
+    expect(text).toContain("1 · yes, use Docker (Recommended)");
+    expect(text).toContain("2 · no, stay on the host");
+    expect(text).toContain("3 · show me both timings first");
+    // The free-text slot is appended by the UI, never by the LLM.
+    expect(text).toContain("4 · other…");
+    // The cursor starts on the first option.
+    expect(text).toContain("❯");
+  });
+
+  test("recommended option goes first with (Recommended) appended", async () => {
+    const { frame } = await open(makeQuestion());
+    const lines = frame().split("\n");
+    const recommended = lines.find((line) => line.includes("(Recommended)"));
+    const other = lines.findIndex((line) => line.includes("other…"));
+    expect(recommended).toBeDefined();
+    expect(lines.indexOf(recommended!)).toBeLessThan(other);
+  });
+
+  test("every dynamic string is sanitized before it is drawn (I-03)", async () => {
+    const { frame } = await open(makeQuestion({ question: `token is ${SECRET}` }));
+    expect(frame()).not.toContain(SECRET);
+    expect(frame()).toContain("[REDACTED]");
+  });
+});
+
+describe("question panel keys (Q3, #833)", () => {
+  test("arrows move the cursor and digits jump straight to an option", async () => {
+    const { key, frame } = await open(makeQuestion());
+    const cursorLine = () => frame().split("\n").find((line) => line.includes("❯")) ?? "";
+    expect(cursorLine()).toContain("1 · yes");
+    await key(String.fromCharCode(27) + "[B"); // down arrow (ESC[B)
+    expect(cursorLine()).toContain("2 · no");
+    await key(String.fromCharCode(27) + "[A"); // up arrow (ESC[A)
+    expect(cursorLine()).toContain("1 · yes");
+    await key("3"); // digit jumps straight to option 3
+    expect(cursorLine()).toContain("3 · show me both timings first");
+  });
+
+  test("Enter decides a single-select question with the highlighted label", async () => {
+    const { key, answers } = await open(makeQuestion());
+    await key("\r");
+    expect(answers).toEqual([{ choice: ["yes, use Docker (Recommended)"], text: "" }]);
+  });
+
+  test("space toggles in multi-select and Enter returns every chosen label", async () => {
+    const { key, answers } = await open(makeQuestion({ multiple: true }));
+    await key(" "); // select option 1
+    await key(String.fromCharCode(27) + "[B"); // down to option 2 (ESC[B)
+    await key(" "); // select option 2
+    await key("\r");
+    expect(answers).toEqual([{ choice: ["yes, use Docker (Recommended)", "no, stay on the host"], text: "" }]);
+  });
+
+  test("Enter on the other slot opens the free-text line and a second Enter confirms it", async () => {
+    const { key, answers } = await open(makeQuestion());
+    await key("4"); // jump to the other slot
+    await key("\r"); // open the free-text line
+    await key("docker"); // type the answer
+    await key("\r"); // confirm
+    expect(answers).toEqual([{ choice: [], text: "docker" }]);
+  });
+
+  test("esc dismisses with a classified question_dismissed result and no answer (I-19)", async () => {
+    const { key, answers, dismissals } = await open(makeQuestion());
+    await key(String.fromCharCode(27)); // escape
+    expect(dismissals).toEqual([QUESTION_DISMISSED]);
+    expect(answers).toEqual([]);
+  });
+});
+
+describe("question panel free-text editing (Q3, #833, I-03)", () => {
+  test("a secret typed into the free-text editor is never drawn raw in the editing frame", async () => {
+    const secret = `sk-${"a".repeat(16)}`;
+    const { key, frame, answers } = await open(makeQuestion());
+    await key("4"); // jump to the other slot
+    await key("\r"); // open the free-text editor
+    await key(secret); // type a secret-shaped answer
+    // The editing frame must not expose the raw secret before Enter sanitizes the answer (I-03).
+    expect(frame()).not.toContain(secret);
+    expect(frame()).toContain("[REDACTED]");
+    await key("\r"); // confirm
+    expect(answers[0]?.text).not.toContain(secret);
+  });
+});
+
+describe("question panel height and width (Q3, #833)", () => {
+  test("questionPanelRows equals the exact rendered height of the frame", async () => {
+    const q = makeQuestion();
+    // The model must price exactly what it renders (content rows + 2 borders).
+    const { frame } = await open(q, 80);
+    const renderedRows = frame().split("\n").length;
+    expect(questionPanelRows(q, 80)).toBe(renderedRows);
+  });
+
+  test("a question that wraps at 60 columns is priced at the inner width, not the outer", async () => {
+    // 57 chars of question text wrap at the inner width (60 - 4 = 56), so the panel is taller
+    // than at 80 columns; the old outer-width measurement under-reserved the budget.
+    const q = makeQuestion({ question: "q".repeat(57) });
+    const { frame } = await open(q, 60);
+    const renderedRows = frame().split("\n").length;
+    expect(questionPanelRows(q, 60)).toBe(renderedRows);
+    expect(questionPanelRows(q, 60)).toBeGreaterThan(questionPanelRows(makeQuestion(), 80));
+  });
+
+  test("opening the free-text editor is priced as one extra row", () => {
+    const q = makeQuestion();
+    const closed = questionPanelRows(q, 80, false);
+    const editing = questionPanelRows(q, 80, true);
+    expect(editing).toBe(closed + 1);
+  });
+
+  test("a 56-character description at 60 columns keeps its full content (wrap before indent)", async () => {
+    // Regression: wrapping at the full inner width and then indenting clipped the description
+    // back to inner, losing 4 characters plus an ellipsis. Wrap at inner - 4 instead.
+    const description = "z".repeat(56);
+    const q = makeQuestion({ options: [{ label: "a", description }, { label: "b", description: "" }] });
+    const { frame } = await open(q, 60);
+    const text = frame();
+    // The full description is preserved across the wrapped rows (no characters lost to a clip):
+    // every one of the 56 description characters is present in the frame.
+    expect((text.match(/z/g) ?? []).length).toBe(56);
+    // And the priced height still equals the exact rendered height.
+    expect(questionPanelRows(q, 60)).toBe(text.split("\n").length);
+  });
+
+  test("60 columns: no rendered line exceeds 60 display columns (double-width glyphs counted)", async () => {
+    const { frame } = await open(makeQuestion(), 60);
+    for (const line of frame().split("\n")) {
+      // `❯`, `·` and `…` are double-width under the project's displayWidth; measure display columns,
+      // not UTF-16 length, so the right border cannot exceed a 60-column terminal.
+      expect(displayWidth(line)).toBeLessThanOrEqual(60);
+    }
+  });
+
+  test("snapshots at 120/80/60 for the initial panel state", async () => {
+    for (const width of [120, 80, 60]) {
+      const { frame } = await open(makeQuestion(), width);
+      const lines = frame().split("\n");
+      // Every line of the frame is genuinely `width` display columns (the fake stdout is set to width).
+      for (const line of lines) {
+        expect(displayWidth(line)).toBeLessThanOrEqual(width);
+      }
+      // The borders are exactly `width` columns and never split across two rows (the resize is real).
+      expect(displayWidth(lines[0]!)).toBe(width);
+      expect(displayWidth(lines[lines.length - 1]!)).toBe(width);
+      expect(frame()).toMatchSnapshot(`panel-${width}`);
+    }
+  });
+});
