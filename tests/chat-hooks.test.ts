@@ -99,7 +99,7 @@ describe("hooks de chat no runTask (T1, #62)", () => {
         history: [{ role: "user", content: "antigo" }] });
       expect(bodies[0]!.messages?.[0]?.role).toBe("system");
       expect(bodies[0]!.messages?.map((m) => m.content)).toEqual([
-        "Você é um agente de código; use as tools para inspecionar e alterar arquivos no diretório de trabalho.",
+        "You are a coding agent; use the tools to inspect and change files in the working directory.",
         "antigo",
         "novo",
       ]);
@@ -140,9 +140,9 @@ describe("hooks de chat no runTask (T1, #62)", () => {
     try {
       await expect(runTask({ configPath, task: "x", cwd, env: testEnv({ KEY: "k" }), model: "p/ghost" })).rejects.toBeDefined();
       await expect(runTask({ configPath, task: "x", cwd, env: testEnv({ KEY: "k" }), runId: "a", resume: "b" }))
-        .rejects.toThrow(/mutuamente exclusivos/);
+        .rejects.toThrow(/mutually exclusive/);
       await expect(runTask({ configPath, task: "x", cwd, env: testEnv({ KEY: "k" }), model: "p/m2", resume: "b" }))
-        .rejects.toThrow(/mutuamente exclusivos/);
+        .rejects.toThrow(/mutually exclusive/);
       expect(bodies).toHaveLength(0);
     } finally {
       stop();

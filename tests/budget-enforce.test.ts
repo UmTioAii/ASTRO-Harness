@@ -290,7 +290,7 @@ describe("corte de budget no run (F-05, #132 parte 3)", () => {
   test("não-interativo: para com checkpoint e resume re-aplica o enforcement", async () => {
     const { cwd, configPath, calls, stop } = await runWithBudget({ scope: "day", limitUsd: 9 });
     try {
-      await expect(runTask({ configPath, task: "x", cwd, env: { KEY: "k" } })).rejects.toThrow(/budget esgotado/);
+      await expect(runTask({ configPath, task: "x", cwd, env: { KEY: "k" } })).rejects.toThrow(/budget exhausted/);
       expect(calls()).toBe(1);
       const ledger = new Ledger(join(cwd, ".astro", "ledger.jsonl"));
       expect(ledger.readStates().find((s) => s.state === "interrupted")?.reason).toBe("budget_exceeded");
@@ -306,7 +306,7 @@ describe("corte de budget no run (F-05, #132 parte 3)", () => {
   test("parada por budget com handoff recebido não invalida a retomada (I-19)", async () => {
     const { cwd, configPath, stop } = await runWithBudget({ scope: "day", limitUsd: 9 }, { tool: "handoff", agents: true });
     try {
-      await expect(runTask({ configPath, task: "x", cwd, env: { KEY: "k" } })).rejects.toThrow(/budget esgotado/);
+      await expect(runTask({ configPath, task: "x", cwd, env: { KEY: "k" } })).rejects.toThrow(/budget exhausted/);
       const ledger = new Ledger(join(cwd, ".astro", "ledger.jsonl"));
       expect(ledger.readAllEntries().some((e) => (e as { kind: string }).kind === "handoff.failed")).toBe(false);
       expect(ledger.readStates().some((s) => s.state === "interrupted" && s.reason === "budget_exceeded")).toBe(true);
@@ -332,7 +332,7 @@ describe("corte de budget no run (F-05, #132 parte 3)", () => {
     const { cwd, configPath, stop } = await runWithBudget({ scope: "day", limitUsd: 50, hardCeilingUsd: 9 }, { final: true, usage: 10000 });
     try {
       await expect(runTask({ configPath, task: "x", cwd, env: { KEY: "k" }, onBudgetExceeded: () => "continue_same" }))
-        .rejects.toThrow(/budget esgotado \(ceiling\)/);
+        .rejects.toThrow(/budget exhausted \(ceiling\)/);
       expect(new Ledger(join(cwd, ".astro", "ledger.jsonl")).readAllEntries()
         .some((e) => e.kind === "budget" && e.event === "ceiling_hit")).toBe(true);
     } finally {
@@ -344,7 +344,7 @@ describe("corte de budget no run (F-05, #132 parte 3)", () => {
     const { cwd, configPath, stop } = await runWithBudget({ scope: "day", limitUsd: 50, hardCeilingUsd: 9 }, { final: true, agents: true, usage: 10000 });
     try {
       await expect(runTask({ configPath, task: "x", cwd, env: { KEY: "k" }, onBudgetExceeded: () => "continue_same" }))
-        .rejects.toThrow(/budget esgotado \(ceiling\)/);
+        .rejects.toThrow(/budget exhausted \(ceiling\)/);
       expect(new Ledger(join(cwd, ".astro", "ledger.jsonl")).readStates()
         .find((s) => s.state === "interrupted")?.reason).toBe("budget_exceeded");
     } finally {
@@ -357,7 +357,7 @@ describe("corte de budget no run (F-05, #132 parte 3)", () => {
       { scope: "day", limitUsd: 10, hardCeilingUsd: 1 }, { usage: 10, priced: false, final: true });
     try {
       await expect(runTask({ configPath, task: "x", cwd, env: { KEY: "k" }, onBudgetExceeded: () => "continue_same" }))
-        .rejects.toThrow(/budget esgotado \(unknown_price\)/);
+        .rejects.toThrow(/budget exhausted \(unknown_price\)/);
       expect(calls()).toBe(1);
       expect(new Auditor(join(cwd, ".astro", "audit.jsonl")).readAll()
         .some((e) => e.tipo === "budget.exceeded" && (e.payload as { reason?: string }).reason === "unknown_price")).toBe(true);
@@ -393,7 +393,7 @@ describe("corte de budget no run (F-05, #132 parte 3)", () => {
         if (raised) return "stop";
         raised = true;
         return { choice: "raise", limitUsd: 30, hardCeilingUsd: 40, confirmedCeiling: true };
-      } })).rejects.toThrow(/budget esgotado \(limit\)/);
+      } })).rejects.toThrow(/budget exhausted \(limit\)/);
       const entries = new Ledger(join(cwd, ".astro", "ledger.jsonl")).readAllEntries();
       expect(entries.some((e) => e.kind === "budget" && e.event === "ceiling_hit")).toBe(false);
       expect(entries.some((e) => e.kind === "budget" && e.event === "raised" && e.new_ceiling_usd === 40)).toBe(true);
