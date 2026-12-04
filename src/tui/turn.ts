@@ -233,6 +233,12 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
         options.push([{ kind: "error", text: "question panel unavailable" }]);
         return;
       }
+      // The bridge allows one live call: a second `/question` (e.g. queued twice during a turn)
+      // reports instead of rejecting, so no unhandled rejection can end the process.
+      if (bridge.current() !== undefined) {
+        options.push([{ kind: "info", text: "question panel already open" }]);
+        return;
+      }
       void bridge.ask([{
         id: "manual",
         header: "Question",
@@ -246,6 +252,10 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
         const first = answers[0];
         const chosen = first === undefined ? [] : [...first.choice, ...(first.text.trim() === "" ? [] : [first.text])];
         options.push([{ kind: "info", text: `question: ${sanitizePromptText(chosen.length === 0 ? "dismissed" : chosen.join(", "))}` }]);
+      }).catch((error: unknown) => {
+        // Defensive: a rejection must never become an unhandled one (Bun exits on it).
+        const message = error instanceof Error ? error.message : String(error);
+        options.push([{ kind: "error", text: `question panel failed: ${sanitizePromptText(message)}` }]);
       });
       return;
     }

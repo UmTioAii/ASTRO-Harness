@@ -2065,6 +2065,8 @@ test("/question opens the manual panel and esc dismisses it as a graceful stop (
     instance.stdin.write("\u001b");
     await waitFor(() => frameHas(instance, "question: dismissed"), "dismissal logged", 15_000, () => lastFrameOf(instance));
     expect(instance.lastFrame() ?? "").not.toContain("Which runtime should the tests use?");
+    // `/question` opens the panel only: it must not start a model turn.
+    expect(session.sent).toEqual([]);
   } finally {
     instance.unmount();
   }
