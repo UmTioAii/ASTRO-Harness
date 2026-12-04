@@ -447,7 +447,7 @@ describe("corte de budget no run (F-05, #132 parte 3)", () => {
     try {
       await expect(runTask({ configPath, task: "x", cwd, env: { KEY: "k" }, onBudgetExceeded: () => ({
         choice: "raise", limitUsd: 20, hardCeilingUsd: 30 }) }))
-        .rejects.toThrow(/teto físico não confirmado/);
+        .rejects.toThrow(/physical ceiling not confirmed/);
     } finally {
       stop();
     }

@@ -198,7 +198,7 @@ describe("doctor de anexos (#392)", () => {
       env: envFor(astroHome, root),
       checkPrivate: () => true,
     });
-    expect(facts.config.effectiveError).toContain("amplia a allowlist global");
+    expect(facts.config.effectiveError).toContain("widens the global allowlist");
 
     const report = runChecks(facts);
     const config = report.checks.find((item) => item.name === "config");
