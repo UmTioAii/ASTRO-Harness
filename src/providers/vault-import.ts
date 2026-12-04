@@ -107,7 +107,7 @@ export function importVaultCredential(input: VaultImportInput): VaultImportResul
     };
   }
   if (scheme === "plain" && input.allowPlain !== true) {
-    throw new ConfigError('cofre em modo "plain" fora do Windows; use --allow-plain para aceitar o aviso (arquivo 0600)');
+    throw new ConfigError('vault in "plain" mode outside Windows; use --allow-plain to accept the warning (0600 file)');
   }
 
   const vault = input.vault ?? new Vault(vaultPath(input.env));
@@ -140,6 +140,6 @@ export function importVaultCredential(input: VaultImportInput): VaultImportResul
 export function formatVaultImport(result: VaultImportResult): string {
   const line = result.status === "planned"
     ? `plan: import ${result.envName} of provider "${result.provider}" into the vault and replace credentialRef with vault:<new-id> (use --apply to write)`
-    : `importado: provider "${result.provider}" agora usa ${result.vaultRef}`;
+    : `imported: provider "${result.provider}" now uses ${result.vaultRef}`;
   return result.warning === undefined ? line : `${result.warning}\n${line}`;
 }
