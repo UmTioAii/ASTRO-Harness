@@ -15,6 +15,8 @@ export type TurnEvent =
   | { kind: "answer.delta"; turnId: string; text: string; at: string }
   | { kind: "tool.start"; turnId: string; callId: string; name: string; arguments: string; at: string }
   | { kind: "tool.end"; turnId: string; callId: string; isError: boolean; durationMs: number; resultKey: string; at: string }
+  | { kind: "question"; turnId: string; id: string; header: string; question: string; options: readonly { label: string; description: string }[]; multiple: boolean; at: string }
+  | { kind: "question.end"; turnId: string; id: string; answer: readonly string[]; at: string }
   | { kind: "turn.end"; turnId: string; status: TurnStatus; usage: TurnUsage; at: string };
 
 export type TurnObserver = (event: TurnEvent) => void | Promise<void>;
@@ -210,6 +212,36 @@ export class TurnEventStream {
       return;
     }
     this.#finish(callId, end);
+  }
+
+  /** A pending question the model asked the user during this turn (#823, Q2). */
+  question(
+    id: string,
+    header: string,
+    question: string,
+    options: readonly { label: string; description: string }[],
+    multiple: boolean,
+  ): void {
+    if (this.#closed || this.#observer === undefined) return;
+    // I-03: sanitize before delivery; options carry user-facing text too.
+    this.#deliver({
+      kind: "question",
+      turnId: this.#turnId,
+      id,
+      header: sanitizePromptText(header),
+      question: sanitizePromptText(question),
+      options: options.map((o) => ({ label: sanitizePromptText(o.label), description: sanitizePromptText(o.description) })),
+      multiple,
+      at: this.#at(),
+    });
+  }
+
+  /** The user's chosen labels for a pending question (#823, Q2). */
+  questionEnd(id: string, answer: readonly string[]): void {
+    if (this.#closed || this.#observer === undefined) return;
+    // I-03: the answer is user text (Q3 adds the free-text slot), so it is sanitized
+    // before delivery like every other dynamic string in the stream.
+    this.#deliver({ kind: "question.end", turnId: this.#turnId, id, answer: answer.map(sanitizePromptText), at: this.#at() });
   }
 
   turnEnd(status: TurnStatus, usage: TurnUsage): void {
