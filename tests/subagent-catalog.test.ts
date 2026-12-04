@@ -390,6 +390,27 @@ describe("parent execution snapshot (#716)", () => {
     await expect(resolveAgent("general", { original })).rejects.toMatchObject({ code: "spawn_limit_exceeded", message: "cumulative subagent ceiling exhausted" });
   });
 
+  test("branded catalog errors are frozen instances that the guard rethrows by identity (#805)", async () => {
+    const { captureParentExecutionSnapshot } = await import("../src/subagents/catalog");
+    let thrown: unknown;
+    try { await resolveAgent("missing"); } catch (error) { thrown = error; }
+    expect(thrown).toMatchObject({ name: "SubagentCatalogError", code: "unknown_agent", message: "unknown subagent agent" });
+    expect(Object.isFrozen(thrown)).toBe(true);
+
+    // The WeakSet brand must keep working on the frozen instance: a hostile
+    // accessor rethrowing it must surface as that exact object, not a
+    // replacement built by the guard.
+    const hostile = new Proxy(parent(), {
+      get(target, property, receiver) {
+        if (property === "model") throw thrown;
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    let caught: unknown;
+    try { captureParentExecutionSnapshot(hostile); } catch (error) { caught = error; }
+    expect(caught).toBe(thrown);
+  });
+
   test("an incomplete parent snapshot fails closed instead of inheriting root defaults", async () => {
     for (const over of [
       { model: undefined }, { allow: undefined }, { ceiling: undefined },
