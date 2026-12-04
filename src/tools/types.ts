@@ -31,6 +31,7 @@ export interface ToolManifest {
   permission: string;
   /** Action class consumed by the gate (PERM-01); write/critical-read refine it by path. */
   class: ToolClass;
+  /** Hard execution bound in ms; `0` disables it (interactive tools waiting on a human). */
   timeoutMs: number;
   retryable: boolean;
   /** Repetir a mesma chamada deixa o sistema no mesmo estado (F-10). */

@@ -219,7 +219,8 @@ export function createQuestionTool(deps: QuestionToolDeps): Tool {
       risk: "low",
       permission: "question",
       class: "read_common",
-      timeoutMs: 5_000,
+      // Q4: the tool pauses on a human answer; the turn abort signal is the only bound.
+      timeoutMs: 0,
       retryable: false,
       idempotent: true,
       sideEffects: "none",

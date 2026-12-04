@@ -193,7 +193,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   }, [approvals]);
 
   useEffect(() => {
-    questionBridge?.subscribe((pending) => setPendingQuestion(pending));
+    const unsubscribe = questionBridge?.subscribe((pending) => setPendingQuestion(pending));
+    return () => unsubscribe?.();
   }, [questionBridge]);
 
   useEffect(() => {

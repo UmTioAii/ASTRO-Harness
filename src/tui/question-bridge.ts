@@ -3,7 +3,9 @@
  * `ask` pauses the tool until the user answers; the panel resolves the head of the queue and the
  * bridge advances to the next question, so the answers come back in the order they were asked.
  * A dismissal resolves with `QUESTION_DISMISSED_RESULT` and the turn continues (I-19).
+ * Every dynamic string leaves the bridge sanitized (I-03), before any consumer measures it.
  */
+import { sanitizePromptText } from "../sanitize-external";
 import type { QuestionRequest } from "../tools/question";
 
 export interface QuestionAnswer {
@@ -31,13 +33,37 @@ export interface QuestionBridge {
   ask(questions: readonly QuestionRequest[]): Promise<QuestionAnswer[]>;
   current(): PendingQuestion | undefined;
   /** Registers the UI listener, called with the pending question (or undefined when idle). */
-  subscribe(listener: (pending: PendingQuestion | undefined) => void): void;
+  subscribe(listener: (pending: PendingQuestion | undefined) => void): () => void;
   /** Registers the turn listener (turn.ts applies these to the live timeline); returns the unsubscribe. */
   onEvent(listener: (event: QuestionBridgeEvent) => void): () => void;
 }
 
+/** I-03: the event and the panel see the same sanitized text; `id` stays opaque. */
+function sanitizeQuestion(question: QuestionRequest): QuestionRequest {
+  return {
+    id: question.id,
+    header: sanitizePromptText(question.header),
+    question: sanitizePromptText(question.question),
+    options: question.options.map((option) => ({
+      label: sanitizePromptText(option.label),
+      description: sanitizePromptText(option.description),
+    })),
+    multiple: question.multiple,
+  };
+}
+
+function sanitizeAnswer(answer: QuestionAnswer): QuestionAnswer {
+  return { choice: answer.choice.map((label) => sanitizePromptText(label)), text: sanitizePromptText(answer.text) };
+}
+
+interface PendingCall {
+  questions: readonly QuestionRequest[];
+  index: number;
+  answers: QuestionAnswer[];
+}
+
 export function createQuestionBridge(): QuestionBridge {
-  let pending: { questions: readonly QuestionRequest[]; index: number; answers: QuestionAnswer[] } | undefined;
+  let pending: PendingCall | undefined;
   let resolveCall: ((answers: QuestionAnswer[]) => void) | undefined;
   let listener: ((pending: PendingQuestion | undefined) => void) | undefined;
   const eventListeners = new Set<(event: QuestionBridgeEvent) => void>();
@@ -46,43 +72,52 @@ export function createQuestionBridge(): QuestionBridge {
   };
 
   const current = (): PendingQuestion | undefined => {
-    if (pending === undefined) return undefined;
-    const index = pending.index;
+    const call = pending;
+    if (call === undefined) return undefined;
+    const index = call.index;
     // One question resolves once: a second Enter delivered before the re-render must not
-    // answer the next question with the previous key press.
+    // answer the next question with the previous key press. The identity check keeps a
+    // stale resolver from a finished call out of the next one.
     let resolved = false;
     return {
-      question: pending.questions[index]!,
+      question: sanitizeQuestion(call.questions[index]!),
       index,
       resolve: (answer: QuestionAnswer) => {
-        if (pending === undefined || resolved) return;
+        if (resolved || pending !== call) return;
         resolved = true;
-        pending.answers.push(answer);
-        emit({ kind: "question.end", question: pending.questions[index]!, answer });
-        if (pending.index + 1 < pending.questions.length) {
-          pending.index += 1;
+        const clean = sanitizeAnswer(answer);
+        call.answers.push(clean);
+        emit({ kind: "question.end", question: sanitizeQuestion(call.questions[index]!), answer: clean });
+        if (call.index + 1 < call.questions.length) {
+          call.index += 1;
           listener?.(current());
           return;
         }
-        const answers = pending.answers;
+        const answers = call.answers;
         pending = undefined;
         listener?.(undefined);
         resolveCall?.(answers);
+        resolveCall = undefined;
       },
     };
   };
 
   return {
-    ask: (questions) => new Promise<QuestionAnswer[]>((resolve) => {
-      pending = { questions, index: 0, answers: [] };
-      resolveCall = resolve;
-      for (const question of questions) emit({ kind: "question", question });
-      listener?.(current());
-    }),
+    ask: (questions) => {
+      // One live call at a time: a second `ask` while pending would orphan the first promise.
+      if (pending !== undefined) return Promise.reject(new Error("question already pending"));
+      return new Promise<QuestionAnswer[]>((resolve) => {
+        pending = { questions, index: 0, answers: [] };
+        resolveCall = resolve;
+        for (const question of questions) emit({ kind: "question", question: sanitizeQuestion(question) });
+        listener?.(current());
+      });
+    },
     current,
     subscribe: (fn) => {
       listener = fn;
       fn(current());
+      return () => { if (listener === fn) listener = undefined; };
     },
     onEvent: (fn) => {
       eventListeners.add(fn);

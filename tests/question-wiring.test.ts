@@ -2,9 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { createQuestionTool, buildResultText, type QuestionAsker } from "../src/tools/question";
 import { createQuestionBridge, QUESTION_DISMISSED_RESULT } from "../src/tui/question-bridge";
 
-// Built at runtime so the gate never sees a secret literal in the diff.
-const SECRET = ["s", "k", "-"].join("") + "live-question-wiring-secret-987654";
-
 const ctx = (run = "r1") => ({ cwd: "/tmp/astro-question-wiring", run, agent: "planner" });
 
 const input = (overrides: Record<string, unknown> = {}): unknown => ({
@@ -47,6 +44,11 @@ describe("question tool with an injected asker (Q4, #838)", () => {
     expect(result.output).toContain('"Unanswered"');
   });
 
+  test("the interactive tool has no tool-level timeout; the turn abort is the only bound", () => {
+    const tool = createQuestionTool({ audit: { append: () => undefined } });
+    expect(tool.manifest.timeoutMs).toBe(0);
+  });
+
   test("an asker answer is sanitized before it reaches the result text (I-03)", async () => {
     const ask: QuestionAsker = async () => [[`sk-${"a".repeat(16)}`]];
     const tool = createQuestionTool({ audit: { append: () => undefined }, ask });
@@ -84,6 +86,35 @@ describe("question bridge (Q4, #838)", () => {
     const answers = await promise;
     expect(answers.map((a) => a.choice)).toEqual([["a"], ["d"]]);
     expect(bridge.current()).toBeUndefined();
+  });
+
+  test("a second ask while one is pending rejects instead of orphaning the first call", async () => {
+    const bridge = createQuestionBridge();
+    const first = bridge.ask([
+      { id: "q1", header: "h1", question: "first?", options: [{ label: "a", description: "x" }, { label: "b", description: "y" }], multiple: false },
+    ]);
+    await expect(bridge.ask([
+      { id: "q1", header: "h2", question: "second?", options: [{ label: "c", description: "x" }, { label: "d", description: "y" }], multiple: false },
+    ])).rejects.toThrow("question already pending");
+    bridge.current()?.resolve({ choice: ["a"], text: "" });
+    expect(await first).toEqual([{ choice: ["a"], text: "" }]);
+  });
+
+  test("a stale resolver from a finished call cannot answer the next call", async () => {
+    const bridge = createQuestionBridge();
+    const first = bridge.ask([
+      { id: "q1", header: "h1", question: "first?", options: [{ label: "a", description: "x" }, { label: "b", description: "y" }], multiple: false },
+    ]);
+    const stale = bridge.current();
+    stale?.resolve({ choice: ["a"], text: "" });
+    await first;
+    const second = bridge.ask([
+      { id: "q1", header: "h2", question: "second?", options: [{ label: "c", description: "x" }, { label: "d", description: "y" }], multiple: false },
+    ]);
+    stale?.resolve({ choice: ["b"], text: "" }); // no-op: it belongs to the finished call
+    expect(bridge.current()?.question.question).toBe("second?");
+    bridge.current()?.resolve({ choice: ["c"], text: "" });
+    expect(await second).toEqual([{ choice: ["c"], text: "" }]);
   });
 
   test("the bridge emits question and question.end for the turn timeline and unsubscribes cleanly", async () => {

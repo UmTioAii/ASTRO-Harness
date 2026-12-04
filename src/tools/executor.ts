@@ -415,7 +415,9 @@ export class ToolExecutor {
 
     try {
       const timeout = new Promise<typeof TIMEOUT>((resolve) => {
-        timer = setTimeout(() => resolve(TIMEOUT), tool.manifest.timeoutMs);
+        // `0` disables the tool timeout: an interactive tool (the question panel) waits on a
+        // human, and the abort signal still cancels the turn.
+        if (tool.manifest.timeoutMs > 0) timer = setTimeout(() => resolve(TIMEOUT), tool.manifest.timeoutMs);
       });
       const outcome = await Promise.race([
         tool.execute(input, {
