@@ -76,7 +76,7 @@ describe("approvalScope forwarding into the tool context (#770/#805)", () => {
     const seen: ToolContext[] = [];
     const s = setup(script());
     s.opts.executor = probeExecutor(seen);
-    (s.opts as Record<string, unknown>).approvalScope = { parentSessionID: "p1", childSessionID: "sub-1", generation: 2 };
+    (s.opts as unknown as Record<string, unknown>).approvalScope = { parentSessionID: "p1", childSessionID: "sub-1", generation: 2 };
     const r = await runSession(s.opts, "probe");
     expect(r.final).toBe("feito");
     expect(seen).toHaveLength(1);

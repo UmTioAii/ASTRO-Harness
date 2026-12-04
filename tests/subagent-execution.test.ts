@@ -55,7 +55,7 @@ function snapshot(cwd: string, over: Partial<CompleteParentExecutionSnapshot> = 
 
 function request(cwd: string, over: Partial<OpenGenerationRequest> = {}): OpenGenerationRequest {
   return {
-    snapshot: snapshot(cwd), childSessionID: "sub-test", generation: 1,
+    snapshot: snapshot(cwd), parentSessionID: "parent-1", childSessionID: "sub-test", generation: 1,
     executionRunID: "execution-1", agentExecutionID: "agent-execution-1",
     agent: "general", description: "inspect", promptHash: "prompt-hash",
     signal: new AbortController().signal,
@@ -266,11 +266,11 @@ describe("generation resource ownership (#733)", () => {
       },
     });
     const req = request(h.cwd);
-    (req as Record<string, unknown>).parentSessionID = "parent-1";
+    (req as unknown as Record<string, unknown>).parentSessionID = "parent-1";
     const generation = await factory(req);
     await generation.run("probe", new AbortController().signal);
     expect(running).toHaveLength(1);
-    expect((running[0] as Record<string, unknown>).approvalScope).toEqual({
+    expect((running[0] as unknown as Record<string, unknown>).approvalScope).toEqual({
       parentSessionID: "parent-1", childSessionID: "sub-test", generation: 1,
     });
     await generation.close();

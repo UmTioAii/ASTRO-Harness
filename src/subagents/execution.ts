@@ -370,6 +370,9 @@ export function createSubagentGenerationFactory(
               resolveIdentity,
               resolveModel: (ref: string) => deps.registry.get(ref),
               signal: runSignal,
+              // Child approvals route under the parent epoch plus this
+              // generation (#770/#805, spec §5); the executor keys on it.
+              approvalScope: { parentSessionID: request.parentSessionID, childSessionID: request.childSessionID, generation: request.generation },
               history,
               inheritAgentLock: true,
               maxConcurrent,
