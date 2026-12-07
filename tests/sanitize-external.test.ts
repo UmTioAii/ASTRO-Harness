@@ -92,6 +92,15 @@ test("a Bearer token split over more than one line break is masked (#852)", () =
   expect(out.split("\n")).toHaveLength(5);
 });
 
+test("an indented continuation keeps the remainder (documented residual)", () => {
+  const token = ["q8Zr4T2mN", "9pL1vXc7Bk", "H3sJd5Wf6Y", "g8H"].join("");
+  const out = sanitizeBlockText(`Authorization: Bearer ${token.slice(0, 16)}\n   ${token.slice(16)}`);
+  // The arm requires the continuation to start at column 0; an indented wrap is
+  // the documented residual, so the first fragment dies and the remainder stays.
+  expect(out).not.toContain(token.slice(0, 16));
+  expect(out).toContain(token.slice(16));
+});
+
 test("a short first fragment before a line break is masked too (#852)", () => {
   const token = ["q8Zr4T2mN9p", "L1vXc7BkH3s", "Jd"].join("");
   for (const first of ["a", "abcdefghi"]) {
