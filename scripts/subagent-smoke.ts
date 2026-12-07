@@ -18,6 +18,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Auditor } from "../src/audit";
 import { saveHomeState } from "../src/home-state";
+import { Ledger } from "../src/ledger";
 import { SHELL_CONSENT_VERSION } from "../src/shell-consent";
 import { TERMS_VERSION } from "../src/terms";
 import { canonicalFolder } from "../src/trust";
@@ -31,8 +32,13 @@ const tempBase = join(tmpdir(), "opencode");
 mkdirSync(tempBase, { recursive: true });
 const dir = (): string => mkdtempSync(join(tempBase, "astro-subagent-smoke-"));
 
-const waitMs = Number(process.env.SUBAGENT_SMOKE_WAIT_MS ?? 90_000);
-const bootMs = Number(process.env.SUBAGENT_SMOKE_BOOT_MS ?? 120_000);
+/** Finite positive milliseconds, or the fallback for absent/garbage env values. */
+const positiveMs = (value: string | undefined, fallback: number): number => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+};
+const waitMs = positiveMs(process.env.SUBAGENT_SMOKE_WAIT_MS, 90_000);
+const bootMs = positiveMs(process.env.SUBAGENT_SMOKE_BOOT_MS, 120_000);
 
 const stripAnsi = (text: string): string =>
   text.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").replace(/\u001b\][^\u0007]*\u0007/g, "");
@@ -48,6 +54,7 @@ const check = (name: string, ok: boolean, detail = ""): void => {
 async function main(): Promise<void> {
   const cwd = dir();
   const home = dir();
+  let childProc: Bun.Subprocess<"pipe", "pipe", "pipe"> | undefined;
   const gate: Gate = { inFlight: 0, maxInFlight: 0, waiters: [] };
   const releaseAll = (): void => { for (const w of gate.waiters.splice(0)) w(); };
   const hold = (): Promise<void> => new Promise((resolveHold) => { gate.waiters.push(resolveHold); });
@@ -129,6 +136,7 @@ async function main(): Promise<void> {
         KEY: "k", ASTRO_HOME: home, ASTRO_ALLOW_PRIVATE_URLS: "1", NO_COLOR: "1",
       },
     });
+    childProc = proc;
     let out = "";
     let err = "";
     void (async () => { for await (const chunk of proc.stdout) out += new TextDecoder().decode(chunk); })();
@@ -188,8 +196,18 @@ async function main(): Promise<void> {
     check("audit-hash-only", !JSON.stringify(audit).includes("CHILD-GATE"));
     const ledgerPath = join(cwd, ".astro", "ledger.jsonl");
     check("ledger-hash-only", !existsSync(ledgerPath) || !readFileSync(ledgerPath, "utf8").includes("CHILD-GATE"));
+    // Parse the ledger like the e2e does: a malformed record must fail the smoke.
+    let ledgerReadable = true;
+    try { void new Ledger(ledgerPath).readAll(); } catch { ledgerReadable = false; }
+    check("ledger-readable", ledgerReadable);
   } finally {
     releaseAll();
+    // Kill and await the child before deleting its workspaces (same as the e2e):
+    // on Windows a live child can keep cwd handles and make removal fail EPERM/EBUSY.
+    if (childProc !== undefined && childProc.exitCode === null) {
+      childProc.kill();
+      await childProc.exited.catch(() => undefined);
+    }
     server.stop(true);
     removeWorkspace(cwd);
     removeWorkspace(home);
