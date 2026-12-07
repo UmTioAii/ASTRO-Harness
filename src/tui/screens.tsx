@@ -77,7 +77,7 @@ export function persistLastModel(cwd: string, model: string, onWarning?: (messag
   try {
     saveTuiConfig(cwd, { lastModel: model });
   } catch {
-    const message = "aviso: não foi possível salvar o último modelo da TUI";
+    const message = "warning: could not save the TUI's last model";
     if (onWarning === undefined) console.error(message);
     else onWarning(message);
   }
@@ -118,7 +118,7 @@ function selectModel(runtime: ScreenRuntime, ref: string): void {
     }
     runtime.setRecents(nextRecents);
     runtime.syncStatus();
-    runtime.push([{ kind: "info", text: `modelo: ${model}` }]);
+    runtime.push([{ kind: "info", text: `model: ${model}` }]);
     runtime.logSessionHeader(); // new session header goes to /log (#514)
   } catch (error) {
     runtime.push([{ kind: "error", text: errorLine(error, messageOf(error)) }]);
@@ -188,26 +188,26 @@ export function renderScreen(state: ScreenState, runtime: ScreenRuntime): ReactE
         onExit={runtime.finish}
         onResume={(chosen) => resume(runtime, chosen)}
         onRename={(chosen, name) => {
-          if (runtime.sessionApi === undefined) return "sem persistência configurada";
+          if (runtime.sessionApi === undefined) return "no persistence configured";
           try {
             runtime.sessionApi.rename(chosen.id, name);
             runtime.setSessions(runtime.sessionApi.list());
             return undefined;
           } catch (error) {
-            return `erro: ${messageOf(error)}`;
+            return `error: ${messageOf(error)}`;
           }
         }}
         onDelete={(chosen) => {
-          if (runtime.sessionApi === undefined) return "sem persistência configurada";
+          if (runtime.sessionApi === undefined) return "no persistence configured";
           // the current session stays on auto-save; the resumed origin stays in the lineage (#366)
           const refusal = activeSessionRefusal(session.snapshot(), chosen.id);
           if (refusal !== undefined) return refusal;
           try {
             const deleted = runtime.sessionApi.delete(chosen.id);
             runtime.setSessions(runtime.sessionApi.list());
-            return deleted ? undefined : "sessão não encontrada";
+            return deleted ? undefined : "session not found";
           } catch (error) {
-            return `erro: ${messageOf(error)}`;
+            return `error: ${messageOf(error)}`;
           }
         }}
       />
@@ -242,7 +242,7 @@ export function renderScreen(state: ScreenState, runtime: ScreenRuntime): ReactE
   if (state.configOpen) {
     const summary = session.configSummary?.();
     if (summary === undefined) {
-      return <Text color={colors.error}>tela de configuração indisponível nesta sessão</Text>;
+      return <Text color={colors.error}>configuration screen unavailable in this session</Text>;
     }
     let trusted: readonly string[] = [];
     try {
@@ -258,22 +258,22 @@ export function renderScreen(state: ScreenState, runtime: ScreenRuntime): ReactE
         trustedFolders={trusted}
         onClose={runtime.closeConfig}
         onSaveMode={(mode: PermissionMode) => {
-          if (session.savePermissionMode === undefined) throw new Error("esta sessão não aceita trocar o modo");
+          if (session.savePermissionMode === undefined) throw new Error("this session does not allow changing the mode");
           session.savePermissionMode(mode); // persists in the config + runtime swap (#273)
-          runtime.push([{ kind: "info", text: `modo: ${mode} (salvo na config)` }]);
+          runtime.push([{ kind: "info", text: `mode: ${mode} (saved to config)` }]);
         }}
         onRevokeTrust={(dir) => {
-          if (session.revokeTrustedFolder === undefined) throw new Error("esta sessão não aceita revogar trust");
+          if (session.revokeTrustedFolder === undefined) throw new Error("this session does not allow revoking trust");
           const removed = session.revokeTrustedFolder(dir); // removes from the global store + audits (#267)
-          if (removed) runtime.push([{ kind: "info", text: `trust revogado: ${dir}` }]);
+          if (removed) runtime.push([{ kind: "info", text: `trust revoked: ${dir}` }]);
           return removed;
         }}
         onSaveKnob={(key, rawValue) => {
           // validate, write to the file and reload on the session (#558)
-          if (session.applyConfigEdits === undefined) throw new Error("esta sessão não aceita editar a config");
+          if (session.applyConfigEdits === undefined) throw new Error("this session does not allow editing the config");
           parseConfigEditValue(key, rawValue); // parse first: an error here writes nothing
           session.applyConfigEdits({ [key]: rawValue });
-          runtime.push([{ kind: "info", text: `salvo: ${key} = ${rawValue} (gravado na config)` }]);
+          runtime.push([{ kind: "info", text: `saved: ${key} = ${rawValue} (written to config)` }]);
         }}
       />
     );
