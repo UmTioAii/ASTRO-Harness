@@ -162,7 +162,7 @@ test("rejeita modelo duplicado no mesmo perfil", () => {
       { id: "gpt-4o", tags: [], context: 1000 },
       { id: "gpt-4o", tags: [], context: 2000 },
     ],
-  }))).toThrow(/modelo duplicado/);
+  }))).toThrow(/duplicate model/);
 });
 
 test("rejeita baseUrl que não é http(s)", () => {

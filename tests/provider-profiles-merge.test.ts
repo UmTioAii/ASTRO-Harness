@@ -258,7 +258,7 @@ test("loadEffectiveConfig sem nada configurado lança erro", () => {
 test("loadEffectiveConfig não tolera config explícita ausente", () => {
   const home = mkdtempSync(join(tmpdir(), "astro-missing-"));
   expect(() => loadEffectiveConfig(join(home, "typo.json"), { env: { ASTRO_HOME: home } }))
-    .toThrow(/configuração não encontrada/);
+    .toThrow(/configuration not found/);
 });
 
 test("loadEffectiveConfig com projeto e store no disco", () => {
