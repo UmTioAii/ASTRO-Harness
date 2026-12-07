@@ -38,10 +38,19 @@ test("a Bearer token at the end of a line does not consume the next lines (#852)
   const out = sanitizeBlockText(body);
   expect(out).not.toContain(token);
   expect(out).toContain("line1");
+  expect(out).toContain("tail");
+  expect(out).toContain("line4");
   expect(out).toContain("[REDACTED]");
-  // A one-word line after a wrapped value is masked (safe direction), but the
-  // line is kept: the body never loses rows to the mask.
   expect(out.split("\n")).toHaveLength(4);
+});
+
+test("a Bearer line does not mask an ordinary following line (#852)", () => {
+  const token = ["ABCDEFGHIJ", "KLMNOPQRST"].join("");
+  const body = `${BEARER_WORD} ${token}\nbun test ./tests/vitest\n\nalpha.ts`;
+  const out = sanitizeBlockText(body);
+  expect(out).not.toContain(token);
+  expect(out).toContain("bun test ./tests/vitest");
+  expect(out).toContain("alpha.ts");
 });
 
 test("the Bearer mask keeps trailing punctuation and removes non-layout controls (#852)", () => {
@@ -65,6 +74,14 @@ test("a token glued to the redaction marker is still masked (#852)", () => {
   expect(sanitizeOneLine(`${BEARER_WORD} [REDACTED]", -v`)).toBe(`${MASKED_BEARER}", -v`);
 });
 
+test("a token glued to a marker on the next line is still masked (#852)", () => {
+  const token = ["q8Zr4T2mN9p", "L1vXc7BkH3sJd"].join("");
+  const text = `${BEARER_WORD} [REDACTED]\n[REDACTED]${token}`;
+  for (const sanitize of [sanitizeOneLine, sanitizePromptText, sanitizeBlockText, sanitizeDetailLine]) {
+    expect(sanitize(text), sanitize.name).not.toContain(token);
+  }
+});
+
 test("a Bearer token split over more than one line break is masked (#852)", () => {
   const token = "ABCDEFGHIJKLMNOP";
   const body = `head\n${BEARER_WORD} ${token}\n${token}\n${token}\ntail`;
@@ -73,6 +90,23 @@ test("a Bearer token split over more than one line break is masked (#852)", () =
   expect(out).toContain("head");
   // The one-word `tail` line is masked too; the line itself is kept.
   expect(out.split("\n")).toHaveLength(5);
+});
+
+test("an indented continuation keeps the remainder (documented residual)", () => {
+  const token = ["q8Zr4T2mN", "9pL1vXc7Bk", "H3sJd5Wf6Y", "g8H"].join("");
+  const out = sanitizeBlockText(`Authorization: Bearer ${token.slice(0, 16)}\n   ${token.slice(16)}`);
+  // The arm requires the continuation to start at column 0; an indented wrap is
+  // the documented residual, so the first fragment dies and the remainder stays.
+  expect(out).not.toContain(token.slice(0, 16));
+  expect(out).toContain(token.slice(16));
+});
+
+test("a value wrapped after Bearer does not mask the next ordinary line (#862)", () => {
+  const token = ["MTIzNDU2Nzg5", "MDEyMzQ1Njc4OTA"].join("");
+  const out = sanitizeBlockText(`> Authorization: Bearer \n${token}\nbun test ./tests/vitest\nalpha.ts`);
+  expect(out).not.toContain(token);
+  expect(out).toContain("bun test ./tests/vitest");
+  expect(out).toContain("alpha.ts");
 });
 
 test("a short first fragment before a line break is masked too (#852)", () => {
@@ -91,21 +125,27 @@ test("a space before the line break does not stop the mask (#852)", () => {
   expect(out).not.toContain(token);
 });
 
-test("a short last fragment is masked too (#852)", () => {
-  const longFirst = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcd";
-  const shapes: Array<[string, string]> = [
-    ["A1b2C3d4E5", "f6"],
-    ["q8Zr4T2mN", "9pL1vXc7Bk"],
-    [longFirst, "abcde"],
-  ];
-  for (const [first, rest] of shapes) {
-    const text = `${BEARER_WORD} ${first}\n${rest}`;
-    for (const sanitize of [sanitizeOneLine, sanitizeDetailLine, sanitizeBlockText, redactSecrets]) {
-      const out = sanitize(text);
-      expect(out, `${sanitize.name} ${first}`).not.toContain(rest);
-      expect(out, `${sanitize.name} ${first}`).not.toContain(first);
+test("a short first fragment masks the continuation (#852)", () => {
+  const token = ["q8Zr4T2mN9", "pL1vXc7Bk"].join("");
+  const short = ["A1b2C3d4E5", "f6"].join("");
+  for (const [split, tail] of [[token, token.slice(10)], [short, "f6"]] as Array<[string, string]>) {
+    for (const sanitize of [sanitizeOneLine, sanitizeDetailLine, sanitizeBlockText]) {
+      const out = sanitize(`${BEARER_WORD} ${split.slice(0, 10)}\n${split.slice(10)}`);
+      expect(out, sanitize.name).not.toContain(tail);
+      expect(out, sanitize.name).not.toContain(split.slice(0, 10));
     }
   }
+});
+
+test("a short continuation is the documented residual (#852)", () => {
+  // A continuation shorter than 12 characters cannot complete a Bearer token on
+  // its own. The first fragment still dies in every sanitizer; the short tail is
+  // visible in the block/one-line paths and dropped by the prompt holdback.
+  const first = "A1b2C3d4E5f6";
+  for (const sanitize of [sanitizeOneLine, sanitizeDetailLine, sanitizePromptText, sanitizeBlockText]) {
+    expect(sanitize(`${BEARER_WORD} ${first}\nf6`), sanitize.name).not.toContain(first);
+  }
+  expect(sanitizeBlockText(`${BEARER_WORD} ${first}\nf6`)).toContain("f6");
 });
 
 test("the Bearer mask is idempotent and keeps the marker (#852)", () => {
