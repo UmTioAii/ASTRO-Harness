@@ -115,7 +115,7 @@ test("erro de provider não encerra o REPL e aceita /exit", async () => {
     proc.stdin.write("a\n/exit\n");
     proc.stdin.end();
     expect(await proc.exited).toBe(0);
-    expect(await new Response(proc.stdout).text()).toContain("erro:");
+    expect(await new Response(proc.stdout).text()).toContain("error:");
   } finally {
     server.stop(true);
   }

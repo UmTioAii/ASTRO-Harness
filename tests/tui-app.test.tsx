@@ -466,7 +466,7 @@ test("falha de gravação limpa o caminho mostrado por /session", async () => {
 
     instance.stdin.write("/session");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("ainda não salvo") === true);
+    await waitFor(() => instance.lastFrame()?.includes("not saved yet") === true);
   } finally {
     instance.unmount();
   }
@@ -648,7 +648,7 @@ test("/sessions abre o painel e /resume por id retoma a sessão vista (#64)", as
 
     instance.stdin.write("/session");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("retomada de xyz") === true);
+    await waitFor(() => instance.lastFrame()?.includes("resumed from xyz") === true);
   } finally {
     instance.unmount();
     sessionApi.close();
