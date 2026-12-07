@@ -63,14 +63,14 @@ function ttyApprover(): SwapApprover | undefined {
       const to = `${request.to.provider}/${request.to.model ?? "?"}`;
       const cost = request.costDeltaUsd === undefined || request.costDeltaUsd === null
         ? ""
-        : `; custo Δ US$${request.costDeltaUsd.toFixed(2)}/1M`;
+        : `; cost Δ US$${request.costDeltaUsd.toFixed(2)}/1M`;
       const caps = request.capabilityDelta === undefined || request.capabilityDelta.length === 0
         ? ""
-        : `; capacidades ${request.capabilityDelta.join(",")}`;
+        : `; capabilities ${request.capabilityDelta.join(",")}`;
       const answer = await new Promise<boolean>((resolve) => {
         // Stream encerrado sem resposta (EOF/Ctrl-D) nega em vez de pendurar
         rl.once("close", () => resolve(false));
-        rl.question(`troca de identidade: ${from} → ${to} (motivo: ${request.reason}${cost}${caps}). aprovar? [s/N] `,
+        rl.question(`identity swap: ${from} → ${to} (reason: ${request.reason}${cost}${caps}). approve? [y/N] `,
           (input) => resolve(/^(s|sim|y|yes)$/i.test(input.trim())));
       });
       return answer;
@@ -86,10 +86,10 @@ function ttyBudgetDecider(): BudgetDecider | undefined {
   return async (status, context) => {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     try {
-      const limit = status.limitUsd === null ? "sem limite" : `US$ ${status.limitUsd}`;
+      const limit = status.limitUsd === null ? "no limit" : `US$ ${status.limitUsd}`;
       const answer = await new Promise<string>((resolve) => {
         rl.once("close", () => resolve("p")); // EOF nega/para
-        rl.question(`budget esgotado (${status.estimate} / ${limit}). [c] continuar, [l] baixar esforço, [a] aumentar limite, [p] parar? `, resolve);
+        rl.question(`budget exhausted (${status.estimate} / ${limit}). [c] continue, [l] lower effort, [a] raise limit, [p] stop? `, resolve);
       });
       const choice = answer.trim().toLowerCase();
       if (choice.startsWith("a")) {
@@ -121,29 +121,29 @@ async function askBudgetRaise(
 ): Promise<BudgetChoice> {
   const committed = committedUsd;
   const ceiling = status.hardCeilingUsd ?? null;
-  const oldLimit = status.limitUsd === null ? "sem limite" : `US$ ${status.limitUsd}`;
+  const oldLimit = status.limitUsd === null ? "no limit" : `US$ ${status.limitUsd}`;
   for (;;) {
     const raw = (await askBudgetLine(rl,
-      `novo limite absoluto em US$ (gasto + reserva atual US$ ${committed.toFixed(6)}, limite atual ${oldLimit}): `)).trim();
+      `new absolute limit in US$ (current spend + reserve US$ ${committed.toFixed(6)}, current limit ${oldLimit}): `)).trim();
     if (raw === "") return "stop";
     const value = Number(raw.replace(",", "."));
     if (!Number.isFinite(value) || value <= committed || (status.limitUsd !== null && value <= status.limitUsd)) {
-      process.stdout.write("o valor precisa ser maior que o gasto + reserva atual e que o limite atual\n");
+      process.stdout.write("the value must be greater than the current spend + reserve and the current limit\n");
       continue;
     }
     if (ceiling === null || value <= ceiling) {
       return { choice: "raise", limitUsd: value };
     }
     const confirmed = (await askBudgetLine(rl,
-      `o valor excede o teto físico US$ ${ceiling}; digite CONFIRMAR para elevar o teto: `)).trim();
+      `the value exceeds the physical ceiling US$ ${ceiling}; type CONFIRMAR to raise the ceiling: `)).trim();
     if (confirmed !== "CONFIRMAR") return "stop";
     for (;;) {
       const rawCeiling = (await askBudgetLine(rl,
-        `novo teto absoluto em US$ (maior que US$ ${ceiling} e >= ao novo limite): `)).trim();
+        `new absolute ceiling in US$ (greater than US$ ${ceiling} and >= the new limit): `)).trim();
       if (rawCeiling === "") return "stop";
       const nextCeiling = Number(rawCeiling.replace(",", "."));
       if (!Number.isFinite(nextCeiling) || nextCeiling <= ceiling || nextCeiling < value || nextCeiling <= committed) {
-        process.stdout.write("o teto precisa ser maior que o atual e pelo menos o novo limite\n");
+        process.stdout.write("the ceiling must be greater than the current one and at least the new limit\n");
         continue;
       }
       return { choice: "raise", limitUsd: value, hardCeilingUsd: nextCeiling, confirmedCeiling: true };
@@ -177,7 +177,7 @@ function ttyNoProgressDecider(): NoProgressDecider | undefined {
       // EOF (Ctrl-D) = não continuar
       const answer = await new Promise<string>((resolve) => {
         rl.once("close", () => resolve(""));
-        rl.question(`sem progresso por ${info.segments} segmentos (passo ${info.step}). continuar? [s/N] `, resolve);
+        rl.question(`no progress for ${info.segments} segments (step ${info.step}). continue? [y/N] `, resolve);
       });
       return /^(s|sim|y|yes)$/i.test(answer.trim());
     } finally {
@@ -189,24 +189,24 @@ function ttyNoProgressDecider(): NoProgressDecider | undefined {
 /** Agente dono do checkpoint a continuar; exige --agent quando há mais de um. */
 function resolveContinueAgent(cwd: string, run: string): string {
   const agents = findCheckpointAgents(cwd, run);
-  if (agents.length === 0) throw new Error(`checkpoint não encontrado para o run "${run}"`);
+  if (agents.length === 0) throw new Error(`checkpoint not found for run "${run}"`);
   if (agents.length > 1) {
-    throw new Error(`run "${run}" tem checkpoints de vários agentes (${agents.join(", ")}); use --agent`);
+    throw new Error(`run "${run}" has checkpoints from multiple agents (${agents.join(", ")}); use --agent`);
   }
   return agents[0]!;
 }
 
-const USAGE = `Uso:
-  astro  (abre a TUI em terminal interativo; sem TTY imprime este help)
-  astro run "<pedido>" [--config <path>] [--cwd <dir>] [--provider <name>] [--permission-mode <modo>]
+const USAGE = `Usage:
+  astro  (opens the TUI in an interactive terminal; without a TTY prints this help)
+  astro run "<request>" [--config <path>] [--cwd <dir>] [--provider <name>] [--permission-mode <mode>]
   astro eval [--threshold <0..1>] [--golden <dir>] [--report <path>] [--baseline <path>] [--write-baseline]
-  astro bench [--config <path>] [--models <filtro>] [--runs <n>] [--out <dir>] [--require-filter]
+  astro bench [--config <path>] [--models <filter>] [--runs <n>] [--out <dir>] [--require-filter]
   astro serve [--port <n>]
-  astro replay <run-id> --task "<pedido>" [--config <path>] [--cwd <dir>]
-  astro chat [--config <path>] [--cwd <dir>] [--provider <name>] [--permission-mode <modo>] [--artifact-root <dir>]
+  astro replay <run-id> --task "<request>" [--config <path>] [--cwd <dir>]
+  astro chat [--config <path>] [--cwd <dir>] [--provider <name>] [--permission-mode <mode>] [--artifact-root <dir>]
   astro setup [--yes] [--config <path>]
-  astro resume <run-id> --task "<pedido>" [--config <path>] [--cwd <dir>]
-  astro continue <run-id> [--task "<pedido>"] [--agent <name>] [--config <path>] [--cwd <dir>]
+  astro resume <run-id> --task "<request>" [--config <path>] [--cwd <dir>]
+  astro continue <run-id> [--task "<request>"] [--agent <name>] [--config <path>] [--cwd <dir>]
   astro health [--config <path>]
   astro doctor [--json] [--fix] [--online] [--artifact-root <path>]
   astro providers <health|list|test|vault-import> [--config <path>] [--apply] [--allow-plain]
@@ -216,37 +216,37 @@ const USAGE = `Uso:
   astro agents list [--config <path>]
   astro locks [release <run>] [--agent <name>] [--force] [--json] [--config <path>]
   astro models list [--config <path>] [--seeds] [--json]
-  astro config <push|pull> <org/projeto> [--registry <owner/repo>] [--config <path>] [--token <t>] [--allow-plugins]
+  astro config <push|pull> <org/project> [--registry <owner/repo>] [--config <path>] [--token <t>] [--allow-plugins]
   astro config migrate [--config <path>] [--apply]
   astro skills <list|show|validate|install|remove|verify> [--user] [--force]
   astro mcp <list|test <server> <tool>> [--args <json>] [--config <path>]
   astro --help | help
   astro --version
 
-Opções:
-  --config <path>  configuração do Astro (default: astro.config.json)
-  --provider <name> provider ativo (default: store/env/agent.model)
-  --cwd <dir>      diretório de trabalho do agente (default: diretório atual)
-  --permission-mode <bypass|allow-edits|ask>  modo do gate de tool (vence permissions.mode)
-  --artifact-root <dir>     raiz do artifact store de imagens (só em chat/TUI)
-  --allow-critical <path>   libera path do hard-block configurável (repete, máx 64; exige --i-understand; só em run/chat/TUI)
-  --allow-sensitive <glob>  declara glob como sensitive (repete, máx 64; só em run/chat/TUI)
-  --i-understand            confirma a leitura de --allow-critical (obrigatório na mesma invocação)
-  --no-global-config        ignora a camada global ($ASTRO_HOME/config.json)
-  --help           mostra este texto
+Options:
+  --config <path>  Astro configuration (default: astro.config.json)
+  --provider <name> active provider (default: store/env/agent.model)
+  --cwd <dir>      agent working directory (default: current directory)
+  --permission-mode <bypass|allow-edits|ask>  tool gate mode (overrides permissions.mode)
+  --artifact-root <dir>     image artifact store root (chat/TUI only)
+  --allow-critical <path>   releases a configurable hard-block path (repeatable, max 64; requires --i-understand; run/chat/TUI only)
+  --allow-sensitive <glob>  declares a glob as sensitive (repeatable, max 64; run/chat/TUI only)
+  --i-understand            confirms reading --allow-critical (required in the same invocation)
+  --no-global-config        ignores the global layer ($ASTRO_HOME/config.json)
+  --help           shows this text
 
 Eval:
-  --threshold <0..1>   mínimo de pass rate (default: 0.85)
-  --golden <dir>       diretório do golden dataset (default: eval/golden)
-  --report <path>      escreve o relatório JSON no caminho
-  --baseline <path>    baseline para detecção de regressões (default: eval/baseline.json)
-  --write-baseline     grava baseline a partir desta execução
+  --threshold <0..1>   minimum pass rate (default: 0.85)
+  --golden <dir>       golden dataset directory (default: eval/golden)
+  --report <path>      writes the JSON report to the path
+  --baseline <path>    baseline for regression detection (default: eval/baseline.json)
+  --write-baseline     writes a baseline from this run
 
 Bench:
-  --models <filtro>    termo sem "/" casa o provider exato; com "/" é substring de provider/model; vírgula separa
-  --runs <n>           repetições da suite (default: 1)
-  --out <dir>          diretório dos relatórios (default: eval)
-  --require-filter     falha se o filtro não tiver termo alfanumérico ou selecionar todos os modelos`;
+  --models <filter>    a term without "/" matches the exact provider; with "/" it is a substring of provider/model; a comma separates terms
+  --runs <n>           suite repetitions (default: 1)
+  --out <dir>          report directory (default: eval)
+  --require-filter     fails if the filter has no alphanumeric term or selects every model`;
 
 class UsageError extends Error {
   constructor(message: string) {
@@ -434,22 +434,22 @@ function parseReplayLike(command: "replay" | "resume", rest: string[]): ReplayCo
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i] as string;
     if (arg === "--config" || arg === "--cwd" || arg === "--task") {
-      if (seen.has(arg)) throw new UsageError(`${arg} duplicado`);
+      if (seen.has(arg)) throw new UsageError(`${arg} duplicated`);
       seen.add(arg);
       const value = rest.at(i + 1);
-      if (value === undefined || value.startsWith("-")) throw new UsageError(`falta o valor de ${arg}`);
+      if (value === undefined || value.startsWith("-")) throw new UsageError(`missing value for ${arg}`);
       i++;
       if (arg === "--config") configPath = value;
       else if (arg === "--cwd") cwd = value;
       else task = value;
       continue;
     }
-    if (arg.startsWith("-")) throw new UsageError(`opção desconhecida: "${arg}"`);
-    if (runId !== undefined) throw new UsageError(`argumento inesperado: "${arg}"`);
+    if (arg.startsWith("-")) throw new UsageError(`unknown option: "${arg}"`);
+    if (runId !== undefined) throw new UsageError(`unexpected argument: "${arg}"`);
     runId = arg;
   }
-  if (runId === undefined) throw new UsageError(`falta o run-id; use: ${command} <run-id> --task "<pedido>"`);
-  if (task === undefined) throw new UsageError(`falta a tarefa; use: ${command} <run-id> --task "<pedido>"`);
+  if (runId === undefined) throw new UsageError(`missing run id; use: ${command} <run-id> --task "<request>"`);
+  if (task === undefined) throw new UsageError(`missing task; use: ${command} <run-id> --task "<request>"`);
   return { runId, task, configPath, ...(cwd === undefined ? {} : { cwd }) };
 }
 
@@ -464,10 +464,10 @@ function parseContinue(rest: string[]): ContinueCommand {
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i] as string;
     if (arg === "--config" || arg === "--cwd" || arg === "--task" || arg === "--agent") {
-      if (seen.has(arg)) throw new UsageError(`${arg} duplicado`);
+      if (seen.has(arg)) throw new UsageError(`${arg} duplicated`);
       seen.add(arg);
       const value = rest.at(i + 1);
-      if (value === undefined || value.startsWith("-")) throw new UsageError(`falta o valor de ${arg}`);
+      if (value === undefined || value.startsWith("-")) throw new UsageError(`missing value for ${arg}`);
       i++;
       if (arg === "--config") configPath = value;
       else if (arg === "--cwd") cwd = value;
@@ -475,12 +475,12 @@ function parseContinue(rest: string[]): ContinueCommand {
       else agent = value;
       continue;
     }
-    if (arg.startsWith("-")) throw new UsageError(`opção desconhecida: "${arg}"`);
-    if (runId !== undefined) throw new UsageError(`argumento inesperado: "${arg}"`);
+    if (arg.startsWith("-")) throw new UsageError(`unknown option: "${arg}"`);
+    if (runId !== undefined) throw new UsageError(`unexpected argument: "${arg}"`);
     runId = arg;
   }
   if (runId === undefined) {
-    throw new UsageError(`falta o run-id; use: continue <run-id> [--task "<pedido>"]`);
+    throw new UsageError(`missing run id; use: continue <run-id> [--task "<request>"]`);
   }
   return {
     runId,
@@ -493,9 +493,9 @@ function parseContinue(rest: string[]): ContinueCommand {
 
 /** Valor de `--permission-mode` validado; vence a config (CLI > config > ask). */
 function permissionModeValue(arg: string, value: string | undefined): PermissionMode {
-  if (value === undefined || value.startsWith("-")) throw new UsageError(`falta o valor de ${arg}`);
+  if (value === undefined || value.startsWith("-")) throw new UsageError(`missing value for ${arg}`);
   if (!isPermissionMode(value)) {
-    throw new UsageError(`--permission-mode aceita "bypass", "allow-edits" ou "ask"`);
+    throw new UsageError(`--permission-mode accepts "bypass", "allow-edits" or "ask"`);
   }
   return value;
 }
@@ -504,7 +504,7 @@ function permissionModeValue(arg: string, value: string | undefined): Permission
 function collectAllowlistArg(arg: string, rest: string[], i: number, flags: AllowlistFlags): number | undefined {
   if (arg === "--allow-critical" || arg === "--allow-sensitive") {
     const value = rest.at(i + 1);
-    if (value === undefined || value.startsWith("-")) throw new UsageError(`falta o valor de ${arg}`);
+    if (value === undefined || value.startsWith("-")) throw new UsageError(`missing value for ${arg}`);
     (arg === "--allow-critical" ? flags.allowCriticalRaw : flags.allowSensitiveRaw).push(value);
     return i + 1;
   }
@@ -518,7 +518,7 @@ function collectAllowlistArg(arg: string, rest: string[], i: number, flags: Allo
 /** `--i-understand` sem `--allow-critical` na mesma invocação é erro de uso. */
 function checkAllowlistPairing(flags: AllowlistFlags): void {
   if (flags.iUnderstand && flags.allowCriticalRaw.length === 0) {
-    throw new UsageError("--i-understand só vale junto de --allow-critical na mesma invocação");
+    throw new UsageError("--i-understand is only valid together with --allow-critical in the same invocation");
   }
 }
 
@@ -539,7 +539,7 @@ function parseInteractive(rest: string[]): ChatCommand {
     if (arg === "--artifact-root") {
       const value = rest.at(i + 1);
       if (value === undefined || value.startsWith("-") || value.trim() === "") {
-        throw new UsageError(`falta o valor de ${arg}`);
+        throw new UsageError(`missing value for ${arg}`);
       }
       i++;
       artifactRoot = value;
@@ -547,7 +547,7 @@ function parseInteractive(rest: string[]): ChatCommand {
     }
     if (arg === "--config" || arg === "--cwd" || arg === "--provider" || arg === "--permission-mode") {
       const value = rest.at(i + 1);
-      if (value === undefined || value.startsWith("-")) throw new UsageError(`falta o valor de ${arg}`);
+      if (value === undefined || value.startsWith("-")) throw new UsageError(`missing value for ${arg}`);
       i++;
       if (arg === "--config") { configPath = value; configExplicit = true; }
       else if (arg === "--cwd") cwd = value;
@@ -557,7 +557,7 @@ function parseInteractive(rest: string[]): ChatCommand {
     }
     const next = collectAllowlistArg(arg, rest, i, allowlistFlags);
     if (next !== undefined) { i = next; continue; }
-    throw new UsageError(`opção desconhecida: "${arg}"`);
+    throw new UsageError(`unknown option: "${arg}"`);
   }
   checkAllowlistPairing(allowlistFlags);
   return {
@@ -589,7 +589,7 @@ function parseArgs(argv: string[]): ParsedCommand {
   const { command, rest } = route;
   const commands = ["run", "eval", "bench", "serve", "replay", "resume", "continue", "chat", "health", "doctor", "providers", "handoff", "cost", "pool", "agents", "locks", "models", "config", "skills", "mcp", "setup"];
   if (command !== undefined && !commands.includes(command)) {
-    throw new UsageError(`comando desconhecido: "${command}"`);
+    throw new UsageError(`unknown command: "${command}"`);
   }
 
   if (command === "providers") {
@@ -603,7 +603,7 @@ function parseArgs(argv: string[]): ParsedCommand {
       if (arg === "--config") {
         const value = rest.at(i + 1);
         if (value === undefined || value.startsWith("-")) {
-          throw new UsageError("falta o valor de --config");
+          throw new UsageError("missing value for --config");
         }
         i++;
         configPath = value;
@@ -618,7 +618,7 @@ function parseArgs(argv: string[]): ParsedCommand {
         continue;
       }
       if (arg.startsWith("-")) {
-        throw new UsageError(`opção desconhecida: "${arg}"`);
+        throw new UsageError(`unknown option: "${arg}"`);
       }
       if (action === undefined && (arg === "health" || arg === "list" || arg === "test" || arg === "vault-import")) {
         action = arg;
@@ -628,7 +628,7 @@ function parseArgs(argv: string[]): ParsedCommand {
         name = arg;
         continue;
       }
-      throw new UsageError(`argumento inesperado: "${arg}"`);
+      throw new UsageError(`unexpected argument: "${arg}"`);
     }
     if (action === undefined) {
       throw new UsageError("use: providers <health|list|test|vault-import> [--config <path>]");
@@ -640,7 +640,7 @@ function parseArgs(argv: string[]): ParsedCommand {
       throw new UsageError("use: providers vault-import <provider> [--apply] [--allow-plain] [--config <path>]");
     }
     if ((apply || allowPlain) && action !== "vault-import") {
-      throw new UsageError("--apply e --allow-plain só valem para providers vault-import");
+      throw new UsageError("--apply and --allow-plain are only valid for providers vault-import");
     }
     return {
       kind: "providers",
@@ -662,7 +662,7 @@ function parseArgs(argv: string[]): ParsedCommand {
       if (arg === "--config") {
         const value = rest.at(i + 1);
         if (value === undefined || value.startsWith("-")) {
-          throw new UsageError("falta o valor de --config");
+          throw new UsageError("missing value for --config");
         }
         i++;
         configPath = value;
@@ -672,7 +672,7 @@ function parseArgs(argv: string[]): ParsedCommand {
         byAgent = true;
         continue;
       }
-      throw new UsageError(`opção desconhecida: "${arg}"`);
+      throw new UsageError(`unknown option: "${arg}"`);
     }
     if (!byAgent) {
       throw new UsageError("use: cost --by-agent [--config <path>]");
@@ -688,18 +688,18 @@ function parseArgs(argv: string[]): ParsedCommand {
       if (arg === "--config") {
         const value = rest.at(i + 1);
         if (value === undefined || value.startsWith("-")) {
-          throw new UsageError("falta o valor de --config");
+          throw new UsageError("missing value for --config");
         }
         i++;
         configPath = value;
         continue;
       }
       if (arg.startsWith("-")) {
-        throw new UsageError(`opção desconhecida: "${arg}"`);
+        throw new UsageError(`unknown option: "${arg}"`);
       }
       if (arg === "show") continue;
       if (handoffId !== undefined) {
-        throw new UsageError(`argumento inesperado: "${arg}"`);
+        throw new UsageError(`unexpected argument: "${arg}"`);
       }
       handoffId = arg;
     }
@@ -730,7 +730,7 @@ function parseArgs(argv: string[]): ParsedCommand {
       if (arg === "--registry" || arg === "--config" || arg === "--token") {
         const value = rest.at(i + 1);
         if (value === undefined || value.startsWith("-")) {
-          throw new UsageError(`falta o valor de ${arg}`);
+          throw new UsageError(`missing value for ${arg}`);
         }
         i++;
         if (arg === "--registry") registry = value;
@@ -739,31 +739,31 @@ function parseArgs(argv: string[]): ParsedCommand {
         continue;
       }
       if (arg.startsWith("-")) {
-        throw new UsageError(`opção desconhecida: "${arg}"`);
+        throw new UsageError(`unknown option: "${arg}"`);
       }
       if (action === undefined && (arg === "push" || arg === "pull" || arg === "migrate")) {
         action = arg;
         continue;
       }
       if (name !== undefined) {
-        throw new UsageError(`argumento inesperado: "${arg}"`);
+        throw new UsageError(`unexpected argument: "${arg}"`);
       }
       name = arg;
     }
     if (action === "migrate") {
       if (name !== undefined) {
-        throw new UsageError(`argumento inesperado: "${name}"`);
+        throw new UsageError(`unexpected argument: "${name}"`);
       }
       if (registry !== undefined || token !== undefined || allowPlugins) {
-        throw new UsageError("--registry, --token e --allow-plugins não valem para config migrate");
+        throw new UsageError("--registry, --token and --allow-plugins are not valid for config migrate");
       }
       return { kind: "config-migrate", options: { configPath, apply } };
     }
     if (apply) {
-      throw new UsageError("--apply só vale para config migrate");
+      throw new UsageError("--apply is only valid for config migrate");
     }
     if (action === undefined || name === undefined) {
-      throw new UsageError('use: config <push|pull|migrate> <org/projeto> [--registry <owner/repo>] [--allow-plugins]');
+      throw new UsageError('use: config <push|pull|migrate> <org/project> [--registry <owner/repo>] [--allow-plugins]');
     }
     return {
       kind: "config",
@@ -785,13 +785,13 @@ function parseArgs(argv: string[]): ParsedCommand {
       if (arg === "--yes" || arg === "-y") { yes = true; continue; }
       if (arg === "--config") {
         const value = rest.at(i + 1);
-        if (value === undefined || value.startsWith("-")) throw new UsageError("falta o valor de --config");
+        if (value === undefined || value.startsWith("-")) throw new UsageError("missing value for --config");
         i++;
         configPath = value;
         configExplicit = true;
         continue;
       }
-      throw new UsageError(`opção desconhecida: "${arg}"`);
+      throw new UsageError(`unknown option: "${arg}"`);
     }
     return { kind: "setup", options: { configPath, yes, configExplicit } };
   }
@@ -803,13 +803,13 @@ function parseArgs(argv: string[]): ParsedCommand {
       if (arg === "--config") {
         const value = rest.at(i + 1);
         if (value === undefined || value.startsWith("-")) {
-          throw new UsageError("falta o valor de --config");
+          throw new UsageError("missing value for --config");
         }
         i++;
         configPath = value;
         continue;
       }
-      throw new UsageError(`opção desconhecida: "${arg}"`);
+      throw new UsageError(`unknown option: "${arg}"`);
     }
     return { kind: "health", options: { configPath } };
   }
@@ -828,13 +828,13 @@ function parseArgs(argv: string[]): ParsedCommand {
       if (arg === "--artifact-root") {
         const value = rest.at(i + 1);
         if (value === undefined || value.startsWith("-") || value.trim() === "") {
-          throw new UsageError(`falta o valor de ${arg}`);
+          throw new UsageError(`missing value for ${arg}`);
         }
         i++;
         artifactRoot = value;
         continue;
       }
-      throw new UsageError(`opção desconhecida: "${arg}"`);
+      throw new UsageError(`unknown option: "${arg}"`);
     }
     return { kind: "doctor", options: { json, fix, online, ...(artifactRoot === undefined ? {} : { artifactRoot }) } };
   }
@@ -847,17 +847,17 @@ function parseArgs(argv: string[]): ParsedCommand {
       if (arg === "--config") {
         const value = rest.at(i + 1);
         if (value === undefined || value.startsWith("-")) {
-          throw new UsageError("falta o valor de --config");
+          throw new UsageError("missing value for --config");
         }
         i++;
         configPath = value;
         continue;
       }
       if (arg.startsWith("-")) {
-        throw new UsageError(`opção desconhecida: "${arg}"`);
+        throw new UsageError(`unknown option: "${arg}"`);
       }
       if (action !== undefined) {
-        throw new UsageError(`argumento inesperado: "${arg}"`);
+        throw new UsageError(`unexpected argument: "${arg}"`);
       }
       action = arg;
     }
@@ -875,17 +875,17 @@ function parseArgs(argv: string[]): ParsedCommand {
       if (arg === "--config") {
         const value = rest.at(i + 1);
         if (value === undefined || value.startsWith("-")) {
-          throw new UsageError("falta o valor de --config");
+          throw new UsageError("missing value for --config");
         }
         i++;
         configPath = value;
         continue;
       }
       if (arg.startsWith("-")) {
-        throw new UsageError(`opção desconhecida: "${arg}"`);
+        throw new UsageError(`unknown option: "${arg}"`);
       }
       if (action !== undefined) {
-        throw new UsageError(`argumento inesperado: "${arg}"`);
+        throw new UsageError(`unexpected argument: "${arg}"`);
       }
       action = arg;
     }
@@ -907,7 +907,7 @@ function parseArgs(argv: string[]): ParsedCommand {
       if (arg === "--config" || arg === "--agent") {
         const value = rest.at(i + 1);
         if (value === undefined || value.startsWith("-") || value.trim() === "") {
-          throw new UsageError(`falta o valor de ${arg}`);
+          throw new UsageError(`missing value for ${arg}`);
         }
         i++;
         if (arg === "--config") configPath = value;
@@ -923,7 +923,7 @@ function parseArgs(argv: string[]): ParsedCommand {
         continue;
       }
       if (arg.startsWith("-")) {
-        throw new UsageError(`opção desconhecida: "${arg}"`);
+        throw new UsageError(`unknown option: "${arg}"`);
       }
       if (arg === "release") {
         action = "release";
@@ -933,19 +933,19 @@ function parseArgs(argv: string[]): ParsedCommand {
         run = arg;
         continue;
       }
-      throw new UsageError(`argumento inesperado: "${arg}"`);
+      throw new UsageError(`unexpected argument: "${arg}"`);
     }
     if (action === "release" && run === undefined) {
       throw new UsageError("use: locks release <run> [--agent <id>] [--force] [--config <path>]");
     }
     if (action === "list" && agent !== undefined) {
-      throw new UsageError("--agent só vale em locks release");
+      throw new UsageError("--agent is only valid in locks release");
     }
     if (action === "release" && json) {
-      throw new UsageError("--json só vale em locks list");
+      throw new UsageError("--json is only valid in locks list");
     }
     if (action === "list" && force) {
-      throw new UsageError("--force só vale em locks release");
+      throw new UsageError("--force is only valid in locks release");
     }
     return {
       kind: "locks",
@@ -970,7 +970,7 @@ function parseArgs(argv: string[]): ParsedCommand {
       if (arg === "--config") {
         const value = rest.at(i + 1);
         if (value === undefined || value.startsWith("-")) {
-          throw new UsageError("falta o valor de --config");
+          throw new UsageError("missing value for --config");
         }
         i++;
         configPath = value;
@@ -988,7 +988,7 @@ function parseArgs(argv: string[]): ParsedCommand {
         action = "list";
         continue;
       }
-      throw new UsageError(`opção desconhecida: "${arg}"`);
+      throw new UsageError(`unknown option: "${arg}"`);
     }
     if (action !== "list") {
       throw new UsageError("use: models list [--config <path>] [--seeds] [--json]");
@@ -1025,16 +1025,16 @@ function parseArgs(argv: string[]): ParsedCommand {
       if (arg === "--port") {
         const value = rest.at(i + 1);
         if (value === undefined || value.startsWith("-")) {
-          throw new UsageError("falta o valor de --port");
+          throw new UsageError("missing value for --port");
         }
         i++;
         port = Number(value);
         if (!Number.isInteger(port) || port < 1 || port > 65535) {
-          throw new UsageError(`--port deve ser inteiro 1..65535 (recebido: ${value})`);
+          throw new UsageError(`--port must be an integer 1..65535 (received: ${value})`);
         }
         continue;
       }
-      throw new UsageError(`opção desconhecida: "${arg}"`);
+      throw new UsageError(`unknown option: "${arg}"`);
     }
     return { kind: "serve", options: { port } };
   }
@@ -1054,7 +1054,7 @@ function parseArgs(argv: string[]): ParsedCommand {
       if (arg === "--config" || arg === "--models" || arg === "--runs" || arg === "--out") {
         const value = rest.at(i + 1);
         if (value === undefined || value.startsWith("-")) {
-          throw new UsageError(`falta o valor de ${arg}`);
+          throw new UsageError(`missing value for ${arg}`);
         }
         i++;
         if (arg === "--config") configPath = value;
@@ -1062,12 +1062,12 @@ function parseArgs(argv: string[]): ParsedCommand {
         else if (arg === "--runs") {
           runs = Number(value);
           if (!Number.isInteger(runs) || runs < 1) {
-            throw new UsageError(`--runs deve ser inteiro >= 1 (recebido: ${value})`);
+            throw new UsageError(`--runs must be an integer >= 1 (received: ${value})`);
           }
         } else outDir = value;
         continue;
       }
-      throw new UsageError(`opção desconhecida: "${arg}"`);
+      throw new UsageError(`unknown option: "${arg}"`);
     }
     return {
       kind: "bench",
@@ -1094,13 +1094,13 @@ function parseArgs(argv: string[]): ParsedCommand {
       if (arg === "--threshold" || arg === "--golden" || arg === "--report" || arg === "--baseline") {
         const value = rest.at(i + 1);
         if (value === undefined || value.startsWith("-")) {
-          throw new UsageError(`falta o valor de ${arg}`);
+          throw new UsageError(`missing value for ${arg}`);
         }
         i++;
         if (arg === "--threshold") {
           threshold = Number(value);
           if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1) {
-            throw new UsageError(`--threshold deve ser entre 0 e 1 (recebido: ${value})`);
+            throw new UsageError(`--threshold must be between 0 and 1 (received: ${value})`);
           }
         } else if (arg === "--golden") {
           goldenRoot = value;
@@ -1115,7 +1115,7 @@ function parseArgs(argv: string[]): ParsedCommand {
         writeBaselineFlag = true;
         continue;
       }
-      throw new UsageError(`opção desconhecida: "${arg}"`);
+      throw new UsageError(`unknown option: "${arg}"`);
     }
     return {
       kind: "eval",
@@ -1129,7 +1129,7 @@ function parseArgs(argv: string[]): ParsedCommand {
     if (arg === "--config" || arg === "--cwd" || arg === "--provider" || arg === "--permission-mode") {
       const value = rest.at(i + 1);
       if (value === undefined || value.startsWith("-")) {
-        throw new UsageError(`falta o valor de ${arg}`);
+        throw new UsageError(`missing value for ${arg}`);
       }
       i++;
       if (arg === "--config") {
@@ -1148,17 +1148,17 @@ function parseArgs(argv: string[]): ParsedCommand {
     if (next !== undefined) { i = next; continue; }
 
     if (arg.startsWith("-")) {
-      throw new UsageError(`opção desconhecida: "${arg}"`);
+      throw new UsageError(`unknown option: "${arg}"`);
     }
 
     if (task !== undefined) {
-      throw new UsageError(`argumento inesperado: "${arg}"`);
+      throw new UsageError(`unexpected argument: "${arg}"`);
     }
     task = arg;
   }
 
   if (task === undefined) {
-    throw new UsageError('falta o pedido; use: run "<pedido>"');
+    throw new UsageError('missing request; use: run "<request>"');
   }
   checkAllowlistPairing(allowlistFlags);
 
@@ -1176,7 +1176,7 @@ function parseArgs(argv: string[]): ParsedCommand {
 }
 
 function formatCost(costUsd: number | null): string {
-  return costUsd === null ? "n/d (sem preço curado)" : `US$ ${costUsd.toFixed(6)}`;
+  return costUsd === null ? "n/d (no curated price)" : `US$ ${costUsd.toFixed(6)}`;
 }
 
 /** Uma linha com modelo, tokens, custo e os caminhos de ledger/auditoria. */
@@ -1187,20 +1187,20 @@ function formatSummary(report: RunReport): string {
   return [
     report.model,
     `${report.tokensIn} tokens in / ${report.tokensOut} out`,
-    `custo ${formatCost(report.costUsd)}`,
+    `cost ${formatCost(report.costUsd)}`,
     ...budget,
     `ledger ${report.ledgerPath}`,
-    `auditoria ${report.auditPath}`,
+    `audit ${report.auditPath}`,
   ].join(" · ");
 }
 
 /** Resumo legível do eval no stdout. */
 function formatEval(report: EvalReport): string {
   const lines = [
-    `eval: ${report.passed}/${report.total} passaram · pass rate ${(report.passRate * 100).toFixed(1)}%`,
+    `eval: ${report.passed}/${report.total} passed · pass rate ${(report.passRate * 100).toFixed(1)}%`,
   ];
   if (report.regressions.length > 0) {
-    lines.push(`regressões vs baseline: ${report.regressions.join(", ")}`);
+    lines.push(`regressions vs baseline: ${report.regressions.join(", ")}`);
   }
   for (const c of report.cases.filter((r) => !r.passed)) {
     lines.push(`  ✗ ${c.case}: ${c.diffSummary.join("; ")}`);
@@ -1218,7 +1218,7 @@ async function main(argv: string[]): Promise<number> {
     parsed = parseArgs(argv.filter((arg) => arg !== "--no-global-config"));
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
-    console.error(`erro: ${error.message}\n`);
+    console.error(`error: ${error.message}\n`);
     console.error(USAGE);
     return 1;
   }
@@ -1237,7 +1237,7 @@ async function main(argv: string[]): Promise<number> {
         return 1;
       }
       for (const ev of allowlists.events) {
-        if (ev.result === "ignored") console.error(`aviso: entrada de allowlist ignorada (fail-closed) [${ev.rule}]: ${denyDisplayPath(base, ev.entry)}`);
+        if (ev.result === "ignored") console.error(`warning: allowlist entry ignored (fail-closed) [${ev.rule}]: ${denyDisplayPath(base, ev.entry)}`);
       }
     }
   }
@@ -1268,7 +1268,7 @@ async function main(argv: string[]): Promise<number> {
         allowMissing: !o.configExplicit,
         ...(channel === undefined ? {} : { io: channel.io, acceptDefaults: o.yes }),
       });
-      if (outcome.notice !== undefined) console.error(`aviso: ${outcome.notice}`);
+      if (outcome.notice !== undefined) console.error(`warning: ${outcome.notice}`);
       if (outcome.flow === "skip") {
         const reason = o.configExplicit
           ? "--config is explicit and setup never fabricates it"
@@ -1302,7 +1302,7 @@ async function main(argv: string[]): Promise<number> {
     } else {
       if (fixes !== undefined) {
         for (const line of fixes.applied) console.log(`[fix] ${line}`);
-        for (const line of fixes.errors) console.error(`[fix] erro: ${line}`);
+        for (const line of fixes.errors) console.error(`[fix] error: ${line}`);
       }
       renderReport(report, (line) => console.log(line));
     }
@@ -1321,10 +1321,10 @@ async function main(argv: string[]): Promise<number> {
     console.log(formatEval(report));
     if (o.writeBaseline) {
       writeBaseline(report, resolve(o.baselinePath));
-      console.log(`baseline gravada em ${o.baselinePath}`);
+      console.log(`baseline written to ${o.baselinePath}`);
     }
     if (evalFailsThreshold(report, o.threshold)) {
-      console.error(`erro: pass rate abaixo do threshold ${o.threshold} ou regressões detectadas`);
+      console.error(`error: pass rate below the threshold ${o.threshold} or regressions detected`);
       return 1;
     }
     return 0;
@@ -1333,7 +1333,7 @@ async function main(argv: string[]): Promise<number> {
   if (parsed.kind === "serve") {
     const metrics = new Metrics();
     const handle = startMetricsServer(metrics, parsed.options.port);
-    console.log(`métricas Prometheus em ${handle.url}/metrics (Ctrl+C para sair)`);
+    console.log(`Prometheus metrics at ${handle.url}/metrics (Ctrl+C to exit)`);
     // Mantém o processo vivo até interrupção; contadores acumulam de runs
     // neste processo (runTask com a mesma instância de Metrics).
     await new Promise<never>(() => {});
@@ -1347,7 +1347,7 @@ async function main(argv: string[]): Promise<number> {
     const all = registry.list();
     const selection = selectBenchModels(all, o.models, { requireFilter: o.requireFilter });
     if (!selection.ok) {
-      console.error(`erro: ${selection.error}`);
+      console.error(`error: ${selection.error}`);
       return 1;
     }
     const report = await runBenchmark({
@@ -1357,7 +1357,7 @@ async function main(argv: string[]): Promise<number> {
       providerFor: (m) => createProvider(config, m, process.env).provider,
     });
     console.log(formatBenchTable(report));
-    console.log(`relatórios gravados em ${o.outDir}/bench-${report.date}.{md,json}`);
+    console.log(`reports written to ${o.outDir}/bench-${report.date}.{md,json}`);
     return 0;
   }
 
@@ -1378,11 +1378,11 @@ async function main(argv: string[]): Promise<number> {
         onNoProgress: ttyNoProgressDecider(),
       });
       const fmtCost = (v: number | null): string => (v === null ? "n/d" : `US$ ${v.toFixed(6)}`);
-      console.log(`replay do run ${result.runId}`);
+      console.log(`replay of run ${result.runId}`);
       console.log(`  original: ${result.original.steps} steps · ${result.original.tokensIn}/${result.original.tokensOut} tokens · ${fmtCost(result.original.costUsd)}`);
       console.log(`  replay:   ${result.replay.steps} steps · ${result.replay.tokensIn}/${result.replay.tokensOut} tokens · ${fmtCost(result.replay.costUsd)}`);
-      console.log(`  resposta: ${result.replay.final}`);
-      console.log(result.identical ? "  ✓ idêntico ao original" : "  ✗ divergente do original");
+      console.log(`  response: ${result.replay.final}`);
+      console.log(result.identical ? "  ✓ identical to the original" : "  ✗ differs from the original");
       return result.identical ? 0 : 1;
     } catch (error) {
       console.error(cliErrorLine(error));
@@ -1407,7 +1407,7 @@ async function main(argv: string[]): Promise<number> {
         approveSwap: ttyApprover(), onBudgetExceeded: ttyBudgetDecider(),
         trustAsk: ttyTrustAsk(), onNoProgress: ttyNoProgressDecider(),
       });
-      console.log(`continuado do run ${o.runId} (agente ${agent}) em ${report.runId}`);
+      console.log(`continued from run ${o.runId} (agent ${agent}) as ${report.runId}`);
       console.log(report.final);
       console.log("");
       console.log(formatSummary(report));
@@ -1437,7 +1437,7 @@ async function main(argv: string[]): Promise<number> {
         trustAsk: ttyTrustAsk(),
         onNoProgress: ttyNoProgressDecider(),
       });
-      console.log(`retomado ${report.resumedFrom ?? "?"} do run ${report.runId}`);
+      console.log(`resumed ${report.resumedFrom ?? "?"} from run ${report.runId}`);
       console.log(report.final);
       console.log("");
       console.log(formatSummary(report));
@@ -1506,7 +1506,7 @@ async function main(argv: string[]): Promise<number> {
         ...(interactive ? {} : { approveTool: nonInteractiveApprover() }),
         subagents: subagentRuntime,
       });
-      for (const warning of session.warnings) console.error(`aviso: ${warning}`);
+      for (const warning of session.warnings) console.error(`warning: ${warning}`);
       const { openSessionApi } = await import("./chat/session-api");
       sessionApi = openSessionApi(projectDataDir(base), { home: astroHomePath() });
       // Sem TTY o aviso dos termos só faz sentido agora: antes da config carregada
@@ -1563,12 +1563,12 @@ async function main(argv: string[]): Promise<number> {
     const o = parsed.options;
     const registrySpec = o.registry ?? process.env.ASTRO_CONFIG_REGISTRY;
     if (registrySpec === undefined || !/^[^/]+\/[^/]+$/.test(registrySpec)) {
-      console.error('erro: informe o registry com --registry <owner/repo> (ou ASTRO_CONFIG_REGISTRY)');
+      console.error('error: provide the registry with --registry <owner/repo> (or ASTRO_CONFIG_REGISTRY)');
       return 1;
     }
     const token = o.token ?? process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
     if (token === undefined || token.length === 0) {
-      console.error("erro: informe o token com --token ou GH_TOKEN no ambiente");
+      console.error("error: provide the token with --token or GH_TOKEN in the environment");
       return 1;
     }
     const [owner, repo] = registrySpec.split("/");
@@ -1581,11 +1581,11 @@ async function main(argv: string[]): Promise<number> {
         validateConfig(raw); // publica só config válida — e sem segredos por construção (D-03)
         const prepared = prepareConfigForPush(raw, registrySpec, o.allowPlugins === true);
         if (!prepared.ok) {
-          console.error(`erro: ${prepared.error}`);
+          console.error(`error: ${prepared.error}`);
           return 1;
         }
         const published = await registry.push(o.name, prepared.json);
-        console.log(`config publicada em ${published.path} (${published.created ? "criada" : "atualizada"})`);
+        console.log(`config published to ${published.path} (${published.created ? "created" : "updated"})`);
         return 0;
       }
       // pull
@@ -1594,12 +1594,12 @@ async function main(argv: string[]): Promise<number> {
       validateConfig(raw); // remota inválida não chega ao disco
       const prepared = preparePulledConfig(raw, registrySpec, o.allowPlugins === true);
       if (prepared.removedPlugins.length > 0) {
-        console.warn(`aviso: plugins removidos da config "${o.name}" (publique/puxe com --allow-plugins): ${prepared.removedPlugins.join(", ")}`);
+        console.warn(`warning: plugins removed from config "${o.name}" (push/pull with --allow-plugins): ${prepared.removedPlugins.join(", ")}`);
       }
       const configPath = resolve(o.configPath);
       // #495: mesma garantia dos demais escritores (tmp + fsync + rename, 0600).
       writeConfigFileAtomic(configPath, prepared.json);
-      console.log(`config "${o.name}" validada e gravada em ${o.configPath}`);
+      console.log(`config "${o.name}" validated and written to ${o.configPath}`);
       return 0;
     } catch (error) {
       console.error(cliErrorLine(error));
@@ -1650,7 +1650,7 @@ async function main(argv: string[]): Promise<number> {
       }
       const run = o.run;
       if (run === undefined) {
-        console.error("erro: informe o run a liberar");
+        console.error("error: provide the run to release");
         return 1;
       }
       const audit = new Auditor(resolve(process.cwd(), config.paths.audit));

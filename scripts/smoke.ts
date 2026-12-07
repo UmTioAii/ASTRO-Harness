@@ -72,7 +72,7 @@ if (help.code !== 0 || !help.out.includes("astro run")) {
 }
 
 const bare = run([]);
-if (bare.code !== 0 || !bare.out.includes("Uso:")) {
+if (bare.code !== 0 || !bare.out.includes("Usage:")) {
   fail(`astro sem args em pipe não imprimiu o help (exit ${bare.code})\n${bare.err}${bare.out}`);
 }
 

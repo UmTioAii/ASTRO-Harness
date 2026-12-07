@@ -30,7 +30,7 @@ test("help imprime o help e sai 0, como --help", async () => {
   const proc = run(["help"]);
   const out = await new Response(proc.stdout).text();
   expect(await proc.exited).toBe(0);
-  expect(out).toContain("Uso:");
+  expect(out).toContain("Usage:");
   expect(out).toContain("astro run");
 });
 
@@ -38,6 +38,6 @@ test("flags sem comando abrem a TUI em vez de 'comando desconhecido'", async () 
   const proc = run(["--config", "nao-existe.json"]);
   const err = await new Response(proc.stderr).text();
   expect(await proc.exited).toBe(1);
-  expect(err).not.toContain("comando desconhecido");
+  expect(err).not.toContain("unknown command");
   expect(err).toContain("terminal interativo");
 });

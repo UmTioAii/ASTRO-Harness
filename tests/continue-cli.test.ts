@@ -76,8 +76,8 @@ describe("astro continue (#135 slice 1)", () => {
     try {
       const result = await runCli(["continue", "r1", "--config", configPath, "--cwd", cwd], cwd);
       expect(result.code).toBe(0);
-      expect(result.out).toContain("continuado do run r1 (agente planner)");
-      expect(result.out).toMatch(/em [0-9a-f-]{36}/);
+      expect(result.out).toContain("continued from run r1 (agent planner)");
+      expect(result.out).toMatch(/as [0-9a-f-]{36}/);
       expect(result.out).toContain("continuado ok");
       expect(requests.join("\n")).toContain("Resumo: resumo do checkpoint");
       expect(requests.join("\n")).toContain("Próximo passo: rodar os testes");
@@ -146,7 +146,7 @@ describe("astro continue (#135 slice 1)", () => {
     try {
       const result = await runCli(["continue", "run-ausente", "--config", configPath, "--cwd", cwd], cwd);
       expect(result.code).toBe(1);
-      expect(result.err).toContain("checkpoint não encontrado");
+      expect(result.err).toContain("checkpoint not found");
     } finally {
       server.stop(true);
       rmSync(cwd, { recursive: true, force: true });
@@ -167,7 +167,7 @@ describe("astro continue (#135 slice 1)", () => {
         cwd,
       );
       expect(chosen.code).toBe(0);
-      expect(chosen.out).toContain("agente planner");
+      expect(chosen.out).toContain("agent planner");
       expect(requests.join("\n")).toContain("resumo planner");
       expect(requests.join("\n")).not.toContain("resumo coder");
     } finally {

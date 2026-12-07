@@ -219,7 +219,7 @@ test("chat aceita --artifact-root e rejeita valor vazio (#392)", async () => {
   accepted.stdin.end();
   expect(await accepted.exited).toBe(1); // falha na config ausente, não na flag
   const stderr = await new Response(accepted.stderr).text();
-  expect(stderr).not.toContain("opção desconhecida");
+  expect(stderr).not.toContain("unknown option");
   expect(stderr).toContain("erro:");
 
   const empty = Bun.spawn(
@@ -228,5 +228,5 @@ test("chat aceita --artifact-root e rejeita valor vazio (#392)", async () => {
   );
   empty.stdin.end();
   expect(await empty.exited).toBe(1);
-  expect(await new Response(empty.stderr).text()).toContain("falta o valor de --artifact-root");
+  expect(await new Response(empty.stderr).text()).toContain("missing value for --artifact-root");
 }, 20_000);

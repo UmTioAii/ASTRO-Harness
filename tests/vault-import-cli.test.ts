@@ -38,5 +38,5 @@ test("--apply fora de vault-import é recusado (#311)", async () => {
   const proc = Bun.spawn([process.execPath, entry, "providers", "list", "--apply"], { stdout: "pipe", stderr: "pipe" });
   const err = await new Response(proc.stderr).text();
   expect(await proc.exited).toBe(1);
-  expect(err).toContain("só valem para providers vault-import");
+  expect(err).toContain("are only valid for providers vault-import");
 });

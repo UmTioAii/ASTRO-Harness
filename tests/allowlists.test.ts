@@ -177,10 +177,10 @@ describe("CLI: flags só em run/chat/tui, validadas antes do run", () => {
     const alone = await spawnCli(["run", "tarefa", "--i-understand"], cwd);
     expect(alone.code).toBe(1);
     expect(alone.stderr).toContain("--i-understand");
-    expect(alone.stderr).toContain("Uso:");
+    expect(alone.stderr).toContain("Usage:");
     const other = await spawnCli(["health", "--allow-sensitive", "*.md"], cwd);
     expect(other.code).toBe(1);
-    expect(other.stderr).toContain("opção desconhecida");
+    expect(other.stderr).toContain("unknown option");
   });
   test("run --allow-critical <arquivo> --i-understand válido passa da validação (para na config ausente)", async () => {
     const cwd = dir();
@@ -190,6 +190,6 @@ describe("CLI: flags só em run/chat/tui, validadas antes do run", () => {
     expect(code).toBe(1); // segue até a carga da config, não sai na allowlist
     expect(stderr).toContain("erro:");
     expect(stderr).not.toContain("allow_invalid");
-    expect(stderr).not.toContain("Uso:");
+    expect(stderr).not.toContain("Usage:");
   });
 });

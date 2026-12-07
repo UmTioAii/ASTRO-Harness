@@ -258,7 +258,7 @@ describe("execução de resume (F-22, #131)", () => {
       const exit = await proc.exited;
       const stdout = await new Response(proc.stdout).text();
       expect(exit).toBe(0);
-      expect(stdout).toContain("retomado coder do run r1");
+      expect(stdout).toContain("resumed coder from run r1");
       expect(stdout).toContain("retomado ok");
       expect(seen).toEqual(["m2"]);
 
@@ -266,7 +266,7 @@ describe("execução de resume (F-22, #131)", () => {
         cwd: root, stdout: "pipe", stderr: "pipe", env: testEnv({ ...process.env, TEST_KEY: "x" }),
       });
       expect(await dup.exited).toBe(1);
-      expect(await new Response(dup.stderr).text()).toContain("--task duplicado");
+      expect(await new Response(dup.stderr).text()).toContain("--task duplicated");
     } finally {
       server.stop(true);
     }
