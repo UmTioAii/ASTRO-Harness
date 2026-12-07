@@ -73,7 +73,7 @@ function sumKnownCost(entries: LedgerEntry[]): { cost: number; known: boolean } 
 }
 
 function spentLabel(cost: number, known: boolean): string {
-  return known ? `US$ ${cost.toFixed(4)}` : `pelo menos US$ ${cost.toFixed(4)}`;
+  return known ? `US$ ${cost.toFixed(4)}` : `at least US$ ${cost.toFixed(4)}`;
 }
 
 /** Verifica o orçamento mensal do projeto contra o ledger inteiro. */
@@ -87,9 +87,9 @@ export function assertProjectBudget(
   if (monthCost >= projectBudgetUsd) {
     const spent = spentLabel(monthCost, costKnown);
     throw new TeamQuotaError(
-      `orçamento mensal do projeto atingido: ${spent} de ` +
-        `US$ ${projectBudgetUsd}; renove o orçamento no registry ` +
-        `(astro config pull) ou aumente team.projectBudgetUsd`,
+      `monthly project budget reached: ${spent} of ` +
+        `US$ ${projectBudgetUsd}; renew the budget in the registry ` +
+        `(astro config pull) or raise team.projectBudgetUsd`,
     );
   }
 }
@@ -111,8 +111,8 @@ export function assertBudgetWindows(
     const { cost, known } = sumKnownCost(ledger.readAll().filter((e) => e.run === safeRun));
     if (cost >= limits.sessionBudgetUsd) {
       throw new TeamQuotaError(
-        `orçamento da sessão "${safeRun}" atingido: ${spentLabel(cost, known)} de ` +
-          `US$ ${limits.sessionBudgetUsd}; aumente team.sessionBudgetUsd`,
+        `session budget "${safeRun}" reached: ${spentLabel(cost, known)} of ` +
+          `US$ ${limits.sessionBudgetUsd}; raise team.sessionBudgetUsd`,
       );
     }
   }
@@ -122,8 +122,8 @@ export function assertBudgetWindows(
     const { cost, known } = sumKnownCost(ledger.readAll().filter((e) => isoWeekOf(e.ts) === week));
     if (cost >= limits.weekBudgetUsd) {
       throw new TeamQuotaError(
-        `orçamento semanal (${week}) atingido: ${spentLabel(cost, known)} de ` +
-          `US$ ${limits.weekBudgetUsd}; aumente team.weekBudgetUsd`,
+        `weekly budget (${week}) reached: ${spentLabel(cost, known)} of ` +
+          `US$ ${limits.weekBudgetUsd}; raise team.weekBudgetUsd`,
       );
     }
   }
@@ -160,16 +160,16 @@ export function assertAgentQuota(
 
   const reasons: string[] = [];
   if (quota.dailyTokens !== undefined && todayTokens >= quota.dailyTokens) {
-    reasons.push(`tokens de hoje (${todayTokens}) atingiram a quota do agent (${quota.dailyTokens})`);
+    reasons.push(`today's tokens (${todayTokens}) reached the agent quota (${quota.dailyTokens})`);
   }
   if (quota.monthlyCostUsd !== undefined && monthCost >= quota.monthlyCostUsd) {
-    const spent = costKnown ? `US$ ${monthCost.toFixed(4)}` : `pelo menos US$ ${monthCost.toFixed(4)}`;
+    const spent = costKnown ? `US$ ${monthCost.toFixed(4)}` : `at least US$ ${monthCost.toFixed(4)}`;
     reasons.push(
-      `custo do mês (${spent}) atingiu a quota do agent (US$ ${quota.monthlyCostUsd})`,
+      `month cost (${spent}) reached the agent quota (US$ ${quota.monthlyCostUsd})`,
     );
   }
   if (reasons.length > 0) {
-    throw new TeamQuotaError(`quota do agent "${safeAgent}" excedida: ${reasons.join("; ")}`);
+    throw new TeamQuotaError(`agent quota "${safeAgent}" exceeded: ${reasons.join("; ")}`);
   }
 }
 
@@ -183,11 +183,11 @@ export function costByAgent(ledger: Ledger): Array<{ agent: string; profile?: st
 /** Tabela de custo por agente do `astro cost --by-agent` (F-30); preço desconhecido exibe `n/d`, nunca zero (#476). */
 export function formatCostByAgent(ledger: Ledger): string {
   const rows = Object.values(ledger.byAgent());
-  if (rows.length === 0) return "sem entradas de uso no ledger";
+  if (rows.length === 0) return "no usage entries in the ledger";
   const money = (value: number | null): string => (value === null ? "n/d" : `US$ ${value.toFixed(6)}`);
   const lines = rows.map((r) =>
     `${r.agent}${r.profile === undefined ? "" : ` (${r.profile})`} · ${r.provider}/${r.model} · ${r.tokensIn}/${r.tokensOut} tokens · ${money(r.costUsd)}`);
-  return ["agente · modelo · tokens in/out · custo", ...lines].join("\n");
+  return ["agent · model · tokens in/out · cost", ...lines].join("\n");
 }
 
 /**

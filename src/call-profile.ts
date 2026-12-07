@@ -82,7 +82,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** Normaliza e valida um nível 0..4. */
 export function normalizeLevel(lvl: number): number {
   if (!Number.isInteger(lvl) || lvl < 0 || lvl > 4) {
-    throw new RangeError(`nível de esforço inválido: ${String(lvl)} (esperado inteiro 0..4)`);
+    throw new RangeError(`invalid effort level: ${String(lvl)} (expected integer 0..4)`);
   }
   return lvl;
 }
@@ -93,7 +93,7 @@ const UNSAFE_SEGMENTS = new Set(["__proto__", "prototype", "constructor"]);
 function safePath(path: string): string[] {
   const parts = path.split(".");
   if (parts.some((part) => part.length === 0 || UNSAFE_SEGMENTS.has(part))) {
-    throw new RangeError(`caminho de parâmetro inválido: "${path}"`);
+    throw new RangeError(`invalid parameter path: "${path}"`);
   }
   return parts;
 }
@@ -102,7 +102,7 @@ function safePath(path: string): string[] {
 function assertProtocolPath(path: string, label: string): void {
   const root = safePath(path)[0]!;
   if ((PROTECTED_FORBIDDEN_ROOTS as readonly string[]).includes(root)) {
-    throw new RangeError(`${label} não pode apontar para a raiz protegida "${root}"`);
+    throw new RangeError(`${label} cannot point to the protected root "${root}"`);
   }
 }
 

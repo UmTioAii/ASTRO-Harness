@@ -33,12 +33,12 @@ export const MAX_JUDGE_OUTPUT_CHARS = 4000;
 const MAX_JUDGE_REASON_CHARS = 300;
 
 export const JUDGE_SYSTEM_PROMPT = [
-  "Você é o juiz de conclusão de um harness de código.",
-  'Responda SOMENTE com um objeto JSON: {"verdict":"done|continue|stop","reason":"..."}',
-  "- done: o objetivo foi cumprido;",
-  "- continue: falta trabalho que o agente pode fazer agora;",
-  "- stop: o objetivo não pode ser cumprido nem deve continuar.",
-  "reason: uma frase curta, sem segredos e sem repetir o texto do agente.",
+  "You are the completion judge of a coding harness.",
+  'Reply ONLY with a JSON object: {"verdict":"done|continue|stop","reason":"..."}',
+  "- done: the goal was met;",
+  "- continue: work remains that the agent can do now;",
+  "- stop: the goal cannot be met and must not continue.",
+  "reason: one short sentence, with no secrets and without repeating the agent's text.",
 ].join("\n");
 
 /** Redige (I-03), remove controles e limita o tamanho do texto que entra no prompt. */
@@ -60,7 +60,7 @@ export function buildJudgeMessages(goal: string, output: string): ChatMessage[] 
     { role: "system", content: JUDGE_SYSTEM_PROMPT },
     {
       role: "user",
-      content: `Avalie se o objetivo foi cumprido.\n\n<goal>\n${goalBlock}\n</goal>\n\n<output>\n${outputBlock}\n</output>`,
+      content: `Evaluate whether the goal was met.\n\n<goal>\n${goalBlock}\n</goal>\n\n<output>\n${outputBlock}\n</output>`,
     },
   ];
 }
@@ -102,9 +102,9 @@ export function reasonHash(reason: string): string {
 /** Retomada injetada depois de `continue`: motivo redigido e limitado. */
 export function continuePrompt(reason: string): string {
   return [
-    "O juiz do harness considerou o objetivo ainda não cumprido.",
-    `Motivo: ${safeReason(reason)}`,
-    "Continue a tarefa pelos próximos passos, sem repetir o que já está pronto.",
+    "The harness judge considered the goal not yet met.",
+    `Reason: ${safeReason(reason)}`,
+    "Continue the task with the next steps, without repeating what is already done.",
   ].join("\n");
 }
 
@@ -152,7 +152,7 @@ export async function evaluateGoal(opts: EvaluateGoalOptions): Promise<JudgeResu
 export class JudgeStopError extends Error {
   readonly code = "judge_stop";
   constructor() {
-    super("o juiz encerrou o run em ponto seguro; o objetivo não deve continuar");
+    super("the judge ended the run at a safe point; the goal must not continue");
     this.name = "JudgeStopError";
   }
 }
@@ -161,7 +161,7 @@ export class JudgeStopError extends Error {
 export class JudgeContinueError extends Error {
   readonly code = "judge_continue_exhausted";
   constructor() {
-    super("o juiz pediu continuar, mas o limite de passos acabou; run parado em ponto seguro");
+    super("the judge asked to continue, but the step limit is exhausted; run stopped at a safe point");
     this.name = "JudgeContinueError";
   }
 }

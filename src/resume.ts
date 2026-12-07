@@ -49,31 +49,31 @@ export interface ResumePlan {
 function eventsOfRun(ledger: Ledger, run: string): LedgerAgentEntry[] {
   const events = ledger.readAllEntries().filter((e): e is LedgerAgentEntry => e.kind === "agent" && e.run === run);
   if (events.some((e) => typeof e.seq !== "number")) {
-    throw new ReplayIncompleteError(`run "${run}" com evento "agent" sem seq; replay incompleto`);
+    throw new ReplayIncompleteError(`run "${run}" has an "agent" event without seq; replay incomplete`);
   }
   return events.sort((a, b) => a.seq - b.seq);
 }
 /** Reconstrói a árvore de agentes de um run a partir dos eventos `agent`. */
 export function rebuildAgentTree(ledger: Ledger, run: string): AgentTree {
   const events = eventsOfRun(ledger, run);
-  if (events.length === 0) throw new ReplayIncompleteError(`run "${run}" sem eventos "agent"; replay incompleto`);
+  if (events.length === 0) throw new ReplayIncompleteError(`run "${run}" has no "agent" events; replay incomplete`);
 
   const nodes = new Map<string, AgentNode>();
   for (const event of events) {
     if (event.session_id !== run) {
-      throw new ReplayIncompleteError(`evento "agent" do run "${run}" com session_id "${event.session_id}"; replay incompleto`);
+      throw new ReplayIncompleteError(`"agent" event of run "${run}" with session_id "${event.session_id}"; replay incomplete`);
     }
     if (event.event === "created") {
       const existing = nodes.get(event.agent_id);
       if (existing !== undefined) {
-        if (existing.destroyedSeq === undefined) throw new ReplayIncompleteError(`agente "${event.agent_id}" criado duas vezes; replay incompleto`);
+        if (existing.destroyedSeq === undefined) throw new ReplayIncompleteError(`agent "${event.agent_id}" created twice; replay incomplete`);
         // Reabertura (handoff de volta): mantém raiz/pai original.
         delete existing.destroyedSeq;
         delete existing.reason;
         continue;
       }
       if (event.parent_agent_id !== undefined && !nodes.has(event.parent_agent_id)) {
-        throw new ReplayIncompleteError(`agente "${event.agent_id}" referencia pai "${event.parent_agent_id}" inexistente; replay incompleto`);
+        throw new ReplayIncompleteError(`agent "${event.agent_id}" references missing parent "${event.parent_agent_id}"; replay incomplete`);
       }
       nodes.set(event.agent_id, {
         agent_id: event.agent_id,
@@ -92,7 +92,7 @@ export function rebuildAgentTree(ledger: Ledger, run: string): AgentTree {
       continue;
     }
     const node = nodes.get(event.agent_id);
-    if (node === undefined) throw new ReplayIncompleteError(`agente "${event.agent_id}" destruído sem created; replay incompleto`);
+    if (node === undefined) throw new ReplayIncompleteError(`agent "${event.agent_id}" destroyed without created; replay incomplete`);
     if (event.event === "identity") {
       if (event.model !== undefined) node.model = event.model;
       if (event.provider !== undefined) {
@@ -102,14 +102,14 @@ export function rebuildAgentTree(ledger: Ledger, run: string): AgentTree {
       if (event.profile !== undefined) node.profile = event.profile;
       continue;
     }
-    if (node.destroyedSeq !== undefined) throw new ReplayIncompleteError(`agente "${event.agent_id}" destruído duas vezes; replay incompleto`);
+    if (node.destroyedSeq !== undefined) throw new ReplayIncompleteError(`agent "${event.agent_id}" destroyed twice; replay incomplete`);
     node.destroyedSeq = event.seq;
     if (event.reason !== undefined) node.reason = event.reason;
   }
 
   const ordered = [...nodes.values()].sort((a, b) => a.createdSeq - b.createdSeq);
   const roots = ordered.filter((n) => n.parent_agent_id === undefined).map((n) => n.agent_id);
-  if (roots.length !== 1) throw new ReplayIncompleteError(`run "${run}" com ${roots.length} raízes; replay incompleto`);
+  if (roots.length !== 1) throw new ReplayIncompleteError(`run "${run}" has ${roots.length} roots; replay incomplete`);
   const active = ordered.filter((n) => n.destroyedSeq === undefined);
   let activeAgent = active[0];
   if (active.length > 1) {
@@ -121,7 +121,7 @@ export function rebuildAgentTree(ledger: Ledger, run: string): AgentTree {
       (node) => node.parent_agent_id === undefined || !activeIds.has(node.parent_agent_id),
     );
     if (activeRoots.length !== 1) {
-      throw new ReplayIncompleteError(`run "${run}" com ${active.length} agentes ativos; replay incompleto`);
+      throw new ReplayIncompleteError(`run "${run}" has ${active.length} active agents; replay incomplete`);
     }
     const root = activeRoots[0]!;
     const byId = new Map(ordered.map((node) => [node.agent_id, node]));
@@ -132,7 +132,7 @@ export function rebuildAgentTree(ledger: Ledger, run: string): AgentTree {
       const count = (activeChildren.get(node.parent_agent_id) ?? 0) + 1;
       activeChildren.set(node.parent_agent_id, count);
       if (count > 1) {
-        throw new ReplayIncompleteError(`run "${run}" com ${active.length} agentes ativos; replay incompleto`);
+        throw new ReplayIncompleteError(`run "${run}" has ${active.length} active agents; replay incomplete`);
       }
     }
     for (const node of active) {
@@ -140,13 +140,13 @@ export function rebuildAgentTree(ledger: Ledger, run: string): AgentTree {
       const seen = new Set<string>();
       while (current !== undefined && current.agent_id !== root.agent_id) {
         if (seen.has(current.agent_id)) {
-          throw new ReplayIncompleteError(`run "${run}" com ciclo de pais; replay incompleto`);
+          throw new ReplayIncompleteError(`run "${run}" has a parent cycle; replay incomplete`);
         }
         seen.add(current.agent_id);
         current = current.parent_agent_id === undefined ? undefined : byId.get(current.parent_agent_id);
       }
       if (current === undefined) {
-        throw new ReplayIncompleteError(`run "${run}" com agente ativo fora da cadeia; replay incompleto`);
+        throw new ReplayIncompleteError(`run "${run}" has an active agent outside the chain; replay incomplete`);
       }
     }
     activeAgent = root;
@@ -157,7 +157,7 @@ export function rebuildAgentTree(ledger: Ledger, run: string): AgentTree {
 /** Plano determinístico de retomada: último `run_state` + agente a retomar, sem recalcular escolhas. */
 export function planResume(ledger: Ledger, run: string): ResumePlan {
   const last = ledger.lastState(run);
-  if (last?.state === "completed") throw new ReplayIncompleteError(`run "${run}" já concluído; nada a retomar`);
+  if (last?.state === "completed") throw new ReplayIncompleteError(`run "${run}" already completed; nothing to resume`);
   const tree = rebuildAgentTree(ledger, run);
   // Run interrompido por erro/cancelamento já liberou o lock e fechou o agente.
   // O alvo é o agente registrado no `run_state` (quem foi interrompido), não o
@@ -172,7 +172,7 @@ export function planResume(ledger: Ledger, run: string): ResumePlan {
     ? undefined
     : tree.nodes.find((node) => node.agent_id === lastEvent.agent_id);
   const agent = tree.active ?? stateAgent ?? lastTouched;
-  if (agent === undefined) throw new ReplayIncompleteError(`run "${run}" sem agente para retomar; replay incompleto`);
+  if (agent === undefined) throw new ReplayIncompleteError(`run "${run}" has no agent to resume; replay incomplete`);
   // Um swap de runtime (profile/C6) grava `identity`; a config continua sendo a
   // do `created`. A retomada reabre o agente no primário, então valida contra a
   // identidade original — nunca contra o destino do fallback.
@@ -200,16 +200,16 @@ export function assertResumeIdentity(
   const recordedProvider = agent.provider;
   if (recordedProvider !== undefined && recordedProvider !== expected.provider) {
     throw new ReplayIncompleteError(
-      `provider do agente "${agent.agent_id}" mudou (gravado "${recordedProvider}", config "${expected.provider}"); replay incompleto`,
+      `agent "${agent.agent_id}" provider changed (recorded "${recordedProvider}", config "${expected.provider}"); replay incomplete`,
     );
   }
   const recordedCredential = agent.credentialRef;
   if (recordedProvider !== undefined) {
     if (recordedCredential !== expected.credentialRef) {
-      const from = recordedCredential ?? "sem credencial";
-      const to = expected.credentialRef ?? "sem credencial";
+      const from = recordedCredential ?? "no credential";
+      const to = expected.credentialRef ?? "no credential";
       throw new ReplayIncompleteError(
-        `credencial do agente "${agent.agent_id}" mudou (gravado "${from}", config "${to}"); replay incompleto`,
+        `agent "${agent.agent_id}" credential changed (recorded "${from}", config "${to}"); replay incomplete`,
       );
     }
     return;

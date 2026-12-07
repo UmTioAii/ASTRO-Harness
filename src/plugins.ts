@@ -124,7 +124,7 @@ export async function loadPlugins(
     const local = isLocalEntry(entry);
     if (!local && !allowlist.has(entry)) {
       // fail closed: pacote remoto só carrega com aprovação local explícita
-      warn(`plugin remoto "${entry}" não está em ASTRO_PLUGIN_ALLOWLIST; ignorado`);
+      warn(`remote plugin "${entry}" is not in ASTRO_PLUGIN_ALLOWLIST; ignored`);
       continue;
     }
     let localPath: string | undefined;
@@ -132,13 +132,13 @@ export async function loadPlugins(
       if (opts.localTrusted !== true) {
         // #255: importar executaria código do projeto ANTES do trust. Sem TTY e
         // pasta não confiável, o plugin local não carrega.
-        warn(`plugin local "${entry}" não carrega: pasta do projeto não confiável (trust pendente); ignorado`);
+        warn(`local plugin "${entry}" not loaded: project folder is not trusted (trust pending); ignored`);
         continue;
       }
       localPath = localPluginPath(baseDir, entry);
       if (localPath === undefined) {
         // #255: trust da pasta não cobre `../` nem absoluto fora do cwd (symlink incluso).
-        warn(`plugin local "${entry}" fora do cwd do projeto; ignorado`);
+        warn(`local plugin "${entry}" outside the project cwd; ignored`);
         continue;
       }
     }
@@ -146,12 +146,12 @@ export async function loadPlugins(
       const mod = await importPlugin(entry, localPath);
       const definition = extractDefinition(mod);
       if (definition === null) {
-        warn(`plugin "${entry}" não exporta definePlugin/plugin válido; ignorado`);
+        warn(`plugin "${entry}" does not export a valid definePlugin/plugin; ignored`);
         continue;
       }
       for (const tool of definition.tools ?? []) {
         if (typeof tool !== "object" || tool === null) {
-          warn(`plugin "${definition.name}" registrou tool inválida; ignorada`);
+          warn(`plugin "${definition.name}" registered an invalid tool; ignored`);
           continue;
         }
         try {
@@ -159,21 +159,21 @@ export async function loadPlugins(
           validateManifest(tool.manifest);
         } catch (error) {
           const detail = error instanceof Error ? error.message : String(error);
-          warn(`plugin "${definition.name}" registrou tool inválida: ${detail}; ignorada`);
+          warn(`plugin "${definition.name}" registered an invalid tool: ${detail}; ignored`);
           continue;
         }
         tools.push(tool);
       }
       for (const factory of definition.providers ?? []) {
         if (typeof factory.kind !== "string" || typeof factory.create !== "function") {
-          warn(`plugin "${definition.name}" registrou provider factory inválido; ignorado`);
+          warn(`plugin "${definition.name}" registered an invalid provider factory; ignored`);
           continue;
         }
         providerFactories.set(factory.kind, factory);
       }
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      warn(`falha ao carregar o plugin "${entry}": ${detail}; seguindo sem ele`);
+      warn(`failed to load plugin "${entry}": ${detail}; continuing without it`);
     }
   }
 

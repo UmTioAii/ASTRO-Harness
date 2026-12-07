@@ -78,7 +78,7 @@ function readCredential(
     const message = error instanceof Error ? error.message : String(error);
     // Falha de leitura/decifra pode não citar o ref: nomeia o provider a corrigir.
     // Ref malformada fica fora do prefixo: o conteúdo colado não é ecoado (I-03).
-    const failure = isVaultCredentialRef(ref) && !message.includes(ref) ? `credencial "${ref}": ${message}` : message;
+    const failure = isVaultCredentialRef(ref) && !message.includes(ref) ? `credential "${ref}": ${message}` : message;
     return { failure };
   }
 }
@@ -134,18 +134,18 @@ async function checkEndpoint(
         let body = "";
         try { body = (await readPrefix(response)).toLowerCase(); } catch { /* corpo ilegível: segue sem marcador */ }
         const quota = body.includes("insufficient_quota") || response.status === 402;
-        return { ok: false, latencyMs, detail: `HTTP ${response.status} em GET /models${quota ? " (insufficient_quota)" : ""}` };
+        return { ok: false, latencyMs, detail: `HTTP ${response.status} on GET /models${quota ? " (insufficient_quota)" : ""}` };
       }
-      return { ok: false, latencyMs, detail: `HTTP ${response.status} em GET /models` };
+      return { ok: false, latencyMs, detail: `HTTP ${response.status} on GET /models` };
     }
     return { ok: true, latencyMs };
   } catch (error) {
     const latencyMs = Date.now() - started;
     if (isRedirectRefusal(error)) {
-      return { ok: false, latencyMs, detail: "redirect recusado em GET /models; configure a URL final no provider" };
+      return { ok: false, latencyMs, detail: "redirect refused on GET /models; configure the final URL on the provider" };
     }
     const detail = error instanceof Error ? error.message : String(error);
-    return { ok: false, latencyMs, detail: detail.includes("abort") ? `timeout de ${timeoutMs}ms` : detail };
+    return { ok: false, latencyMs, detail: detail.includes("abort") ? `timeout of ${timeoutMs}ms` : detail };
   } finally {
     clearTimeout(timeout);
   }
@@ -173,8 +173,8 @@ export async function runHealthCheck(
       name: "vault",
       status: warn === undefined ? "ok" : "warn",
       detail: !meta.exists
-        ? "sem cofre (nenhuma credencial em vault)"
-        : (warn ?? `${meta.credentials} credencial(is), ${meta.active} ativa(s), scheme "${meta.scheme}"`),
+        ? "no vault (no credential in the vault)"
+        : (warn ?? `${meta.credentials} credential(s), ${meta.active} active, scheme "${meta.scheme}"`),
     });
   } catch (error) {
     // store corrompido: erro cita só o caminho (I-03); não derruba os demais checks
@@ -204,7 +204,7 @@ export async function runHealthCheck(
           continue;
         }
         apiKey = resolved.value;
-        sourceDetail = `credencial: ${resolved.source}`;
+        sourceDetail = `credential: ${resolved.source}`;
       }
       const headers: Record<string, string> = {};
       if (apiKey !== undefined) headers.authorization = `Bearer ${apiKey}`;
@@ -227,7 +227,7 @@ export async function runHealthCheck(
       const credentialsPath = expandHome(provider.credentialsPath);
       try {
         readFileSync(credentialsPath, "utf8");
-        checks.push({ name: `provider:${name}`, status: "ok", priority: provider.priority ?? DEFAULT_PRIORITY, detail: "credenciais legíveis" });
+        checks.push({ name: `provider:${name}`, status: "ok", priority: provider.priority ?? DEFAULT_PRIORITY, detail: "credentials readable" });
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         checks.push({ name: `provider:${name}`, status: "down", priority: provider.priority ?? DEFAULT_PRIORITY, detail });
@@ -240,7 +240,7 @@ export async function runHealthCheck(
       name: `provider:${name}`,
       status: "ok",
       priority: provider.priority ?? DEFAULT_PRIORITY,
-      detail: `kind "${provider.kind}" de plugin; sem check automático`,
+      detail: `kind "${provider.kind}" from a plugin; no automatic check`,
     });
   }
 
@@ -262,19 +262,19 @@ export async function runHealthCheck(
 /** Lista de providers com prioridade e cadeia de fallback (C6): visão de gerenciamento. */
 export function formatProvidersList(config: AstroConfig): string {
   const names = Object.keys(config.providers);
-  if (names.length === 0) return 'nenhum provider declarado em "providers"';
+  if (names.length === 0) return 'no provider declared in "providers"';
   const lines = names.map((name) => {
     const provider = config.providers[name]!;
     const fallback = provider.fallback === undefined || provider.fallback.length === 0 ? "—" : provider.fallback.join(" → ");
-    return `${name} · ${provider.kind} · prioridade ${provider.priority ?? DEFAULT_PRIORITY} · fallback ${fallback} · quota ${provider.quotaDomain ?? "default"}`;
+    return `${name} · ${provider.kind} · priority ${provider.priority ?? DEFAULT_PRIORITY} · fallback ${fallback} · quota ${provider.quotaDomain ?? "default"}`;
   });
-  return ["provider · kind · prioridade · fallback · quota", ...lines].join("\n");
+  return ["provider · kind · priority · fallback · quota", ...lines].join("\n");
 }
 
 /**
  * Teste real mínimo de um provider (C6): 1 chamada com a credencial
  * (openai-compat) ou leitura do arquivo (codex-oauth); devolve o HealthCheck
- * do alvo. Provider fora da config → ConfigError em português.
+ * do alvo. Provider fora da config → ConfigError.
  */
 export async function testProvider(
   config: AstroConfig,
@@ -284,7 +284,7 @@ export async function testProvider(
 ): Promise<HealthCheck> {
   const provider = config.providers[name];
   if (provider === undefined) {
-    throw new ConfigError(`provider "${name}" não declarado na configuração`);
+    throw new ConfigError(`provider "${name}" not declared in the configuration`);
   }
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const fetchLike = opts.fetchLike ?? fetch;
@@ -298,7 +298,7 @@ export async function testProvider(
         return { name: `provider:${name}`, status: "down", priority: provider.priority ?? DEFAULT_PRIORITY, detail: resolved.failure };
       }
       apiKey = resolved.value;
-      sourceDetail = `credencial: ${resolved.source}`;
+      sourceDetail = `credential: ${resolved.source}`;
     }
     const headers: Record<string, string> = {};
     if (apiKey !== undefined) headers.authorization = `Bearer ${apiKey}`;
@@ -313,12 +313,12 @@ export async function testProvider(
   if (isCodexOAuth(provider)) {
     try {
       readFileSync(expandHome(provider.credentialsPath), "utf8");
-      return { name: `provider:${name}`, status: "ok", priority: provider.priority ?? DEFAULT_PRIORITY, detail: "credenciais legíveis" };
+      return { name: `provider:${name}`, status: "ok", priority: provider.priority ?? DEFAULT_PRIORITY, detail: "credentials readable" };
     } catch (error) {
       return { name: `provider:${name}`, status: "down", priority: provider.priority ?? DEFAULT_PRIORITY, detail: error instanceof Error ? error.message : String(error) };
     }
   }
-  return { name: `provider:${name}`, status: "ok", priority: provider.priority ?? DEFAULT_PRIORITY, detail: `kind "${provider.kind}" de plugin; sem check automático` };
+  return { name: `provider:${name}`, status: "ok", priority: provider.priority ?? DEFAULT_PRIORITY, detail: `kind "${provider.kind}" from a plugin; no automatic check` };
 }
 
 /** Status de health de um profile da model pool (F-31). */
@@ -366,7 +366,7 @@ export async function runPoolHealthCheck(
     if (cached !== undefined) return cached;
     const profile = pool[name];
     if (profile === undefined) {
-      const missing: ProfileHealthCheck = { name, model: "?", provider: "?", fallback: [], status: "down", detail: "profile não declarado" };
+      const missing: ProfileHealthCheck = { name, model: "?", provider: "?", fallback: [], status: "down", detail: "profile not declared" };
       memo.set(name, missing);
       return missing;
     }
@@ -378,14 +378,14 @@ export async function runPoolHealthCheck(
     if (own) {
       result = { ...base, status: "ok" };
     } else if (visiting.has(name)) {
-      result = { ...base, status: "down", detail: "ciclo de fallback" };
+      result = { ...base, status: "down", detail: "fallback cycle" };
     } else {
       visiting.add(name);
       const healthy = fallback.filter((target) => resolve(target).status !== "down");
       visiting.delete(name);
       result = healthy.length > 0
-        ? { ...base, status: "degraded", detail: `provider fora; fallback saudável: ${healthy.join(", ")}` }
-        : { ...base, status: "down", detail: "provider fora e sem fallback saudável" };
+        ? { ...base, status: "degraded", detail: `provider down; healthy fallback: ${healthy.join(", ")}` }
+        : { ...base, status: "down", detail: "provider down and no healthy fallback" };
     }
     memo.set(name, result);
     return result;
