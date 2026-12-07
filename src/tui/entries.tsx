@@ -53,11 +53,11 @@ function headerField(text: string): string {
 }
 
 /**
- * Text an entry draws in `<Static>` (#726): the row model matches what `EntryLine` prints; a
- * wrapped header may reserve one extra row, which is the conservative direction (never under).
- * No production caller prices committed rows today; this is the model the parity tests use.
- * A timeline entry is a whole turn, so its text is the timeline zone the pure renderer emits
- * for it — the zone `EntryLine` mounts, without the composer and status lines.
+ * Text an entry draws in `<Static>` (#726): at the same width short rows match what `EntryLine`
+ * prints; a wrapped header may reserve one extra row (conservative, never under). No production
+ * caller prices committed rows today; this is the model the parity tests use. A timeline entry is
+ * a whole turn, so its text is the timeline zone the pure renderer emits for it — the zone
+ * `EntryLine` mounts, without the composer and status lines.
  */
 export function entryTextOf(
   entry: Entry,

@@ -110,10 +110,13 @@ test("a space before the line break does not stop the mask (#852)", () => {
 
 test("a short continuation is the documented residual (#852)", () => {
   // A continuation shorter than 12 characters cannot complete a Bearer token on
-  // its own and stays visible; ADR-0035 records the residual. Ordinary lines
-  // after a complete value are never touched (the previous test).
-  const out = sanitizeBlockText(`${BEARER_WORD} A1b2C3d4E5f6\nf6`);
-  expect(out).toContain("f6");
+  // its own. The first fragment still dies in every sanitizer; the short tail is
+  // visible in the block/one-line paths and dropped by the prompt holdback.
+  const first = "A1b2C3d4E5f6";
+  for (const sanitize of [sanitizeOneLine, sanitizeDetailLine, sanitizePromptText, sanitizeBlockText]) {
+    expect(sanitize(`${BEARER_WORD} ${first}\nf6`), sanitize.name).not.toContain(first);
+  }
+  expect(sanitizeBlockText(`${BEARER_WORD} ${first}\nf6`)).toContain("f6");
 });
 
 test("the Bearer mask is idempotent and keeps the marker (#852)", () => {
