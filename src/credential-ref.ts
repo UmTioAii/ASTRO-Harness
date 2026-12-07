@@ -1,11 +1,11 @@
 /**
- * Resolução de `credentialRef` (ADR-0019, #311): env nomeada ou `vault:<id>`.
- * O valor existe só em memória; erros nomeiam o ref, nunca o segredo (I-03).
+ * `credentialRef` resolution (ADR-0019, #311): named env or `vault:<id>`.
+ * The value exists only in memory; errors name the ref, never the secret (I-03).
  */
 import { ConfigError } from "./core/config";
 import { isVaultId, isVaultRef, looksLikeSecret, VAULT_REF_PREFIX } from "./secrets";
 
-/** Leitor mínimo do cofre; `Vault` satisfaz sem expor o resto da API. */
+/** Minimal vault reader; `Vault` satisfies it without exposing the rest of the API. */
 export interface VaultReader {
   read(id: string): { value: string; revision?: string } | undefined;
 }
@@ -16,24 +16,25 @@ export interface ResolvedCredential {
   revision?: string;
 }
 
-/** Próximo passo exibido quando a credencial falta (#510); nunca repete valor (I-03). */
-const NEXT_STEP_ENV = "exporte a variável no shell ou salve a credencial no cofre (astro providers vault-import; /provider na TUI)";
-const NEXT_STEP_VAULT = "salve a credencial no cofre (/provider na TUI; astro providers vault-import na CLI)";
+/** Next step shown when the credential is missing (#510); never repeats a value (I-03). */
+const NEXT_STEP_ENV = "export the variable in the shell or save the credential in the vault (astro providers vault-import; /provider in the TUI)";
+const NEXT_STEP_VAULT = "save the credential in the vault (/provider in the TUI; astro providers vault-import on the CLI)";
 
 /**
- * Mensagem única (pt-BR) de credencial ausente/vazia (#510), usada por
- * `createProvider`, `health` e `doctor`: nomeia só o ref e o provider, com o
- * próximo passo. Ref com cara de segredo tem o nome suprimido (I-03).
+ * Single user-facing message for a missing/empty credential (#510), used by
+ * `createProvider`, `health` and `doctor`: it names only the ref and the
+ * provider, with the next step. A ref that looks like a secret has its name
+ * suppressed (I-03).
  */
 export function credentialMissingMessage(ref: string, provider?: string): string {
   if (looksLikeSecret(ref)) {
-    return `defina a variável de ambiente do provider (nome suprimido: parece um segredo) · ${NEXT_STEP_ENV}`;
+    return `set the provider environment variable (name suppressed: it looks like a secret) · ${NEXT_STEP_ENV}`;
   }
   if (isVaultRef(ref)) {
-    return `credencial de vault "${ref}" ausente ou vazia · ${NEXT_STEP_VAULT}`;
+    return `vault credential "${ref}" is missing or empty · ${NEXT_STEP_VAULT}`;
   }
   const who = provider === undefined ? "" : ` (provider "${provider}")`;
-  return `defina ${ref} no ambiente${who} · ${NEXT_STEP_ENV}`;
+  return `set ${ref} in the environment${who} · ${NEXT_STEP_ENV}`;
 }
 
 /** Erro tipado de credencial ausente/vazia (#510): `code` + mensagem com próximo passo; nunca ecoa o valor (I-03). */
@@ -57,13 +58,13 @@ export function resolveCredentialSource(
     return value === undefined ? undefined : { value };
   }
   const id = ref.slice(VAULT_REF_PREFIX.length);
-  // Nunca ecoar a ref malformada: o usuário pode ter colado um segredo nela.
+  // Never echo the malformed ref: the user may have pasted a secret into it.
   if (!isVaultId(id)) {
-    throw new ConfigError(`referência de vault inválida: use vault:<credentialId>`);
+    throw new ConfigError(`invalid vault reference: use vault:<credentialId>`);
   }
   const entry = vault.read(id);
   if (entry === undefined) {
-    // id ausente no cofre é credencial faltando (#510), não config inválida
+    // id absent from the vault is a missing credential (#510), not invalid config
     throw new CredentialMissingError(ref);
   }
   return { value: entry.value, ...(entry.revision === undefined ? {} : { revision: entry.revision }) };

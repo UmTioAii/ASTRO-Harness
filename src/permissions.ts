@@ -178,10 +178,10 @@ const APPROVAL_DETAIL_ELLIPSIS = "...";
 const APPROVAL_DETAIL_HEAD_RATIO = 0.7;
 /** Separador do `move_path` no prompt (#536). */
 const MOVE_ARROW = " -> ";
-/** Marca da remoção recursiva no prompt (#535): o usuário aprova o que a tool faz. */
-const RECURSIVE_SUFFIX = " (recursivo)";
-/** Marca do `move_path` com `overwrite: true` (#535): o destino existente será apagado. */
-const OVERWRITE_SUFFIX = " (sobrescreve)";
+/** Marker of the recursive removal in the prompt (#535): the user approves what the tool does. */
+const RECURSIVE_SUFFIX = " (recursive)";
+/** Marker of `move_path` with `overwrite: true` (#535): the existing target will be deleted. */
+const OVERWRITE_SUFFIX = " (overwrites)";
 
 /** Tools cujo argumento material é um path (#536). `move_path` soma dois paths. */
 const DETAIL_PATH_TOOLS: ReadonlySet<string> = new Set(["write_file", "edit", "delete_path"]);
@@ -327,7 +327,7 @@ export interface ToolPermissionRequest {
 export class PermissionPendingError extends Error {
   readonly code = "permission_pending";
   constructor(readonly request: { name: string; action: ActionClass; mode: PermissionMode }) {
-    super(`permissão pendente para a tool "${request.name}" (modo ${request.mode}, ação ${request.action}): sem TTY não há aprovação`);
+    super(`permission pending for tool "${request.name}" (mode ${request.mode}, action ${request.action}): no TTY, no approval`);
     this.name = "PermissionPendingError";
   }
 }
@@ -437,7 +437,7 @@ export function actionClassOf(
   const declared = tool.manifest.class;
   // Plugin não passa pelo typechecker: class ausente/desconhecida falha fechado (#264).
   if (!isToolClass(declared)) {
-    throw new ToolError(`manifesto da tool "${call.name}" sem class válida: ausente ou fora do vocabulário`);
+    throw new ToolError(`tool manifest "${call.name}" has no valid class: missing or outside the vocabulary`);
   }
 
   if (declared === "read_common" || declared === "read_critical") {
@@ -467,7 +467,7 @@ export const PATH_HARD_BLOCKED = "path_hard_blocked";
 export class PathHardBlockedError extends Error {
   readonly code = PATH_HARD_BLOCKED;
   constructor(readonly displayPath: string, detail?: string) {
-    super(detail ?? `caminho bloqueado (hard-block): ${displayPath} — negado em todos os modos, inclusive bypass (${PATH_HARD_BLOCKED})`);
+    super(detail ?? `blocked path (hard-block): ${displayPath} — denied in all modes, including bypass (${PATH_HARD_BLOCKED})`);
     this.name = "PathHardBlockedError";
   }
 }
@@ -485,14 +485,14 @@ export function resolveArtifactRoot(env: NodeJS.ProcessEnv = process.env): strin
 
 /**
  * Exibição do caminho na negação (ADR-0027 Erros): path relativo dentro do
- * cwd, `<fora do cwd>` para path externo (`~` expandido); nunca conteúdo (I-03).
+ * cwd, `<outside cwd>` for an external path (`~` expanded); never content (I-03).
  */
 export function denyDisplayPath(cwd: string, raw: string): string {
   let abs: string;
   if (raw === "~" || raw.startsWith("~/") || raw.startsWith("~\\")) {
     abs = join(homedir(), raw.slice(1));
   } else if (raw.startsWith("~")) {
-    return "<fora do cwd>"; // `~outro-usuario` não resolve para a home atual
+    return "<outside cwd>"; // `~other-user` does not resolve to the current home
   } else {
     abs = raw;
   }
@@ -500,7 +500,7 @@ export function denyDisplayPath(cwd: string, raw: string): string {
   const root = resolve(cwd);
   const rel = relative(root, abs);
   if (rel === "") return ".";
-  if (rel.startsWith("..") || isAbsolute(rel)) return "<fora do cwd>";
+  if (rel.startsWith("..") || isAbsolute(rel)) return "<outside cwd>";
   return rel;
 }
 

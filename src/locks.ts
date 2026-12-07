@@ -24,10 +24,10 @@ export interface LockSummary {
   ageMs?: number;
 }
 
-/** Idade legível: `menos de 1 min`, `3h 41min`, `2d 5h`. */
+/** Human-readable age: `less than 1 min`, `3h 41min`, `2d 5h`. */
 export function formatAge(ms: number): string {
   const minutes = Math.floor(ms / 60_000);
-  if (minutes < 1) return "menos de 1 min";
+  if (minutes < 1) return "less than 1 min";
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
   const rest = minutes % 60;
@@ -71,26 +71,26 @@ export function summarizeLocks(
 function formatLockBlock(lock: LockSummary, concurrent: number): string {
   const model = lock.model === undefined ? "?" : `${lock.provider ?? "?"}/${lock.model}`;
   const pid = lock.pid === undefined
-    ? "desconhecido"
-    : `${lock.pid} (${lock.alive ? "vivo" : "morto"})`;
-  const age = lock.ageMs === undefined ? "" : `  há ${formatAge(lock.ageMs)}`;
+    ? "unknown"
+    : `${lock.pid} (${lock.alive ? "alive" : "dead"})`;
+  const age = lock.ageMs === undefined ? "" : `  ${formatAge(lock.ageMs)} ago`;
   return [
-    `  run     ${lock.run}  (agente ${lock.agent_id})`,
-    `  conta   ${lock.accountRef}${concurrent > 1 ? `  (${concurrent} execuções)` : ""}`,
-    `  modelo  ${model}`,
+    `  run     ${lock.run}  (agent ${lock.agent_id})`,
+    `  account ${lock.accountRef}${concurrent > 1 ? `  (${concurrent} executions)` : ""}`,
+    `  model   ${model}`,
     `  pid     ${pid}${age}`,
   ].join("\n");
 }
 
-/** Texto para o operador; sem valor de segredo (I-03) — só o nome da credencial. */
+/** Operator-facing text; no secret value (I-03) — only the credential name. */
 export function formatLocksList(locks: readonly LockSummary[]): string {
-  if (locks.length === 0) return "nenhuma execução ativa";
+  if (locks.length === 0) return "no active executions";
   const accounts = new Set(locks.map((lock) => lock.accountRef)).size;
-  const executions = locks.length === 1 ? "1 execução ativa" : `${locks.length} execuções ativas`;
-  const scope = accounts === 1 ? "1 conta" : `${accounts} contas`;
+  const executions = locks.length === 1 ? "1 active execution" : `${locks.length} active executions`;
+  const scope = accounts === 1 ? "1 account" : `${accounts} accounts`;
   const byAccount = new Map<string, number>();
   for (const lock of locks) byAccount.set(lock.accountRef, (byAccount.get(lock.accountRef) ?? 0) + 1);
-  return `${executions} em ${scope}:\n\n${locks
+  return `${executions} across ${scope}:\n\n${locks
     .map((lock) => formatLockBlock(lock, byAccount.get(lock.accountRef) ?? 1))
     .join("\n\n")}`;
 }
@@ -114,7 +114,7 @@ export interface ReleaseLocksResult {
 
 function describe(lock: LockSummary): string {
   const pid = lock.pid === undefined ? "" : `, pid ${lock.pid}`;
-  return `run "${lock.run}", agente "${lock.agent_id}"${pid}`;
+  return `run "${lock.run}", agent "${lock.agent_id}"${pid}`;
 }
 
 /** Recusa de liberação também deixa rastro (I-04), sem valor de segredo. */
@@ -149,7 +149,7 @@ export function releaseLocks(
   const candidates = summarizeLocks(ledger, probe, opts.now).filter(
     (lock) => lock.run === run && (agent === undefined || lock.agent_id === agent),
   );
-  const alvo = agent === undefined ? `run "${run}"` : `run "${run}", agente "${agent}"`;
+  const alvo = agent === undefined ? `run "${run}"` : `run "${run}", agent "${agent}"`;
   if (candidates.length === 0) {
     audit.append({
       run,
@@ -157,7 +157,7 @@ export function releaseLocks(
       tipo: "agent.lock.release_denied",
       payload: { agent_id: agent ?? "default", reason: "not_found" },
     });
-    return { released: false, locks: [], message: `nada para liberar: ${alvo} não tem conta presa` };
+    return { released: false, locks: [], message: `nothing to release: ${alvo} has no locked account` };
   }
   if (candidates.length > 1) {
     for (const lock of candidates) auditDeniedRelease(audit, lock, "ambiguous");
@@ -165,7 +165,7 @@ export function releaseLocks(
     return {
       released: false,
       locks: candidates,
-      message: `recusado: run "${run}" tem ${candidates.length} contas presas; use --agent para escolher: ${ids}`,
+      message: `refused: run "${run}" has ${candidates.length} locked accounts; use --agent to choose: ${ids}`,
     };
   }
   const lock = candidates[0] as LockSummary;
@@ -193,7 +193,7 @@ export function releaseObservedLock(
     auditDeniedRelease(audit, lock, "holder_alive");
     return {
       released: false,
-      message: `recusado: ${describe(lock)} ainda está vivo; use --force para liberar mesmo assim`,
+      message: `refused: ${describe(lock)} is still alive; use --force to release anyway`,
     };
   }
   // Sem `seq` observado não há como provar que o lock é o mesmo: falha fechada.
@@ -201,7 +201,7 @@ export function releaseObservedLock(
     auditDeniedRelease(audit, lock, "missing_seq");
     return {
       released: false,
-      message: `nada foi liberado: o lock de ${describe(lock)} não tem seq no ledger; um "astro resume <run>" libera pelo recovery`,
+      message: `nothing was released: the lock for ${describe(lock)} has no seq in the ledger; "astro resume <run>" releases it through recovery`,
     };
   }
   const forced = opts.force === true && lock.alive;
@@ -216,8 +216,8 @@ export function releaseObservedLock(
     auditDeniedRelease(audit, lock, "lock_changed");
     return {
       released: false,
-      message: `nada foi liberado: a conta de ${describe(lock)} mudou desde a leitura; rode "astro locks" de novo`,
+      message: `nothing was released: the account for ${describe(lock)} changed since it was read; run "astro locks" again`,
     };
   }
-  return { released: true, message: `conta liberada: ${lock.accountRef} (${describe(lock)})` };
+  return { released: true, message: `account released: ${lock.accountRef} (${describe(lock)})` };
 }
