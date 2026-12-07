@@ -40,7 +40,7 @@ describe("release usa o snapshot observado (#527)", () => {
     const outcome = releaseObservedLock(ledger, audit, observed);
 
     expect(outcome.released).toBe(false);
-    expect(outcome.message).toContain("mudou desde a leitura");
+    expect(outcome.message).toContain("changed since it was read");
     // O lock novo continua preso: a exclusividade não foi quebrada (A4).
     expect(activeLocks(ledger)).toHaveLength(1);
     const denied = audit.readAll().filter((entry) => entry.tipo === "agent.lock.release_denied");

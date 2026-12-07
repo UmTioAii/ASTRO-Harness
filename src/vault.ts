@@ -139,7 +139,7 @@ export function resolvePowerShell(
 }
 
 function runDpapi(script: string, envExtra: Record<string, string>): string {
-  if (process.platform !== "win32") throw new Error("DPAPI só existe no Windows (cofre usa modo plain fora dele)");
+  if (process.platform !== "win32") throw new Error("DPAPI is only available on Windows (the vault uses plain mode elsewhere)");
   return execFileSync(resolvePowerShell(), ["-NoProfile", "-NonInteractive", "-Command", script], {
     encoding: "utf8",
     maxBuffer: 1 << 20,
@@ -151,7 +151,7 @@ function runDpapi(script: string, envExtra: Record<string, string>): string {
 /** Cifra com DPAPI (Windows) via PowerShell; devolve blob base64. */
 export function dpapiProtect(secret: string): string {
   const blob = runDpapi(DPAPI_PROTECT_SCRIPT, { ASTRO_VAULT_SECRET: secret }).trim();
-  if (blob === "") throw new Error("DPAPI devolveu blob vazio ao cifrar");
+  if (blob === "") throw new Error("DPAPI returned an empty blob while encrypting");
   return blob;
 }
 
@@ -160,7 +160,7 @@ export function dpapiUnprotect(blob: string): string {
   try {
     return runDpapi(DPAPI_UNPROTECT_SCRIPT, { ASTRO_VAULT_BLOB: blob }).replace(/\r?\n$/, "");
   } catch {
-    throw new Error("falha ao decifrar a credencial no cofre (DPAPI)");
+    throw new Error("failed to decrypt the credential in the vault (DPAPI)");
   }
 }
 
@@ -171,33 +171,33 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
-/** Validação estrita do cofre; nunca interpola valores na mensagem (I-03). */
+/** Strict vault validation; never interpolates values into the message (I-03). */
 export function validateVaultStore(raw: unknown): VaultStore {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) fail(`"store" deve ser um objeto`);
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) fail(`"store" must be an object`);
   const root = raw as Record<string, unknown>;
   for (const key of Object.keys(root)) {
-    if (!ROOT_KEYS.has(key)) fail("store do cofre contém campo desconhecido");
+    if (!ROOT_KEYS.has(key)) fail("vault store contains an unknown field");
   }
-  if (root.version !== 1) fail(`"version" deve ser 1`);
-  if (!Array.isArray(root.credentials)) fail(`"credentials" deve ser uma lista`);
+  if (root.version !== 1) fail(`"version" must be 1`);
+  if (!Array.isArray(root.credentials)) fail(`"credentials" must be a list`);
   const credentials: VaultCredential[] = [];
   const ids = new Set<string>();
   for (const entry of root.credentials) {
-    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) fail("credencial deve ser um objeto");
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) fail("credential must be an object");
     const cred = entry as Record<string, unknown>;
     for (const key of Object.keys(cred)) {
-      if (!CRED_KEYS.has(key)) fail("credencial contém campo desconhecido");
+      if (!CRED_KEYS.has(key)) fail("credential contains an unknown field");
     }
-    if (typeof cred.id !== "string" || !isVaultId(cred.id)) fail(`"id" inválido`);
-    if (ids.has(cred.id)) fail(`"id" duplicado`);
-    if (typeof cred.providerId !== "string" || cred.providerId.trim() === "") fail(`"providerId" inválido`);
-    if (typeof cred.label !== "string" || cred.label.trim() === "") fail(`"label" inválido`);
-    if (looksLikeSecret(cred.label)) fail(`"label" parece conter segredo`);
-    if (cred.scheme !== "dpapi" && cred.scheme !== "plain") fail(`"scheme" deve ser "dpapi" ou "plain"`);
-    if (typeof cred.secret !== "string" || cred.secret === "") fail(`"secret" inválido`);
-    if (cred.revision !== undefined && (typeof cred.revision !== "string" || cred.revision === "")) fail(`"revision" inválido`);
-    if (typeof cred.createdAt !== "string" || typeof cred.lastUsedAt !== "string") fail("datas inválidas");
-    if (typeof cred.active !== "boolean") fail(`"active" deve ser booleano`);
+    if (typeof cred.id !== "string" || !isVaultId(cred.id)) fail(`"id" is invalid`);
+    if (ids.has(cred.id)) fail(`"id" is duplicated`);
+    if (typeof cred.providerId !== "string" || cred.providerId.trim() === "") fail(`"providerId" is invalid`);
+    if (typeof cred.label !== "string" || cred.label.trim() === "") fail(`"label" is invalid`);
+    if (looksLikeSecret(cred.label)) fail(`"label" looks like a secret`);
+    if (cred.scheme !== "dpapi" && cred.scheme !== "plain") fail(`"scheme" must be "dpapi" or "plain"`);
+    if (typeof cred.secret !== "string" || cred.secret === "") fail(`"secret" is invalid`);
+    if (cred.revision !== undefined && (typeof cred.revision !== "string" || cred.revision === "")) fail(`"revision" is invalid`);
+    if (typeof cred.createdAt !== "string" || typeof cred.lastUsedAt !== "string") fail("invalid dates");
+    if (typeof cred.active !== "boolean") fail(`"active" must be a boolean`);
     ids.add(cred.id);
     credentials.push(cred as unknown as VaultCredential);
   }
@@ -212,19 +212,19 @@ export function loadVault(path: string = vaultPath()): VaultStore {
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT") return { version: 1, credentials: [] };
-    throw new Error(`cofre inválido em "${path}": ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`invalid vault at "${path}": ${error instanceof Error ? error.message : String(error)}`);
   }
   if (text.trim() === "") return { version: 1, credentials: [] };
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new Error(`cofre inválido em "${path}": JSON inválido`); // detalhe do parser pode ser segredo (I-03)
+    throw new Error(`invalid vault at "${path}": invalid JSON`); // parser detail can be a secret (I-03)
   }
   try {
     return validateVaultStore(parsed);
   } catch (error) {
-    throw new Error(`cofre inválido em "${path}": ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`invalid vault at "${path}": ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -274,7 +274,7 @@ export function vaultMeta(path: string = vaultPath(), platform: NodeJS.Platform 
 
 export function vaultPlainWarning(meta: VaultMeta): string | undefined {
   if (!meta.exists || !meta.plain) return undefined;
-  return `aviso: cofre de credenciais em modo "plain" (sem cifra do SO) em ${meta.path} (arquivo 0600); no Windows o segredo é cifrado com DPAPI`;
+  return `warning: credential vault in "plain" mode (no OS encryption) at ${meta.path} (file 0600); on Windows the secret is encrypted with DPAPI`;
 }
 
 /** Backend real da plataforma; injetável em testes via `Vault`. */
@@ -326,8 +326,8 @@ export class Vault {
 
   /** Cria credencial cifrada e a deixa ativa (desativa as demais do mesmo provider). */
   create(input: { providerId: string; label: string; secret: string }, now: Date = new Date()): VaultPublic {
-    if (input.secret.trim() === "") throw new Error("segredo vazio não entra no cofre");
-    if (looksLikeSecret(input.label)) throw new Error(`"label" parece conter segredo; não é gravado (I-03)`);
+    if (input.secret.trim() === "") throw new Error("an empty secret is not accepted by the vault");
+    if (looksLikeSecret(input.label)) throw new Error(`"label" looks like a secret; not saved (I-03)`);
     return this.#write(() => {
       const store = this.#load();
       const ts = now.toISOString();
@@ -354,11 +354,11 @@ export class Vault {
 
   /** Re-cifra o segredo de uma credencial existente. */
   rotate(id: string, secret: string, now: Date = new Date()): void {
-    if (secret.trim() === "") throw new Error("segredo vazio não entra no cofre");
+    if (secret.trim() === "") throw new Error("an empty secret is not accepted by the vault");
     this.#write(() => {
       const store = this.#load();
       const cred = store.credentials.find((c) => c.id === id);
-      if (cred === undefined) throw new Error("credencial não encontrada no cofre");
+      if (cred === undefined) throw new Error("credential not found in the vault");
       cred.scheme = this.backend.scheme;
       cred.secret = this.backend.protect(secret);
       cred.revision = randomUUID(); // rotation always issues a fresh opaque revision (PL-3)
@@ -372,7 +372,7 @@ export class Vault {
     this.#write(() => {
       const store = this.#load();
       const cred = store.credentials.find((c) => c.id === id);
-      if (cred === undefined) throw new Error("credencial não encontrada no cofre");
+      if (cred === undefined) throw new Error("credential not found in the vault");
       for (const c of store.credentials) {
         if (c.providerId === cred.providerId) c.active = c.id === id;
       }

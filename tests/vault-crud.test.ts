@@ -70,10 +70,10 @@ describe("Vault CRUD + resolve (#311 B.1b)", () => {
     expect(v.resolve("openai")?.id).toBe(b.id);
   });
 
-  test("rejeita segredo vazio e label com cara de segredo (I-03)", () => {
+  test("rejects an empty secret and a label that looks like a secret (I-03)", () => {
     const { path } = tmpVault();
     const v = new Vault(path, fakeBackend);
-    expect(() => v.create({ providerId: "p", label: "l", secret: "  " })).toThrow(/vazio/);
+    expect(() => v.create({ providerId: "p", label: "l", secret: "  " })).toThrow(/empty/);
     expect(() => v.create({ providerId: "p", label: FAKE_SK, secret: "x" })).toThrow(/label/);
     expect(existsSync(path)).toBe(false); // nada gravado
   });

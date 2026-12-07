@@ -80,7 +80,7 @@ describe("store do cofre (#311, I-03)", () => {
     } catch (e) {
       err = e as Error;
     }
-    expect(err!.message).toMatch(/desconhecido/);
+    expect(err!.message).toMatch(/unknown field/);
     expect(err!.message).not.toContain(FAKE_SK);
     const base = { ...CRED };
     expect(() => validateVaultStore({ version: 2, credentials: [] })).toThrow(/version/);

@@ -90,7 +90,7 @@ describe("#510 credencial ausente: code + próximo passo, nunca o valor (I-03)",
     expect(err.code).toBe("credential_missing");
     expect(err.name).toBe("CredentialMissingError");
     expect(err.credentialRef).toBe("MY_API_KEY");
-    expect(err.message).toContain("defina MY_API_KEY no ambiente");
+    expect(err.message).toContain("set MY_API_KEY in the environment");
     expect(err.message).toContain('provider "openai"');
     expect(err.message).toContain("astro providers vault-import");
     expect(err.message).toContain("/provider");
@@ -99,16 +99,16 @@ describe("#510 credencial ausente: code + próximo passo, nunca o valor (I-03)",
   test("mensagem de vault cita só vault:<id> + próximo passo, sem 'defina'", () => {
     const msg = credentialMissingMessage("vault:cred-12345678-abcd");
     expect(msg).toContain("vault:cred-12345678-abcd");
-    expect(msg).toContain("ausente ou vazia");
+    expect(msg).toContain("is missing or empty");
     expect(msg).toContain("/provider");
-    expect(msg).not.toContain("defina");
+    expect(msg).not.toContain("set ");
   });
 
   test("ref com cara de segredo é suprimida no nome, mas traz próximo passo (I-03)", () => {
     const secretLike = ["s", "k", "-"].join("") + "abcdefgh12345678";
     const msg = credentialMissingMessage(secretLike);
     expect(msg).not.toContain(secretLike);
-    expect(msg).toContain("nome suprimido");
+    expect(msg).toContain("name suppressed");
     expect(msg).toContain("astro providers vault-import");
   });
 
@@ -117,7 +117,7 @@ describe("#510 credencial ausente: code + próximo passo, nunca o valor (I-03)",
     try { createProvider(configWith("MY_KEY"), model, {}); } catch (error) { caught = error; }
     expect(caught).toBeInstanceOf(CredentialMissingError);
     expect((caught as CredentialMissingError).code).toBe("credential_missing");
-    expect((caught as Error).message).toMatch(/defina MY_KEY no ambiente/);
+    expect((caught as Error).message).toMatch(/set MY_KEY in the environment/);
     expect((caught as Error).message).toContain('provider "p"');
     expect((caught as Error).message).toContain("astro providers vault-import");
   });

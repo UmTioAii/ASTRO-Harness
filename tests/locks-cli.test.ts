@@ -83,8 +83,8 @@ describe("astro locks (#527)", () => {
     expect(out).toContain("default");
     expect(out).toContain("SENTINEL_KEY");
     expect(out).toContain(String(process.pid));
-    expect(out).toContain("vivo");
-    expect(out).toContain("há ");
+    expect(out).toContain("alive");
+    expect(out).toContain(" ago");
   });
 
   test("sem execução ativa sai 0 com mensagem clara", async () => {
@@ -93,7 +93,7 @@ describe("astro locks (#527)", () => {
     const { out, code } = await cli(dir, cfgPath, ["locks"]);
 
     expect(code).toBe(0);
-    expect(out).toContain("nenhuma execução ativa");
+    expect(out).toContain("no active executions");
   });
 
   test("--json devolve array sem valor de segredo", async () => {
@@ -161,7 +161,7 @@ describe("astro locks (#527)", () => {
     const { out, code } = await cli(dir, cfgPath, ["locks", "release", "run-a", "--force"]);
 
     expect(code).toBe(0);
-    expect(out).toContain("conta liberada");
+    expect(out).toContain("account released");
     expect(readFileSync(ledgerPath, "utf8")).toContain('"event":"destroyed"');
     expect(readFileSync(ledgerPath, "utf8")).toContain('"reason":"manual_release_forced"');
     expect(readFileSync(auditPath, "utf8")).toContain("agent.lock.released");
@@ -175,7 +175,7 @@ describe("astro locks (#527)", () => {
     const { out, code } = await cli(dir, cfgPath, ["locks", "release", "run-a"]);
 
     expect(code).toBe(0);
-    expect(out).toContain("conta liberada");
+    expect(out).toContain("account released");
     expect(readFileSync(ledgerPath, "utf8")).toContain('"event":"destroyed"');
   });
 
@@ -187,7 +187,7 @@ describe("astro locks (#527)", () => {
     const { err, code } = await cli(dir, cfgPath, ["locks", "release", "run-z"]);
 
     expect(code).not.toBe(0);
-    expect(err).toContain("nada para liberar");
+    expect(err).toContain("nothing to release");
     expect(readFileSync(ledgerPath, "utf8")).not.toContain("destroyed");
   });
 

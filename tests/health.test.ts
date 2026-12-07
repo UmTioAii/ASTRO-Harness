@@ -79,7 +79,7 @@ describe("health check (F6-6)", () => {
     const report = await runHealthCheck(config, {});
     const providerCheck = report.checks.find((c) => c.name === "provider:mock")!;
     expect(providerCheck.status).toBe("down");
-    expect(providerCheck.detail).toContain("defina TEST_KEY no ambiente");
+    expect(providerCheck.detail).toContain("set TEST_KEY in the environment");
     expect(providerCheck.detail).toContain('provider "mock"');
     expect(providerCheck.detail).toContain("astro providers vault-import");
   });
@@ -245,7 +245,7 @@ describe("health e providers test leem o cofre (#311 B.2/B.3)", () => {
 
   test("falha ao decifrar no cofre → down citando o ref do provider, nunca o valor", async () => {
     const reader = {
-      read: (): { value: string } => { throw new Error("falha ao decifrar a credencial no cofre (DPAPI)"); },
+      read: (): { value: string } => { throw new Error("failed to decrypt the credential in the vault (DPAPI)"); },
     };
     const report = await runHealthCheck(vaultConfig(VAULT_REF), {}, { vault: reader });
     const check = report.checks.find((c) => c.name === "provider:mock")!;

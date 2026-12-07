@@ -43,9 +43,9 @@ export class AccountLockedError extends Error {
   constructor(accountRef: string, holder: AgentLock, capacity?: { active: number; max: number }) {
     super(
       capacity === undefined
-        ? `conta "${accountRef}" já está em uso pelo agente "${holder.agent_id}" no run "${holder.run}"`
-        : `conta "${accountRef}" já tem ${capacity.active} execuções (limite ${capacity.max}); ` +
-          `última pelo agente "${holder.agent_id}" no run "${holder.run}"`,
+        ? `account "${accountRef}" is already in use by agent "${holder.agent_id}" in run "${holder.run}"`
+        : `account "${accountRef}" already has ${capacity.active} executions (limit ${capacity.max}); ` +
+          `last by agent "${holder.agent_id}" in run "${holder.run}"`,
     );
     this.name = "AccountLockedError";
     this.accountRef = accountRef;
@@ -343,7 +343,7 @@ export function moveAgentLock(
   return ledger.withFileLock(() => {
     const current = activeLocks(ledger).find((lock) => sameAgent(lock, opts.run, opts.agent_id));
     if (current === undefined) {
-      throw new Error(`agente "${opts.agent_id}" não está ativo no run "${opts.run}"`);
+      throw new Error(`agent "${opts.agent_id}" is not active in run "${opts.run}"`);
     }
     const accountRef = accountRefOf(opts);
     if (
