@@ -181,7 +181,7 @@ describe("juiz no runSession (#450)", () => {
     s.opts.judge = "on";
     await runSession(s.opts, GOAL);
     const nudge = s.requests[1]!.messages.at(-1)!.content;
-    const injected = nudge.split("\n")[1]!.replace("Motivo: ", "");
+    const injected = nudge.split("\n")[1]!.replace("Reason: ", "");
     expect(injected).not.toContain(FAKE_SECRET);
     expect(payloads(s, "judge.verdict")[0]!.reasonHash).toBe(reasonHash(injected));
   });
@@ -296,7 +296,7 @@ describe("wiring no app (#450)", () => {
     const server = Bun.serve({ port: 0, async fetch(req) {
       const body = await req.text();
       bodies.push(body);
-      const judge = body.includes("juiz de conclusão");
+      const judge = body.includes("completion judge");
       return Response.json({
         choices: [{ message: { content: judge ? '{"verdict":"done","reason":"ok"}' : "fim" } }],
         usage: { prompt_tokens: 1, completion_tokens: 1 },
@@ -344,7 +344,7 @@ describe("wiring no app (#450)", () => {
       const report = await runTask({ cwd, task: GOAL, configPath: join(cwd, "astro.config.json"),
         env: { ASTRO_HOME: process.env.ASTRO_HOME!, ASTRO_ALLOW_PRIVATE_URLS: "1", KEY: "k" } });
       expect(report.final).toBe("fim");
-      expect(bodies.filter((body) => body.includes("juiz de conclusão"))).toHaveLength(0);
+      expect(bodies.filter((body) => body.includes("completion judge"))).toHaveLength(0);
       const audit = new Auditor(report.auditPath).readAll();
       expect(audit.find((event) => event.tipo === "judge.skipped")?.payload).toEqual({ reason: "unsupported" });
     } finally {

@@ -45,28 +45,28 @@ export class Metrics {
 
   /** Execuções finalizadas por agent e status (ok | error). */
   incRun(agent: string, status: "ok" | "error"): void {
-    this.inc("astro_runs_total", { agent, status }, 1, "Runs finalizados por agent e status.");
+    this.inc("astro_runs_total", { agent, status }, 1, "Runs finished by agent and status.");
   }
 
   /** Tokens acumulados por provider/modelo e direção (in | out). */
   incTokens(provider: string, model: string, direction: "in" | "out", tokens: number): void {
-    this.inc("astro_tokens_total", { provider, model, direction }, tokens, "Tokens acumulados.");
+    this.inc("astro_tokens_total", { provider, model, direction }, tokens, "Accumulated tokens.");
   }
 
   /** Custo estimado acumulado em USD por provider/modelo. */
   addCost(provider: string, model: string, usd: number): void {
-    this.inc("astro_cost_usd_total", { provider, model }, usd, "Custo estimado acumulado em USD.");
+    this.inc("astro_cost_usd_total", { provider, model }, usd, "Accumulated estimated cost in USD.");
   }
 
   /** Erros classificados por provider/modelo e classe (D-18). */
   incError(provider: string, model: string, errorClass: string): void {
-    this.inc("astro_errors_total", { provider, model, class: errorClass }, 1, "Erros classificados.");
+    this.inc("astro_errors_total", { provider, model, class: errorClass }, 1, "Classified errors.");
   }
 
   /** Duração de step de tool: acumula soma e contagem para média. */
   observeStep(agent: string, tool: string, seconds: number): void {
-    this.inc("astro_step_duration_seconds_sum", { agent, tool }, seconds, "Soma das durações de step (s).");
-    this.inc("astro_step_duration_seconds_count", { agent, tool }, 1, "Contagem de steps.");
+    this.inc("astro_step_duration_seconds_sum", { agent, tool }, seconds, "Sum of step durations (s).");
+    this.inc("astro_step_duration_seconds_count", { agent, tool }, 1, "Step count.");
   }
 
   /** Render no formato de texto Prometheus (uma linha por série). */
@@ -167,7 +167,7 @@ export function startMetricsServer(
           headers: { "content-type": "text/plain; version=0.0.4" },
         });
       }
-      return new Response("não encontrado", { status: 404 });
+      return new Response("not found", { status: 404 });
     },
   });
   return {

@@ -16,7 +16,7 @@ import {
 import { testEnv } from "./setup";
 
 const SECRET = ["s", "k", "-"].join("") + "live-memory-secret-987654";
-const MARKER = /\[\.\.\. mem\u00f3ria truncada: \d+ bytes omitidos \.\.\.\]/;
+const MARKER = /\[\.\.\. memory truncated: \d+ bytes omitted \.\.\.\]/;
 
 function tmp(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix));
@@ -329,7 +329,7 @@ describe("/memory (#532)", () => {
     expect(full).toContain(join(home, "memory.md"));
     expect(full).toContain(join(cwd, ".astro", "memory.md"));
     expect(full).toContain("use bun");
-    expect(full).toContain("restante");
+    expect(full).toContain("remaining");
 
     const paths = memoryReport(snapshot, { pathsOnly: true });
     expect(paths).toContain(join(home, "memory.md"));
@@ -341,7 +341,7 @@ describe("/memory (#532)", () => {
     const { cwd, env } = project();
     const text = memoryReport(loadMemory({ cwd, env }));
     expect(text).toContain(join(cwd, ".astro", "memory.md"));
-    expect(text).toContain("nenhum bloco");
+    expect(text).toContain("no blocks");
   });
 });
 

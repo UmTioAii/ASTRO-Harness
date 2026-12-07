@@ -198,11 +198,11 @@ function sources(config: AstroConfig, registry: Registry): Array<{ model: ModelE
  */
 export function listModelCandidates(query: CandidateQuery, deps: CandidateDeps): CandidateSnapshot {
   if (!isRoleTag(query.need)) {
-    throw new ModelChoiceError("invalid_need", `need "${query.need}" não é um papel válido (${ROLE_TAGS.join(", ")})`);
+    throw new ModelChoiceError("invalid_need", `need "${query.need}" is not a valid role (${ROLE_TAGS.join(", ")})`);
   }
   for (const required of query.requires ?? []) {
     if (!isCapacityTag(required)) {
-      throw new ModelChoiceError("invalid_requires", `requires "${required}" não é uma capacidade válida (${CAPACITY_TAGS.join(", ")})`);
+      throw new ModelChoiceError("invalid_requires", `requires "${required}" is not a valid capability (${CAPACITY_TAGS.join(", ")})`);
     }
   }
 
@@ -286,28 +286,28 @@ export function resolveModelChoice(
 ): ModelChoice {
   const stored = SNAPSHOTS.get(snapshotId);
   if (stored === undefined) {
-    throw new ModelChoiceError("invalid_model_choice", `snapshot "${snapshotId}" não encontrado`);
+    throw new ModelChoiceError("invalid_model_choice", `snapshot "${snapshotId}" not found`);
   }
   // O snapshot carrega o `need` que ordenou a lista; usá-lo com outro papel
   // perderia a reprodução do placement (I-06).
   if (expectedNeed !== undefined && stored.query.need !== expectedNeed) {
     const fresh = listModelCandidates({ ...stored.query, need: expectedNeed }, deps);
-    throw new CandidateSetChangedError("need diverge do snapshot", fresh);
+    throw new CandidateSetChangedError("need does not match the snapshot", fresh);
   }
   const now = deps.now?.() ?? Date.now();
   if (now >= stored.expiresAtMs || providerHealthRevision() !== stored.healthRevision) {
     const fresh = listModelCandidates(stored.query, deps);
-    throw new CandidateSetChangedError("snapshot expirado ou invalidado por health/cooldown", fresh);
+    throw new CandidateSetChangedError("snapshot expired or invalidated by health/cooldown", fresh);
   }
 
   if (stored.candidates.length === 0) {
-    throw new ModelChoiceError("no_candidates", "snapshot sem candidatos");
+    throw new ModelChoiceError("no_candidates", "snapshot without candidates");
   }
   const index = model === undefined ? 0 : stored.candidates.findIndex((candidate) => candidate.model === model);
   if (index < 0) {
     throw new ModelChoiceError(
       "invalid_model_choice",
-      model === undefined ? "snapshot sem candidatos" : `modelo "${model}" fora do snapshot`,
+      model === undefined ? "snapshot without candidates" : `model "${model}" outside the snapshot`,
       stored.candidates,
     );
   }

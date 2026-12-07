@@ -43,7 +43,7 @@ const MAX_AGENTS_MD = 16_000;
 export class SpawnLimitError extends Error {
   readonly code = "spawn_limit_exceeded";
   constructor(limit: number) {
-    super(`limite de ${limit} spawns por run excedido`);
+    super(`spawn limit of ${limit} per run exceeded`);
     this.name = "SpawnLimitError";
   }
 }
@@ -54,8 +54,8 @@ export class SpawnConcurrencyError extends Error {
   constructor(limit: number, provider?: string) {
     super(
       provider === undefined
-        ? `limite de concorrência de ${limit} execuções por provider atingido`
-        : `limite de concorrência de ${limit} execuções no provider "${provider}" atingido`,
+        ? `concurrency limit of ${limit} executions per provider reached`
+        : `concurrency limit of ${limit} executions on provider "${provider}" reached`,
     );
     this.name = "SpawnConcurrencyError";
   }
@@ -265,17 +265,17 @@ function assertSpawnAllowed(
 ): void {
   // v1 is depth one: a spawned child never spawns a grandchild.
   if (deps.spawns.get(ctx.agent) !== undefined) {
-    throw new SpawnRefusedError("invalid_request", "subagente não pode spawnar outro subagente em v1");
+    throw new SpawnRefusedError("invalid_request", "a subagent cannot spawn another subagent in v1");
   }
   if (deps.spawns.size >= deps.spawns.limit) throw new SpawnLimitError(deps.spawns.limit);
   const parentAllow = ctx.allow ?? [];
   const outside = tools.filter((tool) => !parentAllow.includes(tool));
   if (outside.length > 0) {
-    throw new SpawnRefusedError("invalid_request", `tools fora do escopo do pai: ${outside.join(", ")}`);
+    throw new SpawnRefusedError("invalid_request", `tools outside the parent scope: ${outside.join(", ")}`);
   }
   const parentMax = ctx.maxSteps ?? deps.config.agent.maxSteps;
   if (maxRounds > parentMax) {
-    throw new SpawnRefusedError("invalid_request", `maxRounds ${maxRounds} excede o teto do pai (${parentMax})`);
+    throw new SpawnRefusedError("invalid_request", `maxRounds ${maxRounds} exceeds the parent ceiling (${parentMax})`);
   }
 }
 
@@ -294,7 +294,7 @@ export function commitSpawn(deps: SpawnToolDeps, ctx: ToolContext, req: SpawnCom
   if (tools.length > 0) {
     const entry = deps.registry.get(req.choice.candidate.model);
     if (!req.choice.candidate.tags.includes("tools") || entry?.capabilities?.tools !== true) {
-      throw new SpawnRefusedError("invalid_model_choice", `modelo "${req.choice.candidate.model}" não declara suporte a tools`);
+      throw new SpawnRefusedError("invalid_model_choice", `model "${req.choice.candidate.model}" does not declare tool support`);
     }
   }
 
@@ -303,7 +303,7 @@ export function commitSpawn(deps: SpawnToolDeps, ctx: ToolContext, req: SpawnCom
   const modelId = req.choice.candidate.model.slice(slash + 1);
   const providerConfig = deps.config.providers[provider];
   if (providerConfig === undefined) {
-    throw new SpawnRefusedError("invalid_model_choice", `provider "${provider}" desconhecido`);
+    throw new SpawnRefusedError("invalid_model_choice", `provider "${provider}" is unknown`);
   }
 
   const cap = spawnConcurrencyCap(deps.config);
@@ -417,7 +417,7 @@ export function spawnDeclaredChild(
   request: DeclaredSpawnRequest,
 ): SpawnCommitResult {
   if (!deps.enabled) {
-    throw new SpawnRefusedError("spawn_unavailable", "spawn_agent só está disponível em run multi-agent");
+    throw new SpawnRefusedError("spawn_unavailable", "spawn_agent is only available in a multi-agent run");
   }
   const allow = new Set(parent.allow);
   // #805: `subagent` joins `task`/`spawn_agent` in the declarative strip (no grandchild).
@@ -441,16 +441,16 @@ export function spawnDeclaredChild(
 const SPAWN_PARAMETERS = {
   type: "object",
   properties: {
-    need: { type: "string", description: "Papel do subagente (ROLE_TAGS)" },
-    task: { type: "string", description: "Tarefa entregue ao subagente" },
-    model: { type: "string", description: "Modelo do snapshot (provider/id); omitido = rank 1" },
-    reason: { type: "string", maxLength: 200, description: "Justificativa da escolha" },
-    tools: { type: "array", items: { type: "string" }, description: "Subconjunto das tools do pai" },
-    maxRounds: { type: "integer", minimum: 1, description: "Teto de rodadas do subagente (≤ pai)" },
-    maxTurns: { type: "integer", minimum: 1, description: "Turnos do subagente; um spawn executa uma tarefa, então aceita 1" },
-    concurrency: { type: "integer", minimum: 1, description: "Execuções simultâneas pedidas para a conta; acima do limite é truncado e o resultado informa o corte" },
-    maxSteps: { type: "integer", minimum: 1, description: "Removido: use maxRounds (rodadas) ou maxTurns (turnos)" },
-    snapshot_id: { type: "string", description: "Snapshot de list_model_candidates" },
+    need: { type: "string", description: "Subagent role (ROLE_TAGS)" },
+    task: { type: "string", description: "Task given to the subagent" },
+    model: { type: "string", description: "Model from the snapshot (provider/id); omitted = rank 1" },
+    reason: { type: "string", maxLength: 200, description: "Rationale for the choice" },
+    tools: { type: "array", items: { type: "string" }, description: "Subset of the parent's tools" },
+    maxRounds: { type: "integer", minimum: 1, description: "Ceiling of subagent rounds (≤ parent)" },
+    maxTurns: { type: "integer", minimum: 1, description: "Subagent turns; one spawn runs one task, so only 1 is accepted" },
+    concurrency: { type: "integer", minimum: 1, description: "Simultaneous executions requested for the account; above the limit it is truncated and the result reports the cut" },
+    maxSteps: { type: "integer", minimum: 1, description: "Removed: use maxRounds (rounds) or maxTurns (turns)" },
+    snapshot_id: { type: "string", description: "Snapshot from list_model_candidates" },
   },
   required: ["need", "task"],
   additionalProperties: false,
@@ -461,7 +461,7 @@ export function createSpawnAgentTool(deps: SpawnToolDeps): Tool {
   return {
     manifest: {
       name: "spawn_agent",
-      description: "Cria um subagente com modelo da pool, escopo ⊆ pai e conta compartilhada até o limite; use handoff para executá-lo.",
+      description: "Creates a subagent with a model from the pool, scope ⊆ parent and a shared account up to the limit; use handoff to run it.",
       parameters: SPAWN_PARAMETERS,
       risk: "medium",
       permission: "spawn_agent",
@@ -479,32 +479,32 @@ export function createSpawnAgentTool(deps: SpawnToolDeps): Tool {
           return {
             output: JSON.stringify({
               error: "spawn_unavailable",
-              message: "spawn_agent só está disponível em run multi-agent",
+              message: "spawn_agent is only available in a multi-agent run",
             }),
             isError: true,
           };
         }
         const raw = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
         if (typeof raw.need !== "string" || raw.need.trim().length === 0) {
-          return { output: JSON.stringify({ error: "invalid_need", message: "campo 'need' é obrigatório" }), isError: true };
+          return { output: JSON.stringify({ error: "invalid_need", message: "field 'need' is required" }), isError: true };
         }
         if (!ROLE_TAGS.some((role) => role === raw.need)) {
-          return { output: JSON.stringify({ error: "invalid_need", message: `need "${raw.need}" não é um papel válido` }), isError: true };
+          return { output: JSON.stringify({ error: "invalid_need", message: `need "${raw.need}" is not a valid role` }), isError: true };
         }
         if (typeof raw.task !== "string" || raw.task.trim().length === 0) {
-          return { output: JSON.stringify({ error: "invalid_request", message: "campo 'task' é obrigatório" }), isError: true };
+          return { output: JSON.stringify({ error: "invalid_request", message: "field 'task' is required" }), isError: true };
         }
         if (raw.model !== undefined && typeof raw.model !== "string") {
-          return { output: JSON.stringify({ error: "invalid_model_choice", message: "campo 'model' deve ser string" }), isError: true };
+          return { output: JSON.stringify({ error: "invalid_model_choice", message: "field 'model' must be a string" }), isError: true };
         }
         if (raw.reason !== undefined && typeof raw.reason !== "string") {
-          return { output: JSON.stringify({ error: "invalid_request", message: "campo 'reason' deve ser string" }), isError: true };
+          return { output: JSON.stringify({ error: "invalid_request", message: "field 'reason' must be a string" }), isError: true };
         }
         if (raw.snapshot_id !== undefined && typeof raw.snapshot_id !== "string") {
-          return { output: JSON.stringify({ error: "invalid_request", message: "campo 'snapshot_id' deve ser string" }), isError: true };
+          return { output: JSON.stringify({ error: "invalid_request", message: "field 'snapshot_id' must be a string" }), isError: true };
         }
         if (raw.tools !== undefined && !isStringArray(raw.tools)) {
-          return { output: JSON.stringify({ error: "invalid_request", message: "campo 'tools' deve ser lista de strings" }), isError: true };
+          return { output: JSON.stringify({ error: "invalid_request", message: "field 'tools' must be a list of strings" }), isError: true };
         }
         if (raw.maxSteps !== undefined) {
           return {
@@ -517,14 +517,14 @@ export function createSpawnAgentTool(deps: SpawnToolDeps): Tool {
         }
         const requestedMaxRounds = raw.maxRounds;
         if (requestedMaxRounds !== undefined && (typeof requestedMaxRounds !== "number" || !Number.isInteger(requestedMaxRounds) || requestedMaxRounds < 1)) {
-          return { output: JSON.stringify({ error: "invalid_request", message: "campo 'maxRounds' deve ser inteiro >= 1" }), isError: true };
+          return { output: JSON.stringify({ error: "invalid_request", message: "field 'maxRounds' must be an integer >= 1" }), isError: true };
         }
         const requestedMaxTurns = raw.maxTurns;
         if (requestedMaxTurns !== undefined && requestedMaxTurns !== 1) {
           return {
             output: JSON.stringify({
               error: "invalid_request",
-              message: "um spawn executa uma tarefa (one turn); 'maxTurns' aceita apenas 1",
+              message: "a spawn runs one task (one turn); 'maxTurns' accepts only 1",
             }),
             isError: true,
           };

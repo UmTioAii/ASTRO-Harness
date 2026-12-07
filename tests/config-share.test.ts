@@ -113,7 +113,7 @@ describe("GitHubConfigRegistry (F7-4)", () => {
     try {
       const registry = makeRegistry(mock.baseUrl);
       const err = await registry.pull("fantasma").then(() => null, (e) => e as Error);
-      expect(err!.message).toContain("não encontrada");
+      expect(err!.message).toContain("not found");
     } finally {
       mock.stop();
     }

@@ -62,7 +62,7 @@ export class GitHubConfigRegistry {
         created = false;
       }
     } else if (current.status !== 404) {
-      throw new Error(`registry respondeu HTTP ${current.status} ao ler configs/${name}.json`);
+      throw new Error(`registry responded HTTP ${current.status} while reading configs/${name}.json`);
     }
 
     const response = await this.#fetchJson("PUT", path, {
@@ -71,7 +71,7 @@ export class GitHubConfigRegistry {
       ...(sha === undefined ? {} : { sha }),
     });
     if (response.status !== 200 && response.status !== 201) {
-      throw new Error(`registry respondeu HTTP ${response.status} ao publicar configs/${name}.json`);
+      throw new Error(`registry responded HTTP ${response.status} while publishing configs/${name}.json`);
     }
     return { path: `configs/${name}.json`, created };
   }
@@ -81,21 +81,21 @@ export class GitHubConfigRegistry {
     const path = this.#pathFor(name);
     const response = await this.#fetchJson("GET", path);
     if (response.status === 404) {
-      throw new Error(`config "${name}" não encontrada no registry`);
+      throw new Error(`config "${name}" not found in the registry`);
     }
     if (response.status !== 200) {
-      throw new Error(`registry respondeu HTTP ${response.status} ao ler configs/${name}.json`);
+      throw new Error(`registry responded HTTP ${response.status} while reading configs/${name}.json`);
     }
     const body = response.body as { content?: unknown; encoding?: unknown };
     if (typeof body.content !== "string") {
-      throw new Error(`resposta do registry sem "content"`);
+      throw new Error(`registry response without "content"`);
     }
     // GitHub devolve base64 com quebras de linha; o mock devolve limpo
     const normalized = body.content.replace(/\r?\n/g, "");
     try {
       return atob(normalized);
     } catch {
-      throw new Error(`content de configs/${name}.json não é base64 válido`);
+      throw new Error(`content of configs/${name}.json is not valid base64`);
     }
   }
 
@@ -114,10 +114,10 @@ export class GitHubConfigRegistry {
       });
     } catch (error) {
       if (isRedirectRefusal(error)) {
-        throw new Error("registry recusou redirect; configure uma URL final em baseUrl");
+        throw new Error("registry refused the redirect; configure a final URL in baseUrl");
       }
       const detail = error instanceof Error ? error.message : String(error);
-      throw new Error(`falha de rede ao falar com o registry: ${detail}`);
+      throw new Error(`network failure while talking to the registry: ${detail}`);
     }
     const text = await response.text();
     let parsedBody: Record<string, unknown> | null = null;
@@ -159,12 +159,12 @@ export function prepareConfigForPush(
 ): { ok: true; json: string } | { ok: false; error: string } {
   const plugins = pluginEntries(raw);
   if (plugins.length > 0 && !allowPlugins) {
-    return { ok: false, error: `config com plugins (${plugins.join(", ")}) não é publicada sem --allow-plugins` };
+    return { ok: false, error: `config with plugins (${plugins.join(", ")}) is not published without --allow-plugins` };
   }
   // I-03 (#496): defesa em profundidade — o push nunca publica segredo em env/args de MCP.
   const secretField = mcpSecretProblem((raw as { mcpServers?: unknown } | null)?.mcpServers);
   if (secretField !== undefined) {
-    return { ok: false, error: `${secretField} parece conter credencial; push recusado (I-03)` };
+    return { ok: false, error: `${secretField} looks like it contains a credential; push refused (I-03)` };
   }
   const config = { ...(raw as Record<string, unknown>), provenance: { registry, plugins: plugins.length > 0 } };
   return { ok: true, json: JSON.stringify(config, null, 2) + "\n" };

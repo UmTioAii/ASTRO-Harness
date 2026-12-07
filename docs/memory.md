@@ -25,7 +25,7 @@ Summary: `$ASTRO_HOME/memory.md` (global) and `<cwd>/.astro/memory.md` (project)
 - Default `8000` characters; `memory.maxChars` accepts an integer `>= 200` (the floor guarantees the cut marker fits whole).
 - The budget is shared by both files, in injection order.
 - The cut is at the **section boundary**: the whole section is in or out; the model never receives half a section nor half a code fence.
-- The prompt includes the marker `[... memória truncada: N bytes omitidos ...]` (live marker, kept verbatim) and the set (header + blocks + marker) does not exceed `maxChars`.
+- The prompt includes the marker `[... memory truncated: N bytes omitted ...]` (live marker, kept verbatim) and the set (header + blocks + marker) does not exceed `maxChars`.
 - The cut audits `memory.truncated` with `{ scope, bytes, maxChars }`: omitted bytes, never content (I-03).
 
 ## Redaction (I-03)

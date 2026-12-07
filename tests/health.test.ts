@@ -174,7 +174,7 @@ describe("health e providers test leem o cofre (#311 B.2/B.3)", () => {
       const report = await runHealthCheck(config, { SENTINEL_KEY: ENV_SECRET }, { vault: readerWith(entries) });
       const check = report.checks.find((c) => c.name === "provider:mock")!;
       expect(check.status).toBe("ok");
-      expect(check.detail).toMatch(/credencial: vault/);
+      expect(check.detail).toMatch(/credential: vault/);
       expect(server.auth()).toBe(`Bearer ${VAULT_SECRET}`);
       expect(JSON.stringify(report)).not.toContain(VAULT_SECRET);
       expect(JSON.stringify(report)).not.toContain(ENV_SECRET);
@@ -223,7 +223,7 @@ describe("health e providers test leem o cofre (#311 B.2/B.3)", () => {
       });
       const ok = await testProvider(config, "mock", {}, { vault: readerWith(entries) });
       expect(ok.status).toBe("ok");
-      expect(ok.detail).toMatch(/credencial: vault/);
+      expect(ok.detail).toMatch(/credential: vault/);
       expect(server.auth()).toBe(`Bearer ${VAULT_SECRET}`);
       expect(JSON.stringify(ok)).not.toContain(VAULT_SECRET);
       const missing = await testProvider(vaultConfig(VAULT_REF), "mock", {}, { vault: readerWith({}) });
@@ -240,7 +240,7 @@ describe("health e providers test leem o cofre (#311 B.2/B.3)", () => {
     const check = report.checks.find((c) => c.name === "provider:mock")!;
     expect(check.status).toBe("down");
     expect(check.detail).toContain(VAULT_REF);
-    expect(report.checks.find((c) => c.name === "vault")!.detail).toMatch(/sem cofre/);
+    expect(report.checks.find((c) => c.name === "vault")!.detail).toMatch(/no vault/);
   });
 
   test("falha ao decifrar no cofre → down citando o ref do provider, nunca o valor", async () => {
@@ -250,7 +250,7 @@ describe("health e providers test leem o cofre (#311 B.2/B.3)", () => {
     const report = await runHealthCheck(vaultConfig(VAULT_REF), {}, { vault: reader });
     const check = report.checks.find((c) => c.name === "provider:mock")!;
     expect(check.status).toBe("down");
-    expect(check.detail).toContain(`credencial "${VAULT_REF}"`);
+    expect(check.detail).toContain(`credential "${VAULT_REF}"`);
     expect(check.detail).toContain("DPAPI");
   });
 

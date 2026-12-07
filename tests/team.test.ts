@@ -73,7 +73,7 @@ describe("assertProjectBudget (F7-5)", () => {
   test("no orçamento → TeamQuotaError com sugestão de config pull", () => {
     const err = capture(() => assertProjectBudget(ledgerWithCost(10), 10));
     expect(err).toBeInstanceOf(TeamQuotaError);
-    expect(err.message).toContain("orçamento mensal");
+    expect(err.message).toContain("monthly project budget");
     expect(err.message).toContain("config pull");  });
 });
 
@@ -99,7 +99,7 @@ describe("assertAgentQuota (F7-5)", () => {
     const err = capture(() => assertAgentQuota(ledgerWithAgentUsage("coder", 100), { coder: { dailyTokens: 100 } }, "coder"));
     expect(err).toBeInstanceOf(TeamQuotaError);
     expect(err.message).toContain("coder");
-    expect(err.message).toContain("quota do agent");
+    expect(err.message).toContain("agent quota");
   });
 });
 
@@ -124,7 +124,7 @@ describe("custo por agente com profile (F-30)", () => {
     expect(table).toContain("gpt-4o");
     expect(table).toContain("US$");
     const empty = formatCostByAgent(new Ledger(join(mkdtempSync(join(tmpdir(), "astro-f30-")), "vazio.jsonl")));
-    expect(empty).toContain("sem entradas"); // ledger vazio: mensagem clara
+    expect(empty).toContain("no usage entries"); // ledger vazio: mensagem clara
   });
 
   test("#476 status por modelo com preço desconhecido mostra n/d, nunca US$ 0", () => {
@@ -370,6 +370,6 @@ test("#476 orçamento com preço desconhecido não apresenta soma parcial como c
   ledger.record({ ...usage, tokensIn: 1, tokensOut: 0 }, { inputPerM: 12_000_000, outputPerM: 0, fonte: "t", verificado: true });
   ledger.record({ ...usage, model: "sem-preco", tokensIn: 1, tokensOut: 0 }, undefined);
   const err = capture(() => assertProjectBudget(ledger, 10));
-  expect(err.message).toContain("pelo menos");
-  expect(err.message).not.toContain("atingido: US$ 12.0000");
+  expect(err.message).toContain("at least");
+  expect(err.message).not.toContain("reached: US$ 12.0000");
 });

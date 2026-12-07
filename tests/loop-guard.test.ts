@@ -145,7 +145,7 @@ describe("loadCheckpoint (L5, #135)", () => {
       createdAt: "2026-11-01T12:00:00.000Z",
     }, path);
     writeFileSync(path, "{invalid", "utf8");
-    expect(() => loadCheckpoint(cwd, "run-1", "planner")).toThrow(/checkpoint inválido/);
+    expect(() => loadCheckpoint(cwd, "run-1", "planner")).toThrow(/invalid checkpoint/);
   });
 
   test("recusa schema desconhecido", () => {
@@ -157,7 +157,7 @@ describe("loadCheckpoint (L5, #135)", () => {
     }, path);
     const raw = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
     writeFileSync(path, JSON.stringify({ ...raw, schema: "checkpoint/v2" }), "utf8");
-    expect(() => loadCheckpoint(cwd, "run-1", "planner")).toThrow(/schema de checkpoint não suportado/);
+    expect(() => loadCheckpoint(cwd, "run-1", "planner")).toThrow(/unsupported checkpoint schema/);
   });
 
   test("descarta arquivo alterado para fora do cwd (I-11)", () => {
@@ -183,7 +183,7 @@ describe("loadCheckpoint (L5, #135)", () => {
     const runDir = join(cwd, ".astro", "sessions", "run-1");
     mkdirSync(runDir, { recursive: true });
     symlinkSync(outside, join(runDir, "planner"), process.platform === "win32" ? "junction" : "dir");
-    expect(() => loadCheckpoint(cwd, "run-1", "planner")).toThrow(/fora do store/);
+    expect(() => loadCheckpoint(cwd, "run-1", "planner")).toThrow(/outside the session store/);
   });
 
   test("recusa campos com tipo errado", () => {
@@ -201,14 +201,14 @@ describe("loadCheckpoint (L5, #135)", () => {
       { createdAt: "não-é-data" },
     ]) {
       writeFileSync(path, JSON.stringify({ ...base, ...patch }), "utf8");
-      expect(() => loadCheckpoint(cwd, "run-1", "planner")).toThrow(/checkpoint inválido/);
+      expect(() => loadCheckpoint(cwd, "run-1", "planner")).toThrow(/invalid checkpoint/);
     }
   });
 
   test("recusa run/agent com path traversal", () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-continue-"));
-    expect(() => loadCheckpoint(cwd, "../run", "planner")).toThrow(/inválido/);
-    expect(() => loadCheckpoint(cwd, "run-1", "../agent")).toThrow(/inválido/);
+    expect(() => loadCheckpoint(cwd, "../run", "planner")).toThrow(/invalid/);
+    expect(() => loadCheckpoint(cwd, "run-1", "../agent")).toThrow(/invalid/);
   });
 
   test("recusa checkpoint grande demais", () => {
@@ -218,7 +218,7 @@ describe("loadCheckpoint (L5, #135)", () => {
       schema: "checkpoint/v1", summary: "x".repeat(70_000), changedFiles: [], nextStep: "n",
       createdAt: "2026-11-01T12:00:00.000Z",
     }, path);
-    expect(() => loadCheckpoint(cwd, "run-1", "planner")).toThrow(/grande demais/);
+    expect(() => loadCheckpoint(cwd, "run-1", "planner")).toThrow(/too large/);
   });
 
   test("redige segredo em checkpoint adulterado (I-03)", () => {
@@ -238,7 +238,7 @@ describe("loadCheckpoint (L5, #135)", () => {
 
   test("erro claro quando o checkpoint não existe", () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-continue-"));
-    expect(() => loadCheckpoint(cwd, "run-1", "planner")).toThrow(/checkpoint não encontrado/);
+    expect(() => loadCheckpoint(cwd, "run-1", "planner")).toThrow(/checkpoint not found/);
   });
 });
 
@@ -255,9 +255,9 @@ describe("continueTask (L5, #135)", () => {
     const prompt = continueTask(checkpoint);
     expect(prompt).toContain("<checkpoint>");
     expect(prompt).toContain("</checkpoint>");
-    expect(prompt).toContain("Resumo: resumo do progresso");
+    expect(prompt).toContain("Summary: resumo do progresso");
     expect(prompt).toContain(join("src", "a.ts"));
-    expect(prompt).toContain("Próximo passo: rodar os testes");
+    expect(prompt).toContain("Next step: rodar os testes");
   });
 
   test("tarefa explícita substitui o prompt gerado", () => {
@@ -265,7 +265,7 @@ describe("continueTask (L5, #135)", () => {
   });
 
   test("tarefa vazia usa o checkpoint", () => {
-    expect(continueTask(checkpoint, "   ")).toContain("Resumo: resumo do progresso");
+    expect(continueTask(checkpoint, "   ")).toContain("Summary: resumo do progresso");
   });
 });
 
@@ -293,15 +293,15 @@ describe("findCheckpointAgents (L5, #135)", () => {
 
   test("run inválido é recusado", () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-continue-"));
-    expect(() => findCheckpointAgents(cwd, "../run")).toThrow(/inválido/);
+    expect(() => findCheckpointAgents(cwd, "../run")).toThrow(/invalid/);
   });
 });
 
 describe("ProgressTracker (L6, #135)", () => {
   test("a parada por não-progresso conta em passos, não em turnos (#545)", () => {
     const err = new NoProgressError(3, 7);
-    expect(err.message).toContain("(passo 7)");
-    expect(err.message).not.toContain("turno");
+    expect(err.message).toContain("(step 7)");
+    expect(err.message).not.toContain("turn");
   });
 
   test("3 segmentos seguidos com o mesmo hash → sem progresso (pausa)", () => {

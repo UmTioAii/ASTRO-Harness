@@ -25,12 +25,12 @@ describe("providers avançados (C6b)", () => {
     const out = formatProvidersList(cfg());
     expect(out).toContain("a");
     expect(out).toContain("openai-compat");
-    expect(out).toContain("prioridade 1");
+    expect(out).toContain("priority 1");
     expect(out).toContain("b");       // cadeia de fallback de a
     expect(out).toContain("dom-a");
-    expect(out).toContain("prioridade 100"); // default de b
+    expect(out).toContain("priority 100"); // default de b
     expect(out).toContain("default");        // quotaDomain default de b
-    expect(formatProvidersList({ ...cfg(), providers: {} } as ReturnType<typeof cfg>)).toContain("nenhum provider");
+    expect(formatProvidersList({ ...cfg(), providers: {} } as ReturnType<typeof cfg>)).toContain("no provider");
   });
 
   test("health report carrega a prioridade de cada provider (visão por prioridade)", async () => {

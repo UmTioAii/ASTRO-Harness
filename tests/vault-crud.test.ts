@@ -145,7 +145,7 @@ describe("fiação: health e profiles (#311 B.1b)", () => {
     const dir = mkdtempSync(join(tmpdir(), "astro-vault-"));
     const report = await runHealthCheck(project(), { ASTRO_HOME: dir, KEY: "x" }, { fetchLike: okFetch });
     const vault = report.checks.find((c) => c.name === "vault");
-    expect(vault!.detail).toMatch(/sem cofre/);
+    expect(vault!.detail).toMatch(/no vault/);
     expect(vault!.status).toBe("ok");
     expect(report.checks.some((c) => c.status === "warn")).toBe(false);
   });
