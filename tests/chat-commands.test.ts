@@ -132,15 +132,15 @@ describe("comandos do chat (T1, #62)", () => {
     };
     const lines = detailsLines(snap, "/tmp/s.json", new Date("2026-10-28T12:05:00.000Z").getTime());
     const text = lines.join("\n");
-    expect(text).toContain("sessão abc");
+    expect(text).toContain("session abc");
     expect(text).toContain("uptime 5m");
     expect(text).toContain("provider: p");
-    expect(text).toContain("modelo p/m2");
-    expect(text).toContain("turnos 3");
+    expect(text).toContain("model p/m2");
+    expect(text).toContain("turns 3");
     expect(text).toContain("tokens 30/15");
-    expect(text).toContain("custo US$ 0.004000");
-    expect(text).toContain("retomada de xyz");
-    expect(text).toContain("arquivo: /tmp/s.json");
+    expect(text).toContain("cost US$ 0.004000");
+    expect(text).toContain("resumed from xyz");
+    expect(text).toContain("file: /tmp/s.json");
   });
 
   test("formatUptime cobre segundos, minutos, horas", () => {
@@ -151,7 +151,7 @@ describe("comandos do chat (T1, #62)", () => {
     expect(formatUptime("2026-10-28T11:58:30.000Z", base)).toBe("1m 30s");
     expect(formatUptime("2026-10-28T11:00:00.000Z", base)).toBe("1h");
     expect(formatUptime("2026-10-28T10:30:00.000Z", base)).toBe("1h 30m");
-    expect(formatUptime("não-data", base)).toBe("desconhecido");
+    expect(formatUptime("não-data", base)).toBe("unknown");
   });
 
   test("/compact e /summarize são reconhecidos", () => {

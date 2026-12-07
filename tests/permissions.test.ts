@@ -816,6 +816,20 @@ describe("argumento material no pedido de aprovação (#536)", () => {
       .toEqual({ kind: "path", value: "tmp/a.txt (recursivo)" });
   });
 
+  test("approval detail redacts a Bearer token split by a control (#852)", () => {
+    const token = ["MTIzNDU2Nzg5", "MDEyMzQ1Njc4OTA"].join("");
+    const detail = approvalDetailOf(call("run_command", { command: `curl -H 'Authorization: Bearer ${token.slice(0, 12)}\n${token.slice(12)}'` }));
+    expect(detail?.value).not.toContain(token.slice(12));
+    expect(detail?.value).toContain("[REDACTED]");
+  });
+
+  test("approval detail keeps internal space runs (#852)", () => {
+    expect(approvalDetailOf(call("delete_path", { path: "C:/data/report  final.txt" }))?.value)
+      .toBe("C:/data/report  final.txt");
+    expect(approvalDetailOf(call("run_command", { command: 'printf "a  b"' }))?.value)
+      .toBe('printf "a  b"');
+  });
+
   test("move mostra os dois caminhos (from -> to)", () => {
     expect(approvalDetailOf(call("move_path", { from: "a.ts", to: "dir/b.ts" })))
       .toEqual({ kind: "path", value: "a.ts -> dir/b.ts" });

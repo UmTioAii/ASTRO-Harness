@@ -92,8 +92,8 @@ describe("/attach e /paste no REPL (ADR-0026, #392)", () => {
     await runRepl(new CaptureSession(), io, { cwd });
     const text = io.outputs.join("\n");
     expect(text).toContain("1. a.txt");
-    expect(text).toContain("anexos removidos");
-    expect(text.match(/nenhum anexo pendente/g)?.length).toBe(1);
+    expect(text).toContain("attachments removed");
+    expect(text.match(/no pending attachments/g)?.length).toBe(1);
   });
 
   test("hard-block mostra erro e não envia o prompt", async () => {
@@ -121,7 +121,7 @@ describe("/attach e /paste no REPL (ADR-0026, #392)", () => {
     const session = new CaptureSession();
     const io = new ScriptedIO(["/paste", "/paste", "leia", "/exit"]);
     await runRepl(session, io, { cwd, clipboard: () => "colado" });
-    expect(io.outputs.join("\n")).toContain("já adicionado: clipboard");
+    expect(io.outputs.join("\n")).toContain("attachment already added: clipboard");
     expect(session.sent[0]?.prompt).toBe("leia\n\n[anexo: clipboard]\ncolado");
     expect(session.sent[0]?.attachments).toHaveLength(1);
   });
@@ -132,7 +132,7 @@ describe("/attach e /paste no REPL (ADR-0026, #392)", () => {
     const session = new CaptureSession();
     const io = new ScriptedIO(["/attach a.txt", "/attach a.txt", "resuma", "/exit"]);
     await runRepl(session, io, { cwd });
-    expect(io.outputs.join("\n")).toContain("já adicionado: a.txt");
+    expect(io.outputs.join("\n")).toContain("attachment already added: a.txt");
     expect(session.sent[0]?.prompt).toBe("resuma\n\n[anexo: a.txt]\num\ndois\n");
     expect(session.sent[0]?.attachments).toHaveLength(1);
   });
@@ -204,7 +204,7 @@ describe("imagem no turno do REPL (ADR-0026, #392)", () => {
       await runRepl(session, io, { cwd });
       expect(bodies).toHaveLength(0);
       expect(io.outputs.join("\n")).toContain("não aprovado");
-      expect(io.prompts.join("\n")).not.toContain("aprovar envio?");
+      expect(io.prompts.join("\n")).not.toContain("approve send?");
       expect(existsSync(join(home, "attachments"))).toBe(false);
     } finally { stop(); }
   });
@@ -231,7 +231,7 @@ describe("imagem no turno do REPL (ADR-0026, #392)", () => {
       await runRepl(session, io, { cwd, interactive: true });
       const out = io.outputs.join("\n");
       expect(out).toContain("não redigíveis");
-      expect(out).toContain("erro: anexos do turno não aprovados pelo usuário");
+      expect(out).toContain("error: anexos do turno não aprovados pelo usuário");
       expect(io.outputs).toContain("1. a.png (4 bytes decodificados)"); // pendente mantido; 1x1 RGBA
       expect(bodies).toHaveLength(0);
       const root = join(home, "attachments");
@@ -324,7 +324,7 @@ describe("protectedPaths da config no /attach (ADR-0026, #392)", () => {
     try {
       await runRepl(session, io, { cwd });
       expect(io.outputs.join("\n")).toContain("bloqueado");
-      expect(io.outputs.join("\n")).not.toContain("anexo adicionado");
+      expect(io.outputs.join("\n")).not.toContain("attachment added");
     } finally {
       session.close();
     }

@@ -22,6 +22,7 @@ import { Ledger } from "../src/ledger";
 import { SHELL_CONSENT_VERSION } from "../src/shell-consent";
 import { TERMS_VERSION } from "../src/terms";
 import { canonicalFolder } from "../src/trust";
+import { composerHint } from "../src/tui/composer";
 import { removeWorkspace, writeConfig } from "../tests/integration/helpers";
 import { stepEnv } from "./release-check";
 
@@ -180,6 +181,24 @@ async function main(): Promise<void> {
     // TUI rendering: parent final answer and the automatic wake turn are on screen.
     check("parent-final-rendered", await waitFor(() => plain().includes("PARENT-FINAL"), waitMs));
     check("wake-rendered", await waitFor(() => plain().includes("WAKE-OK"), waitMs));
+    // Wait for the turn to go idle before Ctrl+C: closing while `#busy` throws
+    // "turno em andamento" and `run.tsx` swallows it, so the close event is never
+    // audited (the flake). The composer only renders the idle hint outside a
+    // turn; stdout accumulates frames, so look after the LAST WAKE-OK frame and
+    // require the wake count to stay stable for 1s (a coalesced second wake may
+    // start right after the first settles).
+    const idleAfterLastWake = (): boolean => {
+      const text = plain();
+      const index = text.lastIndexOf("WAKE-OK");
+      return index >= 0 && text.slice(index).includes(composerHint(false).trim());
+    };
+    let lastWakes = -1;
+    let stableSince = 0;
+    const quiescentIdle = (): boolean => {
+      if (wakeCount !== lastWakes) { lastWakes = wakeCount; stableSince = Date.now(); return false; }
+      return idleAfterLastWake() && Date.now() - stableSince >= 1_000;
+    };
+    check("turn-idle", await waitFor(quiescentIdle, waitMs));
     // Clean shutdown: ctrl+c exits 0 (ordered close, no hang).
     await proc.stdin.write("\u0003");
     await proc.stdin.flush();
@@ -187,9 +206,16 @@ async function main(): Promise<void> {
     check("clean-shutdown", exit === 0, `exit=${exit ?? "timeout"}`);
 
     // Audit/ledger stay hash-only; the epoch close is clean (no close_timeout).
+    // The close event is fsynced before the process exits, but poll as a safety
+    // net: a late write must not be missed and a swallowed close must still fail
+    // here with the named check. A torn trailing line reads as "not yet".
     const auditPath = join(cwd, ".astro", "audit.jsonl");
-    const audit = existsSync(auditPath) ? new Auditor(auditPath).readAll() : [];
-    check("audit-single-run", audit.filter((e) => e.tipo === "run.completed").length === 1);
+    const readAudit = (): ReturnType<Auditor["readAll"]> => {
+      try { return existsSync(auditPath) ? new Auditor(auditPath).readAll() : []; } catch { return []; }
+    };
+    const closed = await waitFor(() => readAudit().some((e) => e.tipo === "run.completed"), waitMs);
+    const audit = readAudit();
+    check("audit-single-run", closed && audit.filter((e) => e.tipo === "run.completed").length === 1);
     check("audit-subagent-admitted", audit.some((e) => e.tipo === "subagent.admitted"));
     check("audit-no-close-timeout",
       !audit.some((e) => e.tipo === "subagent.close" && (e.payload as { code?: string }).code === "close_timeout"));

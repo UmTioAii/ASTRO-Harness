@@ -1,4 +1,4 @@
-/** REPL mínimo do chat (T1): I/O injetável e comandos; a UI só fala com a sessão. */
+/** Minimal chat REPL (T1): injectable I/O and commands; the UI only talks to the session. */
 import { HELP_TEXT, modeListText, parseCommand, resolveModeCommand, resolveShellCommand, unknownCommandMessage } from "./commands";
 import { runProviderWizard } from "./provider-wizard";
 import { configLines, type ConfigSummary } from "./config-summary";
@@ -38,11 +38,11 @@ import type { QuotaStatus } from "../quota";
 
 export interface ReplIO {
   read(prompt: string, opts?: { secret?: boolean; initialValue?: string }): Promise<string | null>;
-  /** Lê só uma linha nova (ignora a fila do REPL); para decisores no meio do turno. */
+  /** Reads only a fresh line (ignores the REPL queue); for deciders mid-turn. */
   readFresh?(prompt: string): Promise<string | null>;
   /**
-   * Linha nova cancelável (#526): `signal` abortado remove o waiter pendente e
-   * resolve `null` (nega), para a próxima linha digitada não ser engolida.
+   * Cancelable fresh line (#526): an aborted `signal` removes the pending waiter
+   * and resolves `null` (deny), so the next typed line is not swallowed.
    */
   readCancelable?(prompt: string, signal?: AbortSignal): Promise<string | null>;
   write(text: string): void;
@@ -57,45 +57,45 @@ export interface ChatSession {
   resume(snapshot: SessionSnapshot): Promise<void>;
   setModel(ref: string): string;
   listModels(): string[];
-  /** Metadados para o seletor da TUI; ausente usa a lista simples. */
+  /** Metadata for the TUI picker; absent falls back to the plain list. */
   listModelInfo?(): ModelInfo[];
   listProviders(): ProviderInfo[];
   setProvider(name: string): string;
-  /** Nome do provider ativo (status bar); ausente deriva do modelo. */
+  /** Active provider name (status bar); absent derives from the model. */
   providerName?(): string;
-  /** Modo de permissão ativo da sessão (footer/banner da TUI, #270); ausente a TUI cai no default. */
+  /** Active session permission mode (TUI footer/banner, #270); absent the TUI falls back to the default. */
   permissionMode?(): PermissionMode;
-  /** Troca o modo de permissão em runtime via `/mode` (#271); devolve o modo ativo. */
+  /** Switches the permission mode at runtime via `/mode` (#271); returns the active mode. */
   setPermissionMode?(mode: PermissionMode): PermissionMode;
-  /** Resumo da config para `/config` (#273); ausente o REPL/TUI avisam. */
+  /** Config summary for `/config` (#273); absent the REPL/TUI warn. */
   configSummary?(): ConfigSummary;
-  /** `attachments.directory.showHidden` da config efetiva para `/attach <dir>` (#392); ausente = false. */
+  /** `attachments.directory.showHidden` from the effective config for `/attach <dir>` (#392); absent = false. */
   attachmentsShowHidden?(): boolean;
-  /** Caminhos de estado (ledger/audit) para o hard-block de `/attach` (#392); ausente = nenhum. */
+  /** State paths (ledger/audit) for the `/attach` hard-block (#392); absent = none. */
   attachmentProtectedPaths?(): readonly string[];
-  /** Persiste `permissions.mode` no arquivo de config e aplica na sessão (#273). */
+  /** Persists `permissions.mode` to the config file and applies it to the session (#273). */
   savePermissionMode?(mode: PermissionMode): PermissionMode;
-  /** Aplica edições do `/config <chave> <valor>` e persiste no arquivo (#558); devolve a config nova. */
+  /** Applies `/config <key> <value>` edits and persists to the file (#558); returns the new config. */
   applyConfigEdits?(edits: Partial<Record<EditableConfigKey, string>>): unknown;
-  /** Revoga uma pasta confiável do store global (#267); `false` se não estava na lista. */
+  /** Revokes a trusted folder from the global store (#267); `false` if it was not listed. */
   revokeTrustedFolder?(dir: string): boolean;
-  /** Pastas confiáveis do mesmo store usado pela revogação (#267); ausente usa o fallback da UI. */
+  /** Trusted folders from the same store used by revocation (#267); absent uses the UI fallback. */
   trustedFolders?(): string[];
-  /** Status do budget derivado do ledger (`/usage`, #63); ausente sem budget na config. */
+  /** Budget status derived from the ledger (`/usage`, #63); absent when no budget in config. */
   budgetStatus?(): BudgetStatus | undefined;
-  /** Teto de memória injetada (`memory.maxChars`, #532); ausente usa o default. */
+  /** Cap on injected memory (`memory.maxChars`, #532); absent uses the default. */
   memoryMaxChars?(): number;
-  /** Status da quota do domínio ativo (#64, F6-3); ausente sem limite declarado. */
+  /** Quota status of the active domain (#64, F6-3); absent when no limit declared. */
   quotaStatus?(): QuotaStatus | undefined;
-  /** Health agregado, sob demanda (status bar da TUI). */
+  /** Aggregated health, on demand (TUI status bar). */
   health?(): Promise<HealthReport>;
-  /** Teste real mínimo de um provider, sob demanda. */
+  /** Minimal real test of a provider, on demand. */
   probeProvider?(name: string): Promise<HealthCheck>;
-  /** Login device flow do Codex, sob demanda. */
+  /** Codex device-flow login, on demand. */
   loginCodex?(name: string, signal?: AbortSignal): Promise<CodexLoginStart>;
-  /** Recarrega config/perfis do disco (após /provider add|edit|remove). */
+  /** Reloads config/profiles from disk (after /provider add|edit|remove). */
   reload?(): void;
-  /** PL-5 (#668): preflight input + guarded commit context for `/provider remove`; ausente = remoção indisponível. */
+  /** PL-5 (#668): preflight input + guarded commit context for `/provider remove`; absent = removal unavailable. */
   removalSupport?(target: string, mutate: () => void): RemovalSupport;
   snapshot(): SessionSnapshot;
   /** Task 10 (#805): async idempotent close; the parent epoch closes before the process runtime. */
@@ -109,15 +109,15 @@ export interface ChatSession {
 export interface ReplOptions {
   sessionApi?: SessionApi;
   signal?: AbortSignal;
-  /** Cores ANSI apenas quando o I/O é um terminal. */
+  /** ANSI colors only when the I/O is a terminal. */
   style?: boolean;
-  /** Diretório para `/export` e `/init` (I-11); default é o processo. */
+  /** Directory for `/export` and `/init` (I-11); default is the process. */
   cwd?: string;
-  /** Gerenciador de perfis globais; ausente mantém só a lista da config. */
+  /** Global profile manager; absent keeps only the config list. */
   manager?: ProfileManager;
-  /** Leitor do clipboard para `/paste` (teste/injeção); ausente usa o comando nativo. */
+  /** Clipboard reader for `/paste` (test/injection); absent uses the native command. */
   clipboard?: () => string;
-  /** TTY real; sem isso aprovação de imagem e confirmação fora do cwd negam (fail closed). */
+  /** Real TTY; without it, image approval and outside-cwd confirmation deny (fail closed). */
   interactive?: boolean;
 }
 
@@ -126,7 +126,7 @@ function messageOf(error: unknown): string {
 }
 
 function fmtCost(value: number | null): string {
-  return value === null ? "n/d" : `US$ ${value.toFixed(6)}`;
+  return value === null ? "n/a" : `US$ ${value.toFixed(6)}`;
 }
 
 const DIM = "\u001b[2m";
@@ -137,10 +137,10 @@ function paint(text: string, code: string, style: boolean): string {
   return style ? `${code}${text}${RESET}` : text;
 }
 
-/** Duração desde `startedAt`; datas inválidas viram "desconhecido". */
+/** Elapsed since `startedAt`; invalid dates become "unknown". */
 export function formatUptime(startedAt: string, now = Date.now()): string {
   const start = Date.parse(startedAt);
-  if (!Number.isFinite(start)) return "desconhecido";
+  if (!Number.isFinite(start)) return "unknown";
   const seconds = Math.max(0, Math.floor((now - start) / 1000));
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
@@ -151,20 +151,20 @@ export function formatUptime(startedAt: string, now = Date.now()): string {
 
 function providerOf(model: string): string {
   const slash = model.indexOf("/");
-  return slash === -1 ? "desconhecido" : model.slice(0, slash);
+  return slash === -1 ? "unknown" : model.slice(0, slash);
 }
 
-/** Metadados da sessão para `/session` e `/details` (mesmo formatter nas duas superfícies). */
+/** Session metadata for `/session` and `/details` (same formatter on both surfaces). */
 export function detailsLines(snapshot: SessionSnapshot, lastFile: string | undefined, now = Date.now()): string[] {
   return [
-    `sessão ${snapshot.id} · início ${snapshot.startedAt} · uptime ${formatUptime(snapshot.startedAt, now)}`,
-    `provider: ${providerOf(snapshot.model)} · modelo ${snapshot.model} · turnos ${snapshot.turns}`
-      + ` · tokens ${snapshot.tokensIn}/${snapshot.tokensOut} · custo ${fmtCost(snapshot.costUsd)}`,
+    `session ${snapshot.id} · started ${snapshot.startedAt} · uptime ${formatUptime(snapshot.startedAt, now)}`,
+    `provider: ${providerOf(snapshot.model)} · model ${snapshot.model} · turns ${snapshot.turns}`
+      + ` · tokens ${snapshot.tokensIn}/${snapshot.tokensOut} · cost ${fmtCost(snapshot.costUsd)}`,
     ...(snapshot.resumedFrom === undefined
       ? []
-      : [`retomada de ${snapshot.resumedFrom.id} (início ${snapshot.resumedFrom.startedAt})`]),
-    `arquivo: ${lastFile ?? (snapshot.resumedFrom === undefined
-      ? "ainda não salvo"
+      : [`resumed from ${snapshot.resumedFrom.id} (started ${snapshot.resumedFrom.startedAt})`]),
+    `file: ${lastFile ?? (snapshot.resumedFrom === undefined
+      ? "not saved yet"
       : `SessionApi (${snapshot.resumedFrom.id})`)}`,
   ];
 }
@@ -173,7 +173,7 @@ export function profileListLine(view: ProfileView): string {
   const mark = view.source === "env" ? "◐" : view.active ? "●" : "○";
   const endpoint = view.baseUrl ?? view.credentialsPath ?? "-";
   const models = view.models.map((model) => model.id).join(",") || "-";
-  const cred = view.credentialRef ?? "sem chave";
+  const cred = view.credentialRef ?? "no key";
   return `${mark} ${view.name} (${view.id})  ${view.kind}  ${endpoint}  ${models}  cred=${cred}  [${view.source}]`;
 }
 
@@ -189,7 +189,7 @@ export function providerLine(provider: ProviderInfo): string {
 }
 
 export function statusLine(result: TurnResult): string {
-  const note = [result.warning ? "⚠ contexto ≥80%" : "", result.trimmed ? "turno antigo descartado" : ""]
+  const note = [result.warning ? "⚠ context ≥80%" : "", result.trimmed ? "old turn discarded" : ""]
     .filter((item) => item !== "").join(" · ");
   const totals = `total ${result.totalTokensIn}/${result.totalTokensOut} · ${fmtCost(result.totalCostUsd)}`;
   // PL-7 (#668): requested model first, then the served identities, revalidated
@@ -209,7 +209,7 @@ export function statusLine(result: TurnResult): string {
   return `[${result.model}]${servedSegment === "" ? "" : ` ${servedSegment}`} ${result.tokensIn}/${result.tokensOut} tokens · ${totals}${note === "" ? "" : ` · ${note}`}`;
 }
 
-/** Executa o REPL até `/exit`, EOF ou erro fatal; sempre fecha a sessão. */
+/** Runs the REPL until `/exit`, EOF or fatal error; always closes the session. */
 export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOptions = {}): Promise<void> {
   const style = opts.style === true;
   const cwd = opts.cwd ?? process.cwd();
@@ -225,13 +225,13 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
       return lastFile;
     } catch (error) {
       const message = messageOf(error);
-      if (report || message !== lastPersistError) io.write(paint(`erro: ${message}`, RED, style));
+      if (report || message !== lastPersistError) io.write(paint(`error: ${message}`, RED, style));
       lastPersistError = message;
       lastFile = undefined;
       return undefined;
     }
   };
-  io.write(paint("astro chat - /help para comandos, /exit para sair", DIM, style));
+  io.write(paint("astro chat - /help for commands, /exit to exit", DIM, style));
   const astroHome = resolveAstroHome();
   const pending: LoadedAttachment[] = [];
   // Task 10 (#805, spec §7): automatic subagent wakes render like a normal answer.
@@ -241,23 +241,23 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
   });
   const listPending = (): string =>
     pending.length === 0
-      ? "nenhum anexo pendente"
+      ? "no pending attachments"
       : pending.map((attachment, index) => `${index + 1}. ${attachment.name} (${attachmentSizeLabel(attachment)})`).join("\n");
-  // mesmos números que o usuário viu em /sessions: o índice do delete resolve por esta lista (#366)
+  // same numbers the user saw in /sessions: the delete index resolves against this list (#366)
   const storeListText = (): string =>
     storeList.length === 0
-      ? "nenhuma sessão salva"
+      ? "no saved sessions"
       : storeList.map((item, index) => sessionSummaryLine(item, index)).join("\n");
   const readFresh = (prompt: string): Promise<string | null> => (io.readFresh === undefined ? io.read(prompt) : io.readFresh(prompt));
   const confirmOutside = async (absolute: string): Promise<boolean> => {
     if (opts.interactive !== true) return false;
-    const answer = await readFresh(`anexo fora do cwd: ${absolute} — aprovar? [s/N] `);
+    const answer = await readFresh(`attachment outside cwd: ${absolute} — approve? [s/N] `);
     return isYes(answer);
   };
   const approveAttachment: AttachmentApprover = async (items) => {
     if (opts.interactive !== true) return false;
     io.write(formatApprovalPrompt(items));
-    return isYes(await readFresh("aprovar envio? [s/N] "));
+    return isYes(await readFresh("approve send? [s/N] "));
   };
   try {
     for (;;) {
@@ -285,7 +285,7 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
             try {
               io.write(`provider: ${session.setProvider(command.target)}`);
             } catch (error) {
-              io.write(`erro: ${messageOf(error)}`);
+              io.write(`error: ${messageOf(error)}`);
             }
           } else {
             io.write(session.listProviders().map(providerLine).join("\n"));
@@ -297,7 +297,7 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
           try {
             session.reload?.();
           } catch (error) {
-            io.write(`erro ao recarregar a config: ${messageOf(error)}`);
+            io.write(`error reloading config: ${messageOf(error)}`);
           }
         };
         if (command.action === "list") {
@@ -320,20 +320,20 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
           continue;
         }
         if (command.target === undefined) {
-          io.write(`uso: /provider ${command.action} <nome|id>`);
+          io.write(`usage: /provider ${command.action} <name|id>`);
           continue;
         }
         const target = findProfile(manager, command.target);
         if (target === undefined) {
-          io.write(`provider "${command.target}" não encontrado`);
+          io.write(`provider "${command.target}" not found`);
           continue;
         }
         if (command.action === "use") {
           try {
             if (target.source === "project") {
-              io.write(`provider: ${session.setProvider(target.id)} (definido no projeto; não persistido)`);
+              io.write(`provider: ${session.setProvider(target.id)} (set in project; not persisted)`);
             } else if (target.source === "env") {
-              io.write(`provider: ${session.setProvider(target.id)} (env; só nesta sessão)`);
+              io.write(`provider: ${session.setProvider(target.id)} (env; this session only)`);
             } else {
               manager.use(target.id);
               reloadSession();
@@ -341,7 +341,7 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
               io.write(`provider: ${session.model}`);
             }
           } catch (error) {
-            io.write(`erro: ${messageOf(error)}`);
+            io.write(`error: ${messageOf(error)}`);
           }
           continue;
         }
@@ -349,43 +349,43 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
           // PL-5 (#668): guarded removal — preflight, confirmation, guarded commit.
           if (target.source !== "global") {
             io.write(target.source === "project"
-              ? `provider "${target.id}" está definido no astro.config.json; edite o arquivo`
-              : `provider "${target.id}" é efêmero (env) e não pode ser removido`);
+              ? `provider "${target.id}" is defined in astro.config.json; edit the file`
+              : `provider "${target.id}" is ephemeral (env) and cannot be removed`);
             continue;
           }
           const support = session.removalSupport?.(target.id, () => manager.remove(target.id));
           if (support === undefined) {
-            io.write("remoção indisponível nesta sessão");
+            io.write("removal unavailable in this session");
             continue;
           }
           try {
             const preflight = preflightRemoval(support.input);
             if (!preflight.allowed) {
               const reasons = preflight.blockers.map((blocker) => blocker.reason).join("; ");
-              io.write(`remoção de "${target.id}" recusada: ${reasons}`);
+              io.write(`removal of "${target.id}" refused: ${reasons}`);
               denyRemoval(preflight, "blocked", support.context);
               continue;
             }
             // Confirmation sits between preflight and commit; only an explicit no
             // (or EOF) cancels — in pipe mode the next queued line answers here.
-            const answer = await io.read(`remover "${target.id}"? [s/N] `);
+            const answer = await io.read(`remove "${target.id}"? [s/N] `);
             if (answer === null || /^(n|não|no)$/i.test(answer.trim())) {
-              io.write(`remoção cancelada: ${target.id}`);
+              io.write(`removal cancelled: ${target.id}`);
               denyRemoval(preflight, "cancelled", support.context);
               continue;
             }
             const outcome = commitRemoval(preflight, support.context);
             if (outcome === "removed" || outcome === "committed_audit_incomplete") {
-              io.write(`removido: ${target.id}`);
+              io.write(`removed: ${target.id}`);
               reloadSession();
             } else if (outcome === "denied") {
-              io.write(`remoção recusada: ${target.id}`);
+              io.write(`removal refused: ${target.id}`);
             } else {
-              io.write(`erro: remoção de "${target.id}" falhou`);
+              io.write(`error: removal of "${target.id}" failed`);
             }
           } catch (error) {
             // A failed audit append (or any removal-service error) must not kill the chat.
-            io.write(`erro: ${messageOf(error)}`);
+            io.write(`error: ${messageOf(error)}`);
           }
           continue;
         }
@@ -398,45 +398,45 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
       }
       if (command.kind === "session" || command.kind === "details") {
         const lines = detailsLines(session.snapshot(), lastFile);
-        if (opts.sessionApi === undefined) lines[lines.length - 1] = "arquivo: sem persistência";
+        if (opts.sessionApi === undefined) lines[lines.length - 1] = "file: no persistence";
         io.write(lines.join("\n"));
         continue;
       }
       if (command.kind === "save") {
         if (opts.sessionApi === undefined) {
-          io.write("sem persistência configurada");
+          io.write("no persistence configured");
           continue;
         }
         const saved = persist(true);
-        if (saved !== undefined) io.write(`sessão salva em ${saved}`);
+        if (saved !== undefined) io.write(`session saved to ${saved}`);
         continue;
       }
       if (command.kind === "sessions") {
         if (opts.sessionApi === undefined) {
-          io.write("sem persistência configurada");
+          io.write("no persistence configured");
           continue;
         }
         if (command.delete !== undefined) {
           try {
             if (command.delete === "") {
-              io.write("uso: /sessions delete <número|id>");
+              io.write("usage: /sessions delete <number|id>");
               continue;
             }
-            // o número é o da lista exibida; a lista fresca pode ter mudado com o auto-save (#366)
+            // the number is from the shown list; the fresh list may have changed with auto-save (#366)
             if (storeList.length === 0) storeList = opts.sessionApi.list();
             let chosen: SessionSummary | undefined;
             if (/^\d+$/.test(command.delete)) {
               chosen = storeList[Number(command.delete) - 1] ?? storeList.find((item) => item.id === command.delete);
               if (chosen === undefined) {
-                io.write("índice fora da lista; use /sessions");
+                io.write("index out of range; use /sessions");
                 continue;
               }
             } else {
-              // id é identidade, não posição: aceita a lista fresca se a exibida ficou para trás
+              // id is identity, not position: accept the fresh list if the shown one lagged behind
               chosen = storeList.find((item) => item.id === command.delete)
                 ?? opts.sessionApi.list().find((item) => item.id === command.delete);
               if (chosen === undefined) {
-                io.write("sessão não encontrada; use /sessions");
+                io.write("session not found; use /sessions");
                 continue;
               }
             }
@@ -446,20 +446,20 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
               continue;
             }
             if (opts.interactive !== true) {
-              io.write("exclusão exige confirmação interativa; use a TUI (/sessions, d)");
+              io.write("deletion requires interactive confirmation; use the TUI (/sessions, d)");
               continue;
             }
-            const answer = await readFresh(`excluir a sessão ${chosen.id}? [s/N] `);
+            const answer = await readFresh(`delete session ${chosen.id}? [s/N] `);
             if (!isYes(answer)) {
-              io.write(`exclusão cancelada: ${chosen.id}`);
+              io.write(`deletion cancelled: ${chosen.id}`);
               continue;
             }
             const deleted = opts.sessionApi.delete(chosen.id);
             storeList = opts.sessionApi.list();
-            io.write(deleted ? `sessão excluída: ${chosen.id}` : `sessão não encontrada: ${chosen.id}`);
+            io.write(deleted ? `session deleted: ${chosen.id}` : `session not found: ${chosen.id}`);
             io.write(storeListText());
           } catch (error) {
-            io.write(`erro: ${messageOf(error)}`);
+            io.write(`error: ${messageOf(error)}`);
           }
           continue;
         }
@@ -467,17 +467,17 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
           storeList = opts.sessionApi.list();
           io.write(storeListText());
         } catch (error) {
-          io.write(`erro: ${messageOf(error)}`);
+          io.write(`error: ${messageOf(error)}`);
         }
         continue;
       }
       if (command.kind === "resume") {
         if (opts.sessionApi === undefined) {
-          io.write("sem persistência configurada");
+          io.write("no persistence configured");
           continue;
         }
         if (command.ref === undefined) {
-          io.write("uso: /resume <número|id> (veja /sessions)");
+          io.write("usage: /resume <number|id> (see /sessions)");
           continue;
         }
         try {
@@ -486,7 +486,7 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
             if (storeList.length === 0) storeList = opts.sessionApi.list();
             chosen = storeList[Number(command.ref) - 1];
             if (chosen === undefined) {
-              io.write("índice fora da lista; use /sessions");
+              io.write("index out of range; use /sessions");
               continue;
             }
           } else {
@@ -495,32 +495,32 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
           const loaded = opts.sessionApi.load(chosen?.id ?? command.ref);
           await session.resume(loaded);
           lastFile = undefined;
-          io.write(`sessão retomada: ${loaded.id} (${loaded.turns} turnos)`);
+          io.write(`session resumed: ${loaded.id} (${loaded.turns} turns)`);
         } catch (error) {
-          io.write(`erro: ${messageOf(error)}`);
+          io.write(`error: ${messageOf(error)}`);
         }
         continue;
       }
       if (command.kind === "export") {
         try {
           const path = exportSession(session.snapshot(), cwd, command.path);
-          io.write(`sessão exportada em ${path}`);
+          io.write(`session exported to ${path}`);
         } catch (error) {
-          io.write(`erro: ${messageOf(error)}`);
+          io.write(`error: ${messageOf(error)}`);
         }
         continue;
       }
       if (command.kind === "init") {
         try {
-          io.write(`AGENTS.md criado em ${initAgents(cwd)}`);
+          io.write(`AGENTS.md created at ${initAgents(cwd)}`);
         } catch (error) {
-          io.write(`erro: ${messageOf(error)}`);
+          io.write(`error: ${messageOf(error)}`);
         }
         continue;
       }
       if (command.kind === "clear") {
         await session.clear();
-        io.write("contexto limpo");
+        io.write("context cleared");
         continue;
       }
       if (command.kind === "compact") {
@@ -528,7 +528,7 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
           const summary = await session.compact(command.force === true);
           io.write(summary);
         } catch (error) {
-          io.write(`erro: ${messageOf(error)}`);
+          io.write(`error: ${messageOf(error)}`);
         }
         continue;
       }
@@ -538,9 +538,9 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
           continue;
         }
         try {
-          io.write(`modelo: ${session.setModel(command.model)}`);
+          io.write(`model: ${session.setModel(command.model)}`);
         } catch (error) {
-          io.write(`erro: ${messageOf(error)}`);
+          io.write(`error: ${messageOf(error)}`);
         }
         continue;
       }
@@ -550,16 +550,16 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
         if (action.kind === "list") {
           io.write(modeListText(action.current));
         } else if (action.kind === "invalid") {
-          io.write(`modo inválido: ${action.mode} (use ${PERMISSION_MODES.join(", ")})`);
+          io.write(`invalid mode: ${action.mode} (use ${PERMISSION_MODES.join(", ")})`);
         } else if (action.kind === "needs-confirm") {
           io.write("bypass not enabled: every command would run on the host with your authority and no per-command review — confirm with /mode bypass confirm");
         } else if (action.kind === "unsupported") {
-          io.write("esta sessão não aceita trocar o modo de permissão");
+          io.write("this session does not accept changing the permission mode");
         } else {
           try {
-            io.write(`modo: ${session.setPermissionMode!(action.mode)}`);
+            io.write(`mode: ${session.setPermissionMode!(action.mode)}`);
           } catch (error) {
-            io.write(`erro: ${messageOf(error)}`);
+            io.write(`error: ${messageOf(error)}`);
           }
         }
         continue;
@@ -569,59 +569,59 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
         const action = resolveShellCommand(command, available, session.applyConfigEdits !== undefined);
         if (action.kind === "list") {
           io.write(available.length === 0
-            ? "nenhum shell suportado encontrado no PATH (pwsh, powershell, cmd, bash, zsh, sh)"
-            : `shells do host: ${available.join(", ")}\nuso: /shell <shell> confirm (grava shell.default)`);
+            ? "no supported shell found in PATH (pwsh, powershell, cmd, bash, zsh, sh)"
+            : `host shells: ${available.join(", ")}\nusage: /shell <shell> confirm (writes shell.default)`);
         } else if (action.kind === "invalid") {
-          io.write(`shell indisponível: ${action.shell} (presentes: ${action.shells.join(", ") || "nenhum"})`);
+          io.write(`shell unavailable: ${action.shell} (present: ${action.shells.join(", ") || "none"})`);
         } else if (action.kind === "needs-confirm") {
-          io.write(`shell.default não alterado: confirme com /shell ${action.shell} confirm`);
+          io.write(`shell.default unchanged: confirm with /shell ${action.shell} confirm`);
         } else if (action.kind === "unsupported") {
-          io.write("esta sessão não aceita editar a config");
+          io.write("this session does not accept editing the config");
         } else {
           try {
             session.applyConfigEdits!({ "shell.default": action.shell });
-            io.write(`shell.default: ${action.shell} (gravado na config)`);
+            io.write(`shell.default: ${action.shell} (written to config)`);
           } catch (error) {
-            io.write(`erro: ${messageOf(error)}`);
+            io.write(`error: ${messageOf(error)}`);
           }
         }
         continue;
       }
       if (command.kind === "config") {
         if (command.key !== undefined) {
-          // /config <chave> <valor>: edita e persiste no arquivo (#558)
+          // /config <key> <value>: edits and persists to the file (#558)
           if (session.applyConfigEdits === undefined) {
-            io.write("esta sessão não aceita editar a config");
+            io.write("this session does not accept editing the config");
             continue;
           }
           if (!isEditableConfigKey(command.key)) {
-            io.write(`chave não editável via /config — editáveis: ${EDITABLE_CONFIG_KEYS.join(", ")}`);
+            io.write(`key not editable via /config — editable: ${EDITABLE_CONFIG_KEYS.join(", ")}`);
             continue;
           }
           if ((command.rawValue ?? "").trim() === "") {
-            io.write(`uso: /config ${command.key} <valor> — editáveis: ${EDITABLE_CONFIG_KEYS.join(", ")}`);
+            io.write(`usage: /config ${command.key} <value> — editable: ${EDITABLE_CONFIG_KEYS.join(", ")}`);
             continue;
           }
           try {
             const key = command.key;
             const value = parseConfigEditValue(key, command.rawValue ?? "");
             session.applyConfigEdits({ [key]: command.rawValue ?? "" });
-            io.write(`salvo: ${key} = ${value === null ? "null" : String(value)} (gravado na config)`);
+            io.write(`saved: ${key} = ${value === null ? "null" : String(value)} (written to config)`);
             if (key === "preset" && value === "control") io.write(CONTROL_ENTRY_WARNING);
           } catch (error) {
-            io.write(`erro: ${messageOf(error)}`); // valor inválido não altera o arquivo
+            io.write(`error: ${messageOf(error)}`); // invalid value does not change the file
           }
           continue;
         }
         const summary = session.configSummary?.();
         if (summary === undefined) {
-          io.write("config indisponível nesta sessão");
+          io.write("config unavailable in this session");
         } else {
           let trusted: readonly string[] = [];
           try {
             trusted = session.trustedFolders?.() ?? loadTrustedStore(trustStatePath()).folders;
           } catch (error) {
-            io.write(`erro: ${messageOf(error)}`); // store de trust inválido não derruba o /config
+            io.write(`error: ${messageOf(error)}`); // invalid trust store does not take down /config
           }
           io.write(configLines(summary, trusted).join("\n"));
         }
@@ -631,8 +631,8 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
         try {
           io.write(usageLines(session.snapshot(), session.budgetStatus?.()).join("\n"));
         } catch (error) {
-          // ledger corrompido não derruba o REPL: imprime erro redacted e segue
-          io.write(paint(`erro: ${messageOf(error)}`, RED, style));
+          // corrupted ledger does not take down the REPL: prints the redacted error and continues
+          io.write(paint(`error: ${messageOf(error)}`, RED, style));
         }
         continue;
       }
@@ -644,22 +644,22 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
           });
           io.write(memoryReport(snapshot, command.pathsOnly === true ? { pathsOnly: true } : {}));
         } catch (error) {
-          io.write(paint(`erro: ${messageOf(error)}`, RED, style));
+          io.write(paint(`error: ${messageOf(error)}`, RED, style));
         }
         continue;
       }
       if (command.kind === "terms") {
-        // estado ilegível do state.json vira aviso; nunca derruba o REPL (#591)
+        // unreadable state.json state becomes a warning; never takes down the REPL (#591)
         io.write(termsReport());
         continue;
       }
       if (command.kind === "log") {
-        // buffer de log é só da TUI (#514); no REPL não há tela para abrir
-        io.write("log da sessão: disponível só na TUI (astro · /log)");
+        // the log buffer is TUI-only (#514); the REPL has no screen to open
+        io.write("session log: TUI only (astro · /log)");
         continue;
       }
       if (command.kind === "theme") {
-        io.write("tema: disponível só na TUI (astro · /theme)");
+        io.write("theme: TUI only (astro · /theme)");
         continue;
       }
       if (command.kind === "timeline") {
@@ -683,11 +683,11 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
             confirmOutsideCwd: confirmOutside,
           });
           const existing = pending.find((item) => dedupeKey(item) === dedupeKey(attachment));
-          if (existing !== undefined) { io.write(paint(`erro: anexo já adicionado: ${existing.name} (o mesmo anexo já está pendente)`, RED, style)); continue; }
+          if (existing !== undefined) { io.write(paint(`error: attachment already added: ${existing.name} (the same attachment is already pending)`, RED, style)); continue; }
           pending.push(attachment);
-          io.write(`anexo adicionado: ${command.path}\n${listPending()}`);
+          io.write(`attachment added: ${command.path}\n${listPending()}`);
         } catch (error) {
-          io.write(paint(`erro: ${messageOf(error)}`, RED, style));
+          io.write(paint(`error: ${messageOf(error)}`, RED, style));
         }
         continue;
       }
@@ -696,11 +696,11 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
           const text = opts.clipboard === undefined ? readClipboardText() : opts.clipboard();
           const pasted = loadPastedText(text);
           const existing = pending.find((item) => dedupeKey(item) === dedupeKey(pasted));
-          if (existing !== undefined) { io.write(paint(`erro: anexo já adicionado: ${existing.name} (o mesmo anexo já está pendente)`, RED, style)); continue; }
+          if (existing !== undefined) { io.write(paint(`error: attachment already added: ${existing.name} (the same attachment is already pending)`, RED, style)); continue; }
           pending.push(pasted);
-          io.write(`anexo adicionado: clipboard\n${listPending()}`);
+          io.write(`attachment added: clipboard\n${listPending()}`);
         } catch (error) {
-          io.write(paint(`erro: ${messageOf(error)}`, RED, style));
+          io.write(paint(`error: ${messageOf(error)}`, RED, style));
         }
         continue;
       }
@@ -711,12 +711,12 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
         }
         if (command.target === "all") {
           pending.length = 0;
-          io.write("anexos removidos");
+          io.write("attachments removed");
           continue;
         }
         const index = Number(command.target);
         if (!Number.isInteger(index) || index < 1 || index > pending.length) {
-          io.write(`anexo inválido: ${command.target}`);
+          io.write(`invalid attachment: ${command.target}`);
           continue;
         }
         pending.splice(index - 1, 1);
@@ -734,7 +734,7 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
         io.write(result.final);
         io.write(paint(statusLine(result), DIM, style));
       } catch (error) {
-        io.write(paint(`erro: ${messageOf(error)}`, RED, style));
+        io.write(paint(`error: ${messageOf(error)}`, RED, style));
         if (isFatalSessionError(error)) break;
       } finally {
         persist();
