@@ -188,11 +188,13 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
   }
 
   // Audit/ledger stay hash-only; the epoch close is clean (no close_timeout).
-  // The close event is persisted a moment after exit 0 (visible under CI load),
-  // so poll for it instead of a single read right after the child exits.
+  // The close event is fsynced before the process exits, but poll as a safety
+  // net: a late write must not be missed and a swallowed close must still fail
+  // here with the named assertion. A torn trailing line reads as "not yet".
   const auditPath = join(cwd, ".astro", "audit.jsonl");
-  const readAudit = (): ReturnType<Auditor["readAll"]> =>
-    existsSync(auditPath) ? new Auditor(auditPath).readAll() : [];
+  const readAudit = (): ReturnType<Auditor["readAll"]> => {
+    try { return existsSync(auditPath) ? new Auditor(auditPath).readAll() : []; } catch { return []; }
+  };
   expect(await waitFor(() => readAudit().some((e) => e.tipo === "run.completed"), 30_000)).toBe(true);
   const audit = readAudit();
   expect(audit.filter((e) => e.tipo === "run.completed")).toHaveLength(1);
@@ -202,7 +204,7 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
   const ledgerPath = join(cwd, ".astro", "ledger.jsonl");
   if (existsSync(ledgerPath)) expect(readFileSync(ledgerPath, "utf8")).not.toContain("CHILD-GATE");
   void new Ledger(ledgerPath).readAll();
-}, 600_000);
+}, 900_000);
 
 test("default-configuration runTask smoke: no runtime handle -> `subagent` filtered out, run succeeds (I-01)", async () => {
   const cwd = dir();

@@ -205,11 +205,13 @@ async function main(): Promise<void> {
     check("clean-shutdown", exit === 0, `exit=${exit ?? "timeout"}`);
 
     // Audit/ledger stay hash-only; the epoch close is clean (no close_timeout).
-    // The close event is persisted a moment after exit 0 (visible under CI load),
-    // so poll for it instead of a single read right after the child exits.
+    // The close event is fsynced before the process exits, but poll as a safety
+    // net: a late write must not be missed and a swallowed close must still fail
+    // here with the named check. A torn trailing line reads as "not yet".
     const auditPath = join(cwd, ".astro", "audit.jsonl");
-    const readAudit = (): ReturnType<Auditor["readAll"]> =>
-      existsSync(auditPath) ? new Auditor(auditPath).readAll() : [];
+    const readAudit = (): ReturnType<Auditor["readAll"]> => {
+      try { return existsSync(auditPath) ? new Auditor(auditPath).readAll() : []; } catch { return []; }
+    };
     const closed = await waitFor(() => readAudit().some((e) => e.tipo === "run.completed"), waitMs);
     const audit = readAudit();
     check("audit-single-run", closed && audit.filter((e) => e.tipo === "run.completed").length === 1);
