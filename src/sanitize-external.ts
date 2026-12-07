@@ -75,7 +75,7 @@ const BEARER_RUN = new RegExp(
  *  rest of that line (a container suffix, a word after a space) survives. Over-redacts a
  *  one-word line after a wrapped value, which is the safe direction (ADR-0035). */
 const BEARER_LINE_SPLIT = new RegExp(
-  `(${BEARER_WORD})([ \\t]+)([^ \\r\\n]*)((?:\\r?\\n[^ \\r\\n]+)+)`,
+  `(${BEARER_WORD})([ \\t]+)([^ \\r\\n]*)((?:[ \\t]*\\r?\\n[^ \\r\\n]+)+)`,
   "giu",
 );
 /** Trailing punctuation belongs to the surrounding line, not to the Bearer token. */
