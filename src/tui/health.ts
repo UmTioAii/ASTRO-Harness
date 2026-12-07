@@ -11,7 +11,7 @@ export function classifyProviderCheck(check: HealthCheck): HealthErrorClass | un
   if (check.status === "ok") return undefined;
   const detail = check.detail ?? "";
   // `credencial "vault:…"`/`credencial de vault "vault:…"`: ref do cofre é auth (ADR-0019).
-  if (detail.startsWith("defina ") || /^credencial (de vault )?"vault:/.test(detail) || /ENOENT|EACCES|EPERM/.test(detail)) return "auth";
+  if (detail.startsWith("defina ") || detail.startsWith("set ") || /^(credencial (de vault )?"vault:|vault credential ")/.test(detail) || /ENOENT|EACCES|EPERM/.test(detail)) return "auth";
   if (/^authorization:|bearer\s+\S/i.test(detail)) return "auth";
   const status = /HTTP (\d{3})/.exec(detail)?.[1];
   if (status !== undefined) {
