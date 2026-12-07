@@ -73,10 +73,10 @@ Divergence found: `docs/alpha.5-roadmap.md` §6 lists #611, #629, #635, #650 and
 | D2 | rename the alpha.5 milestone to "alpha.5 — realignment (governance + TUIX)" | **pending maintainer**, not applied |
 | D3 | do not reopen or close #595, #635, #512, #611, #650, #661; new issues link the originals | accepted |
 | D4 | 5-row lockup for logo and wordmark | accepted |
-| D5 | provider colors derived from the provider id, overridable in `tui.json` | default, **palette pending maintainer** |
+| D5 | hybrid provider palette: the vendor prefix in the picker/footer, the provider id in the provider screen, `tui.json` override and a hash fallback | accepted; palette in `docs/tui-identity.md` |
 | D6 | `docs/alpha.5-roadmap.md` stays untouched; corrected states live here | accepted |
 
-D1 and D4 change `docs/superpowers/specs/2026-11-21-tuix-design.md`; the amendment ships with F0 (#719). D5 (provider palette) amends the same spec and `docs/tui-identity.md` in F11, with the palette.
+D1 and D4 change `docs/superpowers/specs/2026-11-21-tuix-design.md`; the amendment ships with F0 (#719). D5 links the spec to the palette and records the table in `docs/tui-identity.md` (#866); F11 implements it.
 
 ## 6. Cross-cutting risks
 

@@ -143,7 +143,11 @@ exit · `!cmd` shell · `/` commands. No new binding outside this list; all of t
 - [ ] A 60-column terminal never wraps a rendered line at any state.
 - [ ] `banner.tsx` is gone and `app.tsx` is under 400 lines.
 
-## 11. Out of scope
+## 11. Provider palette (D5)
+
+The provider palette (vendor/provider keys, the `providerTint` override, the hash fallback and the reserved semantic colors) is owned by `docs/tui-identity.md`; this specification links to it and does not duplicate the table.
+
+## 12. Out of scope
 
 Subagent tree in the timeline (P4 adds a single `⤷ 2 subagents` line with `ctrl+o`), themes
 beyond the existing tokens, mouse support, image rendering, i18n of the UI (it is written in

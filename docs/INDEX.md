@@ -60,7 +60,7 @@ Purpose: point to the right document for each task.
 | `docs/provider-cards.md` | When moving/editing model cards, adding a provider or reading the card contract (#553) | ~45 |
 | `docs/doctor.md` | When using or changing `astro doctor`: checks, `--online` and the `doctor/v1` format (#61) | ~90 |
 | `docs/tui-layout.md` | When changing the TUI header, footer, error, warning or progress (#480) | ~116 |
-| `docs/tui-identity.md` | Theme tokens, per-theme values, the contrast contract (F5, #808) and the 5-row lockup grid (F6, #846) | ~40 |
+| `docs/tui-identity.md` | Theme tokens, per-theme values, the contrast contract (F5, #808), the 5-row lockup grid (F6, #846) and the provider palette (D5, #866) | ~55 |
 | `docs/tuix-rescue-roadmap.md` | Rescue phases F0-F13 for the TUIX visual layer: decisions D1-D6 and the corrected issue map (#719) | 95 |
 | `docs/tuix-rescue-foundation.md` | F0 decisions/contract and F1 TUI test network of the rescue roadmap (#719) | 39 |
 | `docs/tuix-rescue-timeline.md` | F2 live area cap, F3 single source, F4 stream/commit rendering (#719) | 67 |
