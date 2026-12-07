@@ -43,7 +43,7 @@ The model picker and the footer tint a model by its vendor prefix (`anthropic/..
 | `minimax` | `#D946EF` | `minimax/` models and a custom provider id |
 | `opencode` | `#94A3B8` | a custom provider id |
 
-`google`, `mistral` and `xai` use the fallback until a later palette change. No provider color may equal `error`, `warning` or `bypass`; F11 asserts the collisions and the contrast on dark, light and contrast. Override values are `#RRGGBB` or an ANSI color name; hex is the truecolor path, ANSI the old-conhost fallback.
+`google`, `mistral` and `xai` use the fallback until a later palette change. No provider color may equal `error`, `warning` or `bypass`; F11 asserts the collisions and the contrast on dark, light and contrast. Override values are `#RRGGBB` or an ANSI color name; hex is the truecolor path, ANSI the old-conhost fallback. `providerTint` values are validated against both formats and the reserved tokens; a rejected value falls back to the curated color.
 
 ## Logo lockup
 
