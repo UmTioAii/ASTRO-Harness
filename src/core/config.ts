@@ -1084,7 +1084,7 @@ function expectCheckpointName(name: string, field: string): string {
 }
 
 function validateStepsCeiling(value: number, field: string): number {
-  if (value > MAX_RUN_LIMIT) fail(`config invalid: "${field}" must be <= ${MAX_RUN_LIMIT} (physical round cap)`);
+  if (value > MAX_RUN_LIMIT) fail(`invalid config: "${field}" must be <= ${MAX_RUN_LIMIT} (physical round cap)`);
   return value;
 }
 
@@ -1536,7 +1536,7 @@ export function canonicalizeConfigAliases(document: Record<string, unknown>): Re
   const mode = nestedSection(document, "shell")?.mode, sandbox = nestedSection(nestedSection(document, "tools"), "run_command")?.sandbox;
   const conflict = mode === "off" ? sandbox === true || sandbox === "auto" || sandbox === "docker"
     : mode === "host" && (sandbox === false || sandbox === true || sandbox === "docker" || sandbox === "auto");
-  if (conflict) fail('config invalid: "shell.mode" conflicts with "tools.run_command.sandbox"; remove one alias — nothing was changed');
+  if (conflict) fail('invalid config: "shell.mode" conflicts with "tools.run_command.sandbox"; remove one alias — nothing was changed');
   const agent = nestedSection(document, "agent"), run = nestedSection(document, "run"), rounds = agent?.maxSteps;
   if (typeof rounds !== "number" || (document.run !== undefined && run === undefined) || hasDerivedAgentMaxSteps(document)
     || (run?.maxRoundsPerTurn === rounds && derivedRunLimits(run)?.roundAlias === true) || (run?.maxRoundsPerTurn !== undefined && !isDerivedRunLimit(run, "maxRoundsPerTurn"))) return document;
@@ -1550,11 +1550,11 @@ function validateRun(value: unknown, legacyRounds: number): RunConfig {
   const previous = derivedRunLimits(raw), roundAlias = roundsDerived && previous?.roundAlias === true, maxTurns = raw.maxTurns === undefined ? 500 : turnsDerived ? raw.maxTurns as RunLimit : validateRunLimit(raw.maxTurns, "run.maxTurns", [250, 500, 1000]);
   const maxRoundsPerTurn = raw.maxRoundsPerTurn === undefined
     ? (legacyRounds > MAX_RUN_LIMIT
-      ? fail(`config invalid: "agent.maxSteps" must be <= ${MAX_RUN_LIMIT} (physical round cap)`) as never
+      ? fail(`invalid config: "agent.maxSteps" must be <= ${MAX_RUN_LIMIT} (physical round cap)`) as never
       : legacyRounds)
     : roundsDerived
       ? (typeof raw.maxRoundsPerTurn === "number" && raw.maxRoundsPerTurn > MAX_RUN_LIMIT
-        ? fail(`config invalid: "agent.maxSteps" must be <= ${MAX_RUN_LIMIT} (physical round cap)`) as never
+        ? fail(`invalid config: "agent.maxSteps" must be <= ${MAX_RUN_LIMIT} (physical round cap)`) as never
         : raw.maxRoundsPerTurn as RunLimit)
       : validateRunLimit(raw.maxRoundsPerTurn, "run.maxRoundsPerTurn", [100, 200, 500]);
   const declaresGuard = ["checkpointAt", "noProgressSegments", "judge", "tests"].some((key) => Object.hasOwn(raw, key)), legacyGuards = omitted ? false : previous === undefined || previous.legacyGuards || declaresGuard;
