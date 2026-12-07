@@ -26,23 +26,23 @@ export function validateManifest(value: unknown): ToolManifest {
   const m = value as Record<string, unknown>;
 
   if (typeof m.name !== "string" || m.name.trim().length === 0) {
-    throw new ToolError("manifesto.name must be a non-empty string");
+    throw new ToolError("manifest.name must be a non-empty string");
   }
   if (typeof m.description !== "string" || m.description.length === 0) {
-    throw new ToolError("manifesto.description must be a non-empty string");
+    throw new ToolError("manifest.description must be a non-empty string");
   }
   if (typeof m.parameters !== "object" || m.parameters === null || Array.isArray(m.parameters)) {
-    throw new ToolError("manifesto.parameters must be an object (JSON Schema)");
+    throw new ToolError("manifest.parameters must be an object (JSON Schema)");
   }
   if (typeof m.risk !== "string" || !RISKS.has(m.risk)) {
-    throw new ToolError(`manifesto.risk must be "low", "medium" or "high"`);
+    throw new ToolError(`manifest.risk must be "low", "medium" or "high"`);
   }
   if (typeof m.permission !== "string" || m.permission.trim().length === 0) {
-    throw new ToolError("manifesto.permission must be a non-empty string");
+    throw new ToolError("manifest.permission must be a non-empty string");
   }
   if (typeof m.class !== "string" || !isToolClass(m.class)) {
     throw new ToolError(
-      'manifesto.class must be "read_common", "read_critical", "edit", "delete", "shell" or "identity_swap"',
+      'manifest.class must be "read_common", "read_critical", "edit", "delete", "shell" or "identity_swap"',
     );
   }
   if (
@@ -51,16 +51,16 @@ export function validateManifest(value: unknown): ToolManifest {
     m.timeoutMs < 0
   ) {
     // `0` disables the bound for an interactive tool waiting on a human; the abort signal stays.
-    throw new ToolError("manifesto.timeoutMs must be an integer >= 0 in ms (0 disables)");
+    throw new ToolError("manifest.timeoutMs must be an integer >= 0 in ms (0 disables)");
   }
   if (typeof m.retryable !== "boolean") {
-    throw new ToolError("manifesto.retryable must be a boolean");
+    throw new ToolError("manifest.retryable must be a boolean");
   }
   if (typeof m.idempotent !== "boolean") {
-    throw new ToolError("manifesto.idempotent must be a boolean");
+    throw new ToolError("manifest.idempotent must be a boolean");
   }
   if (typeof m.sideEffects !== "string" || !SIDE_EFFECTS.has(m.sideEffects)) {
-    throw new ToolError('manifesto.sideEffects must be "none", "filesystem", "network" or "process"');
+    throw new ToolError('manifest.sideEffects must be "none", "filesystem", "network" or "process"');
   }
   if (m.output !== undefined) {
     const output = m.output as { maxTokens?: unknown; hint?: unknown };
