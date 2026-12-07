@@ -192,6 +192,19 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
     });
   }, [approvals]);
 
+  // Task 10 (#805, spec §7): automatic subagent wakes run outside a dispatched
+  // turn, so they render through the session's wake subscription.
+  useEffect(() => {
+    if (session.onWake === undefined) return;
+    return session.onWake((result) => {
+      appendEntries([
+        { kind: "info", text: "automatic subagent wake" },
+        { kind: "assistant", text: sanitizeBlockText(result.final) },
+      ]);
+      syncStatus();
+    });
+  }, [session]);
+
   useEffect(() => {
     const unsubscribe = questionBridge?.subscribe((pending) => setPendingQuestion(pending));
     return () => unsubscribe?.();

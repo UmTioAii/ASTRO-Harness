@@ -41,6 +41,8 @@ export type ChildResumeState = Readonly<{ messages: ChildTurn["messages"]; check
 /** Admission request handed to the generation factory (spec §4). */
 export interface OpenGenerationRequest {
   snapshot: ParentExecutionSnapshot;
+  /** Owning parent epoch; child approvals key under it (#770/#805, spec §5). */
+  parentSessionID: string;
   childSessionID: string;
   generation: number;
   executionRunID: string;
@@ -291,6 +293,7 @@ class Runtime implements SubagentRuntime {
     };
     const request: OpenGenerationRequest = {
       snapshot: start.context.snapshot ?? { run: start.context.run, agent: start.context.agent, cwd: start.context.cwd },
+      parentSessionID: parent.parentSessionID,
       childSessionID: start.childSessionID,
       generation: start.generation,
       executionRunID: `run-${randomUUID()}`,

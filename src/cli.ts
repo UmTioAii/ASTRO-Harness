@@ -27,6 +27,8 @@ import { formatBudgetEstimate } from "./budget";
 import { replayRun } from "./replay";
 import { AgentSession } from "./chat/agent-session";
 import { runRepl } from "./chat/repl";
+import { createSubagentProcessRuntime } from "./subagents/execution";
+import type { SubagentRuntime } from "./subagents/runtime";
 import { chatApprovers } from "./chat/approvers";
 import type { NodeReplIO } from "./chat/node-io";
 import { runHealthCheck, runPoolHealthCheck, formatProvidersList, testProvider } from "./health";
@@ -1467,6 +1469,7 @@ async function main(argv: string[]): Promise<number> {
     const interactive = process.stdin.isTTY === true && process.stdout.isTTY === true;
     let io: NodeReplIO | undefined;
     let sessionApi: import("./chat/session-api").SessionApi | undefined;
+    let subagentRuntime: SubagentRuntime | undefined;
     try {
       // #479: o portão dos termos roda antes do readline do REPL — dois readlines
       // de terminal no mesmo stdin disputam o mesmo chunk. Recusa sai sem gravar
@@ -1484,6 +1487,14 @@ async function main(argv: string[]): Promise<number> {
         project, projectRefs: projectLayerRefs(configPath), env: process.env,
         ...(o.provider === undefined ? {} : { provider: o.provider }),
       });
+      // Task 10 (#805, spec §7): one subagent runtime per chat process, no
+      // globals; the session opens its parent epoch on it and the finally below
+      // closes the runtime after the session (ordered epoch -> runtime).
+      subagentRuntime = createSubagentProcessRuntime({
+        configPath, cwd: base, env: process.env,
+        ...(o.provider === undefined ? {} : { provider: o.provider }),
+        allowMissingConfig: !o.configExplicit,
+      });
       const session = new AgentSession({
         configPath, cwd: base, env: process.env,
         ...(o.provider === undefined ? {} : { provider: o.provider }),
@@ -1493,6 +1504,7 @@ async function main(argv: string[]): Promise<number> {
         ...chatApprovers(io, interactive),
         // Sem TTY não há como perguntar: `ask` gera permission.pending e para o turno (I-08/I-19, #262).
         ...(interactive ? {} : { approveTool: nonInteractiveApprover() }),
+        subagents: subagentRuntime,
       });
       for (const warning of session.warnings) console.error(`aviso: ${warning}`);
       const { openSessionApi } = await import("./chat/session-api");
@@ -1508,6 +1520,9 @@ async function main(argv: string[]): Promise<number> {
     } finally {
       sessionApi?.close();
       io?.close();
+      // Task 10 (#805): the REPL already closed the session (epoch) inside
+      // `runRepl`; the process runtime closes after it.
+      if (subagentRuntime !== undefined) await subagentRuntime.close();
     }
   }
 

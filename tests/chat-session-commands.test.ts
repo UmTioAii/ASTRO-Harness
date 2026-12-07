@@ -65,7 +65,7 @@ class FakeSession implements ChatSession {
       ...(this.resumedFrom === undefined ? {} : { resumedFrom: this.resumedFrom }),
     };
   }
-  close(): void {}
+  close(): Promise<void> { return Promise.resolve(); }
 }
 
 class CountingApi extends SessionApi {

@@ -55,7 +55,7 @@ function snapshot(cwd: string, over: Partial<CompleteParentExecutionSnapshot> = 
 
 function request(cwd: string, over: Partial<OpenGenerationRequest> = {}): OpenGenerationRequest {
   return {
-    snapshot: snapshot(cwd), childSessionID: "sub-test", generation: 1,
+    snapshot: snapshot(cwd), parentSessionID: "parent-1", childSessionID: "sub-test", generation: 1,
     executionRunID: "execution-1", agentExecutionID: "agent-execution-1",
     agent: "general", description: "inspect", promptHash: "prompt-hash",
     signal: new AbortController().signal,
@@ -253,6 +253,26 @@ describe("generation resource ownership (#733)", () => {
     const entries = h.ledger.readAllEntries().filter((entry) => (entry as unknown as { executionRunID?: string }).executionRunID === "execution-1");
     expect(entries).toHaveLength(1);
     expect(generation.usage?.costUsd).toBeCloseTo(0.000002, 10);
+    await generation.close();
+  });
+
+  test("child generation SessionOptions carry the approvalScope keyed by parent, child and generation (#770/#805)", async () => {
+    const h = setup();
+    const running: SessionOptions[] = [];
+    const factory = await factoryFor(h, {
+      sessionRunner: (opts: SessionOptions, task: string) => {
+        running.push(opts);
+        return final([{ role: "user", content: task }]);
+      },
+    });
+    const req = request(h.cwd);
+    (req as unknown as Record<string, unknown>).parentSessionID = "parent-1";
+    const generation = await factory(req);
+    await generation.run("probe", new AbortController().signal);
+    expect(running).toHaveLength(1);
+    expect((running[0] as unknown as Record<string, unknown>).approvalScope).toEqual({
+      parentSessionID: "parent-1", childSessionID: "sub-test", generation: 1,
+    });
     await generation.close();
   });
 

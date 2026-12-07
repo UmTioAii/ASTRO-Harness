@@ -15,7 +15,7 @@ import type { ChatMessage, CompletionResponse, ImagePart, Provider } from "../pr
 import { VisionUnsupportedError } from "../providers/types";
 import type { ModelEntry } from "./registry";
 import { ToolExecutor } from "../tools/executor";
-import type { ToolContext } from "../tools/types";
+import type { ApprovalScope, ToolContext } from "../tools/types";
 import type { AgentEntry } from "./registry";
 import { redactSecrets } from "../sanitize-external";
 import type { SpanHandle, TracerLike } from "../tracing";
@@ -250,6 +250,12 @@ export interface SessionOptions {
   inheritAgentLock?: boolean;
   /** Execuções simultâneas por conta (ADR-0037); default 2. */
   maxConcurrent?: number;
+  /**
+   * Routing scope of this run's approvals (#770/#805, spec §5): a subagent
+   * generation sets parent/child/generation; absent = the parent's own
+   * foreground run. Forwarded into every tool `ToolContext`.
+   */
+  approvalScope?: ApprovalScope;
 }
 
 export const DEFAULT_SYSTEM_PROMPT =
@@ -828,6 +834,7 @@ export async function runSession(
             ...(opts.protectedPaths === undefined ? {} : { protectedPaths: opts.protectedPaths }),
             ...(opts.secretEnvNames === undefined ? {} : { secretEnvNames: opts.secretEnvNames }),
             ...(opts.allowCritical === undefined && opts.allowSensitive === undefined ? {} : { allowCritical: opts.allowCritical, allowSensitive: opts.allowSensitive }),
+            ...(opts.approvalScope === undefined ? {} : { approvalScope: opts.approvalScope }),
           },
           call,
         );
@@ -1069,6 +1076,12 @@ export interface MultiAgentSessionOptions {
   baseMaxSteps: number;
   /** Execuções simultâneas por conta (ADR-0037); default 2. */
   maxConcurrent?: number;
+  /**
+   * Routing scope of this run's approvals (#770/#805, spec §5): a subagent
+   * generation sets parent/child/generation; absent = the parent's own
+   * foreground run. Forwarded into every tool `ToolContext`.
+   */
+  approvalScope?: ApprovalScope;
   baseSystemPrompt?: string;
   /** Seção `## Memory` já montada; acompanha o override de cada agent (review #579). */
   memorySection?: string;
@@ -1209,6 +1222,8 @@ export async function runMultiAgentSession(
   /** Teto de escopo do agent atual (I-02): máximo de tools disponíveis no baseExecutor. */
   let currentCeiling: Set<string> = new Set(opts.baseExecutor.allow);
   let currentTools: Set<string> = currentAgent.tools ? new Set(currentAgent.tools) : new Set();
+  // #805: a named agent is child-derived — `subagent` never reaches its model-facing allowlist (ADR-0008 amendment, I-01).
+  currentTools.delete("subagent");
   /** Handoff ack nesta sessão; falha pós-ack grava handoff.failed (F-24). */
   let activeHandoff: { handoff_id: string; artifact: HandoffArtifactV1 } | undefined;
   const ackTimeoutMs = opts.ackTimeoutMs ?? DEFAULT_ACK_TIMEOUT_MS;
@@ -1429,6 +1444,8 @@ export async function runMultiAgentSession(
       currentSystemPrompt = agentPromptOf(currentAgent.systemPrompt) ?? opts.baseSystemPrompt;
       currentTools = currentAgent.tools ? new Set(currentAgent.tools) : new Set();
       if (opts.spawns?.get(currentAgentName) !== undefined) currentTools.delete("spawn_agent");
+      // #805: no grandchild — `subagent` is stripped on resume too (ADR-0008 amendment, I-01).
+      currentTools.delete("subagent");
       // Teto de escopo na retomada = máximo do baseExecutor (I-02)
       // currentCeiling não muda — já é o máximo do baseExecutor
       // #551 (A9): só o escopo declarado cruza a fronteira — na 1ª visita de
@@ -1678,6 +1695,7 @@ export async function runMultiAgentSession(
             ...(opts.protectedPaths === undefined ? {} : { protectedPaths: opts.protectedPaths }),
             ...(opts.secretEnvNames === undefined ? {} : { secretEnvNames: opts.secretEnvNames }),
             ...(opts.allowCritical === undefined && opts.allowSensitive === undefined ? {} : { allowCritical: opts.allowCritical, allowSensitive: opts.allowSensitive }),
+            ...(opts.approvalScope === undefined ? {} : { approvalScope: opts.approvalScope }),
           },
           call,
         );
@@ -1753,6 +1771,8 @@ export async function runMultiAgentSession(
           currentSystemPrompt = agentPromptOf(currentAgent.systemPrompt) ?? opts.baseSystemPrompt;
           currentTools = currentAgent.tools ? new Set(currentAgent.tools) : new Set();
           if (opts.spawns?.get(currentAgentName) !== undefined) currentTools.delete("spawn_agent");
+          // #805: no grandchild — the handoff target never advertises `subagent` (ADR-0008 amendment, I-01).
+          currentTools.delete("subagent");
           // #551 (A9): só o escopo declarado cruza a fronteira — na 1ª visita
           // de qualquer agent (declarado ou spawned) o histórico do emissor
           // não vai; em visita de volta, o estado salvo do próprio agent volta.

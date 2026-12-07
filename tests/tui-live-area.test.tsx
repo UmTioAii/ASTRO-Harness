@@ -94,7 +94,7 @@ class LiveSession implements ChatSession {
   setProvider(name: string): string {
     return name;
   }
-  close(): void {}
+  close(): Promise<void> { return Promise.resolve(); }
 }
 
 test("the live-area budget subtracts the chrome the app renders around it (#726)", () => {
@@ -417,7 +417,7 @@ class TwoTurnSession implements ChatSession {
     return [{ name: "p", kind: "openai-compat", credentialRef: "KEY", quotaDomain: "p", models: ["m1"] }];
   }
   setProvider(name: string): string { return name; }
-  close(): void {}
+  close(): Promise<void> { return Promise.resolve(); }
 }
 
 function render784(session: TwoTurnSession, columns: number, rows: number) {

@@ -32,8 +32,10 @@ export class SubagentCatalogError extends Error {
 const INTERNAL_ERRORS = new WeakSet<SubagentCatalogError>();
 function catalogError(code: "unknown_agent" | "invalid_request" | "spawn_limit_exceeded", message: string): SubagentCatalogError {
   const error = new SubagentCatalogError(code, message);
+  // Brand first, then freeze: the WeakSet still recognizes frozen instances,
+  // so `guarded` keeps rethrowing this exact object (#805).
   INTERNAL_ERRORS.add(error);
-  return error;
+  return Object.freeze(error);
 }
 
 export interface SubagentCatalogRegistry {

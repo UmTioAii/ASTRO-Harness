@@ -5,6 +5,7 @@
  * generation `close()`. Admission honors the request signal at every suspension
  * point, rolls back on abort/timeout/failure, and audits hash-only metadata (I-03).
  */
+import { resolve } from "node:path";
 import {
   accountHasCapacity,
   AccountLockedError,
@@ -15,7 +16,7 @@ import {
   type AgentLock,
 } from "../agent-lock";
 import { swapDelta, type SwapApprover, type SwapRequest } from "../approval";
-import type { Auditor } from "../audit";
+import { Auditor } from "../audit";
 import { spawnConcurrencyCap } from "../concurrency";
 import {
   providerAccountRefFor,
@@ -24,21 +25,23 @@ import {
   type PriceConfig,
   type ProviderConfig,
 } from "../core/config";
-import { createProvider } from "../core/app";
+import { createProvider, BUILTIN_TOOLS } from "../core/app";
 import { Registry, type AgentEntry, type ModelEntry } from "../core/registry";
 import { runSession, type IdentityResolver, type SessionOptions } from "../core/session";
 import { Ledger, type LedgerEntry } from "../ledger";
 import { NoProgressError } from "../loop-guard";
 import { PermissionPendingError } from "../permissions";
 import { MCPRegistry } from "../mcp/registry";
+import { loadEffectiveConfig } from "../providers/profiles";
 import { DEFAULT_PRIORITY, FallbackProvider, type FallbackChainEntry } from "../providers/fallback-provider";
 import type { ChatMessage, Provider } from "../providers/types";
 import { assertWithinQuota, type QuotaLimit } from "../quota";
 import { redactSecrets } from "../sanitize-external";
+import { spawnLimitFromConfig } from "../spawn";
 import { ToolExecutor } from "../tools/executor";
 import type { Tool } from "../tools/types";
 import { resolveSubagentAgent, SubagentCatalogError, type SubagentResolvedAgent } from "./catalog";
-import type { OpenGenerationRequest, OwnedChildGeneration } from "./runtime";
+import { createSubagentRuntime, type OpenGenerationRequest, type OwnedChildGeneration, type SubagentRuntime } from "./runtime";
 import type { CompleteParentExecutionSnapshot, SubagentErrorCode, SubagentGenerationUsage } from "./types";
 
 /** Typed admission failure; `code` is always a closed `SubagentErrorCode`. */
@@ -367,6 +370,9 @@ export function createSubagentGenerationFactory(
               resolveIdentity,
               resolveModel: (ref: string) => deps.registry.get(ref),
               signal: runSignal,
+              // Child approvals route under the parent epoch plus this
+              // generation (#770/#805, spec §5); the executor keys on it.
+              approvalScope: { parentSessionID: request.parentSessionID, childSessionID: request.childSessionID, generation: request.generation },
               history,
               inheritAgentLock: true,
               maxConcurrent,
@@ -446,4 +452,48 @@ export function createSubagentGenerationFactory(
   }
 
   return (request: OpenGenerationRequest) => openGeneration(request);
+}
+
+export interface SubagentProcessRuntimeOptions {
+  configPath: string;
+  cwd?: string;
+  env: Record<string, string | undefined>;
+  provider?: string;
+  allowMissingConfig?: boolean;
+}
+
+/**
+ * Task 10 of #680 (#805, spec §3/§7): the one subagent runtime of a CLI/TUI
+ * process — no globals. Every chat session opens its own parent epoch on it, and
+ * `agents.maxActive` caps open epochs plus live generations per project. The
+ * caller owns the ordered close: `await session.close()` (epoch), then
+ * `await runtime.close()`.
+ */
+export function createSubagentProcessRuntime(opts: SubagentProcessRuntimeOptions): SubagentRuntime {
+  const cwd = opts.cwd ?? process.cwd();
+  const effective = loadEffectiveConfig(opts.configPath, {
+    env: opts.env,
+    ...(opts.provider === undefined ? {} : { provider: opts.provider }),
+    ...(opts.allowMissingConfig === true ? { allowMissing: true } : {}),
+    // The runtime is process infrastructure: a broken credential reference must
+    // not keep the chat/TUI from booting; generations fail closed at admission.
+    deferReferenceErrors: true,
+  });
+  const config = effective.config;
+  const registry = new Registry(config);
+  const audit = new Auditor(resolve(cwd, config.paths.audit));
+  const ledger = new Ledger(resolve(cwd, config.paths.ledger));
+  return createSubagentRuntime({
+    auditor: audit,
+    maxActive: config.maxActive ?? 2,
+    spawnLimit: spawnLimitFromConfig(config),
+    openGeneration: createSubagentGenerationFactory({
+      config,
+      registry,
+      ledger,
+      audit,
+      env: opts.env,
+      tools: BUILTIN_TOOLS,
+    }),
+  });
 }

@@ -49,6 +49,9 @@ import { headerEnvNames } from "../mcp/headers";
 import { mcpTools } from "../mcp/tool";
 import { ToolExecutor, type ToolApprover } from "../tools/executor";
 import type { ParentSubagentRuntime } from "../subagents/types";
+import { captureParentExecutionSnapshot } from "../subagents/catalog";
+import { createSubagentTool } from "../tools/subagent";
+import { effectiveOutputCap } from "../output-limit";
 import { readFileTool } from "../tools/read-file";
 import { createRunTestsTool, runCommandTool } from "../tools/run-command";
 import { writeFileTool } from "../tools/write-file";
@@ -81,7 +84,7 @@ import { pipelineTool } from "../tools/pipeline";
 import { configureRunCommand, resolveRunCommandMode, sandboxWarning, type RunCommandMode } from "../tools/run-command";
 import { allowlistLoadEvents } from "../allowlists";
 import type { Tool } from "../tools/types";
-import { resolvePermissionMode, mostRestrictive, type ActionClass, type PermissionMode } from "../permissions";
+import { resolvePermissionMode, mostRestrictive, DEFAULT_APPROVAL_TIMEOUT_MS, type ActionClass, type PermissionMode } from "../permissions";
 import { ensureTrustedCwd, type TrustAsk } from "../trust";
 import type { NoProgressDecider } from "../loop-guard";
 import {
@@ -692,11 +695,11 @@ function providerChain(
 }
 /** Valida as tools pedidas pelo agente e devolve as instâncias correspondentes. */
 function resolveTools(
-  config: AstroConfig,
+  agentTools: readonly string[],
   toolsByName: Map<string, Tool>,
   warn?: (message: string) => void,
 ): Tool[] {
-  return config.agent.tools.flatMap((name) => {
+  return agentTools.flatMap((name) => {
     const tool = toolsByName.get(name);
     if (tool !== undefined) return [tool];
     // Tool MCP que não conectou fica indisponível, sem derrubar a sessão (C2, #56).
@@ -1388,6 +1391,47 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
   toolsByName.set("spawn_agent", createSpawnAgentTool(spawnDeps));
   // #602: the only door to the opt-in child-to-child bus; deny by default (I-01).
   toolsByName.set("agent_message", createAgentMessageTool({ bus: () => childBus }));
+  // Task 10 (#805, spec §3/§5): children never inherit `subagent` (no
+  // grandchild; the catalog's trusted set is BUILTIN-only), so it is stripped
+  // from every child-derived allowlist.
+  const childAllowBase = config.agent.tools.filter((name) => name !== "subagent");
+  // The `subagent` tool is registered only with a live parent epoch handle from
+  // the chat session (#773); the scope snapshot is captured at create time from
+  // this run's effective values.
+  if (opts.subagents !== undefined) {
+    toolsByName.set("subagent", createSubagentTool({
+      runtime: opts.subagents,
+      snapshot: () => captureParentExecutionSnapshot({
+        run: redactSecrets(run),
+        agent: AGENT_NAME,
+        cwd,
+        model: `${model.provider}/${model.id}`,
+        ...(baseProfile === undefined ? {} : { profile: baseProfile }),
+        allow: childAllowBase,
+        ceiling: childAllowBase,
+        permission: "full",
+        permissionMode,
+        maxSteps: config.agent.maxSteps,
+        maxTurns: config.run?.maxTurns ?? 500,
+        maxRoundsPerTurn: sessionMaxRounds,
+        approvalTimeoutMs: config.permissions.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS,
+        outputLimitTokens: effectiveOutputCap(config.outputLimit, model.context),
+        ...(budget === undefined ? {} : { budget: { limitUsd: budget.limitUsd, ...(budget.hardCeilingUsd === undefined ? {} : { hardCeilingUsd: budget.hardCeilingUsd }) } }),
+        protectedPaths: [ledgerPath, auditPath],
+        secretEnvNames,
+        allowCritical: opts.allowCritical ?? [],
+        allowSensitive: opts.allowSensitive ?? [],
+        paths: { ledger: config.paths.ledger, audit: config.paths.audit },
+        shell: {
+          mode: runCommandMode === "disabled" ? "off" : "host",
+          sandbox: config.tools?.run_command?.sandbox ?? "auto",
+          rules: config.shell?.rules ?? [],
+          approvals: config.shell?.approvals ?? [],
+          ...(config.shell?.externalDirectory === undefined ? {} : { externalDirectory: config.shell.externalDirectory }),
+        },
+      }),
+    }));
+  }
   const inventoryForAgent = (agent: string): ReferenceInventory => inventoryReferences({
     ...effective.references.sources,
     selection: { ...effective.references.sources.selection, selectedAgent: agent },
@@ -1439,11 +1483,11 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
       if (!sameAccount && !parallel) {
         throw new Error(`task: agent "${agent}" usa outra conta; delegação entre contas exige spawn.parallel`);
       }
-      const parentAllow = new Set(callerAllow ?? config.agent.tools);
+      const parentAllow = new Set(callerAllow ?? childAllowBase);
       // Teto = allowlist efetiva do chamador, sem recursão de task nem neto via
-      // spawn_agent em filho de task (ADR-0008 A5/A11).
-      const allow = (target.tools ?? config.agent.tools)
-        .filter((name) => parentAllow.has(name) && name !== "task" && name !== "spawn_agent");
+      // spawn_agent em filho de task (ADR-0008 A5/A11; #805: sem `subagent`).
+      const allow = (target.tools ?? childAllowBase)
+        .filter((name) => parentAllow.has(name) && name !== "task" && name !== "spawn_agent" && name !== "subagent");
       const executor = new ToolExecutor({
         tools: childTools,
         allow,
@@ -1463,8 +1507,8 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
       if (bus === true && allow.includes("agent_message")) {
         const names = registry.listAgentNames().filter((name) => name !== fromAgent);
         childBus ??= new AgentMessageBus({
-          run, parentAgent: fromAgent, rootScope: callerAllow ?? config.agent.tools, audit, roster: names,
-          eligible: names.filter((name) => (registry.requireAgent(name).tools ?? config.agent.tools).includes("agent_message")),
+          run, parentAgent: fromAgent, rootScope: callerAllow ?? childAllowBase, audit, roster: names,
+          eligible: names.filter((name) => (registry.requireAgent(name).tools ?? childAllowBase).includes("agent_message")),
         });
         childBus.register({ agent, execution: childRun, depth: 1, scope: allow });
       }
@@ -1652,9 +1696,14 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
       toolsByName.set(tool.manifest.name, tool);
     }
   }
+  // Task 10 (#805): without a live parent epoch the `subagent` tool is not
+  // registered, so the name is filtered from the requested allowlist —
+  // resolveTools never throws and deny-by-default (I-01) keeps plain `runTask`
+  // unchanged.
+  const requestedAgentTools = opts.subagents === undefined ? childAllowBase : config.agent.tools;
   let baseTools: Tool[];
   try {
-    baseTools = resolveTools(config, toolsByName, (message) => console.warn(`mcp: ${message}`));
+    baseTools = resolveTools(requestedAgentTools, toolsByName, (message) => console.warn(`mcp: ${message}`));
   } catch (error) {
     mcpRegistry?.close();
     throw error;
@@ -1705,7 +1754,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
   let result: { final: string; steps: number; agentsUsed?: string[]; servedModels: string[]; messages?: ChatMessage[]; appended?: ChatMessage[] };
   try {
     // Skills (C1c): /<nome> vira o prompt da skill; tools da skill ⊆ allowlist (I-01); falha fecha o run
-    const task = resolveTaskSkill(opts.task, { cwd, allow: config.agent.tools, audit, run, agent: AGENT_NAME,
+    const task = resolveTaskSkill(opts.task, { cwd, allow: childAllowBase, audit, run, agent: AGENT_NAME,
       env: opts.env,
       ...(opts.skillsUserRoot === undefined ? {} : { userRoot: opts.skillsUserRoot }),
       ...(opts.skillsProjectRoot === undefined ? {} : { projectRoot: opts.skillsProjectRoot }) });
@@ -1747,12 +1796,13 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
           spawnDeclaredChild(spawnDeps, {
             run,
             agent: entryAgent,
-            allow: entryAgentEntry.tools ?? config.agent.tools,
+            // #805: use the stripped base — an inherited `subagent` is never re-passed as parent scope.
+            allow: (entryAgentEntry.tools ?? childAllowBase).filter((name) => name !== "subagent"),
             maxSteps: parentCeiling,
           }, {
             agent: matched.name,
             model: candidate,
-            tools: matched.agent.tools ?? config.agent.tools,
+            tools: (matched.agent.tools ?? childAllowBase).filter((name) => name !== "subagent"),
             maxRounds: rounds,
             instructions: matched.agent.systemPrompt ?? "",
             ...(matched.agent.permission === undefined ? {} : { permission: matched.agent.permission }),

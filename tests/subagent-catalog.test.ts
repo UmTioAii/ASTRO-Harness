@@ -390,6 +390,27 @@ describe("parent execution snapshot (#716)", () => {
     await expect(resolveAgent("general", { original })).rejects.toMatchObject({ code: "spawn_limit_exceeded", message: "cumulative subagent ceiling exhausted" });
   });
 
+  test("branded catalog errors are frozen instances that the guard rethrows by identity (#805)", async () => {
+    const { captureParentExecutionSnapshot } = await import("../src/subagents/catalog");
+    let thrown: unknown;
+    try { await resolveAgent("missing"); } catch (error) { thrown = error; }
+    expect(thrown).toMatchObject({ name: "SubagentCatalogError", code: "unknown_agent", message: "unknown subagent agent" });
+    expect(Object.isFrozen(thrown)).toBe(true);
+
+    // The WeakSet brand must keep working on the frozen instance: a hostile
+    // accessor rethrowing it must surface as that exact object, not a
+    // replacement built by the guard.
+    const hostile = new Proxy(parent(), {
+      get(target, property, receiver) {
+        if (property === "model") throw thrown;
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    let caught: unknown;
+    try { captureParentExecutionSnapshot(hostile); } catch (error) { caught = error; }
+    expect(caught).toBe(thrown);
+  });
+
   test("an incomplete parent snapshot fails closed instead of inheriting root defaults", async () => {
     for (const over of [
       { model: undefined }, { allow: undefined }, { ceiling: undefined },
@@ -535,14 +556,16 @@ describe("catalog precedence and narrowing (#716)", () => {
 });
 
 describe("catalog activation and account tiers (#716)", () => {
-  test("virtual agents and subagent stay invisible to Registry, task, handoff and default tools", async () => {
+  test("virtual agents stay invisible to Registry, task and handoff; `subagent` is not a BUILTIN tool (#805)", async () => {
     const config = validateConfig(configWith({ agent: { model: "p/routed", maxSteps: 50, tools: ["subagent"] } }));
     const registry = new Registry(config);
     expect(registry.getAgent("general")).toBeUndefined();
     expect(registry.getAgent("explore")).toBeUndefined();
     expect(registry.listAgentNames()).not.toContain("general");
     expect(registry.listAgentNames()).not.toContain("explore");
-    expect(DEFAULT_AGENT_TOOLS).not.toContain("subagent");
+    // Task 10 (#805): the name joins the default allowlist, but the tool instance
+    // is registered only with a live parent epoch handle — never a BUILTIN.
+    expect(DEFAULT_AGENT_TOOLS).toContain("subagent");
     expect(BUILTIN_TOOLS.map((tool) => tool.manifest.name)).not.toContain("subagent");
     const task = createTaskTool({ knownAgents: () => registry.listAgentNames(), delegate: async () => "unused", audit: { append: () => {} } });
     const ctx = { cwd: CWD, run: "r", agent: "parent" } as ToolContext;

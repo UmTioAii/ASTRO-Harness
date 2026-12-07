@@ -99,6 +99,8 @@ test("primeiro turno sem config expõe tools padrão com aprovação", async () 
     expect(result.exit).toBe(0);
     expect(result.stdout).toContain("ok da baseline");
     expect(result.stderr).toContain("using the default tools; write and shell ask for approval");
+    // #805: the chat process composes the subagent runtime, so the registered
+    // `subagent` tool is sent alongside the default allowlist.
     expect(sentTools).toEqual([
       "read_file",
       "write_file",
@@ -107,6 +109,7 @@ test("primeiro turno sem config expõe tools padrão com aprovação", async () 
       "list_dir",
       "run_command",
       "question",
+      "subagent",
     ]);
   } finally {
     server.stop(true);
