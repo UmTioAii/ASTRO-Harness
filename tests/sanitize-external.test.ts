@@ -85,6 +85,12 @@ test("a short first fragment before a line break is masked too (#852)", () => {
   }
 });
 
+test("a space before the line break does not stop the mask (#852)", () => {
+  const token = ["A1b2C3d4E5", "f6"].join("");
+  const out = sanitizeBlockText(`${BEARER_WORD} ${token} \n${token}`);
+  expect(out).not.toContain(token);
+});
+
 test("a short last fragment is masked too (#852)", () => {
   const longFirst = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcd";
   const shapes: Array<[string, string]> = [
