@@ -446,6 +446,7 @@ bun run typecheck   # tsc --noEmit
 bun run build       # build dist/cli.js and dist/launcher.js
 bun run smoke       # build, then validate the Node launcher without Bun on PATH
 bun run smoke:packed
+bun run smoke:subagent  # real dev-path smoke: two subagent provider requests must overlap
 bun run doctor      # local diagnostics, no network
 bun link            # after a build, point the global astro at this checkout
 ```
@@ -468,6 +469,7 @@ Ready-made examples live in [`examples/`](examples): an Ollama provider (`provid
 | [`docs/adr/`](docs/adr/) | Architecture decision records. |
 | [`docs/config-parity.md`](docs/config-parity.md) | Configuration ownership, parity, and precedence. |
 | [`docs/tui-layout.md`](docs/tui-layout.md) | TUI zones, states, and bindings. |
+| [`docs/subagents-migration.md`](docs/subagents-migration.md) | Background subagents (#680): what changed, limits, and how to migrate configs. |
 | [`docs/alpha.5-roadmap.md`](docs/alpha.5-roadmap.md) | Current roadmap: phases, issues, ADRs, and open decisions. |
 | [`docs/roadmap.md`](docs/roadmap.md) | History: completed phases F0 to F7. |
 

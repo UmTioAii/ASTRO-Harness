@@ -79,6 +79,7 @@ Purpose: point to the right document for each task.
 | `docs/tools-contract.md` | When creating/changing a tool: ceiling, marker, redaction and failure taxonomy (#603) | ~55 |
 | `docs/memory.md` | When using or changing persistent memory and `memory_write` (#532) | ~70 |
 | `docs/terms.md` | When touching the terms text, the per-version acceptance or the `state.json` record (#479) | ~45 |
+| `docs/subagents-migration.md` | Migrating to background subagents (#680): default allowlist, epoch handle, legacy `task` delegation, limits and smoke | ~65 |
 
 References used across the documents:
 
