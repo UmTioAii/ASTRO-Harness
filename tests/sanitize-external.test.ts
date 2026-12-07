@@ -101,6 +101,14 @@ test("an indented continuation keeps the remainder (documented residual)", () =>
   expect(out).toContain(token.slice(16));
 });
 
+test("a value wrapped after Bearer does not mask the next ordinary line (#862)", () => {
+  const token = ["MTIzNDU2Nzg5", "MDEyMzQ1Njc4OTA"].join("");
+  const out = sanitizeBlockText(`> Authorization: Bearer \n${token}\nbun test ./tests/vitest\nalpha.ts`);
+  expect(out).not.toContain(token);
+  expect(out).toContain("bun test ./tests/vitest");
+  expect(out).toContain("alpha.ts");
+});
+
 test("a short first fragment before a line break is masked too (#852)", () => {
   const token = ["q8Zr4T2mN9p", "L1vXc7BkH3s", "Jd"].join("");
   for (const first of ["a", "abcdefghi"]) {
