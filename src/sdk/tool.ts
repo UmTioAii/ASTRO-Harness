@@ -21,28 +21,28 @@ const SIDE_EFFECTS: ReadonlySet<string> = new Set(["none", "filesystem", "networ
 /** Valida um manifesto de tool (I-12); lança ToolError com campo culpado. */
 export function validateManifest(value: unknown): ToolManifest {
   if (typeof value !== "object" || value === null) {
-    throw new ToolError("manifesto de tool deve ser um objeto");
+    throw new ToolError("tool manifest must be an object");
   }
   const m = value as Record<string, unknown>;
 
   if (typeof m.name !== "string" || m.name.trim().length === 0) {
-    throw new ToolError("manifesto.name deve ser uma string não vazia");
+    throw new ToolError("manifesto.name must be a non-empty string");
   }
   if (typeof m.description !== "string" || m.description.length === 0) {
-    throw new ToolError("manifesto.description deve ser uma string não vazia");
+    throw new ToolError("manifesto.description must be a non-empty string");
   }
   if (typeof m.parameters !== "object" || m.parameters === null || Array.isArray(m.parameters)) {
-    throw new ToolError("manifesto.parameters deve ser um objeto (JSON Schema)");
+    throw new ToolError("manifesto.parameters must be an object (JSON Schema)");
   }
   if (typeof m.risk !== "string" || !RISKS.has(m.risk)) {
-    throw new ToolError(`manifesto.risk deve ser "low", "medium" ou "high"`);
+    throw new ToolError(`manifesto.risk must be "low", "medium" or "high"`);
   }
   if (typeof m.permission !== "string" || m.permission.trim().length === 0) {
-    throw new ToolError("manifesto.permission deve ser uma string não vazia");
+    throw new ToolError("manifesto.permission must be a non-empty string");
   }
   if (typeof m.class !== "string" || !isToolClass(m.class)) {
     throw new ToolError(
-      'manifesto.class deve ser "read_common", "read_critical", "edit", "delete", "shell" ou "identity_swap"',
+      'manifesto.class must be "read_common", "read_critical", "edit", "delete", "shell" or "identity_swap"',
     );
   }
   if (
@@ -51,16 +51,16 @@ export function validateManifest(value: unknown): ToolManifest {
     m.timeoutMs < 0
   ) {
     // `0` disables the bound for an interactive tool waiting on a human; the abort signal stays.
-    throw new ToolError("manifesto.timeoutMs deve ser um inteiro >= 0 em ms (0 desliga)");
+    throw new ToolError("manifesto.timeoutMs must be an integer >= 0 in ms (0 disables)");
   }
   if (typeof m.retryable !== "boolean") {
-    throw new ToolError("manifesto.retryable deve ser booleano");
+    throw new ToolError("manifesto.retryable must be a boolean");
   }
   if (typeof m.idempotent !== "boolean") {
-    throw new ToolError("manifesto.idempotent deve ser booleano");
+    throw new ToolError("manifesto.idempotent must be a boolean");
   }
   if (typeof m.sideEffects !== "string" || !SIDE_EFFECTS.has(m.sideEffects)) {
-    throw new ToolError('manifesto.sideEffects deve ser "none", "filesystem", "network" ou "process"');
+    throw new ToolError('manifesto.sideEffects must be "none", "filesystem", "network" or "process"');
   }
   if (m.output !== undefined) {
     const output = m.output as { maxTokens?: unknown; hint?: unknown };
