@@ -228,8 +228,8 @@ function versionCheck(
   if (actual === undefined) return { name, level: "fail", label, detail: missingDetail };
   if (range === undefined) return { name, level: "ok", label, detail: actual };
   return satisfiesMinimum(actual, range)
-    ? { name, level: "ok", label, detail: `${actual} (mínimo ${range})` }
-    : { name, level: "fail", label, detail: `${actual} abaixo do mínimo ${range}` };
+    ? { name, level: "ok", label, detail: `${actual} (minimum ${range})` }
+    : { name, level: "fail", label, detail: `${actual} below the minimum ${range}` };
 }
 
 function credentialChecks(
@@ -239,21 +239,21 @@ function credentialChecks(
   if (providers === undefined || providers.length === 0) return [];
   return providers.map((provider) => {
     const name = `credential:${provider.id}`;
-    const label = `credencial ${provider.id}`;
+    const label = `credential ${provider.id}`;
     if (provider.credentialsReadable !== undefined) {
       return provider.credentialsReadable
-        ? { name, level: "ok", label, detail: "arquivo de credenciais legível" } satisfies Check
-        : { name, level: "warn", label, detail: "arquivo de credenciais ausente ou ilegível" } satisfies Check;
+        ? { name, level: "ok", label, detail: "credentials file readable" } satisfies Check
+        : { name, level: "warn", label, detail: "credentials file missing or unreadable" } satisfies Check;
     }
-    if (provider.credentialRef === undefined) return { name, level: "ok", label, detail: "sem chave" } satisfies Check;
+    if (provider.credentialRef === undefined) return { name, level: "ok", label, detail: "no key" } satisfies Check;
     if (isVaultRef(provider.credentialRef)) {
       return isVaultCredentialRef(provider.credentialRef)
-        ? { name, level: "ok", label, detail: "credencial no cofre local" } satisfies Check
-        : { name, level: "warn", label, detail: "referência de cofre inválida" } satisfies Check;
+        ? { name, level: "ok", label, detail: "credential in the local vault" } satisfies Check
+        : { name, level: "warn", label, detail: "invalid vault reference" } satisfies Check;
     }
     const present = (env[provider.credentialRef] ?? "").length > 0;
     return present
-      ? { name, level: "ok", label, detail: `${provider.credentialRef} presente` } satisfies Check
+      ? { name, level: "ok", label, detail: `${provider.credentialRef} present` } satisfies Check
       // #510: detail com próximo passo, não só "ausente no ambiente" (nunca o valor, I-03)
       : { name, level: "warn", label, detail: credentialMissingMessage(provider.credentialRef, provider.id) } satisfies Check;
   });
@@ -262,11 +262,11 @@ function credentialChecks(
 function mcpCheck(fact: McpFact | undefined): Check | undefined {
   if (fact === undefined) return undefined;
   const detail = fact.servers === 0
-    ? "nenhum servidor configurado"
-    : `${fact.servers} servidor${fact.servers === 1 ? "" : "es"} · ${fact.enabled} habilitado${fact.enabled === 1 ? "" : "s"}`;
+    ? "no server configured"
+    : `${fact.servers} server${fact.servers === 1 ? "" : "s"} · ${fact.enabled} enabled`;
   return fact.missingHeaderEnv.length === 0
     ? { name: "mcp", level: "ok", label: "mcp", detail }
-    : { name: "mcp", level: "warn", label: "mcp", detail: `${detail} · header env ausente: ${fact.missingHeaderEnv.join(", ")}` };
+    : { name: "mcp", level: "warn", label: "mcp", detail: `${detail} · missing header env: ${fact.missingHeaderEnv.join(", ")}` };
 }
 
 function skillsCheck(fact: SkillsFact | undefined): Check | undefined {
@@ -275,23 +275,23 @@ function skillsCheck(fact: SkillsFact | undefined): Check | undefined {
   if (fact.warnings.length > 0) {
     return { name: "skills", level: "warn", label: "skills", detail: fact.warnings.join("; ") };
   }
-  if (total === 0) return { name: "skills", level: "ok", label: "skills", detail: "nenhuma skill instalada (opcional)" };
+  if (total === 0) return { name: "skills", level: "ok", label: "skills", detail: "no skill installed (optional)" };
   return {
     name: "skills",
     level: "ok",
     label: "skills",
-    detail: `${total} válida${total === 1 ? "" : "s"} (${fact.project} no projeto, ${fact.user} do usuário)`,
+    detail: `${total} valid (${fact.project} in the project, ${fact.user} of the user)`,
   };
 }
 
 function diskCheck(fact: DiskFact | undefined): Check | undefined {
   if (fact === undefined) return undefined;
   if (!fact.writable) {
-    return { name: "disk", level: "fail", label: "disco", detail: `${fact.cwd} atributo de escrita do SO negado; ledger/audit podem não gravar` };
+    return { name: "disk", level: "fail", label: "disk", detail: `${fact.cwd} OS write attribute denied; ledger/audit may not be written` };
   }
-  const free = fact.freeBytes === undefined ? "" : ` · ${formatBytes(fact.freeBytes)} livres`;
+  const free = fact.freeBytes === undefined ? "" : ` · ${formatBytes(fact.freeBytes)} free`;
   // `accessSync` vê o atributo do SO, não prova escrita (ACL do Windows pode negar).
-  return { name: "disk", level: "ok", label: "disco", detail: `${fact.cwd} atributo de escrita do SO presente${free} (não é prova de escrita)` };
+  return { name: "disk", level: "ok", label: "disk", detail: `${fact.cwd} OS write attribute present${free} (not proof of writing)` };
 }
 
 /** Redação central de label e detalhe: segredo em nome/caminho nunca chega à saída (I-03). */
@@ -394,31 +394,31 @@ export function modelFactFor(
 /** Avalia fatos coletados. Puro: não lê fs, env nem rede. */
 export function runChecks(facts: DoctorFacts): DoctorReport {
   const checks: Check[] = [];
-  checks.push(versionCheck("bun", "bun", facts.bunVersion, facts.engines.bun, "versão do Bun indisponível"));
-  checks.push(versionCheck("node", "node", facts.nodeVersion, facts.engines.node, "node não encontrado no PATH"));
+  checks.push(versionCheck("bun", "bun", facts.bunVersion, facts.engines.bun, "Bun version unavailable"));
+  checks.push(versionCheck("node", "node", facts.nodeVersion, facts.engines.node, "node not found in PATH"));
 
   checks.push(facts.missingModules.length === 0
-    ? { name: "dependencies", level: "ok", label: "dependências", detail: REQUIRED_MODULES.join(", ") }
-    : { name: "dependencies", level: "fail", label: "dependências", detail: `não resolvem: ${facts.missingModules.join(", ")}; rode bun install` });
+    ? { name: "dependencies", level: "ok", label: "dependencies", detail: REQUIRED_MODULES.join(", ") }
+    : { name: "dependencies", level: "fail", label: "dependencies", detail: `do not resolve: ${facts.missingModules.join(", ")}; run bun install` });
 
   const missingArtifacts = facts.artifacts.filter((artifact) => !artifact.exists);
   checks.push(missingArtifacts.length === 0
     ? { name: "dist", level: "ok", label: "dist", detail: facts.artifacts.map((artifact) => artifact.path).join(", ") }
-    : { name: "dist", level: "warn", label: "dist", detail: `${missingArtifacts.map((artifact) => artifact.path).join(", ")} ausente; rode bun run build` });
+    : { name: "dist", level: "warn", label: "dist", detail: `${missingArtifacts.map((artifact) => artifact.path).join(", ")} missing; run bun run build` });
 
   if (facts.config.error !== undefined) {
     checks.push({ name: "config", level: "fail", label: "config", detail: redactSecrets(facts.config.error) });
   } else if (facts.config.effectiveError !== undefined) {
-    checks.push({ name: "config", level: "fail", label: "config", detail: `config efetiva inválida: ${redactSecrets(facts.config.effectiveError)}` });
+    checks.push({ name: "config", level: "fail", label: "config", detail: `invalid effective config: ${redactSecrets(facts.config.effectiveError)}` });
   } else if (!facts.config.present) {
-    checks.push({ name: "config", level: "ok", label: "config", detail: `${facts.config.path} ausente; a TUI abre o setup de provider` });
+    checks.push({ name: "config", level: "ok", label: "config", detail: `${facts.config.path} missing; the TUI opens the provider setup` });
   } else {
     const count = facts.config.providers?.length ?? 0;
     checks.push({
       name: "config",
       level: "ok",
       label: "config",
-      detail: `${facts.config.path} válida (${count} provider${count === 1 ? "" : "s"})`,
+      detail: `${facts.config.path} valid (${count} provider${count === 1 ? "" : "s"})`,
     });
     checks.push(...credentialChecks(facts.config.providers, facts.env));
     const mcp = mcpCheck(facts.config.mcp);
@@ -428,8 +428,8 @@ export function runChecks(facts: DoctorFacts): DoctorReport {
       checks.push({
         name: "configSchema",
         level: "warn",
-        label: "schema da config",
-        detail: `sem "version"; rode astro config migrate --apply para declarar ${CONFIG_SCHEMA_VERSION}`,
+        label: "config schema",
+        detail: `no "version"; run astro config migrate --apply to declare ${CONFIG_SCHEMA_VERSION}`,
       });
     }
   }
@@ -443,8 +443,8 @@ export function runChecks(facts: DoctorFacts): DoctorReport {
   const globalConfig = facts.config.global;
   if (globalConfig !== undefined && globalConfig.present) {
     checks.push(globalConfig.error === undefined
-      ? { name: "configGlobal", level: "ok", label: "config global", detail: `${globalConfig.path} válida` }
-      : { name: "configGlobal", level: "fail", label: "config global", detail: globalConfig.error });
+      ? { name: "configGlobal", level: "ok", label: "global config", detail: `${globalConfig.path} valid` }
+      : { name: "configGlobal", level: "fail", label: "global config", detail: globalConfig.error });
   }
 
   if (facts.astroHome.error !== undefined) {
@@ -452,30 +452,30 @@ export function runChecks(facts: DoctorFacts): DoctorReport {
   } else if (facts.astroHome.warning !== undefined) {
     checks.push({ name: "astroHome", level: "warn", label: "astro home", detail: `${facts.astroHome.path} ${facts.astroHome.warning}` });
   } else if (!facts.astroHome.exists) {
-    checks.push({ name: "astroHome", level: "warn", label: "astro home", detail: `${facts.astroHome.path} ausente; será criado no primeiro uso` });
+    checks.push({ name: "astroHome", level: "warn", label: "astro home", detail: `${facts.astroHome.path} missing; it will be created on first use` });
   } else if (!facts.astroHome.writable) {
-    checks.push({ name: "astroHome", level: "fail", label: "astro home", detail: `${facts.astroHome.path} sem permissão de escrita` });
+    checks.push({ name: "astroHome", level: "fail", label: "astro home", detail: `${facts.astroHome.path} no write permission` });
   } else {
     const note = facts.astroHome.note === undefined ? "" : ` · ${facts.astroHome.note}`;
-    checks.push({ name: "astroHome", level: "ok", label: "astro home", detail: `${facts.astroHome.path} gravável${note}` });
+    checks.push({ name: "astroHome", level: "ok", label: "astro home", detail: `${facts.astroHome.path} writable${note}` });
   }
 
   const attachments = facts.attachments;
   if (attachments.configError !== undefined) {
-    checks.push({ name: "attachments", level: "fail", label: "anexos", detail: `config efetiva inválida: ${redactSecrets(attachments.configError)}` });
+    checks.push({ name: "attachments", level: "fail", label: "attachments", detail: `invalid effective config: ${redactSecrets(attachments.configError)}` });
   } else if (attachments.invalidReason !== undefined) {
-    checks.push({ name: "attachments", level: "fail", label: "anexos", detail: redactSecrets(attachments.invalidReason) });
+    checks.push({ name: "attachments", level: "fail", label: "attachments", detail: redactSecrets(attachments.invalidReason) });
   } else if (!attachments.exists) {
-    checks.push({ name: "attachments", level: "warn", label: "anexos", detail: `${attachments.root} ausente; criada no primeiro anexo de imagem` });
+    checks.push({ name: "attachments", level: "warn", label: "attachments", detail: `${attachments.root} missing; created on the first image attachment` });
   } else {
     const count = attachments.artifacts ?? 0;
     checks.push({
       name: "attachments",
       level: "ok",
-      label: "anexos",
-      detail: `${attachments.realpath ?? attachments.root} · ${count} artefato${count === 1 ? "" : "s"} · `
+      label: "attachments",
+      detail: `${attachments.realpath ?? attachments.root} · ${count} artifact${count === 1 ? "" : "s"} · `
         + `${formatBytes(attachments.usageBytes ?? 0)}/${formatBytes(attachments.maxBytes)} · `
-        + `TTL ${attachments.ttlDays}d · último GC ${attachments.lastGc ?? "nunca"}`,
+        + `TTL ${attachments.ttlDays}d · last GC ${attachments.lastGc ?? "never"}`,
     });
   }
 
@@ -521,7 +521,7 @@ export function renderReport(report: DoctorReport, write: (line: string) => void
     write(`[${check.level}] ${check.label}${check.detail === undefined ? "" : ` ${check.detail}`}`);
   }
   const count = summarize(report);
-  write(`Resumo: ${count.ok} ok, ${count.warn} warn, ${count.fail} fail`);
+  write(`Summary: ${count.ok} ok, ${count.warn} warn, ${count.fail} fail`);
 }
 
 export function exitCode(report: DoctorReport): 0 | 1 {
@@ -543,24 +543,24 @@ function validateAstroHomeForWrite(env: NodeJS.ProcessEnv): AstroHomeValidation 
   const raw = env.ASTRO_HOME?.trim();
   const declared = raw === undefined || raw === "" ? join(homedir(), ".astro") : raw;
   if (!isAbsolute(declared)) {
-    return { path: declared, error: `ASTRO_HOME precisa ser um caminho absoluto: ${declared}` };
+    return { path: declared, error: `ASTRO_HOME must be an absolute path: ${declared}` };
   }
   if (declared.split(/[\\/]+/).includes("..")) {
-    return { path: declared, error: `ASTRO_HOME não pode conter "..": ${declared}` };
+    return { path: declared, error: `ASTRO_HOME cannot contain "..": ${declared}` };
   }
   const resolved = resolve(declared);
   try {
     const stats = lstatSync(resolved);
     if (stats.isSymbolicLink()) {
-      return { path: resolved, error: `ASTRO_HOME não pode ser link simbólico: ${resolved}` };
+      return { path: resolved, error: `ASTRO_HOME cannot be a symbolic link: ${resolved}` };
     }
     if (!stats.isDirectory()) {
-      return { path: resolved, error: `${resolved} existe e não é um diretório` };
+      return { path: resolved, error: `${resolved} exists and is not a directory` };
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
       const detail = error instanceof Error ? error.message : String(error);
-      return { path: resolved, error: `não foi possível inspecionar ${resolved}: ${detail}` };
+      return { path: resolved, error: `could not inspect ${resolved}: ${detail}` };
     }
   }
   return { path: resolved };
@@ -591,10 +591,10 @@ function resolveAstroHomeForRead(env: NodeJS.ProcessEnv): AstroHomeRead {
   const raw = env.ASTRO_HOME?.trim();
   const declared = raw === undefined || raw === "" ? join(homedir(), ".astro") : raw;
   if (!isAbsolute(declared)) {
-    return { path: declared, error: `ASTRO_HOME precisa ser um caminho absoluto: ${declared}` };
+    return { path: declared, error: `ASTRO_HOME must be an absolute path: ${declared}` };
   }
   if (declared.split(/[\\/]+/).includes("..")) {
-    return { path: declared, error: `ASTRO_HOME não pode conter "..": ${declared}` };
+    return { path: declared, error: `ASTRO_HOME cannot contain "..": ${declared}` };
   }
   const resolved = resolve(declared);
   let link = false;
@@ -603,13 +603,13 @@ function resolveAstroHomeForRead(env: NodeJS.ProcessEnv): AstroHomeRead {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
       const detail = error instanceof Error ? error.message : String(error);
-      return { path: resolved, error: `não foi possível inspecionar ${resolved}: ${detail}` };
+      return { path: resolved, error: `could not inspect ${resolved}: ${detail}` };
     }
     return { path: resolved };
   }
   if (!link) {
     try {
-      if (!statSync(resolved).isDirectory()) return { path: resolved, warning: "não é um diretório" };
+      if (!statSync(resolved).isDirectory()) return { path: resolved, warning: "is not a directory" };
     } catch {
       return { path: resolved };
     }
@@ -617,14 +617,14 @@ function resolveAstroHomeForRead(env: NodeJS.ProcessEnv): AstroHomeRead {
   }
   const target = realpathOrUndefined(resolved);
   if (target === undefined) {
-    return { path: resolved, warning: "link simbólico sem destino; será criado no primeiro uso" };
+    return { path: resolved, warning: "symbolic link without a target; it will be created on first use" };
   }
   try {
-    if (!statSync(target).isDirectory()) return { path: target, warning: "link simbólico não aponta para um diretório" };
+    if (!statSync(target).isDirectory()) return { path: target, warning: "symbolic link does not point to a directory" };
   } catch {
-    return { path: target, warning: "link simbólico sem destino" };
+    return { path: target, warning: "symbolic link without a target" };
   }
-  return { path: target, note: "link simbólico" };
+  return { path: target, note: "symbolic link" };
 }
 
 /**
@@ -640,11 +640,11 @@ export function applyFixes(env: NodeJS.ProcessEnv = process.env): FixReport {
   try {
     if (!existsSync(home.path)) {
       mkdirSync(home.path, { recursive: true, mode: 0o700 });
-      applied.push(redactSecrets(`criado ${home.path}`));
+      applied.push(redactSecrets(`created ${home.path}`));
     }
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    errors.push(redactSecrets(`não foi possível criar ${home.path}: ${detail}`));
+    errors.push(redactSecrets(`could not create ${home.path}: ${detail}`));
   }
   return { applied, errors };
 }
@@ -822,7 +822,7 @@ function loadSkillRoot(
     return loadSkillsFromRoot(root, source, (message) => warnings.push(message));
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    warnings.push(`raiz ${source} ilegível: ${detail}`);
+    warnings.push(`${source} root unreadable: ${detail}`);
     return [];
   }
 }
@@ -924,11 +924,11 @@ function collectAttachmentFacts(
     if (!existsSync(root)) return { ...base, exists: false };
     try {
       if (!statSync(root).isDirectory()) {
-        return { ...base, exists: true, invalidReason: `raiz de artefato não é um diretório: ${root}` };
+        return { ...base, exists: true, invalidReason: `artifact root is not a directory: ${root}` };
       }
       accessSync(root, constants.R_OK | constants.W_OK | constants.X_OK);
       if (!(probeWritable ?? writableDirectory)(root)) {
-        return { ...base, exists: true, invalidReason: `raiz de artefato não é gravável: ${root}` };
+        return { ...base, exists: true, invalidReason: `artifact root is not writable: ${root}` };
       }
     } catch (error) {
       return {
@@ -1052,7 +1052,7 @@ function healthCheck(check: HealthCheck): Check {
   return {
     name: check.name,
     level: check.status === "ok" ? "ok" : "fail",
-    label: check.name === "vault" ? "cofre" : check.name,
+    label: check.name === "vault" ? "vault" : check.name,
     detail: `${redactSecrets(check.detail ?? "ok")}${check.latencyMs === undefined ? "" : ` · ${check.latencyMs}ms`}`,
   };
 }
@@ -1079,7 +1079,7 @@ async function collectMcpChecks(
       const name = enabled[index]![0];
       if (item.status === "rejected") {
         const detail = item.reason instanceof Error ? item.reason.message : String(item.reason);
-        checks.push({ name: `mcp:${name}`, level: "fail", label: `mcp ${name}`, detail: redactSecrets(`sonda falhou: ${detail}`) });
+        checks.push({ name: `mcp:${name}`, level: "fail", label: `mcp ${name}`, detail: redactSecrets(`probe failed: ${detail}`) });
       } else if (item.value !== undefined) {
         checks.push({ name: item.value.name, level: item.value.level === "error" ? "fail" : "ok", label: `mcp ${name}`, detail: item.value.message });
       }
@@ -1088,11 +1088,11 @@ async function collectMcpChecks(
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     // Slug próprio: `mcp` já é o agregado offline, e `name` tem de ser único.
-    return [{ name: "mcp:probe", level: "fail", label: "mcp probe", detail: redactSecrets(`sonda MCP falhou: ${detail}`) }];
+    return [{ name: "mcp:probe", level: "fail", label: "mcp probe", detail: redactSecrets(`MCP probe failed: ${detail}`) }];
   }
 }
 
-const NO_PROVIDER_DETAIL = "nenhum provider configurado; nada para verificar (sem rede)";
+const NO_PROVIDER_DETAIL = "no provider configured; nothing to check (no network)";
 
 /** `--online` (F6-6 + C2): health por provider e uma sonda por servidor MCP. */
 export async function collectOnlineChecks(
@@ -1111,7 +1111,7 @@ export async function collectOnlineChecks(
       return [{ name: "online", level: "ok", label: "online", detail: NO_PROVIDER_DETAIL }];
     }
     // Config inválida: sem sonda MCP, porque não há lista confiável de servidores.
-    return [{ name: "online", level: "warn", label: "online", detail: redactSecrets(`config inválida; health online não executado: ${detail}`) }];
+    return [{ name: "online", level: "warn", label: "online", detail: redactSecrets(`invalid config; online health not executed: ${detail}`) }];
   }
   try {
     // Import tardio: offline não carrega o registry nem o caminho de rede.
@@ -1134,7 +1134,7 @@ export async function collectOnlineChecks(
     return checks.map(sanitizeCheck);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    const failed: Check = { name: "online", level: "fail", label: "online", detail: redactSecrets(`health online falhou: ${detail}`) };
+    const failed: Check = { name: "online", level: "fail", label: "online", detail: redactSecrets(`online health failed: ${detail}`) };
     return [failed, ...await collectMcpChecks(config.mcpServers, env, options)].map(sanitizeCheck);
   }
 }
