@@ -22,6 +22,7 @@ import { Ledger } from "../src/ledger";
 import { SHELL_CONSENT_VERSION } from "../src/shell-consent";
 import { TERMS_VERSION } from "../src/terms";
 import { canonicalFolder } from "../src/trust";
+import { composerHint } from "../src/tui/composer";
 import { removeWorkspace, writeConfig } from "../tests/integration/helpers";
 import { stepEnv } from "./release-check";
 
@@ -189,7 +190,7 @@ async function main(): Promise<void> {
     const idleAfterLastWake = (): boolean => {
       const text = plain();
       const index = text.lastIndexOf("WAKE-OK");
-      return index >= 0 && text.slice(index).includes("enter envia");
+      return index >= 0 && text.slice(index).includes(composerHint(false).trim());
     };
     let lastWakes = -1;
     let stableSince = 0;

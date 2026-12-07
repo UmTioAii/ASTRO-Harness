@@ -21,6 +21,7 @@ import { saveHomeState } from "../src/home-state";
 import { TERMS_VERSION } from "../src/terms";
 import { SHELL_CONSENT_VERSION } from "../src/shell-consent";
 import { canonicalFolder } from "../src/trust";
+import { composerHint } from "../src/tui/composer";
 import { stepEnv } from "../scripts/release-check";
 import { testEnv } from "./setup";
 
@@ -167,7 +168,7 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
     const idleAfterLastWake = (): boolean => {
       const text = plain();
       const index = text.lastIndexOf("WAKE-OK");
-      return index >= 0 && text.slice(index).includes("enter envia");
+      return index >= 0 && text.slice(index).includes(composerHint(false).trim());
     };
     let lastWakes = -1;
     let stableSince = 0;
