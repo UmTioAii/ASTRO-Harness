@@ -180,6 +180,24 @@ async function main(): Promise<void> {
     // TUI rendering: parent final answer and the automatic wake turn are on screen.
     check("parent-final-rendered", await waitFor(() => plain().includes("PARENT-FINAL"), waitMs));
     check("wake-rendered", await waitFor(() => plain().includes("WAKE-OK"), waitMs));
+    // Wait for the turn to go idle before Ctrl+C: closing while `#busy` throws
+    // "turno em andamento" and `run.tsx` swallows it, so the close event is never
+    // audited (the flake). The composer only renders the idle hint outside a
+    // turn; stdout accumulates frames, so look after the LAST WAKE-OK frame and
+    // require the wake count to stay stable for 1s (a coalesced second wake may
+    // start right after the first settles).
+    const idleAfterLastWake = (): boolean => {
+      const text = plain();
+      const index = text.lastIndexOf("WAKE-OK");
+      return index >= 0 && text.slice(index).includes("enter envia");
+    };
+    let lastWakes = -1;
+    let stableSince = 0;
+    const quiescentIdle = (): boolean => {
+      if (wakeCount !== lastWakes) { lastWakes = wakeCount; stableSince = Date.now(); return false; }
+      return idleAfterLastWake() && Date.now() - stableSince >= 1_000;
+    };
+    check("turn-idle", await waitFor(quiescentIdle, waitMs));
     // Clean shutdown: ctrl+c exits 0 (ordered close, no hang).
     await proc.stdin.write("\u0003");
     await proc.stdin.flush();
@@ -187,9 +205,14 @@ async function main(): Promise<void> {
     check("clean-shutdown", exit === 0, `exit=${exit ?? "timeout"}`);
 
     // Audit/ledger stay hash-only; the epoch close is clean (no close_timeout).
+    // The close event is persisted a moment after exit 0 (visible under CI load),
+    // so poll for it instead of a single read right after the child exits.
     const auditPath = join(cwd, ".astro", "audit.jsonl");
-    const audit = existsSync(auditPath) ? new Auditor(auditPath).readAll() : [];
-    check("audit-single-run", audit.filter((e) => e.tipo === "run.completed").length === 1);
+    const readAudit = (): ReturnType<Auditor["readAll"]> =>
+      existsSync(auditPath) ? new Auditor(auditPath).readAll() : [];
+    const closed = await waitFor(() => readAudit().some((e) => e.tipo === "run.completed"), waitMs);
+    const audit = readAudit();
+    check("audit-single-run", closed && audit.filter((e) => e.tipo === "run.completed").length === 1);
     check("audit-subagent-admitted", audit.some((e) => e.tipo === "subagent.admitted"));
     check("audit-no-close-timeout",
       !audit.some((e) => e.tipo === "subagent.close" && (e.payload as { code?: string }).code === "close_timeout"));
