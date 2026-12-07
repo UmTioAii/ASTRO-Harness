@@ -78,19 +78,19 @@ describe("helpers do gate de hard-block (ADR-0027, #391 slice 1)", () => {
     expect(inside.message).toContain("hard-block");
     expect(inside.message).toContain("bypass");
     const outside = new PathHardBlockedError(denyDisplayPath(cwd, "~/.ssh/id_rsa"));
-    expect(outside.message).toContain("<fora do cwd>");
+    expect(outside.message).toContain("<outside cwd>");
     expect(outside.message).not.toContain("PRIVATE");
   });
 
-  test("denyDisplayPath: relativo no cwd, <fora do cwd> fora, ~ expandido", () => {
+  test("denyDisplayPath: relative inside the cwd, <outside cwd> outside, ~ expanded", () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-hb-disp-"));
     expect(denyDisplayPath(cwd, ".env")).toBe(".env");
     expect(denyDisplayPath(cwd, join("sub", ".env"))).toBe(join("sub", ".env"));
     expect(denyDisplayPath(cwd, "sub/../.env")).toBe(".env");
-    expect(denyDisplayPath(cwd, "../fora.txt")).toBe("<fora do cwd>");
-    expect(denyDisplayPath(cwd, join(cwd, "..", "outside.txt"))).toBe("<fora do cwd>");
-    expect(denyDisplayPath(cwd, "~/.ssh/id_rsa")).toBe("<fora do cwd>");
-    expect(denyDisplayPath(cwd, "~outro-usuario/x")).toBe("<fora do cwd>");
+    expect(denyDisplayPath(cwd, "../fora.txt")).toBe("<outside cwd>");
+    expect(denyDisplayPath(cwd, join(cwd, "..", "outside.txt"))).toBe("<outside cwd>");
+    expect(denyDisplayPath(cwd, "~/.ssh/id_rsa")).toBe("<outside cwd>");
+    expect(denyDisplayPath(cwd, "~outro-usuario/x")).toBe("<outside cwd>");
   });
 
   test("resolveAstroHome/resolveArtifactRoot: env ou defaults", () => {

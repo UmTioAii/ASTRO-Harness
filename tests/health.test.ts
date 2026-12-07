@@ -79,7 +79,7 @@ describe("health check (F6-6)", () => {
     const report = await runHealthCheck(config, {});
     const providerCheck = report.checks.find((c) => c.name === "provider:mock")!;
     expect(providerCheck.status).toBe("down");
-    expect(providerCheck.detail).toContain("defina TEST_KEY no ambiente");
+    expect(providerCheck.detail).toContain("set TEST_KEY in the environment");
     expect(providerCheck.detail).toContain('provider "mock"');
     expect(providerCheck.detail).toContain("astro providers vault-import");
   });

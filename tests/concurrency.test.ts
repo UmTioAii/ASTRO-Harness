@@ -258,7 +258,7 @@ describe("shared account accounting", () => {
     const locks = summarizeLocks(ledger, () => true);
     expect(locks).toHaveLength(2);
     const text = formatLocksList(locks);
-    expect(text).toContain("2 execuções ativas em 1 conta");
-    expect(text).toContain("2 execuções");
+    expect(text).toContain("2 active executions across 1 account");
+    expect(text).toContain("2 executions");
   });
 });

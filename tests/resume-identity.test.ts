@@ -167,7 +167,7 @@ describe("identidade efetiva no resume (I-08, #163)", () => {
     });
     const node = { agent_id: "planner", session_id: "r1", createdSeq: 0 };
     expect(() => assertResumeIdentity(node, { provider: "b", credentialRef: "KEY_B" }, ledger, "r1", 1))
-      .toThrow(/execuções/);
+      .toThrow(/executions/);
     expect(ledger.readAllEntries().some((entry) => entry.kind === "agent"
       && entry.event === "identity" && entry.credentialRef === "KEY_B")).toBe(false);
   });

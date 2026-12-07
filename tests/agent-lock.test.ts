@@ -88,7 +88,7 @@ describe("lock exclusivo de conta por agente ativo (A4, PS-5)", () => {
 
     expect(error).toBeInstanceOf(AccountLockedError);
     expect((error as AccountLockedError).code).toBe("account_locked");
-    expect((error as Error).message).toContain("2 execuções");
+    expect((error as Error).message).toContain("2 executions");
     expect(ledger.readAllEntries().filter((e) => e.kind === "agent")).toHaveLength(2);
     const denied = audit.readAll().filter((e) => e.tipo === "agent.lock.denied");
     expect(denied).toHaveLength(1);
@@ -408,6 +408,6 @@ describe("lock exclusivo de conta por agente ativo (A4, PS-5)", () => {
     expect(ledger.readAllEntries()).toHaveLength(before); // sem identity/audit
     expect(() => moveAgentLock(ledger, audit, {
       run: "r1", agent_id: "ghost", provider: "nvidia", model: "m1", credentialRef: "A_KEY", reason: "x",
-    })).toThrow(/não está ativo/);
+    })).toThrow(/is not active/);
   });
 });
