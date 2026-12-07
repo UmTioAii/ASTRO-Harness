@@ -70,12 +70,13 @@ const BEARER_RUN = new RegExp(
   "giu",
 );
 /** A token split across line breaks: mask every fragment, keep the breaks and the rest (#852).
- *  The first fragment may be short or empty (a log wrapped right after `Bearer `); a following
- *  line contributes its leading run only when it is a plausible token fragment (12+ characters),
- *  so ordinary lines after the value stay intact. A shorter continuation is a documented
- *  residual and over-redacting a long token-shaped word is the safe direction (ADR-0035). */
+ *  A short first fragment (<12) is incomplete, so the next line's leading run is masked
+ *  regardless of its length; after a complete first fragment only a 12+ continuation is
+ *  treated as a token fragment, so ordinary lines stay intact. A sub-12 continuation after
+ *  a complete value is the documented residual and over-redacting a long token-shaped word
+ *  is the safe direction (ADR-0035). */
 const BEARER_LINE_SPLIT = new RegExp(
-  `(${BEARER_WORD})([ \\t]+)([^ \\r\\n]*)((?:[ \\t]*\\r?\\n[^ \\r\\n]{12,})+)`,
+  `(${BEARER_WORD})([ \\t]+)([^ \\r\\n]*)((?:[ \\t]*\\r?\\n[^ \\r\\n]+)+)`,
   "giu",
 );
 /** Trailing punctuation belongs to the surrounding line, not to the Bearer token. */
@@ -89,12 +90,26 @@ function maskBearer(text: string): string {
   // following line; the run below never crosses a line break on its own.
   const split = text.replace(BEARER_LINE_SPLIT,
     (match, word: string, separator: string, first: string, rest: string) => {
-      const fragments = rest.split(/\r?\n/).filter((part) => part !== "");
+      const fragments = rest.split(/\r?\n/).slice(1);
       const firstMasked = first === "" || first === REDACTED;
       if (firstMasked && fragments.every((part) => part === REDACTED)) return match;
       const breaks = rest.match(/\r?\n/g) ?? [];
-      const head = first === "" ? "" : REDACTED;
-      return `${word}${separator}${head}${breaks.map((br) => `${br}${REDACTED}`).join("")}`;
+      let out = `${word}${separator}${first === "" ? "" : REDACTED}`;
+      let length = first.length;
+      let complete = first === REDACTED || first.length >= 12;
+      let stopped = false;
+      for (let index = 0; index < fragments.length; index++) {
+        const fragment = fragments[index]!;
+        const mask = !stopped && (!complete || fragment.length >= 12);
+        out += `${breaks[index]}${mask ? REDACTED : fragment}`;
+        if (mask) {
+          length += fragment.length;
+          if (length >= 12) complete = true;
+        } else {
+          stopped = true;
+        }
+      }
+      return out;
     });
   return split.replace(BEARER_RUN, (match, word: string, separator: string, run: string) => {
     // Keep a real line break; any other control collapses to the usual space.
