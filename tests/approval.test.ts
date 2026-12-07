@@ -105,7 +105,8 @@ describe("gate de aprovação de troca (F-19, #129)", () => {
       ],
       maxRetries: 0,
     });
-    await expect(fallbackProvider.complete({ model: "m", messages: [] })).rejects.toBeInstanceOf(SwapDeniedError);
+    await expect(fallbackProvider.complete({ model: "m", messages: [] }))
+      .rejects.toThrow(/^swap from a\/\? to b\/\? not approved \(denied\)$/);
     expect(fallbackCalls).toBe(0);
 
     let profileCalls = 0;
@@ -148,7 +149,7 @@ describe("gate de aprovação de troca (F-19, #129)", () => {
     const { cwd, configPath, state, server, audit, env } = e2e();
     try {
       await expect(runTask({ configPath, task: "x", cwd, env, approveSwap: () => false }))
-        .rejects.toThrow(/not approved \(denied\)/);
+        .rejects.toThrow(/^swap not approved \(denied\); run stopped at a safe point$/);
       expect(state.fallbackCalls).toBe(0);
       expect(audit().some((e) => e.tipo === "swap.denied")).toBe(true);
     } finally {
@@ -176,7 +177,7 @@ describe("gate de aprovação de troca (F-19, #129)", () => {
     const { cwd, configPath, state, server, audit, env } = e2e();
     try {
       await expect(runTask({ configPath, task: "x", cwd, env, approveSwap: () => { throw new Error("boom"); } }))
-        .rejects.toThrow(/not approved \(denied\)/);
+        .rejects.toThrow(/^swap not approved \(denied\); run stopped at a safe point$/);
       expect(state.fallbackCalls).toBe(0);
       const denied = audit().find((e) => e.tipo === "swap.denied");
       expect(denied?.payload).toMatchObject({ error: "Error" });

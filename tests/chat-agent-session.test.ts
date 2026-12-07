@@ -643,7 +643,7 @@ describe("AgentSession.applyConfigEdits — /config edita e persiste (#558)", ()
     }
   });
 
-  test("valor inválido é rejeitado com mensagem pt-BR e o arquivo fica byte a byte intacto", () => {
+  test("valor inválido é rejeitado com mensagem not editable e o arquivo fica byte a byte intacto", () => {
     const { configPath, session, stop } = setup();
     const saved = process.env.ASTRO_PERMISSION_MODE;
     try {

@@ -1390,8 +1390,8 @@ export async function runMultiAgentSession(
   const ackWithTimeout = (h: { handoff_id: string; artifact: HandoffArtifactV1 }, receiver: string) =>
     awaitAck(() => (opts.ackHandoff !== undefined ? opts.ackHandoff(h.artifact, receiver) : ackHandoff(handoffDeps, h.handoff_id, receiver)), ackTimeoutMs);
   const ackTimeoutError = (h: { handoff_id: string; artifact: HandoffArtifactV1 }) => {
-    recordHandoffEvent("handoff.ack_timeout", handoffDeps, h.artifact, h.artifact.from, { reason: `sem ack em ${ackTimeoutMs}ms` });
-    return new HandoffError("handoff_ack_timeout", `handoff ${h.handoff_id} sem ack em ${ackTimeoutMs}ms`, { hexIdentifiers: true });
+    recordHandoffEvent("handoff.ack_timeout", handoffDeps, h.artifact, h.artifact.from, { reason: `without ack in ${ackTimeoutMs}ms` });
+    return new HandoffError("handoff_ack_timeout", `handoff ${h.handoff_id} without ack in ${ackTimeoutMs}ms`, { hexIdentifiers: true });
   };
 
   const tracer = opts.tracer;

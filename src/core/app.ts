@@ -382,7 +382,7 @@ export function createProvider(
   if (isCodexOAuth(providerConfig)) {
     const credentialsPath = credentialRef;
     if (credentialsPath === undefined) {
-      throw new ConfigError(`provider "${model.provider}" sem credentialsPath`);
+      throw new ConfigError(`provider "${model.provider}" without credentialsPath`);
     }
     return {
       provider: new CodexOAuthProvider({
@@ -407,8 +407,8 @@ export function createProvider(
   const factory = pluginFactories.get(providerConfig.kind);
   if (factory === undefined) {
     throw new ConfigError(
-      `provider "${model.provider}" usa kind "${providerConfig.kind}" sem factory; ` +
-        `registre um plugin que exporte esse kind`,
+      `provider "${model.provider}" uses kind "${providerConfig.kind}" without a factory; ` +
+        `register a plugin that exports that kind`,
     );
   }
   return {
@@ -568,8 +568,8 @@ function assertProviderKind(
   if (isOpenAICompat(providerConfig) || isCodexOAuth(providerConfig)) return;
   if (pluginFactories.has(providerConfig.kind)) return;
   throw new ConfigError(
-    `provider "${model.provider}" usa kind "${providerConfig.kind}" sem factory; ` +
-      `registre um plugin que exporte esse kind`,
+    `provider "${model.provider}" uses kind "${providerConfig.kind}" without a factory; ` +
+      `register a plugin that exports that kind`,
   );
 }
 
