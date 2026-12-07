@@ -32,15 +32,15 @@ test("config rejeita headers de autenticação", () => {
     { "X-Auth": "Bearer sk-live" },
   ];
   for (const headers of cases) {
-    expect(() => validateConfig(configWithHeaders(headers))).toThrow(/header de autenticação/);
+    expect(() => validateConfig(configWithHeaders(headers))).toThrow(/is an authentication header/);
   }
 });
 
 test("config rejeita valor com cara de chave", () => {
   expect(() => validateConfig(configWithHeaders({ "X-Custom": "sk-live-do-not-store" })))
-    .toThrow(/credencial/);
+    .toThrow(/looks like it contains a credential/);
   expect(() => validateConfig(configWithHeaders({ "X-Custom": "Bearer sk-live-do-not-store" })))
-    .toThrow(/credencial/);
+    .toThrow(/looks like it contains a credential/);
 });
 
 test("config rejeita credencial embutida na baseUrl", () => {

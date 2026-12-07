@@ -579,7 +579,7 @@ test("--online sem config válida não faz rede", async () => {
   writeFileSync(join(dir, "astro.config.json"), JSON.stringify({ providers: {} }), "utf8");
   const invalid = await collectOnlineChecks(onlineEnv(), { onlineCwd: dir, fetchLike });
   expect(invalid[0]?.level).toBe("warn");
-  expect(invalid[0]?.detail).toContain("config inválida");
+  expect(invalid[0]?.detail).toContain("config inválida; health online não executado");
   expect(hits).toBe(0);
 });
 

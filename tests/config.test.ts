@@ -51,13 +51,13 @@ describe("config", () => {
     let message = "";
     try { withRef(secretish); } catch (error) { message = String(error); }
     expect(message).toContain("credentialRef");
-    expect(message).toContain("parece um segredo");
+    expect(message).toContain("looks like a secret");
     expect(message).not.toContain(secretish);
     // segredo com forma de nome de env (AWS) também é recusado sem eco (I-03)
     const awsSentinel = ["AKIA", "IOSFODNN7EXAMPLE"].join("");
     let awsMessage = "";
     try { withRef(awsSentinel); } catch (error) { awsMessage = String(error); }
-    expect(awsMessage).toContain("parece um segredo");
+    expect(awsMessage).toContain("looks like a secret");
     expect(awsMessage).not.toContain(awsSentinel);
     // nome de env é maiúsculo (documentado em docs/providers.md)
     expect(() => withRef("my_key")).toThrow(/credentialRef/);
@@ -111,18 +111,18 @@ describe("agents (F3-1)", () => {
   test("agent com model inexistente → ConfigError", () => {
     const bad = structuredClone(validWithAgents);
     bad.agents!.planner.model = "openai/ghost";
-    expect(() => validateConfig(bad)).toThrow(/agent.*referencia modelo.*não declarado/);
+    expect(() => validateConfig(bad)).toThrow(/agent.*references the model.*not declared/);
   });
   test("agent com model inativo (deprecated) → ConfigError", () => {
     const bad = structuredClone(validWithAgents);
     bad.models = [...bad.models, { provider: "openai", id: "old-model", tags: ["fast"], context: 8192, status: "deprecated" as const }];
     bad.agents!.planner.model = "openai/old-model";
-    expect(() => validateConfig(bad)).toThrow(/agent.*referencia modelo.*não está active/);
+    expect(() => validateConfig(bad)).toThrow(/agent.*references the model.*is not active/);
   });
   test("agent com tool fora da allowlist global → ConfigError", () => {
     const bad = structuredClone(validWithAgents);
     bad.agents!.planner.tools = ["read_file", "tool_inexistente"];
-    expect(() => validateConfig(bad)).toThrow(/agent.*tool.*desconhecida/);
+    expect(() => validateConfig(bad)).toThrow(/unknown tool.*of agent/);
   });
   test("agent sem maxSteps usa default do agent principal", () => {
     const noMaxSteps = structuredClone(validWithAgents);
@@ -213,7 +213,7 @@ describe("cross-provider same-model-id semantics (S-06, #123)", () => {
       agent: { model: "openai/gpt-4o-mini", maxSteps: 1, tools: [] },
       paths: { ledger: "l", audit: "a" },
     };
-    expect(() => validateConfig(bad)).toThrow(/modelo duplicado/);
+    expect(() => validateConfig(bad)).toThrow(/duplicate model/);
   });
 
   test("modelo id existente em um provider não é resolvido implicitamente por outro provider", () => {
@@ -312,7 +312,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
     expect(err.message).toContain(path);
     expect(err.message).toContain("--config");
     expect(err.message).not.toContain("leitura/JSON falhou");
-    expect(err.message).not.toContain("não foi possível atualizar"); // mensagem genérica sumiu
+    expect(err.message).not.toContain("could not update"); // mensagem genérica sumiu
     noTmp(dir);
   });
 
@@ -321,10 +321,10 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
     // `dir` é um diretório: readFileSync falha com EISDIR
     const err = capture(() => updateConfigPermissionsMode(dir, "ask"));
     expect(err.code).toBe("config_read_failed");
-    expect(err.message).toContain("não foi possível ler");
+    expect(err.message).toContain("could not read");
     expect(err.message).toContain(dir);
     expect(err.message).toContain("EISDIR");
-    expect(err.message).not.toContain("não foi possível atualizar");
+    expect(err.message).not.toContain("could not update");
     noTmp(dir);
   });
 
@@ -335,14 +335,14 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
     writeFileSync(path, content);
     const err = capture(() => updateConfigPermissionsMode(path, "ask"));
     expect(err.code).toBe("config_invalid_json");
-    expect(err.message).toMatch(/JSON inválido/);
+    expect(err.message).toMatch(/invalid JSON/);
     expect(err.message).toContain(path);
     expect(err.message).not.toContain("tokenAqui"); // conteúdo do arquivo nunca ecoa
-    expect(err.message).toContain("não foi alterado");
+    expect(err.message).toContain("was not changed");
     // Bun põe no erro o line/column do frame que chamou JSON.parse (config.ts), não o do
     // JSON; posição fora do arquivo nunca é reportada. Parser sem posição na mensagem
     // (Bun) => nenhuma linha/coluna é afirmada.
-    const reported = /linha (\d+), coluna (\d+)/.exec(err.message);
+    const reported = /at line (\d+), column (\d+)/.exec(err.message);
     if (reported !== null) {
       const line = Number(reported[1]);
       expect(line).toBeGreaterThanOrEqual(1);
@@ -372,45 +372,45 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
 
     withParseError(new SyntaxError(`Unexpected token 'o', "..." is not valid JSON at position ${index}`), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).toContain("na linha 3, coluna 8"); // position -> linha/coluna
+      expect(err.message).toContain("at line 3, column 8"); // position -> linha/coluna
     });
     withParseError(new SyntaxError(`Expected property name or '}' in JSON at position ${index} (line 3 column 8)`), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).toContain("na linha 3, coluna 8"); // (line N column M) vence position
+      expect(err.message).toContain("at line 3, column 8"); // (line N column M) vence position
     });
     withParseError(new SyntaxError("Bad JSON at position 4 (line 99 column 2)"), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).not.toMatch(/linha \d+/); // fora do arquivo (4 linhas): descarta
+      expect(err.message).not.toMatch(/at line \d+/); // fora do arquivo (4 linhas): descarta
     });
     // Offset bruto além do fim do arquivo: descartado, não realocado para o EOF
     // (realocar daria uma linha plausível e falsa).
     withParseError(new SyntaxError("Unexpected end of JSON input at position 9999"), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).not.toMatch(/linha \d+/);
+      expect(err.message).not.toMatch(/at line \d+/);
     });
     // Offset com dígitos demais (Number -> Infinity) e offset não inteiro seguro (2^53).
     withParseError(new SyntaxError(`Bad JSON at position ${"9".repeat(400)}`), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).not.toMatch(/linha \d+/);
+      expect(err.message).not.toMatch(/at line \d+/);
     });
     withParseError(new SyntaxError("Bad JSON at position 9007199254740992"), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).not.toMatch(/linha \d+/);
+      expect(err.message).not.toMatch(/at line \d+/);
     });
     // Fim da entrada: continua válido, uma coluna depois do último caractere.
     withParseError(new SyntaxError(`Unexpected end of JSON input at position ${content.length}`), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).toContain("na linha 5, coluna 1");
+      expect(err.message).toContain("at line 5, column 1");
     });
     // Coluna além do fim da linha citada: mesma régua do offset.
     withParseError(new SyntaxError("Bad JSON at position 4 (line 1 column 999)"), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).not.toMatch(/linha \d+/);
+      expect(err.message).not.toMatch(/at line \d+/);
     });
     // Bun: line/column do frame da pilha (config.ts:1714), sem posição na mensagem.
     withParseError(Object.assign(new SyntaxError("JSON Parse error: Property name must be a string literal"), { line: 1714, column: 5 }), () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
-      expect(err.message).not.toMatch(/linha \d+/);
+      expect(err.message).not.toMatch(/at line \d+/);
     });
     expect(readFileSync(path, "utf8")).toBe(content);
     noTmp(dir);
@@ -431,7 +431,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
     writeFileSync(path, "[1, 2]");
     const err = capture(() => updateConfigPermissionsMode(path, "ask"));
     expect(err.code).toBe("config_invalid_schema");
-    expect(err.message).toMatch(/raiz deve ser um objeto/);
+    expect(err.message).toMatch(/the root must be an object/);
     expect(err.message).toContain(path);
     expect(readFileSync(path, "utf8")).toBe("[1, 2]");
     noTmp(dir);
@@ -445,9 +445,9 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
     const err = capture(() => updateConfigPermissionsMode(path, "ask"));
     expect(err.code).toBe("config_invalid_schema");
     expect(err.message).toContain("agent.maxSteps");
-    expect(err.message).toContain("inteiro positivo");
-    expect(err.message).toContain("não foi alterado");
-    expect(err.message).not.toContain("não foi possível atualizar");
+    expect(err.message).toContain("must be a positive integer");
+    expect(err.message).toContain("was not changed");
+    expect(err.message).not.toContain("could not update");
     expect(readFileSync(path, "utf8")).toBe(original);
     noTmp(dir);
   });
@@ -465,7 +465,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
       expect(err.code).toBe("config_read_denied");
       expect(err.message).toContain(path);
-      expect(err.message).toMatch(/permissão/i);
+      expect(err.message).toMatch(/permission/i);
       expect(err.message).toContain("EACCES");
     } finally {
       chmodSync(path, 0o600);
@@ -483,8 +483,8 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
       const err = capture(() => updateConfigPermissionsMode(path, "ask"));
       expect(err.code).toBe("config_write_denied");
       expect(err.message).toContain(path);
-      expect(err.message).toMatch(/gravar/);
-      expect(err.message).toContain("original não foi alterado");
+      expect(err.message).toMatch(/no permission to write/);
+      expect(err.message).toContain("the original file was not changed");
       expect(readFileSync(path, "utf8")).toBe(original);
       noTmp(dir);
     } finally {
