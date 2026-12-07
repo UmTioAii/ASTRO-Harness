@@ -257,7 +257,7 @@ Everything else has a safe default:
 | `run.maxTurns` | `500` | Turns per run. Choose `250`, `500`, `1000`, or `unlimited` via `/config`. |
 | `run.maxRoundsPerTurn` | `500` | Rounds inside a turn. Choose `100`, `200`, `500`, or `unlimited` via `/config`. |
 | `agent.maxSteps` | round alias | Readable alias kept from schema 1. An explicit `run.maxRoundsPerTurn` wins. |
-| `agent.tools` | `read_file`, `write_file`, `edit`, `grep`, `list_dir`, `run_command` | The allowlist. Omitting it does **not** widen access. `agents.<name>.tools` inherits the main agent's list. |
+| `agent.tools` | `read_file`, `write_file`, `edit`, `grep`, `list_dir`, `run_command`, `question` | The allowlist. Omitting it does **not** widen access. `agents.<name>.tools` inherits the main agent's list. |
 | `paths.ledger` / `paths.audit` | `.astro/ledger.jsonl` / `.astro/audit.jsonl` | Where the append-only records live, relative to the working directory. |
 | `permissions.mode` | `ask` | Whether a tool call asks, is allowed, or is denied before it runs. |
 | `shell.mode` | `host` | `host` runs shell commands on the host with per-command approval. `off` disables the tool. |
@@ -320,13 +320,14 @@ A fixed floor is enforced in **every** mode, including `bypass`:
 
 ## Tools
 
-The default allowlist is exactly six tools. Everything else is opt-in via `agent.tools`.
+The default allowlist is exactly seven tools. Everything else is opt-in via `agent.tools`.
 
 | Tool | What it does |
 |---|---|
 | `read_file`, `write_file`, `edit` | File I/O inside the working directory, with diff, backup, and rollback. Hard-blocked paths are refused in every mode. |
 | `grep`, `glob`, `list_dir` | Search and listing inside the working directory. |
 | `run_command` | Host shell with per-command approval. |
+| `question` | Ask the user a structured question during a turn; the answer stays in the timeline. |
 | `move_path`, `delete_path` | Move and delete, with revalidation and hard-block refusal. |
 | `lsp`, `pipeline` | Language-server queries. Shell pipelines go through the same gate. |
 | `git_status`, `git_diff` | Read-only git views. |
