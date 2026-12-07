@@ -183,7 +183,7 @@ describe("plugin system (F7-1)", () => {
     const dir = mkdtempSync(join(tmpdir(), "astro-plugin-"));
     const configPath = writeConfig(dir, [], { bq: { kind: "bigquery" } });
     const err = (await runTask({ configPath, task: "x", cwd: dir, env: testEnv({}) }).then(() => null, (e) => e)) as Error;
-    expect(String(err!.message)).toContain("sem factory");
+    expect(String(err!.message)).toContain("without a factory");
   });
 
   test("config com plugins inválidos → ConfigError", () => {

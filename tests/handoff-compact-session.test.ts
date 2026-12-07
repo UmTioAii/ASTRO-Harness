@@ -46,7 +46,7 @@ describe("compactação integrada à sessão e ao comando (F-25)", () => {
     expect(created.artifact.source_refs!.seq_start).toBeLessThanOrEqual(created.artifact.source_refs!.seq_end);
     // receptor recebeu o nível compacto + a recuperação do intervalo de origem
     const artifactMsg = requests[1]!.messages.find((m) => m.content?.includes("[Sistema: handoff"))!.content!;
-    expect(artifactMsg).toContain("recuperação");
+    expect(artifactMsg).toContain("recovery");
     expect(artifactMsg).toContain("implementar login");
     expect(artifactMsg).not.toContain(big(50)); // open_questions cortado não vai ao receptor
   });
@@ -63,7 +63,7 @@ describe("compactação integrada à sessão e ao comando (F-25)", () => {
     const created = o.ledger.readHandoffs().find((e) => e.kind === "handoff.created")!;
     expect(created.artifact.compaction).toEqual({ strategy: "none", droppedFields: [] });
     expect(created.artifact.truncated).toBeUndefined();
-    expect(JSON.stringify(requests[1]!.messages)).not.toContain("recuperação");
+    expect(JSON.stringify(requests[1]!.messages)).not.toContain("recovery");
   });
 
   test("digest divergente na retomada rejeita com handoff_artifact_mismatch", async () => {

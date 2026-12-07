@@ -160,7 +160,7 @@ describe("AgentSession (T1, #62)", () => {
       chat.setModel("p/m2");
       await chat.send("depois");
       expect(bodies[0]!.model).toBe("m2");
-      expect(() => chat.setModel("p/ghost")).toThrow(/modelo/);
+      expect(() => chat.setModel("p/ghost")).toThrow(/model/);
       expect(chat.snapshot().model).toBe("p/m2");
     } finally {
       chat.close();
@@ -643,7 +643,7 @@ describe("AgentSession.applyConfigEdits — /config edita e persiste (#558)", ()
     }
   });
 
-  test("valor inválido é rejeitado com mensagem pt-BR e o arquivo fica byte a byte intacto", () => {
+  test("valor inválido é rejeitado com mensagem not editable e o arquivo fica byte a byte intacto", () => {
     const { configPath, session, stop } = setup();
     const saved = process.env.ASTRO_PERMISSION_MODE;
     try {
@@ -654,7 +654,7 @@ describe("AgentSession.applyConfigEdits — /config edita e persiste (#558)", ()
       expect(typeof editable.applyConfigEdits).toBe("function");
       expect(() => editable.applyConfigEdits!({ "run.maxTurns": "abc" })).toThrow(/run\.maxTurns/);
       expect(() => editable.applyConfigEdits!({ "run.maxTurns": "600" })).toThrow(/run\.maxTurns/);
-      expect(() => editable.applyConfigEdits!({ "chave.falsa": "1" })).toThrow(/não editável/);
+      expect(() => editable.applyConfigEdits!({ "chave.falsa": "1" })).toThrow(/not editable/);
       expect(readFileSync(configPath, "utf8")).toBe(before);
       expect(chat.configSummary().maxSteps).toBe(3);
       chat.close();

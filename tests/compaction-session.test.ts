@@ -345,7 +345,7 @@ describe("compactação na sessão (S-17, CMP-8)", () => {
         configPath, task: "oi", cwd, env: testEnv({ KEY: "k" }), runId: "r-ceil-ok", history: midBandHistory,
       }).then(() => null, (caught: unknown) => caught);
 
-      expect((error as Error).message).toMatch(/budget esgotado \(ceiling\)/);
+      expect((error as Error).message).toMatch(/budget exhausted \(ceiling\)/);
       const audit = new Auditor(join(cwd, ".astro", "audit.jsonl"));
       expect(audit.readAll().some((event) => event.tipo === "budget.ceiling_hit")).toBe(true);
       expect(audit.readAll().find((event) => event.tipo === "run.stopped")?.payload)

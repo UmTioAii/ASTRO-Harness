@@ -54,7 +54,7 @@ describe("agents (F3-1)", () => {
     const r = new Registry(cfg);
     expect(r.requireAgent("coder").maxSteps).toBe(15);
     expect(r.requireAgent("coder").tools).toEqual(["read_file", "write_file", "run_command"]);
-    expect(() => r.requireAgent("ghost")).toThrow(/agent.*não encontrado/);
+    expect(() => r.requireAgent("ghost")).toThrow(/agent.*not found/);
   });
 
   test("listAgents devolve todos agents", () => {
@@ -73,7 +73,7 @@ describe("agents (F3-1)", () => {
     });
     const r = new Registry(cfgNoAgents);
     expect(r.getAgent("planner")).toBeUndefined();
-    expect(() => r.requireAgent("planner")).toThrow(/agent.*não encontrado/);
+    expect(() => r.requireAgent("planner")).toThrow(/agent.*not found/);
     expect(r.listAgents()).toEqual([]);
   });
 });
