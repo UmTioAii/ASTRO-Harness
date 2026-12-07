@@ -57,10 +57,10 @@ describe("validateArtifactRoot", () => {
 
   test("rejeita o próprio ASTRO_HOME e a raiz dentro do cwd", () => {
     const { cwd, astroHome, root } = sandbox();
-    expect(() => validateArtifactRoot(astroHome, context(cwd, astroHome))).toThrow(/attachment_root_invalid|raiz/i);
+    expect(() => validateArtifactRoot(astroHome, context(cwd, astroHome))).toThrow(/attachment_root_invalid|artifact root/i);
     const inside = join(cwd, "attachments");
     mkdirSync(inside, { recursive: true });
-    expect(() => validateArtifactRoot(inside, context(cwd, astroHome))).toThrow(/attachment_root_invalid|fora do cwd/i);
+    expect(() => validateArtifactRoot(inside, context(cwd, astroHome))).toThrow(/attachment_root_invalid|outside the cwd/i);
     expect(astroHome).not.toBe(root);
   });
 
@@ -74,7 +74,7 @@ describe("validateArtifactRoot", () => {
     const { cwd, astroHome } = sandbox();
     for (const statePath of ["projects", "skills", "tui.json"]) {
       // sem criar nada: o subárvore isento do hard-block não pode cobrir estado do harness
-      expect(() => validateArtifactRoot(join(astroHome, statePath), context(cwd, astroHome))).toThrow(/attachment_root_invalid|estado/i);
+      expect(() => validateArtifactRoot(join(astroHome, statePath), context(cwd, astroHome))).toThrow(/attachment_root_invalid|state/i);
     }
   });
 
@@ -87,12 +87,12 @@ describe("validateArtifactRoot", () => {
   test("cwd igual ao ASTRO_HOME com raiz default é rejeitado", () => {
     const { astroHome } = sandbox();
     const root = resolveArtifactRoot({ env: {}, astroHome });
-    expect(() => validateArtifactRoot(root, context(astroHome, astroHome))).toThrow(/attachment_root_invalid|fora do cwd/i);
+    expect(() => validateArtifactRoot(root, context(astroHome, astroHome))).toThrow(/attachment_root_invalid|outside the cwd/i);
   });
 
   test("rejeita quando a checagem de privacidade falha", () => {
     const { root, cwd, astroHome } = sandbox();
-    expect(() => validateArtifactRoot(root, { ...context(cwd, astroHome), checkPrivate: () => false })).toThrow(/privad/i);
+    expect(() => validateArtifactRoot(root, { ...context(cwd, astroHome), checkPrivate: () => false })).toThrow(/private/i);
   });
 
   test("aceita raiz ainda inexistente e a cria com 0700", () => {
@@ -116,7 +116,7 @@ describe("validateArtifactRoot", () => {
     mkdirSync(root, { recursive: true });
     try {
       execFileSync("icacls", [root, "/grant", "*S-1-1-0:(OI)(CI)(R)"], { stdio: "ignore" });
-      expect(() => validateArtifactRoot(root, { cwd, astroHome })).toThrow(/privad/i);
+      expect(() => validateArtifactRoot(root, { cwd, astroHome })).toThrow(/private/i);
     } finally {
       execFileSync("icacls", [root, "/remove", "*S-1-1-0"], { stdio: "ignore" });
     }
@@ -193,7 +193,7 @@ describe("validateArtifactRoot", () => {
     mkdirSync(root, { recursive: true });
     try {
       execFileSync("icacls", [root, "/grant", "*S-1-5-32-546:(OI)(CI)(R)"], { stdio: "ignore" });
-      expect(() => validateArtifactRoot(root, { cwd, astroHome })).toThrow(/privad/i);
+      expect(() => validateArtifactRoot(root, { cwd, astroHome })).toThrow(/private/i);
     } finally {
       execFileSync("icacls", [root, "/remove", "*S-1-5-32-546"], { stdio: "ignore" });
     }
@@ -304,7 +304,7 @@ describe("ArtifactStore", () => {
     writeFileSync(join(root, dir!, `${hash!}.json`), "{", "utf8");
     const metaErr = (() => { try { store.meta(corrupted.ref); } catch (error) { return error as AttachmentError; } })();
     expect(metaErr?.code).toBe("attachment_image_invalid");
-    expect(metaErr?.message).toMatch(/ilegível/i);
+    expect(metaErr?.message).toMatch(/unreadable/i);
 
     const replaced = store.save(owner, new TextEncoder().encode("y"), "image/png");
     const [dir2, hash2] = replaced.ref.split("/");
@@ -312,7 +312,7 @@ describe("ArtifactStore", () => {
     mkdirSync(join(root, dir2!, hash2!));
     const readErr = (() => { try { store.read(replaced.ref); } catch (error) { return error as AttachmentError; } })();
     expect(readErr?.code).toBe("attachment_image_invalid");
-    expect(readErr?.message).toMatch(/ilegível/i);
+    expect(readErr?.message).toMatch(/unreadable/i);
   });
 
   test("rejeita ref com traversal", () => {
@@ -326,7 +326,7 @@ describe("ArtifactStore", () => {
   test("teto de bytes rejeita o novo anexo", () => {
     const { root, cwd, astroHome } = sandbox();
     const store = new ArtifactStore(root, { ...context(cwd, astroHome), maxBytes: 4 });
-    expect(() => store.save(owner, new TextEncoder().encode("12345"), "image/png")).toThrow(/attachment_too_large|teto/i);
+    expect(() => store.save(owner, new TextEncoder().encode("12345"), "image/png")).toThrow(/attachment_too_large|ceiling/i);
   });
 
   test("gc remove expirado do harness e preserva o ref atual e arquivo alheio", () => {
@@ -369,11 +369,11 @@ describe("ArtifactStore", () => {
     const [dir, hash] = saved.ref.split("/");
     const metaPath = join(root, dir!, `${hash}.json`);
     writeFileSync(metaPath, JSON.stringify({ schema: "artifact/v1", ref: "outro/ref", hash }));
-    expect(() => store.meta(saved.ref)).toThrow(/attachment_image_invalid|metadado|ref/i);
+    expect(() => store.meta(saved.ref)).toThrow(/attachment_image_invalid|metadata|ref/i);
     writeFileSync(metaPath, JSON.stringify({ ...good, lineage: "s0" }));
-    expect(() => store.meta(saved.ref)).toThrow(/attachment_image_invalid|metadado/i);
+    expect(() => store.meta(saved.ref)).toThrow(/attachment_image_invalid|metadata/i);
     unlinkSync(metaPath);
-    expect(() => store.meta(saved.ref)).toThrow(/attachment_image_invalid|ausente|metadado/i);
+    expect(() => store.meta(saved.ref)).toThrow(/attachment_image_invalid|missing|metadata/i);
   });
 
   test("gc grava marcador atômico e lastGc/readGcMarker leem", () => {

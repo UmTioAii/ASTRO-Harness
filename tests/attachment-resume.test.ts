@@ -280,7 +280,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     writeFileSync(join(root, dir!, `${hash!}.json`), "{", "utf8");
     const chat = session();
     try {
-      await expect(chat.resume(snapshot("s7", meta(saved)))).rejects.toThrow(/attachment_image_invalid|ilegível/i);
+      await expect(chat.resume(snapshot("s7", meta(saved)))).rejects.toThrow(/attachment_image_invalid|unreadable/i);
       expect(chat.messages.map((message) => message.role)).toEqual(["system"]);
     } finally {
       chat.close();
@@ -296,7 +296,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     mkdirSync(join(root, dir!, hash!));
     const chat = session();
     try {
-      await expect(chat.resume(snapshot("s8", meta(saved)))).rejects.toThrow(/attachment_image_invalid|ilegível/i);
+      await expect(chat.resume(snapshot("s8", meta(saved)))).rejects.toThrow(/attachment_image_invalid|unreadable/i);
       expect(chat.messages.map((message) => message.role)).toEqual(["system"]);
     } finally {
       chat.close();
@@ -354,7 +354,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     try {
       await chat.resume(snapshot("s2", meta(current)));
       const reader = new ArtifactStore(root, context);
-      expect(() => reader.read(old.ref)).toThrow(/attachment_image_invalid|ausente/i);
+      expect(() => reader.read(old.ref)).toThrow(/attachment_image_invalid|missing/i);
       expect(() => reader.read(current.ref)).not.toThrow();
     } finally {
       chat.close();
