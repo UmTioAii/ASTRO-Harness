@@ -16,7 +16,6 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 - Zone 2 never shows a step, round or tool counter (#594). Durations (`420ms`, `4s`) and a curated cost are allowed.
 - **Live-area cap (#726, #784).** The live body is clipped to the rows left after the chrome this screen draws in the **dynamic frame**, priced in wrapped rows: the composer box (`COMPOSER_ROWS`, plus the input and completion rows, or the wrapped approval question), the status line, the toasts, the queue notice, the hidden-history marker, the wrapped mode banner and the question panel (`questionPanelRows`, including its free-text editor row). The committed `<Static>` scrollback is terminal scrollback and is never priced: Ink bounds only the dynamic frame by the viewport, so a long session never shrinks the live zone. The last lines stay and one `… N lines above` marker reports the hidden ones, but a failed tool, its result body, an error, its hint and a notice are never clipped. Contract, marker and pin priority live in ADR-0035; the committed `<Static>` scrollback is never clipped and the empty-state wordmark keeps its full height. When the dynamic chrome alone fills the viewport the live zone is dropped. A dynamic frame taller than the viewport is a bug: Ink clears the screen on every frame, and `tests/tui-live-area.test.tsx` asserts it at 120x24, 80x24, 120x40 and 80x40.
 - The tool glyph is `▸` running, `✓` ok, `✗` failed, and changes in place; lines above never reflow.
-- Executing tools (`run_command`, `write_file`, `edit`) draw a rounded container (F7, #849): the full command or label wraps in the header with status and duration at the end, and the body keeps the last `TOOL_BODY_ROWS` (6) rows behind one `… N lines above` marker. Read tools stay one line.
 - Approval replaces the composer contents while the timeline stays visible.
 - The model appears once, in zone 4. Version, provider, endpoint and health left the main screen; version/endpoint live in `/log`, health only as a `/log` transition.
 - Footer order is `model · folder · in/out tokens · cost · budget · mode`; only fields with a value appear, except `model` and `mode`. `bypass` is red and also paints the input border.
@@ -47,7 +46,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 
 ## Expansions and `<Static>` (#635, #595)
 
-- Executing tools show their last `TOOL_BODY_ROWS` (6) body rows collapsed; `ctrl+o` reveals the whole body keyed by `callId`. Read tools keep their one line. `ctrl+t` reveals reasoning only when the provider emitted it (never a placeholder). The reasoning lives in the timeline, so a collapsed turn shows one `▸ reasoning` line and no second copy (#729).
+- Collapsed by default. `ctrl+o` reveals tool bodies keyed by `callId`; `ctrl+t` reveals reasoning only when the provider emitted it (never a placeholder). The reasoning lives in the timeline, so a collapsed turn shows one `▸ reasoning` line and no second copy (#729).
 - Every expanded body crosses `sanitizeBlockText` (ANSI, whole-block secrets, per-line sanitizing) before width measurement (I-03).
 - **Decision: the flags are live-and-append-only.** `ctrl+o`/`ctrl+t` apply immediately to the live turn and to entries printed while the flag is ON. Committed turns go through Ink `<Static>` and are printed once, so a later toggle never rewrites scrollback: a turn committed expanded stays expanded, one committed collapsed stays collapsed. Reopening history is out of scope; the next turn follows the current flag.
 - Verbosity (#679): `view.verbosity` is `minimal | standard | full`; `/timeline [level]` switches it at runtime and persists the project `tui.json`. `minimal` hides reasoning/tool lines and the thinking body, `standard` keeps the collapsed default, `full` expands reasoning and tool bodies.
@@ -62,7 +61,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 |---|---|---|
 | composer | `enter` | Decide once: send, or enqueue during a turn (`fila: N`); with a completion selected, apply it and send in the same press (#741) |
 | composer | `shift+enter` | Newline (kitty `CSI 13;2u` or legacy linefeed) |
-| composer | `tab` | Complete command or `@arquivo`; with a completion menu, applies the selection without sending |
+| composer | `tab` | Complete command or `@file`; with a completion menu, applies the selection without sending |
 | composer | `↑` / `↓` | Move the completion selection |
 | composer | `backspace` / `delete` | Delete one character |
 | composer | `ctrl+o` | Toggle tool output expansion |
@@ -74,10 +73,10 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | leader | `ctrl+x n` | New conversation (clear the context) |
 | leader | `ctrl+x l` | List saved sessions |
 | leader | `ctrl+x t` | Cycle the theme |
-| approval | `enter responde` | Submit the typed answer |
-| approval | `s aprova uma vez`, `a aprova sempre` | Approve this call only, or the tool for the session (shell: prefix rule) |
-| approval | `r recusa`, `n nega` | Reject and cancel pending approvals, or deny this one |
-| approval | `tab ver diff` | Open the diff overlay when the call carries a patch |
+| approval | `enter answers` | Submit the typed answer |
+| approval | `s approve once`, `a approve always` | Approve this call only, or the tool for the session (shell: prefix rule) |
+| approval | `r refuse`, `n deny` | Reject and cancel pending approvals, or deny this one |
+| approval | `tab diff` | Open the diff overlay when the call carries a patch |
 | screens | `esc` | Close the screen or overlay |
 | screens | `↑` / `↓` | Move the cursor |
 | screens | `enter` | Confirm the selection |
@@ -113,7 +112,7 @@ Endpoint and health in the main screen; provider/model/mode repeated across zone
 
 - Zones: `tests/tui-frame.test.tsx` pins the empty and completed frames at 80 columns; `tests/tui-timeline.test.ts` covers the six states at 120, 80 and 60, pins the per-band `contentWidth`, and owns the conservative `displayWidth <= width` guarantee for the pure renderer at every width in 40–200; `tests/tui-state-frames.test.tsx` pins the six states as real Ink frames at the same three widths; `tests/tui-composer-width.test.tsx` prices every rendered row at each width in 40–200 (the one exclusion is the `<Static>` welcome row, printed before the test resize), and at the band edges (40, 59, 60, 79, 80, 119, 120, 199, 200) also asserts the approval takeover — question and hint inside the composer box, every live agent row above it, the status line below — and a typed input row inside the box.
 - Bindings: `tests/tui-help.test.ts` requires every token above in `/help` and in this file.
-- Expansions: `tests/tui-timeline-wiring.test.tsx` covers live expansion, redaction and the append-only history; `tests/tui-tool-container.test.ts` pins the container, the full wrapped header, the six-row cap and the failed-tool pin.
+- Expansions: `tests/tui-timeline-wiring.test.tsx` covers live expansion, redaction and the append-only history.
 
 ## Out of scope
 

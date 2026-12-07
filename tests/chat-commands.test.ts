@@ -37,7 +37,7 @@ describe("comandos do chat (T1, #62)", () => {
     expect(resolveModeCommand({ mode: "yolo" }, "ask", true)).toEqual({ kind: "invalid", mode: "yolo" });
     expect(resolveModeCommand({}, "bypass", true)).toEqual({ kind: "list", current: "bypass" });
     expect(resolveModeCommand({ mode: "ask" }, "ask", false)).toEqual({ kind: "unsupported" });
-    expect(modeListText("bypass")).toBe("→ bypass\n  allow-edits\n  ask\nativo: bypass");
+    expect(modeListText("bypass")).toBe("→ bypass\n  allow-edits\n  ask\nactive: bypass");
   });
   test("/shell: parser e resolveShellCommand só grava depois do confirm (#474)", () => {
     expect(parseCommand("/shell")).toEqual({ kind: "shell" });
@@ -167,8 +167,8 @@ describe("comandos do chat (T1, #62)", () => {
     expect(suggestCommand("mod")).toBe("/mode"); // "mod" está a distância 1 de "mode" e 2 de "model" (#271)
     expect(suggestCommand("hepl")).toBe("/help");
     expect(suggestCommand("xyzzy")).toBeUndefined();
-    expect(unknownCommandMessage("mod")).toBe("comando desconhecido: /mod — você quis dizer /mode?");
-    expect(unknownCommandMessage("xyzzy")).toBe("comando desconhecido: /xyzzy (veja /help)");
+    expect(unknownCommandMessage("mod")).toBe("unknown command: /mod — did you mean /mode?");
+    expect(unknownCommandMessage("xyzzy")).toBe("unknown command: /xyzzy (see /help)");
   });
 
   test("/usage é reconhecido e entra na ajuda e nos nomes (#63)", () => {
