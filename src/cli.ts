@@ -763,7 +763,7 @@ function parseArgs(argv: string[]): ParsedCommand {
       throw new UsageError("--apply is only valid for config migrate");
     }
     if (action === undefined || name === undefined) {
-      throw new UsageError('use: config <push|pull|migrate> <org/projeto> [--registry <owner/repo>] [--allow-plugins]');
+      throw new UsageError('use: config <push|pull|migrate> <org/project> [--registry <owner/repo>] [--allow-plugins]');
     }
     return {
       kind: "config",
