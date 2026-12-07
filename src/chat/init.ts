@@ -1,4 +1,4 @@
-/** `/init` + first-run da TUI: cria arquivos iniciais sem sobrescrever (`wx`). */
+/** `/init` + TUI first run: creates the initial files without overwriting (`wx`). */
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { globalConfigPath } from "../astro-home";
@@ -6,25 +6,25 @@ import { isPlainObject, loadConfigRaw } from "../core/config";
 
 export const AGENTS_TEMPLATE = `# AGENTS
 
-## Projeto
+## Project
 
-Descreva o objetivo e o que este repositório entrega.
+Describe the objective and what this repository delivers.
 
-## Comandos
+## Commands
 
-- instalar:
-- testar:
+- install:
+- test:
 - typecheck:
 
-## Regras
+## Rules
 
-- Nenhum segredo em log, erro, commit ou prompt.
-- Mudança de comportamento exige teste que falha antes e passa depois.
-- Caminhos ficam dentro do diretório de trabalho.
+- No secret in a log, error, commit or prompt.
+- A behavior change requires a test that fails first and passes after.
+- Paths stay inside the working directory.
 
-## Não fazer
+## Do not
 
-- Não criar arquivo de estado de projeto.
+- Do not create a project state file.
 `;
 
 export function initAgents(cwd: string): string {
@@ -33,7 +33,7 @@ export function initAgents(cwd: string): string {
     writeFileSync(path, AGENTS_TEMPLATE, { encoding: "utf8", flag: "wx", mode: 0o644 });
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "EEXIST") {
-      throw new Error("AGENTS.md já existe; nada foi alterado");
+      throw new Error("AGENTS.md already exists; nothing was changed");
     }
     throw error;
   }
@@ -57,7 +57,7 @@ export function createFileExclusive(path: string, contents: string): boolean {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
     const code = (error as NodeJS.ErrnoException).code;
-    throw new Error(`não foi possível criar "${path}"${code === undefined ? "" : ` (${code})`} — nada foi alterado`);
+    throw new Error(`could not create "${path}"${code === undefined ? "" : ` (${code})`} — nothing was changed`);
   }
 }
 
@@ -117,7 +117,7 @@ export function ensureFirstRunConfig(
       const globalPath = globalConfigPath(env);
       if (existsSync(globalPath)) modelRef = activeModelRefFromGlobal(loadConfigRaw(globalPath));
     } catch {
-      modelRef = undefined; // global ilegível: não arrisca gravar projeto inválido
+      modelRef = undefined; // unreadable global: does not risk writing an invalid project
     }
     if (modelRef !== undefined) {
       projectCreated = createFileExclusive(configPath, `${JSON.stringify({ agent: { model: modelRef } }, null, 2)}\n`);
