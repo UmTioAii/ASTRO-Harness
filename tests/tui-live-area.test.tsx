@@ -119,7 +119,7 @@ test("a body already inside the budget is rendered whole, without a marker (#726
   const zones = renderTimelineZones(reasoningView(5), WIDTH, ROWS - COMPOSER_ROWS - 1);
   expect(zones.timeline.some((line) => /^… \d+ lines above$/.test(line.trim()))).toBe(false);
   expect(zones.timeline.filter((line) => line.trim() !== "")).toEqual([
-    "  > why is the frame redrawing",
+    "  ▌ why is the frame redrawing",
     "  ▸ reasoning",
     "    reasoning line 0",
     "    reasoning line 1",

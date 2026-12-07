@@ -61,7 +61,7 @@ export function timelineLayout(width: number) {
 
 /** East Asian wide/emoji, and the East-Asian-Ambiguous glyphs this renderer emits, take two columns. */
 const WIDE = /[\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]|[\u{1f300}-\u{1f64f}\u{1f680}-\u{1f6ff}\u{1f900}-\u{1f9ff}]/u;
-const AMBIGUOUS = /[·•…→▸▀▄█✓✔✗❯]/;
+const AMBIGUOUS = /[·•…→▸▀▄█✓✔✗❯▌]/;
 
 /**
  * Columns one character takes under this renderer's conservative convention: East-Asian
@@ -173,6 +173,8 @@ const GLYPH: Record<TimelineToolStatus, string> = { running: "▸", ok: "✓", f
 interface RenderedTimeline {
   readonly lines: readonly string[];
   readonly priorities: readonly number[];
+  /** F8 (#870): indices of the expanded reasoning body lines, for the Ink tint. */
+  readonly reasoningRows: readonly number[];
 }
 
 /** `renderTimeline` keeps its public shape; the flags stay internal to the cap. */
@@ -186,6 +188,8 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
   const lines: string[] = [];
   /** Priorities parallel to lines (#726): 0 survives first (a refusal, an error), 1 is its body or hint. */
   const priorities: number[] = [];
+  /** F8 (#870): the expanded reasoning body rows, parallel to `lines`. */
+  const reasoningRows: number[] = [];
   const push = (text: string, priority = -1): void => {
     lines.push(text);
     priorities.push(priority);
@@ -217,7 +221,7 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
         if (verbosity === "minimal") return;
         add(`▸ reasoning${time(item.durationMs)}`);
         // Whole-block redaction before splitting: a multi-line secret dies here (I-03).
-        if (reasoningExpanded) for (const line of sanitizeBlockText(item.text).split("\n")) addBlock(line, "  ");
+        if (reasoningExpanded) for (const line of sanitizeBlockText(item.text).split("\n")) { reasoningRows.push(lines.length); addBlock(line, "  "); }
         return;
       case "tool": {
         // minimal: skip tool entries entirely
@@ -298,7 +302,7 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
     push("");
   } else {
     if (view.turn !== undefined) {
-      add(`> ${view.turn.prompt}`);
+      add(`▌ ${view.turn.prompt}`);
       for (const item of view.turn.entries) entry(item);
     }
     if (view.state.kind === "thinking") add(`▸ thinking${time(view.state.elapsedMs)}`);
@@ -329,7 +333,7 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
     parts.push(`US$ ${view.status.costUsd.toFixed(6)}`);
   }
   add(parts.join(" · "));
-  return { lines, priorities };
+  return { lines, priorities, reasoningRows };
 }
 
 /** The four TUIX zones (#635), split from the rendered frame so Ink only joins strings. */
@@ -338,6 +342,8 @@ export interface TimelineZones {
   readonly timeline: readonly string[];
   readonly composer: readonly string[];
   readonly status: readonly string[];
+  /** F8 (#870): indices in `timeline` that belong to the expanded reasoning body. */
+  readonly reasoning: readonly number[];
   /**
    * F4 (#807): when `answerAsComponent` is set and the turn is streaming, the live answer is
    * returned here (with its rendered row count) instead of being projected into `timeline`
@@ -457,14 +463,21 @@ export function renderTimelineZones(view: TimelineView, width: number, maxLiveRo
       status: rendered.lines.slice(boundary + composerLength),
       liveAnswer: { markdown: answerText, rows: liveAnswer.rows, hiddenRows },
       fixedTailRows: tail.length,
+      reasoning: [],
     };
   }
   // Only the live timeline is clipped: the empty-state identity keeps its full wordmark.
   const liveBody = view.state.kind === "empty" ? body : capLiveBody(body, priorities, maxLiveRows);
+  // The reasoning tint only applies when the cap kept the body intact; a capped body has new
+  // indices (one marker row replaces several), so the Ink shell leaves it unstyled.
+  const reasoning = view.state.kind === "empty" || liveBody.length !== body.length
+    ? []
+    : rendered.reasoningRows.filter((index) => index < boundary);
   return {
     identity: view.state.kind === "empty" ? body : [],
     timeline: view.state.kind === "empty" ? [] : liveBody,
     composer: rendered.lines.slice(boundary, boundary + composerLength),
     status: rendered.lines.slice(boundary + composerLength),
+    reasoning,
   };
 }
