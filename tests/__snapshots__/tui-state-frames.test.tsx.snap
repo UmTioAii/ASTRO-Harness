@@ -213,7 +213,9 @@ exports[`approval frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### approval @120
 astro · /help para comandos · /exit para sair
   > run tests
-  ▸ command: bun test
+  ╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │ $ bun test · ▸                                                                                 │
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
   ▸ responding
 
 
@@ -226,7 +228,9 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 ### approval @80
 astro · /help para comandos · /exit para sair
 > run tests
-▸ command: bun test
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ $ bun test · ▸                                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ▸ responding
 
 
@@ -240,7 +244,9 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 ### approval @60
 astro · /help para comandos · /exit para sair
   > run tests
-  ▸ command: bun test
+  ╭────────────────────────────────────────────────────────╮
+  │ $ bun test · ▸                                       │
+  ╰────────────────────────────────────────────────────────╯
   ▸ responding
 
 

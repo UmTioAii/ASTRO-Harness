@@ -55,7 +55,7 @@ test("tool entries move running to ok/failed in place and turn.end fails the res
   store.apply(start("c2", "run_command", { command: "bun test" }));
   const running = renderTimeline(store.view({ kind: "done" }, status), 120);
   expect(running.join("\n")).toContain("▸ read_file src/a.ts");
-  expect(running.join("\n")).toContain("▸ command: bun test");
+  expect(running.join("\n")).toContain("$ bun test · ▸");
   const firstToolLine = running.findIndex((line) => line.includes("read_file"));
   expect(store.apply(end("c1", false))).toBe(true);
   const partial = renderTimeline(store.view({ kind: "done" }, status), 120);
@@ -63,7 +63,7 @@ test("tool entries move running to ok/failed in place and turn.end fails the res
   // the updated line keeps its position: content above never reflows
   expect(partial.findIndex((line) => line.includes("read_file"))).toBe(firstToolLine);
   expect(store.apply(end("c2", true))).toBe(true);
-  expect(renderTimeline(store.view({ kind: "done" }, status), 120).join("\n")).toContain("✗ command: bun test · 120ms");
+  expect(renderTimeline(store.view({ kind: "done" }, status), 120).join("\n")).toContain("$ bun test · ✗ 120ms");
   const pending = new TimelineTurnStore("t2", "cancelled");
   pending.apply(start("c1", "read_file", { path: "a.ts" }));
   pending.apply({ ...turnEnd, status: "cancelled" });
@@ -245,7 +245,7 @@ test("live tool transitions come from tool.start/tool.end and redact arguments (
     expect(instance.lastFrame()).not.toContain(secret);
     release();
     await waitFor(() => (instance.lastFrame() ?? "").includes("✓ read_file src/a.ts"), "tool moved to ok");
-    await waitFor(() => (instance.lastFrame() ?? "").includes("✗ command: bun test"), "isError mapped to failed");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("$ bun test · ✗"), "isError mapped to failed");
     expect(instance.lastFrame()).not.toContain(secret);
     expect(instance.lastFrame()).toContain("eco:inspect");
   } finally {
@@ -407,12 +407,12 @@ test("approval takes over the composer zone while the running timeline stays vis
     instance.stdin.write("run tests");
     instance.stdin.write("\r");
     await waitFor(
-      () => (instance.lastFrame() ?? "").includes("▸ command: bun test") && (instance.lastFrame() ?? "").includes("[d] deny once"),
+      () => (instance.lastFrame() ?? "").includes("$ bun test · ▸") && (instance.lastFrame() ?? "").includes("[d] deny once"),
       "approval over the live timeline",
     );
     const frame = instance.lastFrame() ?? "";
     // The timeline is still visible and the editor composer yielded to the approval line.
-    expect(frame).toContain("▸ command: bun test");
+    expect(frame).toContain("$ bun test · ▸");
     expect(frame).not.toContain("❯");
     // The composer shows the neutral prompt; the choices live in the wrapped question.
     expect(frame).toContain("enter responde");
@@ -420,7 +420,7 @@ test("approval takes over the composer zone while the running timeline stays vis
 
     instance.stdin.write("a");
     instance.stdin.write("\r");
-    await waitFor(() => (instance.lastFrame() ?? "").includes("✓ command: bun test"), "approved tool moved to ok");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("$ bun test · ✓"), "approved tool moved to ok");
     await waitFor(() => (instance.lastFrame() ?? "").includes("eco:run tests"), "turn answered");
     expect(instance.lastFrame()).not.toContain("[d] deny once");
   } finally {
