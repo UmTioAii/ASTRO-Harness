@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { redactSecrets, sanitizePromptText } from "../src/sanitize-external";
+import { redactSecrets, sanitizeBlockText, sanitizeDetailLine, sanitizeOneLine, sanitizePromptText } from "../src/sanitize-external";
 import { readFileTool } from "../src/tools/read-file";
 
 // Montados em runtime para não expor literais no diff (gate G6)
@@ -12,12 +12,113 @@ const PEM_FOOTER = ["-----END", "RSA PRIVATE KEY-----"].join(" ");
 const PEM_BODY = "MIIEowIBAAKCAQEA7teste";
 const PEM = [PEM_HEADER, PEM_BODY, PEM_FOOTER].join("\n");
 const HEX64 = "a1b2c3d4".repeat(8); // 64 hex chars
+// Keyword and tokens are assembled at runtime, never a literal fixture (G6).
+const BEARER_WORD = ["B", "e", "a", "r", "e", "r"].join("");
+const bearer = (token: string): string => `${BEARER_WORD} ${token}`;
+const MASKED_BEARER = `${BEARER_WORD} [REDACTED]`;
 
 test("redactSecrets cobre JWT e bloco PEM de chave privada", () => {
   const redacted = redactSecrets(`token=${JWT}\n${PEM}\n`);
   expect(redacted).not.toContain(JWT);
   expect(redacted).not.toContain(PEM_BODY);
   expect(redacted).toContain("[REDACTED]");
+});
+
+test("Bearer split by a control is redacted in one-line and block text (#852)", () => {
+  const token = ["MTIzNDU2Nzg5", "MDEyMzQ1Njc4OTA"].join("");
+  for (const text of [`${BEARER_WORD} ${token.slice(0, 12)}\n${token.slice(12)}`, `${BEARER_WORD}\n${token}`]) {
+    expect(sanitizePromptText(text), text).not.toContain(token.slice(12));
+    expect(sanitizeBlockText(text), text).not.toContain(token.slice(12));
+  }
+});
+
+test("a Bearer token at the end of a line does not consume the next lines (#852)", () => {
+  const token = "ABCDEFGHIJKLMNOP";
+  const body = `line1\n${BEARER_WORD} ${token}\ntail\nline4`;
+  const out = sanitizeBlockText(body);
+  expect(out).not.toContain(token);
+  expect(out).toContain("line1");
+  expect(out).toContain("[REDACTED]");
+  // A one-word line after a wrapped value is masked (safe direction), but the
+  // line is kept: the body never loses rows to the mask.
+  expect(out.split("\n")).toHaveLength(4);
+});
+
+test("the Bearer mask keeps trailing punctuation and removes non-layout controls (#852)", () => {
+  expect(sanitizeOneLine(`curl -H 'Authorization: ${bearer("abcdefghijklmnopqrst")}'`))
+    .toBe(`curl -H 'Authorization: ${MASKED_BEARER}'`);
+  expect(sanitizeOneLine(bearer("abcdefghijkl~mnopqrst"))).toBe(MASKED_BEARER);
+  expect(sanitizeOneLine(`curl -H "Authorization: ${bearer("abcdefghijklmnopqrst")}", -v`))
+    .toBe(`curl -H "Authorization: ${MASKED_BEARER}", -v`);
+  expect(sanitizeOneLine("cat\u001benv")).toBe("catenv");
+});
+
+test("a token glued to the redaction marker is still masked (#852)", () => {
+  const token = ["q8Zr4T2m", "N9pL1vXc", "7BkH3sJd"].join("");
+  const glued = `${BEARER_WORD} [REDACTED]${token}`;
+  for (const sanitize of [sanitizeOneLine, sanitizeDetailLine, sanitizeBlockText, redactSecrets]) {
+    const out = sanitize(glued);
+    expect(out, sanitize.name).not.toContain(token);
+    expect(out, sanitize.name).toContain("[REDACTED]");
+  }
+  // Trailing punctuation after the marker stays; only a glued token is dropped.
+  expect(sanitizeOneLine(`${BEARER_WORD} [REDACTED]", -v`)).toBe(`${MASKED_BEARER}", -v`);
+});
+
+test("a Bearer token split over more than one line break is masked (#852)", () => {
+  const token = "ABCDEFGHIJKLMNOP";
+  const body = `head\n${BEARER_WORD} ${token}\n${token}\n${token}\ntail`;
+  const out = sanitizeBlockText(body);
+  expect(out).not.toContain(token);
+  expect(out).toContain("head");
+  // The one-word `tail` line is masked too; the line itself is kept.
+  expect(out.split("\n")).toHaveLength(5);
+});
+
+test("a short first fragment before a line break is masked too (#852)", () => {
+  const token = ["q8Zr4T2mN9p", "L1vXc7BkH3s", "Jd"].join("");
+  for (const first of ["a", "abcdefghi"]) {
+    for (const sanitize of [sanitizeOneLine, sanitizeDetailLine, sanitizeBlockText, redactSecrets]) {
+      const out = sanitize(`${BEARER_WORD} ${first}\n${token}`);
+      expect(out, `${sanitize.name} ${first}`).not.toContain(token);
+    }
+  }
+});
+
+test("a short last fragment is masked too (#852)", () => {
+  const longFirst = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcd";
+  const shapes: Array<[string, string]> = [
+    ["A1b2C3d4E5", "f6"],
+    ["q8Zr4T2mN", "9pL1vXc7Bk"],
+    [longFirst, "abcde"],
+  ];
+  for (const [first, rest] of shapes) {
+    const text = `${BEARER_WORD} ${first}\n${rest}`;
+    for (const sanitize of [sanitizeOneLine, sanitizeDetailLine, sanitizeBlockText, redactSecrets]) {
+      const out = sanitize(text);
+      expect(out, `${sanitize.name} ${first}`).not.toContain(rest);
+      expect(out, `${sanitize.name} ${first}`).not.toContain(first);
+    }
+  }
+});
+
+test("the Bearer mask is idempotent and keeps the marker (#852)", () => {
+  const header = `curl -H "Authorization: ${bearer("abcdefghijklmnop")}", -v`;
+  const masked = `curl -H "Authorization: ${MASKED_BEARER}", -v`;
+  const once = sanitizeOneLine(header);
+  expect(once).toBe(masked);
+  expect(sanitizeOneLine(once)).toBe(once);
+  const detail = sanitizeDetailLine(header);
+  expect(detail).toBe(masked);
+  expect(sanitizeDetailLine(detail)).toBe(detail);
+  expect(sanitizeDetailLine("C:/data/report  final.txt")).toBe("C:/data/report  final.txt");
+  expect(sanitizeOneLine(bearer(";;;;;;;;;;;;"))).toBe(MASKED_BEARER);
+});
+
+test("a non-layout control after Bearer is masked (#852)", () => {
+  for (const separator of ["\u200b", "\u001b"]) {
+    expect(sanitizeOneLine(`${BEARER_WORD}${separator}abcdefghijklmnopqrst`)).toBe(MASKED_BEARER);
+  }
 });
 
 test("redactSecrets cobre bloco PGP de chave privada", () => {
