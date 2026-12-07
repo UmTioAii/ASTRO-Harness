@@ -165,7 +165,7 @@ describe("bounded spawn (ADR-0037)", () => {
     const second = await tool.execute({ need: "writing-code", task: "b", tools: [] }, ctx);
     expect(second.isError).toBe(true);
     expect(JSON.parse(second.output)).toMatchObject({ error: "spawn_limit_exceeded" });
-    expect(JSON.parse(second.output).message).toContain("concorrência");
+    expect(JSON.parse(second.output).message).toContain("concurrency");
   });
 
   test("agents.maxActive is the explicit tier and wins over spawn.maxConcurrent", async () => {

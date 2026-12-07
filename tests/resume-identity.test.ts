@@ -104,7 +104,7 @@ describe("identidade efetiva no resume (I-08, #163)", () => {
     try {
       await expect(runTask({
         configPath, task: "continue", cwd, env: testEnv({ KEY_B: "2" }), resume: "r1",
-      })).rejects.toThrow(/credencial do agente/);
+      })).rejects.toThrow(/credential changed/);
       expect(seen).toEqual([]);
     } finally {
       server.stop(true);
@@ -117,7 +117,7 @@ describe("identidade efetiva no resume (I-08, #163)", () => {
       expect(rebuildAgentTree(ledger, "r1").active?.credentialRef).toBe("KEY_A");
       await expect(runTask({
         configPath, task: "continue", cwd, env: testEnv({ KEY_A: "1" }), resume: "r1",
-      })).rejects.toThrow(/credencial do agente/);
+      })).rejects.toThrow(/credential changed/);
       expect(seen).toEqual([]);
     } finally {
       server.stop(true);
@@ -129,7 +129,7 @@ describe("identidade efetiva no resume (I-08, #163)", () => {
     try {
       await expect(runTask({
         configPath, task: "continue", cwd, env: testEnv({ KEY_A: "1" }), resume: "r1",
-      })).rejects.toThrow(/credencial do agente/);
+      })).rejects.toThrow(/credential changed/);
       expect(seen).toEqual([]);
     } finally {
       server.stop(true);
@@ -195,7 +195,7 @@ describe("identidade efetiva no resume (I-08, #163)", () => {
       expect(identity).toMatchObject({ provider: "a", credentialRef: "KEY_A", model: "m1" });
       const node = rebuildAgentTree(fresh, "r1").nodes[0]!;
       expect(() => assertResumeIdentity(node, { provider: "b", credentialRef: "KEY_B" }, fresh, "r1"))
-        .toThrow(/provider do agente/);
+        .toThrow(/provider changed/);
       const started = new Auditor(join(cwd, ".astro", "audit.jsonl")).readAll()
         .find((e) => e.tipo === "run.started");
       expect(started?.payload).toMatchObject({ provider: "a", credentialRef: "KEY_A" });

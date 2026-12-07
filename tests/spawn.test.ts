@@ -94,10 +94,10 @@ describe("tool spawn_agent (S-11, A1/A2/A3/A5)", () => {
   test("o schema anuncia maxRounds e maxTurns e marca maxSteps como removido (#594)", () => {
     const { tool } = setup();
     const properties = (tool.manifest.parameters as { properties: Record<string, { description: string }> }).properties;
-    expect(properties.maxRounds?.description).toContain("rodadas");
-    expect(properties.maxTurns?.description).toContain("Turnos");
-    expect(properties.maxTurns?.description).not.toContain("Obsoleto");
-    expect(properties.maxSteps?.description).toContain("Removido");
+    expect(properties.maxRounds?.description).toContain("rounds");
+    expect(properties.maxTurns?.description).toContain("turns");
+    expect(properties.maxTurns?.description).not.toContain("Obsolete");
+    expect(properties.maxSteps?.description).toContain("Removed");
   });
 
   test("snapshot velho falha fechado quando o provider enche durante a escolha", async () => {
@@ -236,7 +236,7 @@ describe("tool spawn_agent (S-11, A1/A2/A3/A5)", () => {
     expect(second.isError).toBe(true);
     const body = JSON.parse(second.output) as { error: string; message: string };
     expect(body.error).toBe("spawn_limit_exceeded");
-    expect(body.message).toContain("concorrência");
+    expect(body.message).toContain("concurrency");
     expect(spawns.size).toBe(1);
   });
 
@@ -276,7 +276,7 @@ describe("tool spawn_agent (S-11, A1/A2/A3/A5)", () => {
     const fourth = await tool.execute({ need: "writing-code", task: "d", tools: [] }, ctx);
     expect(fourth.isError).toBe(true);
     expect(JSON.parse(fourth.output)).toMatchObject({ error: "spawn_limit_exceeded" });
-    expect(JSON.parse(fourth.output).message).toContain("concorrência");
+    expect(JSON.parse(fourth.output).message).toContain("concurrency");
     expect(spawns.size).toBe(3);
   });
 });

@@ -565,7 +565,7 @@ test("--online mapeia provider fora para fail e mantém timeout limitado", async
   const started = Date.now();
   const timed = await collectOnlineChecks(onlineEnv(), { onlineCwd: dir, fetchLike: hang, timeoutMs: 20 });
   expect(Date.now() - started).toBeLessThan(2_000);
-  expect(timed.find((check) => check.label === "provider:proj")?.detail).toContain("timeout de 20ms");
+  expect(timed.find((check) => check.label === "provider:proj")?.detail).toContain("timeout of 20ms");
 });
 
 test("--online sem config válida não faz rede", async () => {

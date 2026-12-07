@@ -100,7 +100,7 @@ describe("assertBudgetWindows (#552)", () => {
     expect(() => assertBudgetWindows(ledger, { sessionBudgetUsd: 10 }, "r1", NOW)).not.toThrow();
     const err = capture(() => assertBudgetWindows(ledger, { sessionBudgetUsd: 5 }, "r1", NOW));
     expect(err).toBeInstanceOf(TeamQuotaError);
-    expect(err.message).toContain("sessão");
+    expect(err.message).toContain("session");
     expect(err.message).toContain("r1");
   });
 
@@ -111,7 +111,7 @@ describe("assertBudgetWindows (#552)", () => {
     ]);
     expect(() => assertBudgetWindows(ledger, { weekBudgetUsd: 10 }, "r1", NOW)).not.toThrow();
     const err = capture(() => assertBudgetWindows(ledger, { weekBudgetUsd: 5 }, "r1", NOW));
-    expect(err.message).toContain("semana");
+    expect(err.message).toContain("weekly");
   });
 
   test("fronteira de semana ISO: domingo (W46) não conta na quinta seguinte (W47)", () => {
@@ -137,7 +137,7 @@ describe("assertBudgetWindows (#552)", () => {
     ]);
     expect(() => assertBudgetWindows(ledger, { projectBudgetUsd: 10 }, "r1", NOW)).not.toThrow();
     const err = capture(() => assertBudgetWindows(ledger, { projectBudgetUsd: 5 }, "r1", NOW));
-    expect(err.message).toContain("mensal");
+    expect(err.message).toContain("monthly");
   });
 
   test("sem limites declarados não bloqueia", () => {
@@ -221,7 +221,7 @@ describe("runSession com budget de sessão (#552)", () => {
 
     const err = await runSession(opts, "tarefa").then(() => null, (e) => e as TeamQuotaError);
     expect(err!).toBeInstanceOf(TeamQuotaError);
-    expect(err!.message).toContain("sessão");
+    expect(err!.message).toContain("session");
     expect(calls).toBe(0);
   });
 });

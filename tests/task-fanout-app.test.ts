@@ -169,7 +169,7 @@ test("fan-out respeita maxActive=2 com o pai incluso e usa o provider do filho",
     expect(ledger.readAllEntries().some((entry) => entry.run.startsWith(`${report.runId}.task.`))).toBe(true);
     await expect(runTask({
       configPath: h.configPath, cwd: h.cwd, task: "fan-out", env: env(), resume: report.runId,
-    })).rejects.toThrow(/já concluído/);
+    })).rejects.toThrow(/already completed/);
   } finally {
     h.stop();
   }

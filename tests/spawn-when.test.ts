@@ -117,7 +117,7 @@ describe("declarative spawn shares the spawn engine (#602)", () => {
     const { audit, spawns, deps, parent } = setup();
     const request = { agent: "scout", model: candidate(), tools: ["read_file"], maxRounds: 2, instructions: "" };
     spawnDeclaredChild(deps, parent, request);
-    expect(() => spawnDeclaredChild(deps, parent, request)).toThrow(/concorrência/);
+    expect(() => spawnDeclaredChild(deps, parent, request)).toThrow(/concurrency/);
     expect(spawns.size).toBe(1);
     expect(audit.readAll().filter((event) => event.tipo === "agent.spawn")).toHaveLength(1);
 

@@ -36,6 +36,6 @@ describe("segurança F-23: segredo no handoff nunca chega ao ledger in natura (I
     const ledger = new Ledger(join(mkdtempSync(join(tmpdir(), "astro-f23-q-")), "ledger.jsonl"));
     const agent = `agent-${NV}`;
     ledger.record({ run: `run-${NV}`, agent, provider: "openai", model: "gpt-4o-mini", credentialRef: "K", quotaDomain: "d", tokensIn: 10, tokensOut: 5, callHashes: [] });
-    expect(() => assertAgentQuota(ledger, { [agent]: { dailyTokens: 10 } }, agent)).toThrow(/quota do agent "agent-\[REDACTED\]"/);
+    expect(() => assertAgentQuota(ledger, { [agent]: { dailyTokens: 10 } }, agent)).toThrow(/agent quota "agent-\[REDACTED\]"/);
   });
 });
