@@ -112,7 +112,7 @@ export class TimelineTurnStore {
         // live-area cap (ADR-0035, #726). One entry per id: a repeated start replaces the slot.
         const entry: Extract<TimelineEntry, { kind: "question" }> = {
           kind: "question", id: event.id, header: event.header, question: event.question,
-          options: event.options, multiple: event.multiple, answers: [],
+          options: event.options, multiple: event.multiple, answers: [], resolved: false,
         };
         const index = this.#entries.findIndex((item) => item.kind === "question" && item.id === event.id);
         const next = index < 0 ? [...this.#entries, entry] : [...this.#entries];
@@ -125,7 +125,7 @@ export class TimelineTurnStore {
         if (index < 0) return false;
         const current = this.#entries[index] as Extract<TimelineEntry, { kind: "question" }>;
         const next = [...this.#entries];
-        next[index] = { ...current, answers: event.answer };
+        next[index] = { ...current, answers: event.answer, resolved: true };
         this.#entries = next;
         return true;
       }

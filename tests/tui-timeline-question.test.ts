@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { TurnEventStream, type TurnEvent } from "../src/chat/turn-events";
 import { TimelineTurnStore } from "../src/tui/timeline-store";
-import { renderTimeline, renderTimelineZones } from "../src/tui/timeline";
+import { displayWidth, renderTimeline, renderTimelineZones } from "../src/tui/timeline";
 
 // Built at runtime so the gate never sees a PEM literal in the diff.
 const SECRET = ["s", "k", "-"].join("") + "live-question-event-secret-987654";
@@ -99,7 +99,7 @@ describe("TimelineTurnStore question entry (Q2, #823)", () => {
     const applied = store.apply(questionEvent());
     expect(applied).toBe(true);
     expect(store.turn.entries).toHaveLength(1);
-    expect(store.turn.entries[0]).toMatchObject({ kind: "question", id: "q1", header: "Runtime choice", question: "Use Docker?", multiple: false });
+    expect(store.turn.entries[0]).toMatchObject({ kind: "question", id: "q1", header: "Runtime choice", question: "Use Docker?", multiple: false, resolved: false });
   });
 
   test("question.end stores the chosen labels on the entry", () => {
@@ -109,6 +109,7 @@ describe("TimelineTurnStore question entry (Q2, #823)", () => {
     const entry = store.turn.entries[0];
     if (entry.kind !== "question") throw new Error("expected question entry");
     expect(entry.answers).toEqual(["yes"]);
+    expect(entry.resolved).toBe(true);
   });
 
   test("question.end without a matching question entry changes nothing", () => {
@@ -161,6 +162,40 @@ describe("TimelineTurnStore question entry (Q2, #823)", () => {
     expect(joined).toContain("yes");
     expect(joined).toContain("no");
     expect(joined).toContain("unanswered");
+  });
+
+  test("a resolved question renders the answer compactly, without the option list", () => {
+    const store = new TimelineTurnStore("t", "why");
+    store.apply(questionEvent());
+    store.apply(questionEndEvent("q1", ["yes"]));
+    const joined = renderTimeline(store.view({ kind: "done" }, status), 120).join("\n");
+    expect(joined).toContain("Runtime choice");
+    expect(joined).toContain("Use Docker?");
+    expect(joined).toContain("→ yes");
+    // The option list and the pending marker belong to the pending question only.
+    expect(joined).not.toContain("1 · yes");
+    expect(joined).not.toContain("unanswered");
+    expect(joined).not.toContain("answered:");
+  });
+
+  test("a dismissed question renders as Unanswered instead of staying pending", () => {
+    const store = new TimelineTurnStore("t", "why");
+    store.apply(questionEvent());
+    store.apply(questionEndEvent("q1", []));
+    const joined = renderTimeline(store.view({ kind: "done" }, status), 120).join("\n");
+    expect(joined).toContain("→ Unanswered");
+    expect(joined).not.toContain("1 · yes");
+  });
+
+  test("the resolved question entry fits 60, 80 and 120 columns", () => {
+    for (const width of [60, 80, 120]) {
+      const store = new TimelineTurnStore("t", "why");
+      store.apply(questionEvent());
+      store.apply(questionEndEvent("q1", ["yes", "no"]));
+      for (const line of renderTimeline(store.view({ kind: "done" }, status), width)) {
+        expect(displayWidth(line)).toBeLessThanOrEqual(width);
+      }
+    }
   });
 
   test("question entry text is sanitized in the render output (I-03)", () => {
