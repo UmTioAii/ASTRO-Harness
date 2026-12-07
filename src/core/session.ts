@@ -1468,7 +1468,7 @@ export async function runMultiAgentSession(
       opts.audit.append({ run: opts.run, agent: currentAgentName, tipo: "handoff.received", payload: { handoff_id: pending.handoff_id, artifact: pending.artifact } });
       activeHandoff = pending;
       const resumo = resumeDetail(opts.ledger, pending.artifact);
-      messages.push({ role: "system", content: `[Sistema: handoff ${pending.handoff_id} para "${pending.artifact.to}": ${JSON.stringify(pending.artifact)}]${resumo}` });
+      messages.push({ role: "system", content: `[System: handoff ${pending.handoff_id} to "${pending.artifact.to}": ${JSON.stringify(pending.artifact)}]${resumo}` });
       ensureAgentDestroyed(opts.ledger, opts.audit, opts.run, pending.artifact.from, "handoff");
       ensureAgentCreated(opts.ledger, opts.audit, opts.run, currentAgentName, currentModel.id, identityOf(currentModel), currentAgent.profile, pending.artifact.from, opts.maxConcurrent);
     }
@@ -1800,7 +1800,7 @@ export async function runMultiAgentSession(
           if (await ackWithTimeout(entry, currentAgentName) === "timeout") throw ackTimeoutError(entry);
           opts.audit.append({ run: opts.run, agent: currentAgentName, tipo: "handoff.received", payload: { handoff_id: entry.handoff_id, artifact: entry.artifact } });
           activeHandoff = entry;
-          messages.push({ role: "system", content: `[Sistema: handoff ${entry.handoff_id} para "${entry.artifact.to}": ${JSON.stringify(entry.artifact)}]${resumeDetail(opts.ledger, entry.artifact)}` });
+          messages.push({ role: "system", content: `[System: handoff ${entry.handoff_id} to "${entry.artifact.to}": ${JSON.stringify(entry.artifact)}]${resumeDetail(opts.ledger, entry.artifact)}` });
           handoffTriggered = true;
           break; // stops the execution of the other tools of this step
         }
@@ -1813,7 +1813,7 @@ export async function runMultiAgentSession(
 
     if (handoffTriggered) {
       tracer?.end(stepSpan, { handoff: redactSecrets(currentAgentName) });
-      messages.push({ role: "system", content: `[Sistema: controle transferido para agent "${redactSecrets(currentAgentName)}"]` });
+      messages.push({ role: "system", content: `[System: control transferred to agent "${redactSecrets(currentAgentName)}"]` });
       continue; // next step with a new agent
     }
     tracer?.end(stepSpan);
