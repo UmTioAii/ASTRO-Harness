@@ -80,7 +80,7 @@ test("node ausente falha", () => {
 
 test("módulo de runtime ausente falha apontando bun install", () => {
   const report = runChecks(facts({ missingModules: ["ink"] }));
-  const check = report.checks.find((item) => item.label === "dependências");
+  const check = report.checks.find((item) => item.label === "dependencies");
   expect(check?.level).toBe("fail");
   expect(check?.detail).toContain("bun install");
 });
@@ -124,7 +124,7 @@ test("credencial aparece só pelo nome; o valor nunca é impresso", () => {
   }));
   const out = lines(report);
   expect(out).toContain("NVIDIA_API_KEY");
-  expect(out).toContain("presente");
+  expect(out).toContain("present");
   expect(out).not.toContain(SENTINEL);
 });
 
@@ -136,7 +136,7 @@ test("credencial ausente no ambiente é warn", () => {
       providers: [{ id: "nvidia", credentialRef: "NVIDIA_API_KEY" }],
     },
   }));
-  const check = report.checks.find((item) => item.label.startsWith("credencial"));
+  const check = report.checks.find((item) => item.label.startsWith("credential"));
   expect(check?.level).toBe("warn");
   expect(check?.detail).toContain("NVIDIA_API_KEY");
   // #510: detail traz o próximo passo, não só "ausente no ambiente"
@@ -147,20 +147,20 @@ test("credencial ausente no ambiente é warn", () => {
 test("anexos inválidos falham, ausentes avisam e válidos reportam uso", () => {
   const base = facts().attachments;
   const invalid = runChecks(facts({ attachments: { ...base, invalidReason: "raiz dentro do cwd" } }));
-  expect(invalid.checks.find((item) => item.label === "anexos")?.level).toBe("fail");
+  expect(invalid.checks.find((item) => item.label === "attachments")?.level).toBe("fail");
   expect(exitCode(invalid)).toBe(1);
 
   const missing = runChecks(facts({ attachments: { ...base, exists: false } }));
-  const missingCheck = missing.checks.find((item) => item.label === "anexos");
+  const missingCheck = missing.checks.find((item) => item.label === "attachments");
   expect(missingCheck?.level).toBe("warn");
-  expect(missingCheck?.detail).toContain("ausente");
+  expect(missingCheck?.detail).toContain("missing");
 
   const valid = runChecks(facts({ attachments: {
     ...base, realpath: "/real/attachments", usageBytes: 3, artifacts: 1, lastGc: "2026-11-16T12:00:00.000Z",
   } }));
-  const validCheck = valid.checks.find((item) => item.label === "anexos");
+  const validCheck = valid.checks.find((item) => item.label === "attachments");
   expect(validCheck?.level).toBe("ok");
-  expect(validCheck?.detail).toContain("1 artefato");
+  expect(validCheck?.detail).toContain("1 artifact");
   expect(validCheck?.detail).toContain("3 B");
   expect(validCheck?.detail).toContain("TTL 7d");
   expect(validCheck?.detail).toContain("2026-11-16T12:00:00.000Z");
@@ -189,9 +189,9 @@ test("codex-oauth sem arquivo de credenciais é warn", () => {
       providers: [{ id: "codex", kind: "codex-oauth", credentialsReadable: false }],
     },
   }));
-  const check = report.checks.find((item) => item.label === "credencial codex");
+  const check = report.checks.find((item) => item.label === "credential codex");
   expect(check?.level).toBe("warn");
-  expect(check?.detail).toContain("credenciais");
+  expect(check?.detail).toContain("credentials");
   expect(exitCode(report)).toBe(0);
 });
 
@@ -215,15 +215,15 @@ test("MCP sem servidor configurado é ok", () => {
   }));
   const check = report.checks.find((item) => item.label === "mcp");
   expect(check?.level).toBe("ok");
-  expect(check?.detail).toContain("nenhum servidor");
+  expect(check?.detail).toContain("no server");
 });
 
 test("skills válidas contam por fonte e inválidas viram warn", () => {
   const valid = runChecks(facts({ skills: { project: 1, user: 2, warnings: [] } }));
   const validCheck = valid.checks.find((item) => item.label === "skills");
   expect(validCheck?.level).toBe("ok");
-  expect(validCheck?.detail).toContain("1 no projeto");
-  expect(validCheck?.detail).toContain("2 do usuário");
+  expect(validCheck?.detail).toContain("1 in the project");
+  expect(validCheck?.detail).toContain("2 of the user");
 
   const invalid = runChecks(facts({
     skills: { project: 0, user: 0, warnings: ['skill "broken" ignorada: frontmatter inválido'] },
@@ -236,16 +236,16 @@ test("skills válidas contam por fonte e inválidas viram warn", () => {
 
 test("disco sem escrita no cwd falha e reporta espaço livre", () => {
   const failing = runChecks(facts({ disk: { cwd: "/proj", writable: false, freeBytes: 1024 ** 3 } }));
-  const failCheck = failing.checks.find((item) => item.label === "disco");
+  const failCheck = failing.checks.find((item) => item.label === "disk");
   expect(failCheck?.level).toBe("fail");
   expect(exitCode(failing)).toBe(1);
 
   const valid = runChecks(facts({ disk: { cwd: "/proj", writable: true, freeBytes: 2 * 1024 ** 3 } }));
-  const okCheck = valid.checks.find((item) => item.label === "disco");
+  const okCheck = valid.checks.find((item) => item.label === "disk");
   expect(okCheck?.level).toBe("ok");
   expect(okCheck?.detail).toContain("2.0 GiB");
-  expect(okCheck?.detail).toContain("atributo");
-  expect(okCheck?.detail).not.toContain("gravável");
+  expect(okCheck?.detail).toContain("write attribute");
+  expect(okCheck?.detail).not.toContain("writable");
 });
 
 test("checks redigem padrão de segredo no detalhe", () => {
@@ -290,7 +290,7 @@ test("applyFixes não sobrescreve ASTRO_HOME que é arquivo", () => {
   const result = applyFixes({ ...process.env, ASTRO_HOME: home });
   expect(result.applied).toEqual([]);
   expect(result.errors).toHaveLength(1);
-  expect(result.errors[0]).toContain("diretório");
+  expect(result.errors[0]).toContain("directory");
 });
 
 test("applyFixes recusa ASTRO_HOME relativo sem criar nada", () => {
@@ -299,7 +299,7 @@ test("applyFixes recusa ASTRO_HOME relativo sem criar nada", () => {
   const result = applyFixes({ ...process.env, ASTRO_HOME: relative });
   expect(result.applied).toEqual([]);
   expect(result.errors).toHaveLength(1);
-  expect(result.errors[0]).toContain("absoluto");
+  expect(result.errors[0]).toContain("absolute");
   expect(existsSync(join(base, relative))).toBe(false);
   expect(existsSync(join(process.cwd(), relative))).toBe(false);
 });
@@ -348,11 +348,11 @@ test("applyFixes recusa ASTRO_HOME que é link simbólico e não escreve pelo li
 
 test("check da astro home falha quando o valor resolvido é inválido", () => {
   const report = runChecks(facts({
-    astroHome: { path: ".astro", exists: false, writable: false, error: 'ASTRO_HOME precisa ser um caminho absoluto: .astro' },
+    astroHome: { path: ".astro", exists: false, writable: false, error: 'ASTRO_HOME must be an absolute path: .astro' },
   }));
   const check = report.checks.find((item) => item.label === "astro home");
   expect(check?.level).toBe("fail");
-  expect(check?.detail).toContain("absoluto");
+  expect(check?.detail).toContain("absolute");
   expect(exitCode(report)).toBe(1);
 });
 
@@ -463,7 +463,7 @@ test("skills válidas na raiz do usuário são contadas", () => {
   expect(collected.skills).toEqual({ project: 0, user: 1, warnings: [] });
   const check = runChecks(collected).checks.find((item) => item.label === "skills");
   expect(check?.level).toBe("ok");
-  expect(check?.detail).toContain("1 do usuário");
+  expect(check?.detail).toContain("1 of the user");
 });
 
 test("raiz padrão de skills do projeto vem do $ASTRO_HOME declarado (#468)", () => {
@@ -509,7 +509,7 @@ test("config global malformada falha mesmo com config de projeto válida", () =>
   });
   expect(collected.config.global?.error).toBeString();
   const report = runChecks(collected);
-  const check = report.checks.find((item) => item.label === "config global");
+  const check = report.checks.find((item) => item.label === "global config");
   expect(check?.level).toBe("fail");
   expect(exitCode(report)).toBe(1);
 });
@@ -573,13 +573,13 @@ test("--online sem config válida não faz rede", async () => {
   const fetchLike = (async () => { hits += 1; return new Response("{}"); }) as unknown as typeof fetch;
   const missing = await collectOnlineChecks(onlineEnv(), { onlineCwd: sandbox(), fetchLike });
   expect(missing.find((check) => check.label === "online")?.level).toBe("ok");
-  expect(missing[0]?.detail).toContain("sem rede");
+  expect(missing[0]?.detail).toContain("no network");
 
   const dir = sandbox();
   writeFileSync(join(dir, "astro.config.json"), JSON.stringify({ providers: {} }), "utf8");
   const invalid = await collectOnlineChecks(onlineEnv(), { onlineCwd: dir, fetchLike });
   expect(invalid[0]?.level).toBe("warn");
-  expect(invalid[0]?.detail).toContain("config inválida; health online não executado");
+  expect(invalid[0]?.detail).toContain("invalid config");
   expect(hits).toBe(0);
 });
 
@@ -589,7 +589,7 @@ test("doctorJson expõe name/status/message com error no fail e mantém aliases"
   const check = json.checks.find((item) => item.name === "bun");
 
   expect(check?.status).toBe("error");
-  expect(check?.message).toContain("abaixo do mínimo");
+  expect(check?.message).toContain("below the minimum");
   expect(check?.level).toBe("fail");
   expect(check?.label).toBe("bun");
   expect(exitCode(report)).toBe(1);
@@ -608,10 +608,10 @@ test("doctorJson usa slug estável em name e label só para exibição", () => {
   }));
   const byName = new Map(doctorJson(report).checks.map((check) => [check.name, check]));
 
-  expect(byName.get("credential:acme")?.label).toBe("credencial acme");
+  expect(byName.get("credential:acme")?.label).toBe("credential acme");
   expect(byName.get("astroHome")?.label).toBe("astro home");
-  expect(byName.get("configGlobal")?.label).toBe("config global");
-  expect(byName.get("attachments")?.label).toBe("anexos");
+  expect(byName.get("configGlobal")?.label).toBe("global config");
+  expect(byName.get("attachments")?.label).toBe("attachments");
   for (const name of ["dependencies", "mcp", "skills", "disk"]) expect(byName.has(name)).toBe(true);
   for (const check of byName.values()) expect(check.name).not.toContain(" ");
 });
@@ -624,10 +624,10 @@ test("credencial vault:<id> é cofre local, não env ausente", () => {
       providers: [{ id: "p", credentialRef: "vault:cred-12345678" }],
     },
   }));
-  const check = report.checks.find((item) => item.label === "credencial p");
+  const check = report.checks.find((item) => item.label === "credential p");
   expect(check?.level).toBe("ok");
-  expect(check?.detail).toContain("cofre");
-  expect(check?.detail).not.toContain("ausente");
+  expect(check?.detail).toContain("vault");
+  expect(check?.detail).not.toContain("missing");
 });
 
 test("model check shows a provider override next to the catalog value (#625)", () => {

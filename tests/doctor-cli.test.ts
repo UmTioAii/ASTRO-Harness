@@ -109,7 +109,7 @@ describe("astro doctor CLI (#61)", () => {
     const { out, code } = await run(["doctor"], dir, { ASTRO_HOME: join(sandbox(), "home") });
     expect(code).toBe(0);
     expect(out).toContain("[ok] bun");
-    expect(out).toContain("Resumo:");
+    expect(out).toContain("Summary:");
     expect(out.trimStart().startsWith("{")).toBe(false);
   });
 
@@ -149,7 +149,7 @@ describe("astro doctor CLI (#61)", () => {
     expect(existsSync(join(dir, ".astro"))).toBe(false);
     const home = parsed.checks.find((check) => check.label === "astro home");
     expect(home?.level).toBe("fail");
-    expect(home?.detail).toContain("absoluto");
+    expect(home?.detail).toContain("absolute");
   });
 
   test("--fix recusa ASTRO_HOME com .. e não cria o destino fora do cwd", async () => {
@@ -232,7 +232,7 @@ describe("astro doctor CLI (#61)", () => {
     const { out, code } = await run(["doctor", "--json"], dir, { ASTRO_HOME: home });
     expect(code).toBe(1);
     const parsed = JSON.parse(out) as { checks: Array<{ label: string; level: string }> };
-    expect(parsed.checks.find((check) => check.label === "config global")?.level).toBe("fail");
+    expect(parsed.checks.find((check) => check.label === "global config")?.level).toBe("fail");
     expect(out).not.toContain(SENTINEL);
   });
 
@@ -251,7 +251,7 @@ describe("astro doctor CLI (#61)", () => {
     mkdirSync(invalid);
     const { out, code } = await run(["doctor", "--json", "--artifact-root", invalid], cwd, { ASTRO_HOME: home });
     const parsed = JSON.parse(out) as { checks: Array<{ label: string; level: string; detail?: string }> };
-    const check = parsed.checks.find((item) => item.label === "anexos");
+    const check = parsed.checks.find((item) => item.label === "attachments");
     expect(check?.level).toBe("fail");
     expect(check?.detail).toContain(realpathSync.native(invalid));
     expect(code).toBe(1);
@@ -324,7 +324,7 @@ describe("astro doctor CLI (#61)", () => {
     writeFileSync(join(home, "config.json"), staleGlobalConfig(), "utf8");
     const { out, code } = await run(["doctor"], dir, { ASTRO_HOME: home, SENTINEL_GLOBAL_KEY: SENTINEL });
     expect(code).toBe(1);
-    expect(out).toContain("Resumo:");
+    expect(out).toContain("Summary:");
     expect(out).not.toContain(SENTINEL);
     expect(out).not.toContain(OPAQUE_REF);
     expect(out).not.toContain(CONTROL_REF);
