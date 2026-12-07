@@ -90,8 +90,8 @@ function maskBearer(text: string): string {
   const split = text.replace(BEARER_LINE_SPLIT,
     (match, word: string, separator: string, first: string, rest: string) => {
       const fragments = rest.split(/\r?\n/).filter((part) => part !== "");
-      const firstMasked = first === "" || first.startsWith(REDACTED);
-      if (firstMasked && fragments.every((part) => part.startsWith(REDACTED))) return match;
+      const firstMasked = first === "" || first === REDACTED;
+      if (firstMasked && fragments.every((part) => part === REDACTED)) return match;
       const breaks = rest.match(/\r?\n/g) ?? [];
       const head = first === "" ? "" : REDACTED;
       return `${word}${separator}${head}${breaks.map((br) => `${br}${REDACTED}`).join("")}`;

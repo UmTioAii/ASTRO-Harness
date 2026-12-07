@@ -113,16 +113,17 @@ describe("!cmd shell container (F7, #849 part 2)", () => {
         instance.unmount();
       }
     };
-    expect(entryRows(shell, 100)).toBe(drawn(shell));
-    expect(entryRows(shell, 100)).toBe(10);
-    expect(entryRows(shell, 100, { tools: true })).toBe(drawn(shell, { tools: true }));
-    expect(entryRows(shell, 100, { tools: true })).toBe(503);
+    // Ink's testing frame defaults to 80 columns; price with the same width.
+    expect(entryRows(shell, 80)).toBe(drawn(shell));
+    expect(entryRows(shell, 80)).toBe(10);
+    expect(entryRows(shell, 80, { tools: true })).toBe(drawn(shell, { tools: true }));
+    expect(entryRows(shell, 80, { tools: true })).toBe(503);
     const empty: Entry = { ...shell, text: "" };
-    expect(entryRows(empty, 100)).toBe(drawn(empty));
-    expect(entryRows(empty, 100)).toBe(3);
+    expect(entryRows(empty, 80)).toBe(drawn(empty));
+    expect(entryRows(empty, 80)).toBe(3);
     const bare: Entry = { kind: "shell", text: "body line" };
-    expect(entryRows(bare, 100)).toBe(drawn(bare));
-    expect(entryRows(bare, 100)).toBe(4);
+    expect(entryRows(bare, 80)).toBe(drawn(bare));
+    expect(entryRows(bare, 80)).toBe(4);
   });
 
   test("a long !cmd command keeps every character in the header", () => {
