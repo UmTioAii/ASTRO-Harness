@@ -3,7 +3,7 @@
  * No Ink import, no TTY, no I/O; the Ink zones only compose these strings.
  * Contract: docs/adr/0035-tui-timeline.md.
  */
-import { sanitizeBlockLine, sanitizeBlockText, sanitizePromptText, stripAnsi } from "../sanitize-external";
+import { sanitizeBlockLine, sanitizeBlockText, stripAnsi, sanitizeOneLine } from "../sanitize-external";
 import { LOGO_ROWS, LOGO_WORD } from "./logo-grid";
 import { capLiveLines, wrapToRows } from "./viewport";
 import { fitMarkdownToRows, markdownRows } from "./markdown-model";
@@ -100,7 +100,7 @@ export function clipLine(text: string, max: number): string {
 
 /** One-line field: invisible marks and secrets removed (I-03), whitespace collapsed. */
 function inline(text: string): string {
-  return sanitizePromptText(text).replace(/\s+/g, " ").trim();
+  return sanitizeOneLine(text);
 }
 
 export function formatDuration(ms: number): string {
@@ -242,6 +242,8 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
         if (body !== undefined) {
           // Whole-block redaction before splitting: a multi-line secret dies here (I-03).
           const all = sanitizeBlockText(body).split("\n");
+          // A trailing newline is not a row: it would spend a body slot and skew the marker.
+          if (all.length > 1 && all.at(-1) === "") all.pop();
           const hidden = toolsExpanded ? 0 : Math.max(0, all.length - TOOL_BODY_ROWS);
           if (hidden > 0) push(boxRow(`… ${hidden} lines above`), bodyPriority);
           for (const line of hidden > 0 ? all.slice(-TOOL_BODY_ROWS) : all) push(boxRow(line), bodyPriority);
