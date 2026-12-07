@@ -4,6 +4,7 @@
  * Contract: docs/adr/0035-tui-timeline.md.
  */
 import { sanitizeBlockLine, sanitizeBlockText, sanitizePromptText, stripAnsi } from "../sanitize-external";
+import { LOGO_ROWS, LOGO_WORD } from "./logo-grid";
 import { capLiveLines } from "./viewport";
 import { fitMarkdownToRows, markdownRows } from "./markdown-model";
 
@@ -145,7 +146,6 @@ function answerLines(markdown: string): string[] {
 }
 
 const GLYPH: Record<TimelineToolStatus, string> = { running: "▸", ok: "✓", failed: "✗" };
-const LOGO = ["█▀▀█ █▀▀ ▀█▀ █▀▀█ █▀▀█", "█▄▄█ ▀▀█  █  █▄▄▀ █  █", "▀  ▀ ▀▀▀  ▀  ▀  ▀ ▀▀▀▀"];
 /** Rendered body plus the structural pin flags the live-area cap needs (#726). */
 interface RenderedTimeline {
   readonly lines: readonly string[];
@@ -240,10 +240,10 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
   };
 
   if (view.state.kind === "empty") {
-    const logo = layout.blockLogo && layout.contentWidth >= displayWidth(LOGO[0]!) ? LOGO : ["ASTRO"];
+    const logo = layout.blockLogo && layout.contentWidth >= displayWidth(LOGO_ROWS[0]!) ? LOGO_ROWS : [LOGO_WORD];
     // One pad from the widest line: the block stays centered and aligned in both width models.
     const pad = Math.max(0, Math.floor((layout.contentWidth - Math.max(...logo.map(displayWidth))) / 2));
-    for (const line of logo) push(`${layout.indent}${" ".repeat(pad)}${clipLine(line, layout.contentWidth - pad)}`);
+    for (const line of logo) push(`${layout.indent}${" ".repeat(pad)}${clipLine(line.trimEnd(), layout.contentWidth - pad)}`);
     push("");
   } else {
     if (view.turn !== undefined) {

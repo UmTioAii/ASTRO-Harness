@@ -1,6 +1,6 @@
 # TUI identity
 
-Theme tokens, their per-theme values and the contrast contract (F5, #808); the logo lockup grid is added here by F6.
+Theme tokens, their per-theme values, the contrast contract (F5, #808) and the 5-row logo lockup grid (F6, #846).
 
 Owner: `src/tui/theme.ts` (`ThemeColors`, `getThemeColors`). Only this file may name a raw color — every other `src/tui/` file consumes tokens, and `tests/tui-theme-tokens.test.ts` enforces both the ban and the contrast below.
 
@@ -28,9 +28,26 @@ Pinned by `tests/tui-theme-tokens.test.ts` with the Windows Terminal Campbell AN
 - Primary text tokens (`text`, `accent`, `success`, `warning`, `error`, `bypass`): WCAG ratio >= 4.5:1 against the assumed background (`dark` #0C0C0C, `light` #FFFFFF, `contrast` #000000).
 - Secondary tokens (`muted`, `border`, `userBar`, `toolBar`, `reasoning`): >= 3:1.
 
+## Logo lockup
+
+Five rows shared by the star emblem and the `ASTRO` wordmark (D4, #846), drawn on the pixel grid with `▀ ▄ █` and spaces:
+
+| Property | Value |
+|---|---|
+| Rows | 5, one baseline |
+| Emblem | columns 1-5 (star) |
+| Gap | 2 columns |
+| Wordmark | `ASTRO`, 3-column letters |
+| Display width | 43 conservative columns (ambiguous half blocks count two) |
+| Band | 60 columns and above; below 60 the plain `ASTRO` word |
+| Color | `accent` in Ink; the timeline empty state draws plain text |
+
+`src/tui/logo-grid.ts` owns the rows, `src/tui/logo.tsx` renders them for Ink screens (F9/F10 and the provider screen) and `renderTimeline` draws them in the empty state.
+
 ## Consumers
 
 - `src/tui/markdown.tsx` — headings and inline code use `accent`; the code-block border uses `border`.
+- `src/tui/logo.tsx` — the 5-row lockup uses `accent` (F6).
 - `src/tui/diff.ts`, `src/tui/diff-viewer.tsx` — additions use `success`, removals `error`, hunks `accent`.
 - F7 (execution containers), F8 (user bar), Q5 (timeline identity) and F11 (provider tints) consume these tokens; F11 may never assign `bypass`.
 

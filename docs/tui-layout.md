@@ -8,7 +8,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 
 | Zone | Contents | When |
 |---|---|---|
-| 1 identity | `ASTRO` wordmark | Empty state only: no live turn and every entry is `info` |
+| 1 identity | 5-row lockup (`ASTRO` word below 60 columns) | Empty state only: no live turn and every entry is `info` |
 | 2 timeline | prompt, reasoning, tools, answer, errors, notices | Append-only history plus the live turn |
 | 3 composer | input box with `❯`, approval takeover, hint, completions | Always the line above the footer |
 | 4 status | `model · folder · tokens · cost · budget · mode` (descriptive field list) | Always last |
@@ -24,7 +24,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 
 | Width | Layout |
 |---|---|
-| 120+ | 100-column cap, 2-column indent, full model, block wordmark |
+| 120+ | 100-column cap, 2-column indent, full model, 5-row lockup |
 | 80–119 | Full width, no indent, durations, full model |
 | 60–79 | 2-column indent, no durations, last model segment |
 | below 60 | No indent, `ASTRO` text wordmark |
