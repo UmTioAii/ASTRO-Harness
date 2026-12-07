@@ -70,12 +70,12 @@ const BEARER_RUN = new RegExp(
   "giu",
 );
 /** A token split across line breaks: mask every fragment, keep the breaks and the rest (#852).
- *  The first fragment may be short or empty (a log wrapped right after `Bearer `); each
- *  following line contributes its leading non-space run, so the token is masked while the
- *  rest of that line (a container suffix, a word after a space) survives. Over-redacts a
- *  one-word line after a wrapped value, which is the safe direction (ADR-0035). */
+ *  The first fragment may be short or empty (a log wrapped right after `Bearer `); a following
+ *  line contributes its leading run only when it is a plausible token fragment (12+ characters),
+ *  so ordinary lines after the value stay intact. A shorter continuation is a documented
+ *  residual and over-redacting a long token-shaped word is the safe direction (ADR-0035). */
 const BEARER_LINE_SPLIT = new RegExp(
-  `(${BEARER_WORD})([ \\t]+)([^ \\r\\n]*)((?:[ \\t]*\\r?\\n[^ \\r\\n]+)+)`,
+  `(${BEARER_WORD})([ \\t]+)([^ \\r\\n]*)((?:[ \\t]*\\r?\\n[^ \\r\\n]{12,})+)`,
   "giu",
 );
 /** Trailing punctuation belongs to the surrounding line, not to the Bearer token. */

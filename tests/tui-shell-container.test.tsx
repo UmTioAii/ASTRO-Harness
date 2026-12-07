@@ -104,7 +104,7 @@ describe("!cmd shell container (F7, #849 part 2)", () => {
     expect(entryTextOf(bare)).not.toContain("$ body line");
   });
 
-  test("entryRows equals the rows EntryLine draws", () => {
+  test("entryRows covers the rows EntryLine draws", () => {
     const drawn = (entry: Entry, expanded?: { tools?: boolean }): number => {
       const instance = render(<EntryLine entry={entry} colors={getThemeColors("dark")} expanded={expanded} />);
       try {
