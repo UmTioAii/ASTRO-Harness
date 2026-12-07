@@ -62,8 +62,15 @@ function inkWidth(text: string): number {
 }
 
 /** The composer border: the one row drawn at exactly the terminal width. */
+/**
+ * The composer is the last rounded box in the frame: F7 (#849) tool containers draw the
+ * same `╭`/`╰` borders in the timeline above it, so the first match is no longer the composer.
+ */
 function composerTop(lines: readonly string[]): number {
-  return lines.findIndex((line) => line.startsWith("\u256d"));
+  for (let index = lines.length - 1; index >= 0; index--) {
+    if (lines[index]!.startsWith("\u256d")) return index;
+  }
+  return -1;
 }
 
 function composerBottom(lines: readonly string[]): number {

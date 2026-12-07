@@ -5,7 +5,7 @@
  */
 import { sanitizeBlockLine, sanitizeBlockText, sanitizePromptText, stripAnsi } from "../sanitize-external";
 import { LOGO_ROWS, LOGO_WORD } from "./logo-grid";
-import { capLiveLines } from "./viewport";
+import { capLiveLines, wrapToRows } from "./viewport";
 import { fitMarkdownToRows, markdownRows } from "./markdown-model";
 
 export type TimelineToolStatus = "running" | "ok" | "failed";
@@ -127,6 +127,29 @@ export function toolLabel(name: string, argumentsJson: string): string {
   return `${name} ${path} (+${adds} −${removes})`;
 }
 
+/**
+ * F7 (#849): executing tools draw a bordered container: a full header, a height-capped
+ * body and one cut marker. Read tools stay one line. `TOOL_BODY_ROWS` is the collapsed
+ * tail; `ctrl+o` (or `verbosity: full`) reveals the whole body.
+ */
+const CONTAINER_TOOLS = new Set(["run_command", "write_file", "edit"]);
+export const TOOL_BODY_ROWS = 6;
+
+/** `run_command` shows the shell form; the other containers keep the derived label. */
+function containerLabel(name: string, argumentsJson: string): string {
+  if (name === "run_command") {
+    try {
+      const parsed: unknown = JSON.parse(argumentsJson);
+      if (typeof parsed === "object" && parsed !== null && typeof (parsed as { command?: unknown }).command === "string") {
+        return `$ ${(parsed as { command: string }).command}`;
+      }
+    } catch {
+      // Fall through to the derived label; the arguments are model output.
+    }
+  }
+  return toolLabel(name, argumentsJson);
+}
+
 /** Plain-text answer projection; `markdown.tsx` keeps owning the styled Ink rendering. */
 function answerLines(markdown: string): string[] {
   const out: string[] = [];
@@ -174,6 +197,14 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
   };
   const time = (ms: number | undefined): string =>
     layout.durations && ms !== undefined && ms > 0 ? ` · ${formatDuration(ms)}` : "";
+  /** F7 (#849): one bordered row, right-aligned at `layout.contentWidth` display columns. */
+  const inner = Math.max(1, layout.contentWidth - 4);
+  const border = (left: string, right: string): string =>
+    `${layout.indent}${left}${"─".repeat(Math.max(0, layout.contentWidth - 2))}${right}`;
+  const boxRow = (text: string): string => {
+    const clipped = clipLine(text, inner);
+    return `${layout.indent}│ ${clipped}${" ".repeat(Math.max(0, inner - displayWidth(clipped)))} │`;
+  };
   
   // Determine expansion based on verbosity and explicit expanded flags
   const reasoningExpanded = verbosity === "full" || view.expanded?.reasoning === true;
@@ -192,12 +223,30 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
         // minimal: skip tool entries entirely
         if (verbosity === "minimal") return;
         // A failed tool is evidence that a dangerous call did not run: it is pinned.
-        add(`${GLYPH[item.status]} ${toolLabel(item.name, item.arguments)}${time(item.durationMs)}`, item.status === "failed" ? 0 : -1);
+        const headerPriority = item.status === "failed" ? 0 : -1;
+        const bodyPriority = item.status === "failed" ? 1 : -1;
         const body = view.results !== undefined && Object.hasOwn(view.results, item.callId) ? view.results[item.callId] : undefined;
-        if (toolsExpanded && body !== undefined) {
-          // The refusal reason lives in the body: a failed tool's body is pinned too.
-          for (const line of body.replace(/\r/g, "").split("\n")) addBlock(line, "  ", item.status === "failed" ? 1 : -1);
+        if (!CONTAINER_TOOLS.has(item.name) || layout.contentWidth < 6) {
+          add(`${GLYPH[item.status]} ${toolLabel(item.name, item.arguments)}${time(item.durationMs)}`, headerPriority);
+          if (toolsExpanded && body !== undefined) {
+            // Per-line sanitizing alone leaves a secret spanning lines intact (I-03).
+            for (const line of sanitizeBlockText(body).split("\n")) addBlock(line, "  ", bodyPriority);
+          }
+          return;
         }
+        // Container header: the full command or derived label, then status and duration at the end.
+        const duration = layout.durations && item.durationMs !== undefined && item.durationMs > 0 ? ` ${formatDuration(item.durationMs)}` : "";
+        const header = `${containerLabel(item.name, item.arguments)} · ${GLYPH[item.status]}${duration}`;
+        push(border("╭", "╮"), -1);
+        for (const row of wrapToRows(inline(header), inner)) push(boxRow(row), headerPriority);
+        if (body !== undefined) {
+          // Whole-block redaction before splitting: a multi-line secret dies here (I-03).
+          const all = sanitizeBlockText(body).split("\n");
+          const hidden = toolsExpanded ? 0 : Math.max(0, all.length - TOOL_BODY_ROWS);
+          if (hidden > 0) push(boxRow(`… ${hidden} lines above`), bodyPriority);
+          for (const line of hidden > 0 ? all.slice(-TOOL_BODY_ROWS) : all) push(boxRow(line), bodyPriority);
+        }
+        push(border("╰", "╯"), -1);
         return;
       }
       case "answer":
