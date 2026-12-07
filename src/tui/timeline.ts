@@ -16,7 +16,7 @@ export type TimelineEntry =
   | { kind: "answer"; markdown: string }
   | { kind: "error"; message: string; hint?: string }
   | { kind: "notice"; message: string }
-  | { kind: "question"; id: string; header: string; question: string; options: readonly { label: string; description: string }[]; multiple: boolean; answers: readonly string[] };
+  | { kind: "question"; id: string; header: string; question: string; options: readonly { label: string; description: string }[]; multiple: boolean; answers: readonly string[]; resolved: boolean };
 
 export interface TimelineTurn {
   readonly id: string;
@@ -215,6 +215,11 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
         // exactly like a failed tool or an error (ADR-0035, #726).
         add(`❓ ${item.header}`, 0);
         add(item.question, 0);
+        if (item.resolved) {
+          // Committed identity (Q5, #841): what was asked and what was answered, no option list.
+          add(`   → ${item.answers.length === 0 ? "Unanswered" : item.answers.join(", ")}`, 0);
+          return;
+        }
         for (let i = 0; i < item.options.length; i++) {
           const option = item.options[i];
           const marker = item.multiple ? "  " : "   ";
