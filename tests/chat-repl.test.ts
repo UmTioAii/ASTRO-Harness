@@ -103,8 +103,8 @@ describe("REPL do chat (T1, #62)", () => {
     // #594: the status line keeps tokens and cost but no round counter.
     expect(io.outputs.some((line) => line.includes("tokens") && line.includes("US$"))).toBe(true);
     expect(io.outputs.some((line) => line.includes("step(s)"))).toBe(false);
-    expect(io.outputs).toContain("contexto limpo");
-    expect(io.outputs).toContain("modelo: p/m2");
+    expect(io.outputs).toContain("context cleared");
+    expect(io.outputs).toContain("model: p/m2");
     expect(io.outputs.some((line) => line.includes("p (openai-compat)") && line.includes("cred=KEY"))).toBe(true);
     expect(io.outputs).toContain("provider: p/m1");
     expect(io.outputs.some((line) => line.includes("/exit"))).toBe(true);
@@ -123,7 +123,7 @@ describe("REPL do chat (T1, #62)", () => {
     const io = new ScriptedIO(["a", "b", "/exit"]);
     await runRepl(ok, io);
     expect(ok.sent).toEqual(["a", "b"]);
-    expect(io.outputs).toContain("erro: boom");
+    expect(io.outputs).toContain("error: boom");
 
     const fatal = new FakeSession();
     fatal.fatal = new Error("wrapped", { cause: new BudgetExceededError("limit", {} as never) });
@@ -192,7 +192,7 @@ describe("REPL do chat (T1, #62)", () => {
     try {
       const io = new ScriptedIO(["/resume 1", "/exit"]);
       await runRepl(session, io, { sessionApi: reopened });
-      expect(io.outputs).toContain("sessão retomada: s1 (1 turnos)");
+      expect(io.outputs).toContain("session resumed: s1 (1 turns)");
       expect(session.resumed).toHaveLength(1);
       expect(session.resumed[0]!.id).toBe("s1");
       expect(session.resumed[0]!.messages).toEqual([{ role: "user", content: "x" }]);
@@ -249,9 +249,9 @@ describe("REPL do chat (T1, #62)", () => {
     await runRepl(session, io);
     const text = io.outputs.join("\n");
     expect(text).toContain("ativo: ask");
-    expect(text).toContain("modo: allow-edits");
+    expect(text).toContain("mode: allow-edits");
     expect(text).toContain("/mode bypass confirm"); // aviso sem trocar
-    expect(text).toContain("modo: bypass");
+    expect(text).toContain("mode: bypass");
     expect(session.mode).toBe("bypass");
   });
 
@@ -260,15 +260,15 @@ describe("REPL do chat (T1, #62)", () => {
     const io = new ScriptedIO(["/details", "/exit"]);
     await runRepl(session, io);
     const text = io.outputs.join("\n");
-    expect(text).toContain("sessão s1");
-    expect(text).toContain("início 2026-10-28T12:00:00.000Z");
+    expect(text).toContain("session s1");
+    expect(text).toContain("started 2026-10-28T12:00:00.000Z");
     expect(text).toMatch(/uptime \d/);
     expect(text).toContain("provider: p");
-    expect(text).toContain("modelo p/m1");
-    expect(text).toContain("turnos 0");
+    expect(text).toContain("model p/m1");
+    expect(text).toContain("turns 0");
     expect(text).toContain("tokens 10/5");
-    expect(text).toContain("custo US$ 0.001000");
-    expect(text).toContain("arquivo: sem persistência");
+    expect(text).toContain("cost US$ 0.001000");
+    expect(text).toContain("file: no persistence");
   });
 
   test("/sessions lista e /resume retoma pelo número", async () => {
@@ -286,8 +286,8 @@ describe("REPL do chat (T1, #62)", () => {
       expect(io.outputs.some((line) => line.includes("abc"))).toBe(true);
       expect(session.resumed).toHaveLength(1);
       expect(session.resumed[0]!.messages[0]!.content).toBe("velho");
-      expect(io.outputs).toContain("sessão retomada: abc (1 turnos)");
-      expect(io.outputs.some((line) => line.includes("arquivo: SessionApi (abc)"))).toBe(true);
+      expect(io.outputs).toContain("session resumed: abc (1 turns)");
+      expect(io.outputs.some((line) => line.includes("file: SessionApi (abc)"))).toBe(true);
     } finally {
       sessionApi.close();
     }
@@ -304,8 +304,8 @@ describe("REPL do chat (T1, #62)", () => {
     const io = new ScriptedIO(["/resume 1", "/resume 9", "/exit"]);
     try {
       await runRepl(session, io, { sessionApi });
-      expect(io.outputs).toContain("sessão retomada: xyz (2 turnos)");
-      expect(io.outputs).toContain("índice fora da lista; use /sessions");
+      expect(io.outputs).toContain("session resumed: xyz (2 turns)");
+      expect(io.outputs).toContain("index out of range; use /sessions");
       expect(session.resumed).toHaveLength(1);
     } finally {
       sessionApi.close();
@@ -322,7 +322,7 @@ describe("REPL do chat (T1, #62)", () => {
 
     try {
       await expect(runRepl(session, io, { sessionApi })).resolves.toBeUndefined();
-      expect(io.outputs.some((line) => line.startsWith("erro:") && line.includes("locked"))).toBe(true);
+      expect(io.outputs.some((line) => line.startsWith("error:") && line.includes("locked"))).toBe(true);
       expect(session.closed).toBe(1);
     } finally {
       lock.exec("ROLLBACK");
@@ -404,10 +404,10 @@ describe("REPL do chat (T1, #62)", () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-repl-export-"));
     const io = new ScriptedIO(["/export", "/export notas/s.md", "/init", "/init", "/exit"]);
     await runRepl(new FakeSession(), io, { cwd });
-    expect(io.outputs.some((line) => line.includes("sessão exportada em") && line.includes(".astro"))).toBe(true);
+    expect(io.outputs.some((line) => line.includes("session exported to") && line.includes(".astro"))).toBe(true);
     expect(existsSync(join(cwd, "notas", "s.md"))).toBe(true);
-    expect(io.outputs.some((line) => line.includes("AGENTS.md criado em"))).toBe(true);
-    expect(io.outputs.some((line) => line.startsWith("erro:") && line.includes("já existe"))).toBe(true);
+    expect(io.outputs.some((line) => line.includes("AGENTS.md created at"))).toBe(true);
+    expect(io.outputs.some((line) => line.startsWith("error:") && line.includes("já existe"))).toBe(true);
     expect(existsSync(join(cwd, "AGENTS.md"))).toBe(true);
   });
 
@@ -500,7 +500,7 @@ describe("REPL do chat (T1, #62)", () => {
     const session = new FakeSession();
     const io = new ScriptedIO(["/config", "/exit"]);
     await runRepl(session, io);
-    expect(io.outputs.join("\n")).toContain("config indisponível nesta sessão");
+    expect(io.outputs.join("\n")).toContain("config unavailable in this session");
     expect(session.closed).toBe(1);
   });
 
@@ -544,7 +544,7 @@ describe("REPL do chat (T1, #62)", () => {
     const io = new ScriptedIO(["/usage", "/exit"]);
     await runRepl(session, io); // não deve rejeitar
     const text = io.outputs.join("\n");
-    expect(text).toContain("erro: ledger at \"/tmp/x/.astro/ledger.jsonl\": linha 3 ilegível");
+    expect(text).toContain("error: ledger at \"/tmp/x/.astro/ledger.jsonl\": linha 3 ilegível");
     expect(session.closed).toBe(1); // /exit depois do erro ainda funciona
     expect(session.sent).toEqual([]);
   });
@@ -554,7 +554,7 @@ describe("REPL do chat (T1, #62)", () => {
     const io = new ScriptedIO(["/theme", "/theme contrast", "/exit"]);
     await runRepl(session, io);
     const text = io.outputs.join("\n");
-    expect(text).toContain("tema: disponível só na TUI");
+    expect(text).toContain("theme: TUI only");
     expect(session.sent).toEqual([]);
     expect(session.closed).toBe(1);
   });

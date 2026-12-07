@@ -80,7 +80,7 @@ test("/provider remove de perfil global remove do config.json e não escreve o l
   expect(existsSync(join(home, "config.json"))).toBe(true);
   const removed = await chat(cwd, cfg, home, "/provider remove local\n/exit\n");
   expect(removed.exit).toBe(0);
-  expect(removed.stdout).toContain("removido: local");
+  expect(removed.stdout).toContain("removed: local");
   expect(profileStoreFromConfig(join(home, "config.json")).profiles).toEqual([]);
   expect(existsSync(join(home, "providers.json"))).toBe(false);
 });
@@ -92,7 +92,7 @@ test("/provider <nome> troca para provider do projeto sem persistir", async () =
   const result = await chat(cwd, cfg, home, "/provider q\n/exit\n");
   expect(result.exit).toBe(0);
   expect(result.stdout).toContain("provider: q/m2");
-  expect(result.stdout).toContain("definido no projeto; não persistido");
+  expect(result.stdout).toContain("set in project; not persisted");
 });
 
 test("ativar um add em projeto com agent.profile avisa e não derruba o REPL", async () => {
@@ -125,7 +125,7 @@ test("add sem ativar não troca o modelo da sessão", async () => {
     "/model q/m2\n/provider add\ncustom\nLocal\nhttp://localhost:1/v1\nm1\n\nS\nn\n/details\n/exit\n",
   );
   expect(result.exit).toBe(0);
-  expect(result.stdout).toContain("modelo q/m2");
+  expect(result.stdout).toContain("model q/m2");
 });
 
 test("/provider remove de provider do projeto é recusado", async () => {
@@ -173,7 +173,7 @@ test("/provider remove pede confirmação: n recusa sem remover e audita provide
   await addLocal(cwd, cfg, home);
   const denied = await chat(cwd, cfg, home, "/provider remove local\nn\n/exit\n");
   expect(denied.exit).toBe(0);
-  expect(denied.stdout).not.toContain("removido: local"); // RED on HEAD: removal is unguarded, no confirmation
+  expect(denied.stdout).not.toContain("removed: local"); // RED on HEAD: removal is unguarded, no confirmation
   expect(profileStoreFromConfig(join(home, "config.json")).profiles.map((item) => item.id)).toContain("local");
   const tipos = auditTipos(cwd);
   expect(tipos).toContain("provider.remove.denied"); // RED on HEAD: no denial audit
@@ -187,7 +187,7 @@ test("/provider remove confirmado remove e audita requested -> completed em orde
   await addLocal(cwd, cfg, home);
   const ok = await chat(cwd, cfg, home, "/provider remove local\ns\n/exit\n");
   expect(ok.exit).toBe(0);
-  expect(ok.stdout).toContain("removido: local");
+  expect(ok.stdout).toContain("removed: local");
   expect(profileStoreFromConfig(join(home, "config.json")).profiles).toEqual([]);
   const kinds = auditTipos(cwd).filter((tipo) => tipo.startsWith("provider.remove"));
   expect(kinds).toEqual(["provider.remove.requested", "provider.remove.completed"]); // RED on HEAD: no removal audit
@@ -209,7 +209,7 @@ test("/provider remove com bloqueio de referência recusa e audita a recusa sem 
   }));
   const result = await chat(cwd, cfg, home, "/provider remove g\n/exit\n", { GLOBAL_KEY: "x", KEY: "x" });
   expect(result.exit).toBe(0);
-  expect(result.stdout).not.toContain("removido: g");
+  expect(result.stdout).not.toContain("removed: g");
   expect(profileStoreFromConfig(join(home, "config.json")).profiles.map((item) => item.id)).toContain("g");
   expect(auditTipos(cwd)).toContain("provider.remove.denied"); // RED on HEAD: blockers are not preflighted/audited
 });
