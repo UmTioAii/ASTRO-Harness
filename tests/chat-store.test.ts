@@ -98,8 +98,8 @@ describe("store de sessão do chat (T1, #62)", () => {
   test("recusa id/startedAt que escapariam do diretório", () => {
     const dir = mkdtempSync(join(tmpdir(), "astro-chat-store-"));
     const store = new SessionStore(dir);
-    expect(() => store.write(snapshot({ id: "..\\..\\escape" }))).toThrow(/inválido/);
-    expect(() => store.write(snapshot({ startedAt: "../../x" }))).toThrow(/inválido/);
+    expect(() => store.write(snapshot({ id: "..\\..\\escape" }))).toThrow(/invalid/);
+    expect(() => store.write(snapshot({ startedAt: "../../x" }))).toThrow(/invalid/);
   });
   test("redactSecrets cobre aspas escapadas sem deixar o valor", () => {
     const text = redactSecrets('{\\"TOKEN\\":\\"abc123456789\\"}');
@@ -117,8 +117,8 @@ describe("store de sessão do chat (T1, #62)", () => {
     const store = new SessionStore(dir);
     const path = store.write(snapshot({ lineage: ["s0", "s0", "s1"] }));
     expect((JSON.parse(readFileSync(path, "utf8")) as SessionRecord).lineage).toEqual(["s0", "s1"]);
-    expect(() => store.write(snapshot({ lineage: ["../x"] }))).toThrow(/linhagem|inválid/i);
+    expect(() => store.write(snapshot({ lineage: ["../x"] }))).toThrow(/lineage|invalid/i);
     expect(() => store.write(snapshot({ lineage: Array.from({ length: 33 }, (_, index) => `s${index}`) })))
-      .toThrow(/linhagem|32/i);
+      .toThrow(/lineage|32/i);
   });
 });
