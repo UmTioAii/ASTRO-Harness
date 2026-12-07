@@ -268,7 +268,7 @@ describe("session API JSON migration", () => {
       });
       expect(apiInstance.list()[0]?.name).toBe("renamed in SQLite");
       expect(apiInstance.load("sqlite-only").name).toBe("renamed in SQLite");
-      expect(() => apiInstance.rename("sqlite-only", "   ")).toThrow(/nome da sessão inválido/);
+      expect(() => apiInstance.rename("sqlite-only", "   ")).toThrow(/invalid session name/);
     } finally {
       api?.close();
       rmSync(root, { recursive: true, force: true });

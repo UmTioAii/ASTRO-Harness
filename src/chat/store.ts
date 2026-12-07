@@ -1,4 +1,4 @@
-/** Persistência sanitizada da sessão de chat (T1): schema 1, escrita atômica. */
+/** Sanitized chat session persistence (T1): schema 1, atomic write. */
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
@@ -21,11 +21,11 @@ export interface SessionRecord {
   tokensIn: number;
   tokensOut: number;
   costUsd: number | null;
-  /** Nome dado pelo usuário no picker (`/sessions`, #64). */
+  /** Name given by the user in the picker (`/sessions`, #64). */
   name?: string;
-  /** Origem quando a sessão foi retomada de outra. */
+  /** Origin when the session was resumed from another. */
   resumedFrom?: { id: string; startedAt: string };
-  /** Cadeia de sessões retomadas, do mais antigo ao mais novo (ADR-0010/#392). */
+  /** Chain of resumed sessions, oldest to newest (ADR-0010/#392). */
   lineage?: string[];
 }
 
@@ -39,116 +39,116 @@ export interface SessionSummary {
   name?: string;
 }
 
-/** Tamanho máximo de um nome de sessão (caracteres). */
+/** Maximum session name length (characters). */
 export const MAX_SESSION_NAME = 60;
 
-/** C0/C1/DEL, separadores de linha e formatadores invisíveis (bidi, zero-width…). */
+/** C0/C1/DEL, line separators and invisible formatters (bidi, zero-width…). */
 // eslint-disable-next-line no-control-regex
 const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]|\p{Cf}/u;
 
-/** Normaliza um nome; inválido vira `undefined` (leitura tolerante, #64). */
+/** Normalizes a name; invalid becomes `undefined` (tolerant read, #64). */
 function normalizeName(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const clean = value.trim();
-  // ZWJ/ZWNJ são legítimos (emoji composto, persa/indic); o resto da classe continua barrado
+  // ZWJ/ZWNJ are legitimate (compound emoji, Persian/Indic); the rest of the class stays blocked
   const visible = clean.replace(/[\u200c\u200d]/g, "");
   if (clean === "" || [...clean].length > MAX_SESSION_NAME || visible === "" || INVISIBLE.test(visible)) return undefined;
   return clean;
 }
 
-/** Nome vindo do usuário: inválido é erro (escrita estrita, #64). */
+/** Name from the user: invalid is an error (strict write, #64). */
 function requireName(value: string): string {
   const clean = normalizeName(value);
-  if (clean === undefined) throw new Error("nome da sessão inválido");
+  if (clean === undefined) throw new Error("invalid session name");
   return clean;
 }
 
-/** Nome de sessão sanitizado para gravação por qualquer backend de sessão. */
+/** Sanitized session name for writing by any session backend. */
 export function sanitizeSessionName(value: string): string {
   const sanitized = sanitizeValue(requireName(value));
   const stored = typeof sanitized === "string" ? normalizeName(sanitized) : undefined;
-  if (stored === undefined) throw new Error("nome da sessão inválido");
+  if (stored === undefined) throw new Error("invalid session name");
   return stored;
 }
 
 const ROLES = new Set(["system", "user", "assistant", "tool"]);
 
-/** Teto de uma sessão em disco, na leitura e na escrita. */
+/** Session size cap on disk, on read and on write. */
 export const MAX_SESSION_BYTES = 5 * 1024 * 1024;
 
-/** Valida um registro vindo do disco (pode ter sido editado à mão). */
+/** Validates a record from disk (it may have been hand-edited). */
 function parseRecord(raw: unknown): SessionRecord {
-  if (raw === null || typeof raw !== "object") throw new Error("registro de sessão inválido");
+  if (raw === null || typeof raw !== "object") throw new Error("invalid session record");
   const record = raw as Partial<SessionRecord>;
-  if (record.schemaVersion !== 1) throw new Error("schema de sessão não suportado");
-  if (typeof record.id !== "string" || !/^[A-Za-z0-9-]+$/.test(record.id)) throw new Error("id de sessão inválido");
-  if (typeof record.startedAt !== "string" || Number.isNaN(Date.parse(record.startedAt))) throw new Error("início de sessão inválido");
-  if (typeof record.model !== "string" || record.model === "") throw new Error("modelo da sessão inválido");
-  if (!Array.isArray(record.messages)) throw new Error("mensagens da sessão inválidas");
+  if (record.schemaVersion !== 1) throw new Error("unsupported session schema");
+  if (typeof record.id !== "string" || !/^[A-Za-z0-9-]+$/.test(record.id)) throw new Error("invalid session id");
+  if (typeof record.startedAt !== "string" || Number.isNaN(Date.parse(record.startedAt))) throw new Error("invalid session start");
+  if (typeof record.model !== "string" || record.model === "") throw new Error("invalid session model");
+  if (!Array.isArray(record.messages)) throw new Error("invalid session messages");
   const messages = record.messages.map((message) => {
-    if (message === null || typeof message !== "object") throw new Error("mensagem de sessão inválida");
+    if (message === null || typeof message !== "object") throw new Error("invalid session message");
     const item = message as Partial<ChatMessage>;
     if (typeof item.role !== "string" || !ROLES.has(item.role) || typeof item.content !== "string") {
-      throw new Error("mensagem de sessão inválida");
+      throw new Error("invalid session message");
     }
     if (item.toolCallId !== undefined && typeof item.toolCallId !== "string") {
-      throw new Error("toolCallId de sessão inválido");
+      throw new Error("invalid session toolCallId");
     }
     if (item.role === "tool" && typeof item.toolCallId !== "string") {
-      throw new Error("mensagem de tool sem toolCallId");
+      throw new Error("tool message without toolCallId");
     }
     if (item.toolCalls !== undefined) {
-      if (!Array.isArray(item.toolCalls)) throw new Error("toolCalls de sessão inválido");
+      if (!Array.isArray(item.toolCalls)) throw new Error("invalid session toolCalls");
       for (const call of item.toolCalls) {
-        if (call === null || typeof call !== "object") throw new Error("toolCall de sessão inválido");
+        if (call === null || typeof call !== "object") throw new Error("invalid session toolCall");
         if (typeof call.id !== "string" || typeof call.name !== "string" || typeof call.arguments !== "string") {
-          throw new Error("toolCall de sessão inválido");
+          throw new Error("invalid session toolCall");
         }
       }
     }
     if (item.attachments !== undefined) {
-      if (!Array.isArray(item.attachments)) throw new Error("anexos de sessão inválidos");
+      if (!Array.isArray(item.attachments)) throw new Error("invalid session attachments");
       for (const attachment of item.attachments) {
-        if (attachment === null || typeof attachment !== "object") throw new Error("anexo de sessão inválido");
+        if (attachment === null || typeof attachment !== "object") throw new Error("invalid session attachment");
         const meta = attachment as Record<string, unknown>;
         if (meta.kind !== "text" && meta.kind !== "image" && meta.kind !== "directory") {
-          throw new Error("anexo de sessão inválido: kind");
+          throw new Error("invalid session attachment: kind");
         }
         if (typeof meta.name !== "string" || typeof meta.mediaType !== "string") {
-          throw new Error("anexo de sessão inválido: name/mediaType");
+          throw new Error("invalid session attachment: name/mediaType");
         }
         if (typeof meta.sizeBytes !== "number" || !Number.isFinite(meta.sizeBytes) || meta.sizeBytes < 0) {
-          throw new Error("anexo de sessão inválido: sizeBytes");
+          throw new Error("invalid session attachment: sizeBytes");
         }
         if (meta.range !== undefined) {
-          if (meta.range === null || typeof meta.range !== "object") throw new Error("anexo de sessão inválido: range");
+          if (meta.range === null || typeof meta.range !== "object") throw new Error("invalid session attachment: range");
           const range = meta.range as Record<string, unknown>;
           if (typeof range.start !== "number" || typeof range.end !== "number") {
-            throw new Error("anexo de sessão inválido: range");
+            throw new Error("invalid session attachment: range");
           }
         }
-        if (meta.ref !== undefined && typeof meta.ref !== "string") throw new Error("anexo de sessão inválido: ref");
-        if (meta.hash !== undefined && typeof meta.hash !== "string") throw new Error("anexo de sessão inválido: hash");
+        if (meta.ref !== undefined && typeof meta.ref !== "string") throw new Error("invalid session attachment: ref");
+        if (meta.hash !== undefined && typeof meta.hash !== "string") throw new Error("invalid session attachment: hash");
       }
     }
     return item as ChatMessage;
   });
   const number = (value: unknown, name: string): number => {
-    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw new Error(`${name} da sessão inválido`);
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw new Error(`invalid session ${name}`);
     return value;
   };
   const costUsd = record.costUsd === null || record.costUsd === undefined
     ? null
-    : number(record.costUsd, "custo");
+    : number(record.costUsd, "cost");
   const name = normalizeName(record.name);
-  const rounds = record.rounds === undefined ? undefined : number(record.rounds, "rodadas");
+  const rounds = record.rounds === undefined ? undefined : number(record.rounds, "rounds");
   return {
     schemaVersion: 1,
     id: record.id,
     startedAt: record.startedAt,
     model: record.model,
     messages,
-    turns: number(record.turns, "turnos"),
+    turns: number(record.turns, "turns"),
     ...(rounds === undefined ? {} : { rounds }),
     tokensIn: number(record.tokensIn, "tokens"),
     tokensOut: number(record.tokensOut, "tokens"),
@@ -161,10 +161,10 @@ function parseRecord(raw: unknown): SessionRecord {
 
 function parseLineage(value: unknown): { lineage?: string[] } {
   if (value === undefined) return {};
-  if (!Array.isArray(value)) throw new Error("linhagem da sessão inválida");
-  if (value.length > 32) throw new Error("linhagem da sessão excede 32 ids");
+  if (!Array.isArray(value)) throw new Error("invalid session lineage");
+  if (value.length > 32) throw new Error("session lineage exceeds 32 ids");
   const ids = value.map((id) => {
-    if (typeof id !== "string" || !/^[A-Za-z0-9-]+$/.test(id)) throw new Error("linhagem da sessão inválida");
+    if (typeof id !== "string" || !/^[A-Za-z0-9-]+$/.test(id)) throw new Error("invalid session lineage");
     return id;
   });
   return { lineage: [...new Set(ids)] };
@@ -172,23 +172,23 @@ function parseLineage(value: unknown): { lineage?: string[] } {
 
 function parseResumedFrom(value: unknown): { resumedFrom?: { id: string; startedAt: string } } {
   if (value === undefined) return {};
-  if (value === null || typeof value !== "object") throw new Error("origem da sessão inválida");
+  if (value === null || typeof value !== "object") throw new Error("invalid session origin");
   const origin = value as { id?: unknown; startedAt?: unknown };
   if (typeof origin.id !== "string" || !/^[A-Za-z0-9-]+$/.test(origin.id)) {
-    throw new Error("origem da sessão inválida");
+    throw new Error("invalid session origin");
   }
   if (typeof origin.startedAt !== "string" || Number.isNaN(Date.parse(origin.startedAt))) {
-    throw new Error("origem da sessão inválida");
+    throw new Error("invalid session origin");
   }
   return { resumedFrom: { id: origin.id, startedAt: origin.startedAt } };
 }
 
-/** Objeto de mensagem do chat: só nele `attachments` é a coleção do harness. */
+/** Chat message object: only in it is `attachments` the harness collection. */
 function isMessageObject(value: Record<string, unknown>): boolean {
   return value.role === "system" || value.role === "user" || value.role === "assistant" || value.role === "tool";
 }
 
-/** Sanitiza strings JSON estruturalmente (inclusive `toolCalls.arguments`). */
+/** Sanitizes JSON strings structurally (including `toolCalls.arguments`). */
 function sanitizeValue(value: unknown, key?: string, attachmentMeta = false, harness = true): unknown {
   if (Array.isArray(value)) return value.map((item) => sanitizeValue(item, key, attachmentMeta, harness));
   if (value !== null && typeof value === "object") {
@@ -204,11 +204,11 @@ function sanitizeValue(value: unknown, key?: string, attachmentMeta = false, har
   const text = value.trim();
   if (text.startsWith("{") || text.startsWith("[")) {
     try {
-      // JSON de toolCalls/content é output do modelo: nunca herda o trust de
-      // `attachments`; ref/hash forjados aqui são redigidos (#252).
+      // toolCalls/content JSON is model output: it never inherits trust from
+      // `attachments`; forged ref/hash here are redacted (#252).
       return JSON.stringify(sanitizeValue(JSON.parse(text), key, false, false));
     } catch {
-      // não era JSON: cai na redação textual
+      // not JSON: falls through to textual redaction
     }
   }
   const field = (key ?? "").toLowerCase();
@@ -225,26 +225,26 @@ function sanitizeValue(value: unknown, key?: string, attachmentMeta = false, har
   return redactSecrets(value);
 }
 
-/** Converte o snapshot do runtime no registro persistido (o snapshot não carrega `name`). */
+/** Converts the runtime snapshot into the persisted record (the snapshot carries no `name`). */
 export function toSessionRecord(snapshot: SessionSnapshot): SessionRecord {
   // `preset` is live config, not session data: never persist a stale profile.
   const { preset: _preset, ...record } = snapshot;
   return { schemaVersion: 1, ...record };
 }
 
-/** Motivo da recusa ao excluir uma sessão ainda viva; `undefined` libera a exclusão (#366). */
+/** Reason for refusing to delete a still-live session; `undefined` allows the deletion (#366). */
 export function activeSessionRefusal(snapshot: SessionSnapshot, id: string): string | undefined {
-  if (id === snapshot.id) return "não é possível excluir a sessão atual";
-  // a retomada grava um id novo, mas resumedFrom/lineage seguem apontando para a origem (#366)
-  if (id === snapshot.resumedFrom?.id) return "não é possível excluir a origem retomada (a conversa continua a partir dela)";
+  if (id === snapshot.id) return "cannot delete the current session";
+  // resume writes a new id, but resumedFrom/lineage still point at the origin (#366)
+  if (id === snapshot.resumedFrom?.id) return "cannot delete the resumed origin (the conversation continues from it)";
   return undefined;
 }
 
-/** Valida e sanitiza um registro v1 para persistência ou migração. */
+/** Validates and sanitizes a v1 record for persistence or migration. */
 export function sanitizeSessionRecord(value: unknown): SessionRecord {
   const record = sanitizeValue(parseRecord(value)) as SessionRecord;
-  if (INVISIBLE.test(record.model)) throw new Error("modelo da sessão inválido");
-  if (INVISIBLE.test(record.startedAt)) throw new Error("início de sessão inválido");
+  if (INVISIBLE.test(record.model)) throw new Error("invalid session model");
+  if (INVISIBLE.test(record.startedAt)) throw new Error("invalid session start");
   const name = normalizeName(record.name);
   if (name === undefined) delete record.name;
   else record.name = name;
@@ -254,7 +254,7 @@ export function sanitizeSessionRecord(value: unknown): SessionRecord {
 export class SessionStore {
   constructor(readonly root: string) {}
 
-  /** Sessões gravadas, mais recentes primeiro; arquivos inválidos são ignorados. */
+  /** Saved sessions, most recent first; invalid files are ignored. */
   list(): SessionSummary[] {
     let names: string[];
     try {
@@ -274,48 +274,48 @@ export class SessionStore {
           ...(record.name === undefined ? {} : { name: record.name }),
         });
       } catch {
-        // arquivo corrompido ou de outro schema: não aparece na lista
+        // corrupted or other-schema file: not listed
       }
     }
     return out.sort((a, b) =>
       b.startedAt.localeCompare(a.startedAt) || a.path.localeCompare(b.path));
   }
 
-  /** Carrega por id, índice não é aceito aqui; aceita também um nome `.json` relativo. */
+  /** Loads by id, index is not accepted here; also accepts a relative `.json` name. */
   load(ref: string): { record: SessionRecord; path: string } {
     const found = this.list().find((item) => item.id === ref);
     const path = found?.path ?? (ref.endsWith(".json") ? this.#inside(ref) : undefined);
-    if (path === undefined) throw new Error(`sessão "${ref}" não encontrada`);
+    if (path === undefined) throw new Error(`session "${ref}" not found`);
     return { record: this.readByPath(path), path };
   }
 
-  /** Lê um arquivo conhecido sem listar ou abrir os outros registros. */
+  /** Reads a known file without listing or opening the other records. */
   readByPath(path: string): SessionRecord {
     return this.#read(this.#inside(path));
   }
 
-  /** Remove todos os arquivos que representam uma identidade de sessão duplicada. */
+  /** Removes all files representing a duplicated session identity. */
   deleteById(id: string): boolean {
     const paths = this.list().filter((item) => item.id === id).map((item) => item.path);
     for (const path of paths) unlinkSync(path);
     return paths.length > 0;
   }
 
-  /** Renomeia a sessão no próprio arquivo (atômico, sem duplicar) e devolve o resumo (#64). */
+  /** Renames the session in its own file (atomic, no duplicate) and returns the summary (#64). */
   rename(ref: string, name: string): SessionSummary {
     const { record, path } = this.load(ref);
     const stored = sanitizeSessionName(name);
     const updated: SessionRecord = { ...record, name: stored };
     const json = JSON.stringify(sanitizeValue(updated), null, 2);
     if (Buffer.byteLength(json, "utf8") > MAX_SESSION_BYTES) {
-      throw new Error("sessão grande demais para gravar (máx 5 MB)");
+      throw new Error("session too large to write (max 5 MB)");
     }
     const tmp = `${path}.${randomUUID()}.tmp`;
     try {
       writeFileSync(tmp, json, { encoding: "utf8", mode: 0o600, flag: "wx" });
       renameSync(tmp, path);
     } catch (error) {
-      try { rmSync(tmp, { force: true }); } catch { /* preserva o erro original */ }
+      try { rmSync(tmp, { force: true }); } catch { /* preserves the original error */ }
       throw error;
     }
     return {
@@ -328,7 +328,7 @@ export class SessionStore {
     const root = resolve(this.root);
     const candidate = resolve(root, path);
     if (candidate !== root && !candidate.startsWith(root + sep)) {
-      throw new Error("caminho de sessão fora do diretório");
+      throw new Error("session path outside the directory");
     }
     return candidate;
   }
@@ -336,53 +336,53 @@ export class SessionStore {
   #read(path: string): SessionRecord {
     const real = realpathSync(path);
     const root = realpathSync(this.root);
-    if (real !== root && !real.startsWith(root + sep)) throw new Error("caminho de sessão fora do diretório");
-    if (statSync(real).size > MAX_SESSION_BYTES) throw new Error("sessão grande demais");
+    if (real !== root && !real.startsWith(root + sep)) throw new Error("session path outside the directory");
+    if (statSync(real).size > MAX_SESSION_BYTES) throw new Error("session too large");
     const raw: unknown = JSON.parse(readFileSync(real, "utf8"));
     const record = sanitizeValue(parseRecord(raw)) as SessionRecord;
-    // a sanitização pode decodificar escapes JSON e soltar controles em campos
-    // renderizados: rejeita o arquivo com model/startedAt invisível e revalida o nome
-    if (INVISIBLE.test(record.model)) throw new Error("modelo da sessão inválido");
-    if (INVISIBLE.test(record.startedAt)) throw new Error("início da sessão inválido");
+    // sanitization may decode JSON escapes and release controls into rendered
+    // fields: reject the file with invisible model/startedAt and revalidate the name
+    if (INVISIBLE.test(record.model)) throw new Error("invalid session model");
+    if (INVISIBLE.test(record.startedAt)) throw new Error("invalid session start");
     const name = normalizeName(record.name);
     if (name === undefined) delete record.name;
     else record.name = name;
     return record;
   }
 
-  /** Grava a sessão sanitizada; nome `<startedAt>-<id>.json`, atômico (tmp+rename). */
+  /** Writes the sanitized session; name `<startedAt>-<id>.json`, atomic (tmp+rename). */
   write(snapshot: Omit<SessionRecord, "schemaVersion" | "name">): string {
     const stamp = snapshot.startedAt.replace(/[:.]/g, "-");
     if (!/^[A-Za-z0-9-]+$/.test(snapshot.id) || !/^[A-Za-z0-9-]+$/.test(stamp)) {
-      throw new Error("sessão com id/startedAt inválido para o nome do arquivo");
+      throw new Error("session with invalid id/startedAt for the file name");
     }
     mkdirSync(this.root, { recursive: true });
     const path = join(this.root, `${stamp}-${snapshot.id}.json`);
-    // o snapshot não carrega `name`: preserva o nome dado por rename no auto-save (#64)
+    // the snapshot carries no `name`: keep the name given by rename on auto-save (#64)
     let name: string | undefined;
     try {
       if (existsSync(path)) name = this.#read(path).name;
     } catch {
-      name = undefined; // arquivo ilegível não impede o auto-save
+      name = undefined; // unreadable file does not block auto-save
     }
-    // `name` vindo de chamador JS é descartado: só `rename` muda o nome (runtime)
+    // `name` from a JS caller is discarded: only `rename` changes the name (runtime)
     const base = { ...snapshot } as Record<string, unknown>;
     delete base.name;
     delete base.preset;
     const record = sanitizeValue(parseRecord({ schemaVersion: 1, ...base, ...(name === undefined ? {} : { name }) })) as SessionRecord;
-    // nunca grava um arquivo que o #read recusaria (sessão salva mas invisível)
-    if (record.model === "" || INVISIBLE.test(record.model)) throw new Error("modelo da sessão inválido");
+    // never writes a file that #read would refuse (saved but invisible session)
+    if (record.model === "" || INVISIBLE.test(record.model)) throw new Error("invalid session model");
     const json = JSON.stringify(record, null, 2);
     if (Buffer.byteLength(json, "utf8") > MAX_SESSION_BYTES) {
-      throw new Error("sessão grande demais para gravar (máx 5 MB)");
+      throw new Error("session too large to write (max 5 MB)");
     }
-    // tmp imprevisível + wx: não segue link plantado no irmão do arquivo (I-11)
+    // unpredictable tmp + wx: does not follow a link planted next to the file (I-11)
     const tmp = `${path}.${randomUUID()}.tmp`;
     try {
       writeFileSync(tmp, json, { encoding: "utf8", mode: 0o600, flag: "wx" });
       renameSync(tmp, path);
     } catch (error) {
-      try { rmSync(tmp, { force: true }); } catch { /* preserva o erro original */ }
+      try { rmSync(tmp, { force: true }); } catch { /* preserves the original error */ }
       throw error;
     }
     return path;
@@ -393,7 +393,7 @@ export function sessionSummaryLine(
   item: Pick<SessionSummary, "id" | "startedAt" | "model" | "turns" | "costUsd" | "name">,
   index: number,
 ): string {
-  const cost = item.costUsd === null ? "n/d" : `US$ ${item.costUsd.toFixed(6)}`;
+  const cost = item.costUsd === null ? "n/a" : `US$ ${item.costUsd.toFixed(6)}`;
   const label = item.name === undefined ? item.id : `${item.name} (${item.id})`;
-  return `${index + 1}. ${item.startedAt} ${label} ${item.model} turnos=${item.turns} custo=${cost}`;
+  return `${index + 1}. ${item.startedAt} ${label} ${item.model} turns=${item.turns} cost=${cost}`;
 }
