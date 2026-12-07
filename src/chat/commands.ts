@@ -1,4 +1,4 @@
-/** Comandos de barra do REPL do chat (T1): parser puro, sem I/O. */
+/** REPL slash commands (T1): pure parser, no I/O. */
 import { isPermissionMode, PERMISSION_MODES, type PermissionMode } from "../permissions";
 
 export type ProviderAction = "list" | "add" | "edit" | "remove" | "use";
@@ -35,68 +35,68 @@ export type ReplCommand =
   | { kind: "unknown"; raw: string };
 
 export const HELP_TEXT = [
-  "Comandos:",
-  "  /help           esta ajuda",
-  "  /model [alvo]   lista (REPL) ou abre o seletor (TUI); com alvo, troca",
-  "  /mode [modo]    lista os modos e o ativo; /mode <modo> troca (bypass exige \"confirm\")",
-  "  /shell [shell]  lista os shells do host presentes; /shell <shell> confirm grava shell.default",
-  "  /config [chave valor]  resumo da config; com chave e valor, edita e persiste (ex.: /config run.maxTurns 1000, #558)",
-  "  /providers      lista providers (kind, credencial, quota, modelos)",
-  "  /provider       lista perfis (projeto, globais, env) e o ativo",
-  "  /provider add   cria um perfil (catálogo ou custom)",
-  "  /provider edit <nome|id>   edita um perfil global",
-  "  /provider remove <nome|id> remove um perfil global",
-  "  /provider use <nome|id>    ativa um perfil global",
-  "  /session        id, início, modelo, turnos, tokens, custo e arquivo",
-  "  /details        id, provider, modelo, uptime, turnos, tokens, custo e origem",
-  "  /compact        resume o histórico (sem tools) e substitui por sumário",
-  "  /compact force  ignora a pausa do breaker e força a compactação",
-  "  /summarize      alias de /compact",
-  "  /sessions       lista sessões gravadas (mais recentes primeiro)",
-  "  /sessions delete <n|id>  exclui a sessão, com confirmação",
-  "  /resume <n|id>  retoma uma sessão da lista ou pelo id",
-  "  /save           grava a sessão sanitizada e mostra o caminho",
-  "  /export [arquivo]  exporta a conversa em Markdown (default .astro/exports/)",
-  "  /init           cria AGENTS.md no cwd se ainda não existir",
-  "  /usage          uso da sessão (turnos, tokens, custo) e budget, se houver",
-  "  /log [n]        log da sessão em memória (na TUI); com n, só as últimas n linhas",
-  "  /memory [path]  memória injetada (blocos, arquivos e orçamento); com path, só os caminhos",
+  "Commands:",
+  "  /help           this help",
+  "  /model [target] lists (REPL) or opens the picker (TUI); with target, switches",
+  "  /mode [mode]    lists the modes and the active one; /mode <mode> switches (bypass requires \"confirm\")",
+  "  /shell [shell]  lists the host shells present; /shell <shell> confirm writes shell.default",
+  "  /config [key value]  config summary; with key and value, edits and persists (e.g. /config run.maxTurns 1000, #558)",
+  "  /providers      lists providers (kind, credential, quota, models)",
+  "  /provider       lists profiles (project, global, env) and the active one",
+  "  /provider add   creates a profile (catalog or custom)",
+  "  /provider edit <name|id>   edits a global profile",
+  "  /provider remove <name|id> removes a global profile",
+  "  /provider use <name|id>    activates a global profile",
+  "  /session        id, start, model, turns, tokens, cost and file",
+  "  /details        id, provider, model, uptime, turns, tokens, cost and origin",
+  "  /compact        summarizes the history (no tools) and replaces it with the summary",
+  "  /compact force  ignores the breaker pause and forces compaction",
+  "  /summarize      alias of /compact",
+  "  /sessions       lists saved sessions (most recent first)",
+  "  /sessions delete <n|id>  deletes the session, with confirmation",
+  "  /resume <n|id>  resumes a session from the list or by id",
+  "  /save           saves the sanitized session and shows the path",
+  "  /export [file]  exports the conversation to Markdown (default .astro/exports/)",
+  "  /init           creates AGENTS.md in the cwd if it does not exist yet",
+  "  /usage          session usage (turns, tokens, cost) and budget, if any",
+  "  /log [n]        in-memory session log (in the TUI); with n, only the last n lines",
+  "  /memory [path]  injected memory (blocks, files and budget); with path, only the paths",
   "  /terms          the terms of use in full and the accepted version (#479)",
-  "  /theme [tema]   lista ou troca o tema da TUI (dark, light, contrast; alias /themes)",
+  "  /theme [theme]  lists or switches the TUI theme (dark, light, contrast; alias /themes)",
   "  /timeline [level] list or switch timeline verbosity (minimal, standard, full)",
-  "  /attach <path> [ini:fim]  anexa arquivo ou diretório (fora do cwd pede confirmação)",
-  "  /paste          anexa o texto do clipboard",
-  "  /detach [n|all] lista ou remove anexos pendentes",
-  "  /clear | /new   limpa o histórico (mantém o system)",
-  "  /exit | /quit | /q  encerra a sessão",
-  "Atalhos da TUI:",
-  "  enter           decide uma vez: envia, ou aplica a completion e envia; no turno, enfileira",
-  "  shift+enter     nova linha (kitty CSI 13;2u; linefeed legado também)",
-  "  tab             completa comando ou @arquivo; ↑/↓ escolhem a sugestão; backspace apaga",
-  "  ctrl+c ctrl+d   cancela o turno e encerra (de novo: encerra sem esperar)",
-  "  ctrl+o          expande a saída das tools, ao vivo e nas entradas impressas com o modo ligado",
-  "  ctrl+t          recolhe o bloco pensando e revela o reasoning, quando o provider emite",
-  "  ctrl+x c        limpa o contexto",
-  "  ctrl+x e        sai",
-  "  ctrl+x q        sai",
-  "  ctrl+x m        lista modelos",
-  "  ctrl+x n        nova conversa (limpa o contexto)",
-  "  ctrl+x l        lista sessões salvas",
-  "  ctrl+x t        alterna o tema",
-  "Aprovação (a pergunta ocupa o composer):",
-  "  enter responde  s aprova uma vez · a aprova sempre · r recusa · n nega",
-  "  tab ver diff    abre o diff quando a chamada tem patch",
-  "Telas: esc volta; setas movem; enter confirma; ctrl+c/ctrl+d encerra",
+  "  /attach <path> [start:end] attaches a file or directory (outside the cwd asks for confirmation)",
+  "  /paste          attaches the clipboard text",
+  "  /detach [n|all] lists or removes pending attachments",
+  "  /clear | /new   clears the history (keeps the system prompt)",
+  "  /exit | /quit | /q  ends the session",
+  "TUI shortcuts:",
+  "  enter           decides once: sends, or applies the completion and sends; mid-turn, queues",
+  "  shift+enter     new line (kitty CSI 13;2u; legacy linefeed too)",
+  "  tab             completes command or @file; ↑/↓ choose the suggestion; backspace deletes",
+  "  ctrl+c ctrl+d   cancels the turn and exits (again: exits without waiting)",
+  "  ctrl+o          expands tool output, live and in printed entries with the mode on",
+  "  ctrl+t          collapses the thinking block and reveals the reasoning, when the provider emits it",
+  "  ctrl+x c        clears the context",
+  "  ctrl+x e        exits",
+  "  ctrl+x q        exits",
+  "  ctrl+x m        lists models",
+  "  ctrl+x n        new conversation (clears the context)",
+  "  ctrl+x l        lists saved sessions",
+  "  ctrl+x t        toggles the theme",
+  "Approval (the question takes over the composer):",
+  "  enter answers  s approve once · a approve always · r refuse · n deny",
+  "  tab diff        opens the diff when the call carries a patch",
+  "Screens: esc back; arrows move; enter confirms; ctrl+c/ctrl+d exits",
 ].join("\n");
 
-/** Nomes de comando (sem a barra), com aliases, na ordem do /help. */
+/** Command names (without the slash), with aliases, in /help order. */
 export const COMMAND_NAMES = [
   "help", "model", "mode", "shell", "config", "providers", "provider", "session", "details", "compact", "summarize",
   "save", "sessions", "resume", "export", "init", "usage", "log", "memory", "terms", "theme", "timeline", "attach", "paste", "detach",
   "clear", "new", "exit", "quit", "q",
 ] as const;
 
-/** O que o comando `/mode` manda fazer (puro; compartilhado por REPL e TUI, #271). */
+/** What the `/mode` command asks for (pure; shared by REPL and TUI, #271). */
 export type ModeCommandAction =
   | { kind: "list"; current: PermissionMode }
   | { kind: "switch"; mode: PermissionMode }
@@ -105,9 +105,9 @@ export type ModeCommandAction =
   | { kind: "unsupported" };
 
 /**
- * Decide a ação do `/mode` sem I/O (#271): listar, trocar, recusar modo inválido,
- * exigir `confirm` para entrar em `bypass` (perigoso) ou avisar que a sessão não
- * aceita troca (`canSet` false).
+ * Decides the `/mode` action without I/O (#271): list, switch, refuse an invalid
+ * mode, require `confirm` to enter `bypass` (dangerous), or warn that the session
+ * does not accept switching (`canSet` false).
  */
 export function resolveModeCommand(
   command: { mode?: string; confirm?: boolean },
@@ -121,13 +121,13 @@ export function resolveModeCommand(
   return { kind: "switch", mode: command.mode };
 }
 
-/** Texto da listagem de modos com o ativo marcado (`→`). */
+/** Mode listing text with the active one marked (`→`). */
 export function modeListText(current: PermissionMode): string {
   const lines = PERMISSION_MODES.map((mode) => `${mode === current ? "→" : " "} ${mode}`);
-  return `${lines.join("\n")}\nativo: ${current}`;
+  return `${lines.join("\n")}\nactive: ${current}`;
 }
 
-/** O que o `/shell` manda fazer (#474): listar, gravar (após confirm) ou recusar. */
+/** What the `/shell` command asks for (#474): list, write (after confirm), or refuse. */
 export type ShellCommandAction =
   | { kind: "list"; shells: readonly string[] }
   | { kind: "switch"; shell: string }
@@ -136,8 +136,8 @@ export type ShellCommandAction =
   | { kind: "unsupported" };
 
 /**
- * Decide o `/shell` sem I/O (#474): só lista shells presentes e só grava
- * `shell.default` com `confirm`. Shell ausente da máquina nunca é aceito.
+ * Decides `/shell` without I/O (#474): only lists shells present and only writes
+ * `shell.default` with `confirm`. A shell absent from the machine is never accepted.
  */
 export function resolveShellCommand(
   command: { shell?: string; confirm?: boolean },
@@ -163,7 +163,7 @@ function editDistance(a: string, b: string): number {
   return prev[b.length]!;
 }
 
-/** Comando mais próximo de `raw` por distância de edição; `undefined` quando nada chega perto. */
+/** Command closest to `raw` by edit distance; `undefined` when nothing comes close. */
 export function suggestCommand(raw: string): string | undefined {
   const needle = raw.toLowerCase();
   let best: string | undefined;
@@ -180,12 +180,12 @@ export function suggestCommand(raw: string): string | undefined {
   return bestDistance <= threshold ? `/${best}` : undefined;
 }
 
-/** Mensagem de comando desconhecido, com sugestão quando há candidato próximo. */
+/** Unknown-command message, with a suggestion when there is a close candidate. */
 export function unknownCommandMessage(raw: string): string {
   const suggestion = suggestCommand(raw);
   return suggestion === undefined
-    ? `comando desconhecido: /${raw} (veja /help)`
-    : `comando desconhecido: /${raw} — você quis dizer ${suggestion}?`;
+    ? `unknown command: /${raw} (see /help)`
+    : `unknown command: /${raw} — did you mean ${suggestion}?`;
 }
 
 function parseProvider(arg: string): ReplCommand {
@@ -203,7 +203,7 @@ function parseProvider(arg: string): ReplCommand {
       if (target === "") return { kind: "provider", action: sub.toLowerCase() as ProviderAction };
       return { kind: "provider", action: sub.toLowerCase() as ProviderAction, target };
     default:
-      // Compatibilidade: /provider <nome> equivale a /provider use <nome>.
+      // Compatibility: /provider <name> is equivalent to /provider use <name>.
       return { kind: "provider", action: "use", target: arg.trim() };
   }
 }
@@ -212,7 +212,7 @@ function parseAttach(arg: string): ReplCommand {
   if (arg === "") return { kind: "attach" };
   const parts = arg.split(/\s+/);
   const last = parts[parts.length - 1]!;
-  // `ini:fim` só é range quando há path antes; um path numérico sozinho continua sendo path.
+  // `start:end` is only a range when there is a path before it; a lone numeric path stays a path.
   if (parts.length > 1 && /^\d+(?::\d+)?$/.test(last)) {
     return { kind: "attach", path: parts.slice(0, -1).join(" "), range: last };
   }
