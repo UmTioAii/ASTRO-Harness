@@ -42,10 +42,10 @@ describe("listar e retomar sessões (T2, #63)", () => {
     writeFileSync(join(dir, "wrong.json"), JSON.stringify({ schemaVersion: 2 }), "utf8");
 
     expect(store.list().map((item) => item.id)).toEqual(["ok"]);
-    expect(() => store.load("broken")).toThrow(/não encontrada/);
-    expect(() => store.load("../escape.json")).toThrow(/não encontrada|fora do diretório/);
+    expect(() => store.load("broken")).toThrow(/not found/);
+    expect(() => store.load("../escape.json")).toThrow(/not found|outside/);
     expect(store.load(store.list()[0]!.path).record.id).toBe("ok");
-    expect(() => store.readByPath("../escape.json")).toThrow(/fora do diretório/);
+    expect(() => store.readByPath("../escape.json")).toThrow(/outside/);
   });
 
   test("linha de resumo numera e mostra turnos/custo", () => {
@@ -53,8 +53,8 @@ describe("listar e retomar sessões (T2, #63)", () => {
       { id: "s1", startedAt: "2026-10-28T12:00:00.000Z", model: "p/m1", turns: 2, costUsd: 0.5 },
       0,
     );
-    expect(line.startsWith("1. 2026-10-28T12:00:00.000Z s1 p/m1 turnos=2")).toBe(true);
-    expect(line).toContain("custo=US$ 0.500000");
+    expect(line.startsWith("1. 2026-10-28T12:00:00.000Z s1 p/m1 turns=2")).toBe(true);
+    expect(line).toContain("cost=US$ 0.500000");
   });
 });
 
@@ -84,8 +84,8 @@ describe("confinamento e validação ao ler sessões (T2, #63)", () => {
     }), "utf8");
     symlinkSync(outside, join(root, "link"), process.platform === "win32" ? "junction" : "dir");
     const store = new SessionStore(root);
-    expect(() => store.load("link/evil.json")).toThrow(/fora do diretório/);
-    expect(() => store.readByPath(join(root, "link", "evil.json"))).toThrow(/fora do diretório/);
+    expect(() => store.load("link/evil.json")).toThrow(/outside/);
+    expect(() => store.readByPath(join(root, "link", "evil.json"))).toThrow(/outside/);
   });
 
   test("rejeita toolCalls fora do formato no arquivo", () => {
@@ -97,7 +97,7 @@ describe("confinamento e validação ao ler sessões (T2, #63)", () => {
     }), "utf8");
     const store = new SessionStore(dir);
     expect(store.list()).toHaveLength(0);
-    expect(() => store.load("bad")).toThrow(/não encontrada/);
+    expect(() => store.load("bad")).toThrow(/not found/);
     expect(() => store.load("bad-tools.json")).toThrow(/toolCalls/);
   });
 
@@ -106,7 +106,7 @@ describe("confinamento e validação ao ler sessões (T2, #63)", () => {
     const store = new SessionStore(dir);
     expect(() => store.write(record({
       messages: [{ role: "user", content: "x".repeat(MAX_SESSION_BYTES) }],
-    }))).toThrow(/grande demais/);
+    }))).toThrow(/too large/);
     expect(store.list()).toHaveLength(0);
   });
   test("preserva a origem da sessão no round-trip", () => {

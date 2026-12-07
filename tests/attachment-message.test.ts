@@ -99,6 +99,6 @@ describe("mensagem de anexo (ADR-0026, #392)", () => {
     };
     const fileName = "2026-11-08T12-00-00-000Z-s1.json";
     writeFileSync(join(dir, fileName), JSON.stringify(record));
-    expect(() => new SessionStore(dir).readByPath(join(dir, fileName))).toThrow(/anexo/);
+    expect(() => new SessionStore(dir).readByPath(join(dir, fileName))).toThrow(/attachment/);
   });
 });

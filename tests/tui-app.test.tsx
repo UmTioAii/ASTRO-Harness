@@ -1301,7 +1301,7 @@ test("/sessions: d exclui a sessão selecionada e recusa a atual (#366)", async 
     instance.stdin.write("d");
     await waitFor(() => frameHas(instance, "excluir s1? (s/n)"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("s");
-    await waitFor(() => frameHas(instance, "não é possível excluir a sessão atual"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "cannot delete the current session"), "footer frame", 15_000, () => lastFrameOf(instance));
     expect(sessionApi.list().some((item) => item.id === "s1")).toBe(true);
 
     instance.stdin.write("\u001b[B"); // seleciona abc
@@ -1352,7 +1352,7 @@ test("/sessions: recusa excluir a sessão retomada que segue viva (#366)", async
     instance.stdin.write("d");
     await waitFor(() => frameHas(instance, "excluir abc? (s/n)"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("s");
-    await waitFor(() => frameHas(instance, "não é possível excluir a origem retomada (a conversa continua a partir dela)"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "cannot delete the resumed origin (the conversation continues from it)"), "footer frame", 15_000, () => lastFrameOf(instance));
 
     expect(sessionApi.list().map(({ id }) => id)).toContain("abc");
     expect(store.list().map(({ id }) => id)).toContain("abc");
