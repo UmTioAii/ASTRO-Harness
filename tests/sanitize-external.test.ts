@@ -108,6 +108,18 @@ test("a space before the line break does not stop the mask (#852)", () => {
   expect(out).not.toContain(token);
 });
 
+test("a short first fragment masks the continuation (#852)", () => {
+  const token = ["q8Zr4T2mN9", "pL1vXc7Bk"].join("");
+  const short = ["A1b2C3d4E5", "f6"].join("");
+  for (const [split, tail] of [[token, token.slice(10)], [short, "f6"]] as Array<[string, string]>) {
+    for (const sanitize of [sanitizeOneLine, sanitizeDetailLine, sanitizeBlockText]) {
+      const out = sanitize(`${BEARER_WORD} ${split.slice(0, 10)}\n${split.slice(10)}`);
+      expect(out, sanitize.name).not.toContain(tail);
+      expect(out, sanitize.name).not.toContain(split.slice(0, 10));
+    }
+  }
+});
+
 test("a short continuation is the documented residual (#852)", () => {
   // A continuation shorter than 12 characters cannot complete a Bearer token on
   // its own. The first fragment still dies in every sanitizer; the short tail is
