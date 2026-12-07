@@ -796,7 +796,7 @@ describe("AgentSession session hooks (#367)", () => {
       context: 8192,
       compaction: { buffer: 4000 },
       reply: (call, body) => {
-        if (body.messages?.[0]?.content?.includes("Resuma o histórico") === true) return final("resumo");
+        if (body.messages?.[0]?.content?.includes("Summarize the history") === true) return final("resumo");
         if (call === 1) return final("x".repeat(24_000));
         if (!toolTurn) {
           toolTurn = true;
