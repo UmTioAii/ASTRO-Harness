@@ -103,7 +103,9 @@ function maskBearer(text: string): string {
         const mask = !stopped && (!complete || fragment.length >= 12);
         out += `${breaks[index]}${mask ? REDACTED : fragment}`;
         if (mask) {
-          length += fragment.length;
+          // A marker already carries a masked token; count it as complete so the
+          // second pass (block → redactSecrets) does not mask the next line.
+          length += fragment === REDACTED ? 12 : fragment.length;
           if (length >= 12) complete = true;
         } else {
           stopped = true;
