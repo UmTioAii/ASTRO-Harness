@@ -64,6 +64,52 @@ const REDACT_ENV = new RegExp(
 );
 
 const REDACTED = "[REDACTED]";
+/** One-line fields: a Bearer value split by a control is masked as one non-space run (#852). */
+const BEARER_RUN = new RegExp(
+  `(${BEARER_WORD})((?:[\\s\\p{Cc}\\p{Cf}\\p{Cs}])+)([^ \\r\\n]{12,})`,
+  "giu",
+);
+/** A token split across line breaks: mask every fragment, keep the breaks and the rest (#852).
+ *  The first fragment may be short or empty (a log wrapped right after `Bearer `); each
+ *  following line contributes its leading non-space run, so the token is masked while the
+ *  rest of that line (a container suffix, a word after a space) survives. Over-redacts a
+ *  one-word line after a wrapped value, which is the safe direction (ADR-0035). */
+const BEARER_LINE_SPLIT = new RegExp(
+  `(${BEARER_WORD})([ \\t]+)([^ \\r\\n]*)((?:[ \\t]*\\r?\\n[^ \\r\\n]+)+)`,
+  "giu",
+);
+/** Trailing punctuation belongs to the surrounding line, not to the Bearer token. */
+const BEARER_TRAILING = /['",;:)\]}]+$/u;
+/** A marker is idempotent only when nothing but trailing punctuation follows it. */
+const BEARER_MARKER_TAIL = /^['",;:)\]}]*$/u;
+
+/** Masks the run after a Bearer keyword before any pass that could split it (#852). */
+function maskBearer(text: string): string {
+  // A value broken across a line break: mask both halves without eating the
+  // following line; the run below never crosses a line break on its own.
+  const split = text.replace(BEARER_LINE_SPLIT,
+    (match, word: string, separator: string, first: string, rest: string) => {
+      const fragments = rest.split(/\r?\n/).filter((part) => part !== "");
+      const firstMasked = first === "" || first.startsWith(REDACTED);
+      if (firstMasked && fragments.every((part) => part.startsWith(REDACTED))) return match;
+      const breaks = rest.match(/\r?\n/g) ?? [];
+      const head = first === "" ? "" : REDACTED;
+      return `${word}${separator}${head}${breaks.map((br) => `${br}${REDACTED}`).join("")}`;
+    });
+  return split.replace(BEARER_RUN, (match, word: string, separator: string, run: string) => {
+    // Keep a real line break; any other control collapses to the usual space.
+    const gap = /[\r\n]/.test(separator) ? separator : " ";
+    // Already masked: a marker followed only by punctuation stays; a token glued
+    // to the marker must still be masked (#852).
+    if (run.startsWith(REDACTED)) {
+      const rest = run.slice(REDACTED.length);
+      return BEARER_MARKER_TAIL.test(rest) ? match : `${word}${gap}${REDACTED}`;
+    }
+    const token = run.replace(BEARER_TRAILING, "");
+    // A run made only of punctuation has no token to keep: mask it whole.
+    return token === "" ? `${word}${gap}${REDACTED}` : `${word}${gap}${REDACTED}${run.slice(token.length)}`;
+  });
+}
 
 /** Marcadores de bloco PEM (OpenSSH/RSA/PGP) com label ilimitado, para redação por texto inteiro. */
 export const PRIVATE_KEY_BEGIN = /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
@@ -142,7 +188,9 @@ export interface RedactSecretsOptions {
 
 /** Redige padrões de segredo em um texto; reutilizado por ledger/audit (F-23). */
 export function redactSecrets(text: string, opts: RedactSecretsOptions = {}): string {
-  let redacted = text
+  // A token glued to an existing marker is invisible to REDACT_BEARER (the `[`
+  // is not in its run class); the one-line mask handles it first (#852).
+  let redacted = maskBearer(text)
     .replace(REDACT_PEM, REDACTED)
     .replace(REDACT_JWT, REDACTED);
   if (opts.hexIdentifiers !== true) {
@@ -197,13 +245,63 @@ export function sanitizeExternal(
 const PROMPT_INVISIBLE = /[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/gu;
 
 /**
+ * Drops the invisible marks `sanitizePromptText` removes before redaction. A control embedded in
+ * a secret would otherwise break the pattern (`sk-abc<ESC>def`); one-line fields that want to
+ * keep separators must compare against this form first (#852).
+ */
+export function stripInvisible(text: string): string {
+  return text.replace(PROMPT_INVISIBLE, "");
+}
+
+/** Layout controls become a space; every other invisible mark is removed (I-03, #852). */
+const LAYOUT_BREAK = /[\t\r\n\f\v\u2028\u2029]+/g;
+
+function collapseControls(text: string): string {
+  return text.replace(LAYOUT_BREAK, " ").replace(PROMPT_INVISIBLE, "");
+}
+
+/**
+ * One-line field (#852): a Bearer value split by a control is masked as one non-space run
+ * first (it can over-redact the first word of a wrapped line, which is safe), then controls
+ * become spaces so a pattern that needs a separator still matches, a run whose control-free
+ * form is a secret is replaced whole, and the space-normalized text is redacted again. Both
+ * directions of the split are covered (I-03).
+ */
+export function sanitizeOneLine(text: string): string {
+  // A Bearer value split by a control keeps its fragments in one non-space run; mask the run
+  // before controls become spaces, or only the first fragment would match (#852).
+  const bearerMasked = maskBearer(text);
+  const runs = bearerMasked.split(" ").map((run) => {
+    const joined = stripInvisible(run);
+    if (joined !== run && redactSecrets(joined) !== joined) return REDACTED;
+    return collapseControls(run);
+  });
+  return redactSecrets(runs.join(" ").replace(/\s+/g, " ").trim()).replace(PROMPT_INVISIBLE, "");
+}
+
+/**
+ * Approval detail line (#852): masks a control-split Bearer and any run whose control-free
+ * form redacts, turns layout controls into one space and removes the rest, but keeps internal
+ * space runs so the user approves exactly the path or command that runs.
+ */
+export function sanitizeDetailLine(text: string): string {
+  const runs = maskBearer(text).split(" ").map((run) => {
+    const joined = stripInvisible(run);
+    return joined !== run && redactSecrets(joined) !== joined ? REDACTED : run;
+  });
+  return redactSecrets(runs.join(" ").replace(LAYOUT_BREAK, " ").replace(PROMPT_INVISIBLE, ""))
+    .replace(PROMPT_INVISIBLE, "")
+    .trim();
+}
+
+/**
  * Texto seguro para uma linha de interface (prompt de aprovação e log da TUI,
  * uma regra só): remove as marcas invisíveis ANTES da redação — um controle
  * embutido quebraria o padrão de segredo (`sk-abc<ESC>defghijklmnop`) — e de
  * novo depois, como defesa em profundidade (I-03).
  */
 export function sanitizePromptText(text: string): string {
-  return redactSecrets(text.replace(PROMPT_INVISIBLE, "")).replace(PROMPT_INVISIBLE, "");
+  return redactSecrets(stripInvisible(maskBearer(text))).replace(PROMPT_INVISIBLE, "");
 }
 
 /** OSC/CSI: the OSC arm never crosses a newline, so an unterminated `ESC]` cannot eat the next lines. */
@@ -227,5 +325,5 @@ export function sanitizeBlockLine(text: string): string {
  * whose pattern spans lines only dies on the whole-text pass.
  */
 export function sanitizeBlockText(text: string): string {
-  return redactSecrets(stripAnsi(text)).split(/\r?\n/).map(sanitizeBlockLine).join("\n");
+  return redactSecrets(maskBearer(stripAnsi(text))).split(/\r?\n/).map(sanitizeBlockLine).join("\n");
 }

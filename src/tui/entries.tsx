@@ -2,13 +2,13 @@
 import { Box, Text, useWindowSize } from "ink";
 import type { ReactElement } from "react";
 import type { SessionSnapshot } from "../chat/agent-session";
-import { redactSecrets } from "../sanitize-external";
+import { redactSecrets, sanitizeBlockText, sanitizeOneLine } from "../sanitize-external";
 import type { Entry } from "./commands";
 import { Markdown } from "./markdown";
 import type { ThemeColors } from "./theme";
 import type { TimelineView } from "./timeline";
 import { estimateRows } from "./viewport";
-import { renderTimelineZones } from "./timeline";
+import { renderTimelineZones, TOOL_BODY_ROWS } from "./timeline";
 import { TimelineZone } from "./timeline-zones";
 
 export interface Status {
@@ -33,10 +33,29 @@ export function messageOf(error: unknown): string {
 }
 
 /**
- * Text an entry draws in `<Static>` (#726): the live-area budget prices the rows of the
- * committed scrollback, so it needs the same strings `EntryLine` prints. A timeline entry is
- * a whole turn, so its text is the timeline zone the pure renderer emits for it — the zone
- * `EntryLine` mounts, without the composer and status lines.
+ * F7 (#849): the `!cmd` body keeps the last `TOOL_BODY_ROWS` rows behind one cut marker;
+ * `ctrl+o` or `verbosity: full` shows the whole output. A trailing newline is not a row.
+ */
+export function shellBodyLines(
+  text: string,
+  expanded?: TimelineView["expanded"],
+  verbosity?: TimelineView["verbosity"],
+): readonly string[] {
+  const lines = sanitizeBlockText(text).split("\n");
+  if (lines.length > 1 && lines.at(-1) === "") lines.pop();
+  if (expanded?.tools === true || verbosity === "full" || lines.length <= TOOL_BODY_ROWS) return lines;
+  return [`… ${lines.length - TOOL_BODY_ROWS} lines above`, ...lines.slice(-TOOL_BODY_ROWS)];
+}
+
+/** One-line shell header field: controls and secrets removed, whitespace collapsed (I-03). */
+function headerField(text: string): string {
+  return sanitizeOneLine(text);
+}
+
+/**
+ * Text an entry draws in `<Static>` (#726): the row model must match what `EntryLine` prints.
+ * A timeline entry is a whole turn, so its text is the timeline zone the pure renderer emits
+ * for it — the zone `EntryLine` mounts, without the composer and status lines.
  */
 export function entryTextOf(
   entry: Entry,
@@ -60,8 +79,13 @@ export function entryTextOf(
   if (entry.kind === "error") return entry.text;
   if (entry.kind === "shell") {
     const meta = entry.shell;
-    // The shell block is a bordered box: header, output and its two borders.
-    return ["", `$ ${meta?.command ?? entry.text}`, entry.text, ...(meta === undefined ? [] : [`cwd: ${meta.cwd} · exit: ${meta.exitLabel}`]), ""].join("\n");
+    const command = headerField(meta?.command ?? "");
+    // `EntryLine` draws the command and its metadata in one Text; price the same row.
+    const metaText = meta === undefined ? "" : `  ·  cwd: ${headerField(meta.cwd)} · exit: ${headerField(meta.exitLabel)}`;
+    const body = shellBodyLines(entry.text, expanded, verbosity);
+    // An empty body draws no row in Ink; the two empty strings below stand for the box borders.
+    const bodyRows = body.length === 1 && body[0] === "" ? [] : body;
+    return ["", `$ ${command}${metaText}`, ...bodyRows, ""].join("\n");
   }
   if (entry.kind === "info") return entry.text;
   return "";
@@ -108,13 +132,14 @@ export function EntryLine({
     // Shell block (#560): header with command/cwd/exit and the body with the output.
     const meta = entry.shell;
     const tone = meta?.isError === true ? colors.error : colors.accent;
+    const command = headerField(meta?.command ?? "");
     return (
       <Box flexDirection="column" borderStyle="round" borderColor={tone} paddingX={1}>
         <Text color={tone}>
-          {"$ "}{meta?.command ?? entry.text}
-          {meta === undefined ? null : <Text dimColor>{`  ·  cwd: ${meta.cwd} · exit: ${meta.exitLabel}`}</Text>}
+          {"$ "}{command}
+          {meta === undefined ? null : <Text dimColor>{`  ·  cwd: ${headerField(meta.cwd)} · exit: ${headerField(meta.exitLabel)}`}</Text>}
         </Text>
-        <Text color={meta?.isError === true ? colors.error : undefined}>{entry.text}</Text>
+        <Text color={meta?.isError === true ? colors.error : undefined}>{shellBodyLines(entry.text, expanded, verbosity).join("\n")}</Text>
       </Box>
     );
   }

@@ -61,7 +61,6 @@ function inkWidth(text: string): number {
   return total;
 }
 
-/** The composer border: the one row drawn at exactly the terminal width. */
 /**
  * The composer is the last rounded box in the frame: F7 (#849) tool containers draw the
  * same `╭`/`╰` borders in the timeline above it, so the first match is no longer the composer.

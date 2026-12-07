@@ -15,18 +15,30 @@ function tool(over: Partial<Extract<TimelineEntry, { kind: "tool" }>> = {}): Tim
   };
 }
 
-function view(entries: TimelineEntry[], results: Record<string, string> = {}, expanded?: TimelineView["expanded"]): TimelineView {
+function view(
+  entries: TimelineEntry[],
+  results: Record<string, string> = {},
+  expanded?: TimelineView["expanded"],
+  verbosity?: TimelineView["verbosity"],
+): TimelineView {
   return {
     state: { kind: "done" },
     status,
     results,
     ...(expanded === undefined ? {} : { expanded }),
+    ...(verbosity === undefined ? {} : { verbosity }),
     turn: { id: "turn-1", prompt: "why did the ledger grow?", status: "done", entries },
   };
 }
 
-function frame(entries: TimelineEntry[], results: Record<string, string> = {}, expanded?: TimelineView["expanded"], width = 80): string {
-  return renderTimeline(view(entries, results, expanded), width).join("\n");
+function frame(
+  entries: TimelineEntry[],
+  results: Record<string, string> = {},
+  expanded?: TimelineView["expanded"],
+  width = 80,
+  verbosity?: TimelineView["verbosity"],
+): string {
+  return renderTimeline(view(entries, results, expanded, verbosity), width).join("\n");
 }
 
 const body = Array.from({ length: 500 }, (_, index) => `line ${index + 1}`).join("\n");
@@ -50,6 +62,18 @@ describe("tool container (F7, #849)", () => {
     const text = frame([tool({ name: "read_file", arguments: '{"path":"src/a.ts"}' })], { "call-1": "body" });
     expect(text).toContain("✓ read_file src/a.ts · 420ms");
     expect(text).not.toContain("╭");
+  });
+
+  test("grep, list_dir and unknown tools stay one line", () => {
+    for (const [name, args] of [
+      ["grep", '{"pattern":"ledger"}'],
+      ["list_dir", '{"path":"src"}'],
+      ["custom_tool", "not json"],
+    ] as Array<[string, string]>) {
+      const text = frame([tool({ name, arguments: args })]);
+      expect(text, name).toContain(`✓ ${name}`);
+      expect(text, name).not.toContain("╭");
+    }
   });
 
   test("a 200-character command renders whole and wrapped, never clipped", () => {
@@ -92,6 +116,64 @@ describe("tool container (F7, #849)", () => {
     expect(text).not.toContain("lines above");
   });
 
+  test("verbosity full expands the body like ctrl+o", () => {
+    const text = frame([tool()], { "call-1": body }, undefined, 80, "full");
+    expect(text).toMatch(/\bline 1\b/);
+    expect(text).not.toContain("lines above");
+  });
+
+  test("a trailing newline does not spend a body row or skew the marker", () => {
+    const text = frame([tool()], { "call-1": `${body}\n` });
+    expect(text).toContain("… 494 lines above");
+    expect(text.match(/lines above/g)).toHaveLength(1);
+    expect(text).toMatch(/\bline 495\b/);
+    expect(text).not.toMatch(/\bline 49[0-4]\b/);
+  });
+
+  test("a CRLF body is split without carriage returns", () => {
+    const text = frame([tool()], { "call-1": "a\r\nb\r\nc" });
+    expect(text).toContain("│ a");
+    expect(text).toContain("│ b");
+    expect(text).toContain("│ c");
+    expect(text).not.toContain("\r");
+  });
+
+  test("invalid JSON and an empty command fall back to a stable header", () => {
+    const invalid = frame([tool({ arguments: "not json" })]);
+    expect(invalid).toContain("run_command · ✓ 420ms");
+    const empty = frame([tool({ arguments: '{"command":""}' })]);
+    expect(empty).toContain("$ · ✓ 420ms");
+  });
+
+  test("a tab or newline in the command becomes a space in the header", () => {
+    expect(frame([tool({ arguments: JSON.stringify({ command: "cat\tenv" }) })])).toContain("$ cat env · ✓ 420ms");
+    expect(frame([tool({ arguments: JSON.stringify({ command: "for i in 1 2; do\necho; done" }) })])).toContain("$ for i in 1 2; do echo; done · ✓ 420ms");
+  });
+
+  test("a secret split by a tab or newline in the command is redacted (I-03)", () => {
+    const bearer = "MTIzNDU2Nzg5MDEyMzQ1Njc4OTA";
+    const cases: Array<[string, string]> = [
+      ["curl -H 'Authorization: Bearer sk-proj-\tABCdefghijklmnopqrstuvwxyz'", "ABCdefghijklmnopqrstuvwxyz"],
+      ["AWS_KEY=AKIA\nIOSFODNN7EXAMPLE aws s3 ls", "IOSFODNN7EXAMPLE"],
+      [`curl -H 'Authorization: Bearer\t${bearer}'`, bearer],
+      [`curl -H 'Authorization: Bearer ${bearer.slice(0, 12)}\n${bearer.slice(12)}'`, bearer.slice(12)],
+      [`curl -H 'Authorization: Bearer\t${bearer}' 'https://api.example.com/v1?api_key=abcdef123456'`, bearer],
+      [`export K=sk-proj-\tABCdefghijklmnopqrstuvwxyz ; curl -H 'Authorization: Bearer\t${bearer}'`, bearer],
+    ];
+    for (const [command, secret] of cases) {
+      const text = frame([tool({ arguments: JSON.stringify({ command }) })]);
+      expect(text, command).not.toContain(secret);
+      expect(text, command).toContain("[REDACTED]");
+    }
+  });
+
+  test("an error line with a tab-split secret is redacted (I-03)", () => {
+    const view: TimelineView = { state: { kind: "error", message: "Bearer sk-proj-\tABCdefghijklmnopqrstuvwxyz" }, status };
+    const text = renderTimeline(view, 80).join("\n");
+    expect(text).not.toContain("ABCdefghijklmnopqrstuvwxyz");
+    expect(text).toContain("[REDACTED]");
+  });
+
   test("a secret spanning lines is redacted before display (I-03)", () => {
     const header = ["-----BEGIN", "RSA PRIVATE KEY-----"].join(" ");
     const footer = ["-----END", "RSA PRIVATE KEY-----"].join(" ");
@@ -108,7 +190,9 @@ describe("tool container (F7, #849)", () => {
       expect(new Set(box).size, `width ${width}`).toBe(1);
       expect(box[0], `width ${width}`).toBeLessThanOrEqual(width);
       const top = lines.find((line) => line.includes("╭"))!;
-      expect(top.indexOf("╭")).toBe(timelineLayout(width).indent.length);
+      const layout = timelineLayout(width);
+      expect(top.indexOf("╭")).toBe(layout.indent.length);
+      expect(displayWidth(top), `width ${width}`).toBe(layout.indent.length + layout.contentWidth);
     }
     for (let width = 40; width <= 200; width++) {
       for (const line of renderTimeline(view([tool()], { "call-1": body }), width)) {

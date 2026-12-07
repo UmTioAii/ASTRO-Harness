@@ -13,7 +13,7 @@
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { astroHomePath } from "./astro-home";
-import { redactSecrets, sanitizePromptText } from "./sanitize-external";
+import { redactSecrets, sanitizeDetailLine, sanitizePromptText } from "./sanitize-external";
 import { ToolError, isToolClass, type SideEffects, type Tool, type ToolClass, type ToolManifest } from "./tools/types";
 
 export type PermissionMode = "bypass" | "allow-edits" | "ask";
@@ -198,9 +198,6 @@ export const APPROVAL_DETAIL_TOOLS: ReadonlySet<string> = new Set([
   "move_path",
 ]);
 
-/** Quebra de linha/tab é separador real do comando: vira espaço antes da regra canônica. */
-const COMMAND_LINE_BREAK = /[\r\n\t]+/g;
-
 /** Surrogate alto/baixo: corte de string não pode partir um par (emoji) ao meio. */
 function isHighSurrogate(code: number): boolean {
   return code >= 0xd800 && code <= 0xdbff;
@@ -210,15 +207,12 @@ function isLowSurrogate(code: number): boolean {
 }
 
 /**
- * Normaliza o valor para uma linha do prompt e o deixa exibível: quebra de
- * linha vira espaço (uma linha só na TUI/REPL) e `sanitizePromptText` remove as
- * marcas invisíveis (C0/C1, bidi/Cf, surrogate solto) ANTES de redigir — um
- * controle embutido abriria o padrão de segredo — e trunca depois (I-03).
+ * Normaliza o valor para uma linha do prompt e o deixa exibível: `sanitizeDetailLine`
+ * mascara um Bearer partido por controle, remove as marcas invisíveis antes de redigir
+ * e preserva os espaços internos, para o usuário aprovar exatamente o path/comando (I-03, #852).
  */
 function detailValue(raw: string): string | undefined {
-  const oneLine = raw.replace(COMMAND_LINE_BREAK, " ").trim();
-  if (oneLine.length === 0) return undefined;
-  const clean = sanitizePromptText(oneLine);
+  const clean = sanitizeDetailLine(raw);
   return clean.length === 0 ? undefined : clean;
 }
 

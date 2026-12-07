@@ -47,7 +47,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 
 ## Expansions and `<Static>` (#635, #595)
 
-- Executing tools show their last `TOOL_BODY_ROWS` (6) body rows collapsed; `ctrl+o` reveals the whole body keyed by `callId`. Read tools keep their one line. `ctrl+t` reveals reasoning only when the provider emitted it (never a placeholder). The reasoning lives in the timeline, so a collapsed turn shows one `▸ reasoning` line and no second copy (#729).
+- Executing tools show their last `TOOL_BODY_ROWS` (6) body rows collapsed; `ctrl+o` reveals the whole body keyed by `callId`. The user `!cmd` shell entry uses the same cap and marker. Read tools keep their one line. `ctrl+t` reveals reasoning only when the provider emitted it (never a placeholder). The reasoning lives in the timeline, so a collapsed turn shows one `▸ reasoning` line and no second copy (#729).
 - Every expanded body crosses `sanitizeBlockText` (ANSI, whole-block secrets, per-line sanitizing) before width measurement (I-03).
 - **Decision: the flags are live-and-append-only.** `ctrl+o`/`ctrl+t` apply immediately to the live turn and to entries printed while the flag is ON. Committed turns go through Ink `<Static>` and are printed once, so a later toggle never rewrites scrollback: a turn committed expanded stays expanded, one committed collapsed stays collapsed. Reopening history is out of scope; the next turn follows the current flag.
 - Verbosity (#679): `view.verbosity` is `minimal | standard | full`; `/timeline [level]` switches it at runtime and persists the project `tui.json`. `minimal` hides reasoning/tool lines and the thinking body, `standard` keeps the collapsed default, `full` expands reasoning and tool bodies.
