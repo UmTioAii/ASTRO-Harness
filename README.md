@@ -211,7 +211,7 @@ Both interfaces share the same slash commands. `/help` lists them live.
 | `/sessions`, `/resume <n\|id>`, `/save`, `/export [file]` | Persisted sessions: list, resume, save, export to Markdown. |
 | `/compact [force]`, `/memory [path]`, `/log [n]`, `/terms` | Compaction, injected memory, the in-memory log screen, and terms of use. |
 | `/theme [dark\|light\|contrast]`, `/timeline [minimal\|standard\|full]` | Theme and timeline verbosity, saved per project. |
-| `/attach <path> [ini:fim]`, `/paste`, `/detach [n\|all]` | Attachments: file, clipboard, detach. |
+| `/attach <path> [start:end]`, `/paste`, `/detach [n\|all]` | Attachments: file, clipboard, detach. |
 | `/init`, `/clear` (`/new`), `/exit` (`/quit`, `/q`) | Creates `AGENTS.md`, clears context, quits. |
 
 </details>

@@ -108,8 +108,8 @@ describe("REPL do chat (T1, #62)", () => {
     expect(io.outputs.some((line) => line.includes("p (openai-compat)") && line.includes("cred=KEY"))).toBe(true);
     expect(io.outputs).toContain("provider: p/m1");
     expect(io.outputs.some((line) => line.includes("/exit"))).toBe(true);
-    expect(io.outputs.some((line) => line.includes("comando desconhecido: /nope"))).toBe(true);
-    expect(io.outputs.some((line) => line.includes("comando desconhecido: /mod") && line.includes("/mode"))).toBe(true);
+    expect(io.outputs.some((line) => line.includes("unknown command: /nope"))).toBe(true);
+    expect(io.outputs.some((line) => line.includes("unknown command: /mod") && line.includes("/mode"))).toBe(true);
 
 
 
@@ -248,7 +248,7 @@ describe("REPL do chat (T1, #62)", () => {
     const io = new ScriptedIO(["/mode", "/mode allow-edits", "/mode bypass", "/mode bypass confirm", "/exit"]);
     await runRepl(session, io);
     const text = io.outputs.join("\n");
-    expect(text).toContain("ativo: ask");
+    expect(text).toContain("active: ask");
     expect(text).toContain("mode: allow-edits");
     expect(text).toContain("/mode bypass confirm"); // aviso sem trocar
     expect(text).toContain("mode: bypass");

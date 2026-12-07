@@ -63,7 +63,7 @@ describe("comandos da TUI (T2, #63)", () => {
   test("ajuda, clear, modelo e provider produzem entradas", async () => {
     const session = new FakeSession();
     const help = await runCommand({ kind: "help" }, session, {});
-    expect(help.entries[0]!.text).toContain("Comandos:");
+    expect(help.entries[0]!.text).toContain("Commands:");
 
     expect((await runCommand({ kind: "clear" }, session, {})).entries[0]!.text).toBe("contexto limpo");
     expect(session.cleared).toBe(1);
@@ -165,9 +165,9 @@ describe("comandos da TUI (T2, #63)", () => {
   test("comando desconhecido sugere o mais próximo; exit encerra (#275)", async () => {
     const session = new FakeSession();
     const mod = await runCommand({ kind: "unknown", raw: "mod" }, session, {});
-    expect(mod.entries[0]!.text).toBe("comando desconhecido: /mod — você quis dizer /mode?");
+    expect(mod.entries[0]!.text).toBe("unknown command: /mod — did you mean /mode?");
     const nope = await runCommand({ kind: "unknown", raw: "nope" }, session, {});
-    expect(nope.entries[0]!.text).toBe("comando desconhecido: /nope — você quis dizer /mode?"); // dist 2 = threshold de "mode" (#271)
+    expect(nope.entries[0]!.text).toBe("unknown command: /nope — did you mean /mode?"); // dist 2 = threshold de "mode" (#271)
     expect((await runCommand({ kind: "exit" }, session, {})).exit).toBe(true);
   });
 
@@ -344,7 +344,7 @@ describe("/mode na TUI (#271)", () => {
     const session = new ModeSession();
     const out = await runCommand({ kind: "mode" }, session, {});
     expect(out.entries[0]).toMatchObject({ kind: "info" });
-    expect(out.entries[0]!.text).toBe("  bypass\n  allow-edits\n→ ask\nativo: ask");
+    expect(out.entries[0]!.text).toBe("  bypass\n  allow-edits\n→ ask\nactive: ask");
   });
 
   test("modo válido troca e reflete na sessão", async () => {

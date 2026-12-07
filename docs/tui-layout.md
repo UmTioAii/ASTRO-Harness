@@ -62,7 +62,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 |---|---|---|
 | composer | `enter` | Decide once: send, or enqueue during a turn (`fila: N`); with a completion selected, apply it and send in the same press (#741) |
 | composer | `shift+enter` | Newline (kitty `CSI 13;2u` or legacy linefeed) |
-| composer | `tab` | Complete command or `@arquivo`; with a completion menu, applies the selection without sending |
+| composer | `tab` | Complete command or `@file`; with a completion menu, applies the selection without sending |
 | composer | `↑` / `↓` | Move the completion selection |
 | composer | `backspace` / `delete` | Delete one character |
 | composer | `ctrl+o` | Toggle tool output expansion |
