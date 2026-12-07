@@ -175,7 +175,7 @@ exports[`error frame at 120, 80 and 60 columns (#728): six states 1`] = `
 astro · /help para comandos · /exit para sair
   > oi
 
-erro: network timeout
+error: network timeout
 
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   ❯                                                                                                                  │
@@ -187,7 +187,7 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 astro · /help para comandos · /exit para sair
 > oi
 
-erro: network timeout
+error: network timeout
 
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
@@ -199,7 +199,7 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 astro · /help para comandos · /exit para sair
   > oi
 
-erro: network timeout
+error: network timeout
 
 ╭──────────────────────────────────────────────────────────╮
 │   ❯                                                      │

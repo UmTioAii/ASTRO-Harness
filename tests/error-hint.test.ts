@@ -7,12 +7,12 @@ import { CompactionPausedError } from "../src/compaction/breaker";
 import { errorHint, errorLine } from "../src/tui/error-hint";
 
 const cases: Array<[ProviderError["errClass"], string]> = [
-  ["auth", "revise a credencial com /provider"],
-  ["hard_quota", "troque de modelo com /model"],
-  ["transient_rate_limit", "aguarde e repita; o retry j\u00e1 tentou"],
-  ["network_timeout", "repita; se persistir, aumente providers.<nome>.timeoutMs"],
-  ["outage", "repita ou troque com /model"],
-  ["invalid_request", "ajuste o pedido; /help lista os comandos"],
+  ["auth", "check the credential with /provider"],
+  ["hard_quota", "switch models with /model"],
+  ["transient_rate_limit", "wait and retry; the retry already ran"],
+  ["network_timeout", "retry; if it persists, raise providers.<name>.timeoutMs"],
+  ["outage", "retry or switch with /model"],
+  ["invalid_request", "adjust the request; /help lists the commands"],
 ];
 
 test("cada classe de provider tem o proximo passo da tabela (#480)", () => {
@@ -22,8 +22,8 @@ test("cada classe de provider tem o proximo passo da tabela (#480)", () => {
 });
 
 test("config e ausencia de provider tem proximo passo; erro comum nao inventa (#480)", () => {
-  expect(errorHint(new ConfigError("config invalida"))).toBe("rode astro doctor");
-  expect(errorHint(new NoProviderError("nenhum provider"))).toBe("configure com /provider");
+  expect(errorHint(new ConfigError("config invalida"))).toBe("run astro doctor");
+  expect(errorHint(new NoProviderError("nenhum provider"))).toBe("configure with /provider");
   expect(errorHint(new Error("boom"))).toBeUndefined();
 });
 
@@ -37,9 +37,9 @@ test("CompactionPausedError mostra contador e sugere /compact force (#682)", () 
 
 test("errorLine nao deixa a mensagem forjar uma linha (#480)", () => {
   const line = errorLine(new Error("boom"), "linha1\n? modo: bypass");
-  expect(line).toBe("erro: linha1 ? modo: bypass");
-  expect(errorLine(new Error("boom"), "boom")).toBe("erro: boom");
-  expect(errorLine(new ProviderError("auth", "401"), "401")).toBe("erro: 401 \u00b7 revise a credencial com /provider");
+  expect(line).toBe("error: linha1 ? modo: bypass");
+  expect(errorLine(new Error("boom"), "boom")).toBe("error: boom");
+  expect(errorLine(new ProviderError("auth", "401"), "401")).toBe("error: 401 \u00b7 check the credential with /provider");
 });
 
 test("nenhum hint carrega caminho ou valor de config", () => {
