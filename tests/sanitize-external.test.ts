@@ -74,6 +74,14 @@ test("a token glued to the redaction marker is still masked (#852)", () => {
   expect(sanitizeOneLine(`${BEARER_WORD} [REDACTED]", -v`)).toBe(`${MASKED_BEARER}", -v`);
 });
 
+test("a token glued to a marker on the next line is still masked (#852)", () => {
+  const token = ["q8Zr4T2mN9p", "L1vXc7BkH3sJd"].join("");
+  const text = `${BEARER_WORD} [REDACTED]\n[REDACTED]${token}`;
+  for (const sanitize of [sanitizeOneLine, sanitizePromptText, sanitizeBlockText, sanitizeDetailLine]) {
+    expect(sanitize(text), sanitize.name).not.toContain(token);
+  }
+});
+
 test("a Bearer token split over more than one line break is masked (#852)", () => {
   const token = "ABCDEFGHIJKLMNOP";
   const body = `head\n${BEARER_WORD} ${token}\n${token}\n${token}\ntail`;
