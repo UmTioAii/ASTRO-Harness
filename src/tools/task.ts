@@ -4,12 +4,21 @@
  * O retorno é conteúdo do subagente (untrusted) e nunca é executado.
  * A11 (ADR-0008): `tasks` faz fan-out; paralelo só com `spawn.parallel`.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { ChildDelegationError } from "../handoff/children";
 import { runFanOut, type FanOutJob, type FanOutOutcome } from "../fan-out";
 import { NoProgressError } from "../loop-guard";
 import { PermissionPendingError, type AgentPermission } from "../permissions";
 import { redactSecrets } from "../sanitize-external";
+import {
+  normalizeSubagentResult,
+  SUBAGENT_LIMITS,
+  type ParentExecutionSnapshot,
+  type ParentSubagentRuntime,
+  type SubagentCallContext,
+  type SubagentOperation,
+  type SubagentResult,
+} from "../subagents/types";
 import type { AuditLike, Tool, ToolContext, ToolResult } from "./types";
 
 export interface TaskDelegatorInput {
@@ -26,6 +35,12 @@ export interface TaskDelegatorInput {
   callerAllow?: readonly string[];
   /** Perfil de permissão do chamador (#58): compõe com o do alvo. */
   callerPermission?: AgentPermission;
+  /** Caller run id; the runtime adapter (#836) mints the legacy `<run>.task.<uuid>` session from it. */
+  run?: string;
+  /** Caller cwd; required by the runtime adapter's call context (#836). */
+  cwd?: string;
+  /** Parent scope captured at create (spec §3); only the runtime adapter (#836) consumes it. */
+  snapshot?: ParentExecutionSnapshot;
 }
 
 export type TaskDelegation = { output: string; sessionId?: string };
@@ -198,6 +213,8 @@ export function createTaskTool(deps: TaskToolDeps): Tool {
         agent: task.agent,
         prompt: task.prompt,
         fromAgent: ctx.agent,
+        run: ctx.run,
+        cwd: ctx.cwd,
         ...(ctx.maxSteps === undefined ? {} : { maxSteps: ctx.maxSteps }),
         ...(ctx.step === undefined ? {} : { step: ctx.step }),
         ...(bus ? { bus: true } : {}),
@@ -417,6 +434,73 @@ export function createTaskTool(deps: TaskToolDeps): Tool {
           isError: true,
         };
       }
+    },
+  };
+}
+
+/**
+ * Task 11 of #680 (#836, spec §4/§5): adapts the legacy `task` delegate onto
+ * the composed subagent runtime. Each delegation is exactly one foreground
+ * create (`background: false`), so the coordinator preclaims local delivery:
+ * the settled inbox record goes `wait-claimed` → `delivered` and the legacy
+ * path never creates an automatic wake. The legacy `<run>.task.<uuid>`
+ * session space is minted here and returned as `task.session_id`; failures
+ * name it through `ChildDelegationError` so the L3 rebuild stays reachable.
+ * Built-in agents are never `task` targets (spec §3). `resume` is not wired.
+ */
+export function createTaskRuntimeAdapter(runtime: ParentSubagentRuntime): Pick<TaskToolDeps, "delegate"> {
+  return {
+    delegate: async (input) => {
+      if (input.run === undefined || input.cwd === undefined) {
+        throw new Error("task runtime adapter: the delegation input must carry run and cwd");
+      }
+      // Built-ins are read-only `subagent` roles, never `task` targets (spec §3).
+      if (input.agent === "general" || input.agent === "explore") {
+        throw new ChildDelegationError(`${input.run}.task.${randomUUID()}`, `agent "${input.agent}" is not a task target`);
+      }
+      const sessionId = `${input.run}.task.${randomUUID()}`;
+      const operation: SubagentOperation = {
+        agent: input.agent,
+        description: `task ${input.agent} #${taskPromptHash(input.prompt)}`,
+        prompt: input.prompt,
+        background: false,
+        timeoutMs: SUBAGENT_LIMITS.timeoutMaxMs,
+      };
+      const context: SubagentCallContext = {
+        run: input.run,
+        agent: input.fromAgent,
+        cwd: input.cwd,
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
+        ...(input.snapshot === undefined ? {} : { snapshot: input.snapshot }),
+      };
+      let outcome: SubagentResult;
+      try {
+        outcome = normalizeSubagentResult(await runtime.execute(operation, context));
+      } catch (error) {
+        // I-19: a safe stop is never turned into a tool error.
+        if (error instanceof PermissionPendingError || error instanceof NoProgressError) throw error;
+        throw new ChildDelegationError(sessionId, redactSecrets(error instanceof Error ? error.message : String(error)));
+      }
+      // `failed` is always `isError: true` after normalization (spec §2).
+      if (outcome.isError === true || outcome.status === "cancelled") {
+        throw new ChildDelegationError(sessionId, outcome.error ?? outcome.code ?? "child_failed");
+      }
+      if (outcome.status === "paused") {
+        // I-19: the child stopped at a safe point (permission pending without a
+        // human channel, or no-progress); the parent stops the same way instead
+        // of seeing a tool error.
+        if (outcome.output === "permission_pending") {
+          throw new PermissionPendingError({ name: "task", action: "read_common", mode: "ask" });
+        }
+        if (outcome.output === "no_progress") throw new NoProgressError(1, outcome.generation);
+        throw new ChildDelegationError(sessionId, outcome.output === "" || outcome.output === undefined ? "child paused" : outcome.output);
+      }
+      if (outcome.status === "completed") {
+        if (outcome.output === undefined) throw new ChildDelegationError(sessionId, outcome.error ?? "child_failed");
+        return { output: outcome.output, sessionId };
+      }
+      // A foreground create always settles; an active status fails closed.
+      throw new ChildDelegationError(sessionId, `child ${outcome.status}`);
     },
   };
 }

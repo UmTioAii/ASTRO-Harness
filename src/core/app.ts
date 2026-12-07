@@ -62,7 +62,7 @@ import { buildChildHandoffArtifact, ChildDelegationError, ChildResumeError, Chil
 import { AgentMessageBus } from "../handoff/bus";
 import { createAgentMessageTool } from "../tools/agent-message";
 import { createListModelCandidatesTool } from "../tools/list-model-candidates";
-import { createTaskTool, type TaskToolDeps } from "../tools/task";
+import { createTaskRuntimeAdapter, createTaskTool, type TaskToolDeps } from "../tools/task";
 import { createWebSearchTool, webSearchSecretEnvNames } from "../tools/web-search";
 import { createSearchAndReadTool } from "../tools/web-search-read";
 import { createWebFetchTool } from "../tools/web-fetch";
@@ -1395,42 +1395,42 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
   // grandchild; the catalog's trusted set is BUILTIN-only), so it is stripped
   // from every child-derived allowlist.
   const childAllowBase = config.agent.tools.filter((name) => name !== "subagent");
+  // The scope snapshot captured at create time from this run's effective
+  // values (spec §3): shared by the `subagent` tool (#773) and the legacy
+  // `task` runtime adapter (#836).
+  const parentExecutionSnapshot = () => captureParentExecutionSnapshot({
+    run: redactSecrets(run),
+    agent: AGENT_NAME,
+    cwd,
+    model: `${model.provider}/${model.id}`,
+    ...(baseProfile === undefined ? {} : { profile: baseProfile }),
+    allow: childAllowBase,
+    ceiling: childAllowBase,
+    permission: "full",
+    permissionMode,
+    maxSteps: config.agent.maxSteps,
+    maxTurns: config.run?.maxTurns ?? 500,
+    maxRoundsPerTurn: sessionMaxRounds,
+    approvalTimeoutMs: config.permissions.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS,
+    outputLimitTokens: effectiveOutputCap(config.outputLimit, model.context),
+    ...(budget === undefined ? {} : { budget: { limitUsd: budget.limitUsd, ...(budget.hardCeilingUsd === undefined ? {} : { hardCeilingUsd: budget.hardCeilingUsd }) } }),
+    protectedPaths: [ledgerPath, auditPath],
+    secretEnvNames,
+    allowCritical: opts.allowCritical ?? [],
+    allowSensitive: opts.allowSensitive ?? [],
+    paths: { ledger: config.paths.ledger, audit: config.paths.audit },
+    shell: {
+      mode: runCommandMode === "disabled" ? "off" : "host",
+      sandbox: config.tools?.run_command?.sandbox ?? "auto",
+      rules: config.shell?.rules ?? [],
+      approvals: config.shell?.approvals ?? [],
+      ...(config.shell?.externalDirectory === undefined ? {} : { externalDirectory: config.shell.externalDirectory }),
+    },
+  });
   // The `subagent` tool is registered only with a live parent epoch handle from
-  // the chat session (#773); the scope snapshot is captured at create time from
-  // this run's effective values.
+  // the chat session (#773).
   if (opts.subagents !== undefined) {
-    toolsByName.set("subagent", createSubagentTool({
-      runtime: opts.subagents,
-      snapshot: () => captureParentExecutionSnapshot({
-        run: redactSecrets(run),
-        agent: AGENT_NAME,
-        cwd,
-        model: `${model.provider}/${model.id}`,
-        ...(baseProfile === undefined ? {} : { profile: baseProfile }),
-        allow: childAllowBase,
-        ceiling: childAllowBase,
-        permission: "full",
-        permissionMode,
-        maxSteps: config.agent.maxSteps,
-        maxTurns: config.run?.maxTurns ?? 500,
-        maxRoundsPerTurn: sessionMaxRounds,
-        approvalTimeoutMs: config.permissions.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS,
-        outputLimitTokens: effectiveOutputCap(config.outputLimit, model.context),
-        ...(budget === undefined ? {} : { budget: { limitUsd: budget.limitUsd, ...(budget.hardCeilingUsd === undefined ? {} : { hardCeilingUsd: budget.hardCeilingUsd }) } }),
-        protectedPaths: [ledgerPath, auditPath],
-        secretEnvNames,
-        allowCritical: opts.allowCritical ?? [],
-        allowSensitive: opts.allowSensitive ?? [],
-        paths: { ledger: config.paths.ledger, audit: config.paths.audit },
-        shell: {
-          mode: runCommandMode === "disabled" ? "off" : "host",
-          sandbox: config.tools?.run_command?.sandbox ?? "auto",
-          rules: config.shell?.rules ?? [],
-          approvals: config.shell?.approvals ?? [],
-          ...(config.shell?.externalDirectory === undefined ? {} : { externalDirectory: config.shell.externalDirectory }),
-        },
-      }),
-    }));
+    toolsByName.set("subagent", createSubagentTool({ runtime: opts.subagents, snapshot: parentExecutionSnapshot }));
   }
   const inventoryForAgent = (agent: string): ReferenceInventory => inventoryReferences({
     ...effective.references.sources,
@@ -1683,6 +1683,21 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
       }
     },
   };
+  // Task 11 (#680, #836, spec §4/§5): with a live parent epoch handle the
+  // legacy `task` delegate runs through the composed subagent runtime — one
+  // foreground create per delegation, preclaimed local delivery (zero
+  // automatic wakes) and the legacy `<run>.task.<uuid>` session ids. Without
+  // a handle the inline delegate above stays (deny-by-default, I-01). The
+  // `resume` dep is intentionally not wired.
+  if (opts.subagents !== undefined) {
+    const taskAdapter = createTaskRuntimeAdapter(opts.subagents);
+    taskDeps.delegate = (input) => taskAdapter.delegate({
+      ...input,
+      run: input.run ?? run,
+      cwd: input.cwd ?? cwd,
+      ...(input.snapshot === undefined ? { snapshot: parentExecutionSnapshot() } : {}),
+    });
+  }
   toolsByName.set("task", createTaskTool(taskDeps));
   for (const tool of loaded.tools) {
     if (!toolsByName.has(tool.manifest.name)) toolsByName.set(tool.manifest.name, tool);

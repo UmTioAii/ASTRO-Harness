@@ -51,6 +51,10 @@ Task 10 of #680 activates the runtime built in the amendments above:
 - `subagent` joins `DEFAULT_AGENT_TOOLS` (D-07) but the instance is registered in `runTask` only when a parent epoch handle is present; without one the name is filtered from the requested allowlist and the executor denies it fail-closed (I-01). `agent.tools: ["subagent"]` activates explicitly with the same sequencing.
 - Children never inherit `subagent`: it is stripped from every child-derived allowlist (task delegate, named agents, spawn), so no grandchild exists. Legacy `task`/fan-out behavior is unchanged.
 
+## Amendment (#836): the legacy `task` delegate runs on the same runtime
+
+Task 11 of #680 wires only the legacy `task` `delegate` onto the composed runtime (`createTaskRuntimeAdapter`, `src/tools/task.ts`), and only when a live parent epoch handle exists; without one the inline delegate above is unchanged. Each delegation is one foreground create (`background: false`), so the coordinator preclaims local delivery (`wait-claimed` → `delivered`): the legacy path never creates an automatic wake. The adapter keeps the legacy `<run>.task.<uuid>` `task.session_id` space, the serial/`spawn.parallel` fan-out policy, per-run accounting (`executionRunID` ledger stamps) and the L3 rebuild through `taskDeps.delegate`; `resume`, the artifact lookup, L1/L2/L3 and the 32-handle registry are untouched, and built-in agents (`general`/`explore`) are refused as `task` targets (spec §3). A2/A11 slot and account accounting stays in the tool (`runFanOut` deps); the runtime adds its own root/spawn reservations on top, fail-closed.
+
 ## Rejected alternatives
 
 - Keep "the LLM never creates an agent at runtime": blocks C4a (#128) and the effort-escalation track.
