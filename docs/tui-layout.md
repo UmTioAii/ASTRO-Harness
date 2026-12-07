@@ -61,7 +61,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 |---|---|---|
 | composer | `enter` | Decide once: send, or enqueue during a turn (`fila: N`); with a completion selected, apply it and send in the same press (#741) |
 | composer | `shift+enter` | Newline (kitty `CSI 13;2u` or legacy linefeed) |
-| composer | `tab` | Complete command or `@arquivo`; with a completion menu, applies the selection without sending |
+| composer | `tab` | Complete command or `@file`; with a completion menu, applies the selection without sending |
 | composer | `↑` / `↓` | Move the completion selection |
 | composer | `backspace` / `delete` | Delete one character |
 | composer | `ctrl+o` | Toggle tool output expansion |
@@ -73,10 +73,10 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | leader | `ctrl+x n` | New conversation (clear the context) |
 | leader | `ctrl+x l` | List saved sessions |
 | leader | `ctrl+x t` | Cycle the theme |
-| approval | `enter responde` | Submit the typed answer |
-| approval | `s aprova uma vez`, `a aprova sempre` | Approve this call only, or the tool for the session (shell: prefix rule) |
-| approval | `r recusa`, `n nega` | Reject and cancel pending approvals, or deny this one |
-| approval | `tab ver diff` | Open the diff overlay when the call carries a patch |
+| approval | `enter answers` | Submit the typed answer |
+| approval | `s approve once`, `a approve always` | Approve this call only, or the tool for the session (shell: prefix rule) |
+| approval | `r refuse`, `n deny` | Reject and cancel pending approvals, or deny this one |
+| approval | `tab diff` | Open the diff overlay when the call carries a patch |
 | screens | `esc` | Close the screen or overlay |
 | screens | `↑` / `↓` | Move the cursor |
 | screens | `enter` | Confirm the selection |

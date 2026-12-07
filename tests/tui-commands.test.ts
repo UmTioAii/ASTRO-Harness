@@ -63,7 +63,7 @@ describe("comandos da TUI (T2, #63)", () => {
   test("ajuda, clear, modelo e provider produzem entradas", async () => {
     const session = new FakeSession();
     const help = await runCommand({ kind: "help" }, session, {});
-    expect(help.entries[0]!.text).toContain("Comandos:");
+    expect(help.entries[0]!.text).toContain("Commands:");
 
     expect((await runCommand({ kind: "clear" }, session, {})).entries[0]!.text).toBe("contexto limpo");
     expect(session.cleared).toBe(1);
@@ -103,8 +103,8 @@ describe("comandos da TUI (T2, #63)", () => {
     const session = new FakeSession();
     const sessionApi = new SessionApi(mkdtempSync(join(tmpdir(), "astro-tui-session-")));
     const withFile = await runCommand({ kind: "session" }, session, { lastFile: "/tmp/s.json" }, { sessionApi });
-    expect(withFile.entries[0]!.text).toContain("arquivo: /tmp/s.json");
-    expect(withFile.entries[0]!.text).toContain("turnos 2");
+    expect(withFile.entries[0]!.text).toContain("file: /tmp/s.json");
+    expect(withFile.entries[0]!.text).toContain("turns 2");
     const without = await runCommand({ kind: "session" }, session, {});
     expect(without.entries[0]!.text).toContain("arquivo: sem persistência");
     sessionApi.close();
@@ -165,9 +165,9 @@ describe("comandos da TUI (T2, #63)", () => {
   test("comando desconhecido sugere o mais próximo; exit encerra (#275)", async () => {
     const session = new FakeSession();
     const mod = await runCommand({ kind: "unknown", raw: "mod" }, session, {});
-    expect(mod.entries[0]!.text).toBe("comando desconhecido: /mod — você quis dizer /mode?");
+    expect(mod.entries[0]!.text).toBe("unknown command: /mod — did you mean /mode?");
     const nope = await runCommand({ kind: "unknown", raw: "nope" }, session, {});
-    expect(nope.entries[0]!.text).toBe("comando desconhecido: /nope — você quis dizer /mode?"); // dist 2 = threshold de "mode" (#271)
+    expect(nope.entries[0]!.text).toBe("unknown command: /nope — did you mean /mode?"); // dist 2 = threshold de "mode" (#271)
     expect((await runCommand({ kind: "exit" }, session, {})).exit).toBe(true);
   });
 
@@ -190,11 +190,11 @@ describe("comandos da TUI (T2, #63)", () => {
       expect(resumed.lastFile).toBeNull();
       expect(session.resumed[0]!.id).toBe("abc");
       const sessionInfo = await runCommand({ kind: "session" }, session, state as never, { sessionApi: api });
-      expect(sessionInfo.entries[0]!.text).toContain("retomada de abc");
+      expect(sessionInfo.entries[0]!.text).toContain("resumed from abc");
 
       await runCommand({ kind: "clear" }, session, state as never, { sessionApi: api });
       const afterClear = await runCommand({ kind: "session" }, session, state as never, { sessionApi: api });
-      expect(afterClear.entries[0]!.text).not.toContain("retomada de");
+      expect(afterClear.entries[0]!.text).not.toContain("resumed from");
     } finally {
       api.close();
       rmSync(dir, { recursive: true, force: true });
@@ -257,7 +257,7 @@ describe("comandos da TUI (T2, #63)", () => {
     const session = new FakeSession();
     session.resumedFrom = { id: "abc", startedAt: "2026-10-01T10:00:00.000Z" };
     const out = await runCommand({ kind: "session" }, session, {});
-    expect(out.entries[0]!.text).toContain("retomada de abc");
+    expect(out.entries[0]!.text).toContain("resumed from abc");
     expect(out.entries[0]!.text).toContain("arquivo: sem persistência");
   });
 
@@ -270,11 +270,11 @@ describe("comandos da TUI (T2, #63)", () => {
     expect(detailsOut.entries[0]!.text).toBe(sessionOut.entries[0]!.text);
     expect(detailsOut.entries[0]!.text).toContain("uptime");
     expect(detailsOut.entries[0]!.text).toContain("provider: p");
-    expect(detailsOut.entries[0]!.text).toContain("modelo p/m1");
-    expect(detailsOut.entries[0]!.text).toContain("turnos 2");
+    expect(detailsOut.entries[0]!.text).toContain("model p/m1");
+    expect(detailsOut.entries[0]!.text).toContain("turns 2");
     expect(detailsOut.entries[0]!.text).toContain("tokens 20/10");
-    expect(detailsOut.entries[0]!.text).toContain("custo US$ 0.500000");
-    expect(detailsOut.entries[0]!.text).toContain("arquivo: /tmp/s.json");
+    expect(detailsOut.entries[0]!.text).toContain("cost US$ 0.500000");
+    expect(detailsOut.entries[0]!.text).toContain("file: /tmp/s.json");
     sessionApi.close();
   });
 
@@ -282,7 +282,7 @@ describe("comandos da TUI (T2, #63)", () => {
     const session = new FakeSession();
     session.resumedFrom = { id: "xyz", startedAt: "2026-10-27T10:00:00.000Z" };
     const out = await runCommand({ kind: "details" }, session, {});
-    expect(out.entries[0]!.text).toContain("retomada de xyz");
+    expect(out.entries[0]!.text).toContain("resumed from xyz");
     expect(out.entries[0]!.text).toContain("arquivo: sem persistência");
   });
   test("resume sem /sessions recarrega a lista e valida o índice", async () => {
@@ -344,7 +344,7 @@ describe("/mode na TUI (#271)", () => {
     const session = new ModeSession();
     const out = await runCommand({ kind: "mode" }, session, {});
     expect(out.entries[0]).toMatchObject({ kind: "info" });
-    expect(out.entries[0]!.text).toBe("  bypass\n  allow-edits\n→ ask\nativo: ask");
+    expect(out.entries[0]!.text).toBe("  bypass\n  allow-edits\n→ ask\nactive: ask");
   });
 
   test("modo válido troca e reflete na sessão", async () => {

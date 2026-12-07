@@ -6,13 +6,13 @@ import { KEYBINDS } from "../src/tui/keybinds";
 /** Bindings the composer screen answers to; `/help` and the layout doc must agree. */
 const COMPOSER = ["ctrl+o", "ctrl+t", "ctrl+c", "ctrl+d", "tab", "shift+enter", "backspace"];
 /** Approval keys shown by the composer takeover and accepted by the bridge. */
-const APPROVAL = ["enter responde", "s aprova uma vez", "a aprova sempre", "r recusa", "n nega", "tab ver diff"];
+const APPROVAL = ["enter answers", "s approve once", "a approve always", "r refuse", "n deny", "tab diff"];
 /** Screens own their keys but share esc to go back. */
 const SCREENS = ["esc"];
 
 test("/help lists the composer, leader and approval bindings (#595)", () => {
   const help = HELP_TEXT;
-  expect(help).toContain("Atalhos da TUI");
+  expect(help).toContain("TUI shortcuts");
   for (const token of [...COMPOSER, ...APPROVAL, ...SCREENS]) expect(help).toContain(token);
   for (const key of Object.keys(KEYBINDS)) expect(help.toLowerCase()).toContain(key);
 });

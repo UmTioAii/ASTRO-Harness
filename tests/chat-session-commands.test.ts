@@ -96,13 +96,13 @@ describe("comandos de sessão e estilo do chat (T1.5, #173)", () => {
     const sessionApi = new SessionApi(join(dir, ".astro"));
     const io = new ScriptedIO(["olá", "/session", "/exit"]);
     await runRepl(new FakeSession(), io, { sessionApi });
-    const line = io.outputs.find((item) => item.startsWith("sessão s1"))!;
-    expect(line).toContain("início 2026-10-28T12:00:00.000Z");
-    expect(line).toContain("modelo p/m1");
-    expect(line).toContain("turnos 1");
+    const line = io.outputs.find((item) => item.startsWith("session s1"))!;
+    expect(line).toContain("started 2026-10-28T12:00:00.000Z");
+    expect(line).toContain("model p/m1");
+    expect(line).toContain("turns 1");
     expect(line).toContain("tokens 10/5");
-    expect(line).toContain("custo US$ 0.001000");
-    expect(io.outputs.some((item) => item.includes("arquivo:") && item.includes(sessionApi.databasePath))).toBe(true);
+    expect(line).toContain("cost US$ 0.001000");
+    expect(io.outputs.some((item) => item.includes("file:") && item.includes(sessionApi.databasePath))).toBe(true);
     sessionApi.close();
   });
 
@@ -111,8 +111,8 @@ describe("comandos de sessão e estilo do chat (T1.5, #173)", () => {
     const sessionApi = new CountingApi(join(dir, ".astro"));
     const io = new ScriptedIO(["/save", "/exit"]);
     await runRepl(new FakeSession(), io, { sessionApi });
-    const saved = io.outputs.find((item) => item.startsWith("sessão salva em "))!;
-    const path = saved.slice("sessão salva em ".length);
+    const saved = io.outputs.find((item) => item.startsWith("session saved to "))!;
+    const path = saved.slice("session saved to ".length);
     expect(existsSync(path)).toBe(true);
     expect(statSync(path).isFile()).toBe(true);
     expect(sessionApi.writes).toBe(2); // /save + fechamento
@@ -122,8 +122,8 @@ describe("comandos de sessão e estilo do chat (T1.5, #173)", () => {
   test("sem persistência, /save e /session avisam e não quebram", async () => {
     const io = new ScriptedIO(["/save", "/session", "/exit"]);
     await runRepl(new FakeSession(), io);
-    expect(io.outputs).toContain("sem persistência configurada");
-    expect(io.outputs.some((item) => item.startsWith("sessão s1"))).toBe(true);
+    expect(io.outputs).toContain("no persistence configured");
+    expect(io.outputs.some((item) => item.startsWith("session s1"))).toBe(true);
   });
 
   test("cores ANSI só quando style está ligado", async () => {
@@ -153,9 +153,9 @@ describe("comandos de sessão e estilo do chat (T1.5, #173)", () => {
     const io = new ScriptedIO(["/save", "olá", "/exit"]);
     const session = new FakeSession();
     await runRepl(session, io, { sessionApi });
-    const errors = io.outputs.filter((item) => item.startsWith("erro:"));
+    const errors = io.outputs.filter((item) => item.startsWith("error:"));
     expect(errors).toHaveLength(1); // mesma falha não vira spam
-    expect(io.outputs.some((item) => item.startsWith("sessão salva em"))).toBe(false);
+    expect(io.outputs.some((item) => item.startsWith("session saved to"))).toBe(false);
     expect(session.sent).toEqual(["olá"]); // não encerrou
     sessionApi.close();
   });
@@ -173,9 +173,9 @@ describe("comandos de sessão e estilo do chat (T1.5, #173)", () => {
     const sessionApi = new Flaky(join(dir, ".astro"));
     const io = new ScriptedIO(["/save", "olá", "/session", "/exit"]);
     await runRepl(new FakeSession(), io, { sessionApi });
-    expect(io.outputs.some((item) => item.includes("sessão salva em"))).toBe(true);
-    const sessionLine = io.outputs.find((item) => item.startsWith("sessão s1"))!;
-    expect(sessionLine).toContain("arquivo: ainda não salvo");
+    expect(io.outputs.some((item) => item.includes("session saved to"))).toBe(true);
+    const sessionLine = io.outputs.find((item) => item.startsWith("session s1"))!;
+    expect(sessionLine).toContain("file: not saved yet");
     sessionApi.close();
   });
 
@@ -189,7 +189,7 @@ describe("comandos de sessão e estilo do chat (T1.5, #173)", () => {
     const sessionApi = new FailingApi(join(dir, ".astro"));
     const io = new ScriptedIO(["olá", "/save", "/exit"]);
     await runRepl(new FakeSession(), io, { sessionApi });
-    expect(io.outputs.filter((item) => item.startsWith("erro:"))).toHaveLength(2);
+    expect(io.outputs.filter((item) => item.startsWith("error:"))).toHaveLength(2);
     sessionApi.close();
   });
 });
@@ -213,8 +213,8 @@ describe("/sessions delete (#366)", () => {
     try {
       await runRepl(new FakeSession(), io, { sessionApi, interactive: true });
 
-      expect(io.outputs).toContain("sessão excluída: old");
-      expect(io.outputs).toContain("sessão excluída: new");
+      expect(io.outputs).toContain("session deleted: old");
+      expect(io.outputs).toContain("session deleted: new");
       expect(sessionApi.list().map(({ id }) => id)).not.toContain("old");
       expect(sessionApi.list().map(({ id }) => id)).not.toContain("new");
       expect(legacy.list()).toEqual([]);
@@ -237,12 +237,12 @@ describe("/sessions delete (#366)", () => {
     try {
       await runRepl(new FakeSession(), io, { sessionApi, interactive: true });
 
-      expect(io.outputs).toContain("sessão excluída: a");
+      expect(io.outputs).toContain("session deleted: a");
       expect(sessionApi.list().map(({ id }) => id)).toEqual(["s1", "b"]);
       expect(legacy.list().map(({ id }) => id)).toEqual(["b"]);
 
       // a lista é reimpressa já atualizada: s1 assume o número 1, b passa a 2 e a some
-      const afterDelete = io.outputs.slice(io.outputs.indexOf("sessão excluída: a") + 1).join("\n");
+      const afterDelete = io.outputs.slice(io.outputs.indexOf("session deleted: a") + 1).join("\n");
       expect(afterDelete).toContain("1. 2026-10-28T12:00:00.000Z s1 p/m1");
       expect(afterDelete).toContain("2. 2026-10-02T10:00:00.000Z b p/m1");
       expect(afterDelete).not.toContain("2026-10-01T10:00:00.000Z");
@@ -283,8 +283,8 @@ describe("/sessions delete (#366)", () => {
     try {
       await runRepl(new FakeSession(), io, { sessionApi, interactive: true });
 
-      expect(io.outputs).toContain("sessão excluída: b");
-      expect(io.outputs).toContain("sessão excluída: d");
+      expect(io.outputs).toContain("session deleted: b");
+      expect(io.outputs).toContain("session deleted: d");
       // o fechamento do REPL autosalva a sessão atual (s1, 28/10) entre c e a
       expect(sessionApi.list().map(({ id }) => id)).toEqual(["c", "s1", "a"]);
     } finally {
@@ -304,7 +304,7 @@ describe("/sessions delete (#366)", () => {
     try {
       await runRepl(new FakeSession(), io, { sessionApi, interactive: true });
 
-      expect(io.outputs).toContain("exclusão cancelada: keep");
+      expect(io.outputs).toContain("deletion cancelled: keep");
       expect(sessionApi.load("keep").id).toBe("keep");
       expect(legacy.list().map(({ id }) => id)).toEqual(["keep"]);
     } finally {
@@ -321,8 +321,8 @@ describe("/sessions delete (#366)", () => {
       sessionApi.create(savedRecord("s1", "2026-10-28T12:00:00.000Z"));
       await runRepl(new FakeSession(), io, { sessionApi, interactive: true });
 
-      expect(io.outputs).toContain("uso: /sessions delete <número|id>");
-      expect(io.outputs).toContain("índice fora da lista; use /sessions");
+      expect(io.outputs).toContain("usage: /sessions delete <number|id>");
+      expect(io.outputs).toContain("index out of range; use /sessions");
       expect(io.outputs).toContain("não é possível excluir a sessão atual");
       expect(sessionApi.list().map(({ id }) => id)).toEqual(["s1"]);
     } finally {
@@ -334,7 +334,7 @@ describe("/sessions delete (#366)", () => {
   test("recusa excluir a origem retomada, que segue viva na conversa (#366)", async () => {
     class ConfirmingIO extends ScriptedIO {
       async readFresh(prompt: string): Promise<string | null> {
-        return prompt.includes("excluir a sessão") ? "s" : super.read();
+        return prompt.includes("delete session") ? "s" : super.read();
       }
     }
     const dir = mkdtempSync(join(tmpdir(), "astro-chat-delete-resumed-"));
@@ -364,7 +364,7 @@ describe("/sessions delete (#366)", () => {
     try {
       await runRepl(new FakeSession(), io, { sessionApi });
 
-      expect(io.outputs).toContain("exclusão exige confirmação interativa; use a TUI (/sessions, d)");
+      expect(io.outputs).toContain("deletion requires interactive confirmation; use the TUI (/sessions, d)");
       expect(sessionApi.load("keep").id).toBe("keep");
       expect(legacy.list().map(({ id }) => id)).toEqual(["keep"]);
     } finally {
@@ -387,7 +387,7 @@ describe("/sessions delete (#366)", () => {
     try {
       await runRepl(new FakeSession(), io, { sessionApi, interactive: true });
 
-      const error = io.outputs.find((item) => item.startsWith("erro:"))!;
+      const error = io.outputs.find((item) => item.startsWith("error:"))!;
       expect(error).toContain("falha");
       expect(error).not.toContain("SEGREDO123");
     } finally {

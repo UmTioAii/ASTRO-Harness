@@ -40,7 +40,7 @@ test("bun src/cli.ts chat roda um turno e encerra com /exit", async () => {
     expect(exit).toBe(0);
     expect(stdout).toContain("astro chat");
     expect(stdout).toContain("ok do mock");
-    expect(stdout).toContain("Comandos:"); // a linha /help depois do turno não foi perdida
+    expect(stdout).toContain("Commands:"); // a linha /help depois do turno não foi perdida
     expect(stdout).toContain("p (openai-compat)");
     // #594: the status line keeps tokens but no round counter.
     expect(stdout).toContain("tokens");
@@ -115,7 +115,7 @@ test("erro de provider não encerra o REPL e aceita /exit", async () => {
     proc.stdin.write("a\n/exit\n");
     proc.stdin.end();
     expect(await proc.exited).toBe(0);
-    expect(await new Response(proc.stdout).text()).toContain("erro:");
+    expect(await new Response(proc.stdout).text()).toContain("error:");
   } finally {
     server.stop(true);
   }

@@ -37,7 +37,7 @@ describe("comandos do chat (T1, #62)", () => {
     expect(resolveModeCommand({ mode: "yolo" }, "ask", true)).toEqual({ kind: "invalid", mode: "yolo" });
     expect(resolveModeCommand({}, "bypass", true)).toEqual({ kind: "list", current: "bypass" });
     expect(resolveModeCommand({ mode: "ask" }, "ask", false)).toEqual({ kind: "unsupported" });
-    expect(modeListText("bypass")).toBe("→ bypass\n  allow-edits\n  ask\nativo: bypass");
+    expect(modeListText("bypass")).toBe("→ bypass\n  allow-edits\n  ask\nactive: bypass");
   });
   test("/shell: parser e resolveShellCommand só grava depois do confirm (#474)", () => {
     expect(parseCommand("/shell")).toEqual({ kind: "shell" });
@@ -132,15 +132,15 @@ describe("comandos do chat (T1, #62)", () => {
     };
     const lines = detailsLines(snap, "/tmp/s.json", new Date("2026-10-28T12:05:00.000Z").getTime());
     const text = lines.join("\n");
-    expect(text).toContain("sessão abc");
+    expect(text).toContain("session abc");
     expect(text).toContain("uptime 5m");
     expect(text).toContain("provider: p");
-    expect(text).toContain("modelo p/m2");
-    expect(text).toContain("turnos 3");
+    expect(text).toContain("model p/m2");
+    expect(text).toContain("turns 3");
     expect(text).toContain("tokens 30/15");
-    expect(text).toContain("custo US$ 0.004000");
-    expect(text).toContain("retomada de xyz");
-    expect(text).toContain("arquivo: /tmp/s.json");
+    expect(text).toContain("cost US$ 0.004000");
+    expect(text).toContain("resumed from xyz");
+    expect(text).toContain("file: /tmp/s.json");
   });
 
   test("formatUptime cobre segundos, minutos, horas", () => {
@@ -151,7 +151,7 @@ describe("comandos do chat (T1, #62)", () => {
     expect(formatUptime("2026-10-28T11:58:30.000Z", base)).toBe("1m 30s");
     expect(formatUptime("2026-10-28T11:00:00.000Z", base)).toBe("1h");
     expect(formatUptime("2026-10-28T10:30:00.000Z", base)).toBe("1h 30m");
-    expect(formatUptime("não-data", base)).toBe("desconhecido");
+    expect(formatUptime("não-data", base)).toBe("unknown");
   });
 
   test("/compact e /summarize são reconhecidos", () => {
@@ -167,8 +167,8 @@ describe("comandos do chat (T1, #62)", () => {
     expect(suggestCommand("mod")).toBe("/mode"); // "mod" está a distância 1 de "mode" e 2 de "model" (#271)
     expect(suggestCommand("hepl")).toBe("/help");
     expect(suggestCommand("xyzzy")).toBeUndefined();
-    expect(unknownCommandMessage("mod")).toBe("comando desconhecido: /mod — você quis dizer /mode?");
-    expect(unknownCommandMessage("xyzzy")).toBe("comando desconhecido: /xyzzy (veja /help)");
+    expect(unknownCommandMessage("mod")).toBe("unknown command: /mod — did you mean /mode?");
+    expect(unknownCommandMessage("xyzzy")).toBe("unknown command: /xyzzy (see /help)");
   });
 
   test("/usage é reconhecido e entra na ajuda e nos nomes (#63)", () => {
