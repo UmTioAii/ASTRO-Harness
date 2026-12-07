@@ -20,13 +20,13 @@ Local diagnosis of ASTRO: versions, dependencies, config, credentials by name an
 | Check (display) | `name` |
 |---|---|
 | `bun`, `node` | `bun`, `node` |
-| `dependências` (live label, kept verbatim), `dist` | `dependencies`, `dist` |
-| `config`, `config global` (live label, kept verbatim) | `config`, `configGlobal` |
+| `dependencies`, `dist` | `dependencies`, `dist` |
+| `config`, `global config` | `config`, `configGlobal` |
 | `model` (only with an override) | `model` |
-| `credencial <id>` (live label, kept verbatim) | `credential:<id>` |
+| `credential <id>` | `credential:<id>` |
 | `mcp`, `skills` | `mcp`, `skills` |
 | `mcp <nome>` (only `--online`) | `mcp:<nome>` |
-| `astro home`, `anexos` (live labels, kept verbatim), `disco` (live label, kept verbatim) | `astroHome`, `attachments`, `disk` |
+| `astro home`, `attachments`, `disk` | `astroHome`, `attachments`, `disk` |
 | `provider references` | `provider.references` |
 
 A secret never enters the output: `name`, label and detail go through `redactSecrets` (I-03). `name` is a stable slug; `label` is display only.
@@ -47,7 +47,7 @@ The detail names each safe stale reference with its layer source and pointer (`m
 
 ## Effective config and isolation
 
-The offline `config` check validates the project layer and the effective config (global + project). A project layer can only narrow the global policy (ADR-0029, I-01). If the merge is refused, `config` becomes `fail` with the redacted reason and the `anexos` check does not present TTL or ceiling as effective values; the absence of config uses the documented defaults.
+The offline `config` check validates the project layer and the effective config (global + project). A project layer can only narrow the global policy (ADR-0029, I-01). If the merge is refused, `config` becomes `fail` with the redacted reason and the `attachments` check does not present TTL or ceiling as effective values; the absence of config uses the documented defaults.
 
 Absence is determined by the layers, not by provider resolution: `NoProviderError` does not count as absent config. When there is no provider, the doctor injects a synthetic diagnostic provider, without persistence or network, to validate the full effective config with the runtime schema. Thus a present but invalid global layer (for example, `permissions.mode`, `attachments.artifactTtlDays` or an unknown tool of a named agent) fails with exit 1 instead of becoming `TTL 7d`/`1.0 GiB` (#523). The schema refuses an unknown tool in a named agent; the main agent's nominal allowlist depends on the registry and stays validated at runtime.
 
@@ -61,7 +61,7 @@ Health uses the same path as `astro health`: `GET {baseUrl}/models` with the env
 |---|---|---|
 | `provider:<id>` `ok` | `provider:<id>` | `ok`, with latency |
 | `provider:<id>` `down` | `provider:<id>` | `error` (`fail` in the alias) |
-| `vault` | `vault` (label `cofre` — live label, kept verbatim) | `ok`; metadata only |
+| `vault` | `vault` (label `vault`) | `ok`; metadata only |
 | aggregate | `online` | `ok` or `error` |
 
 Health's `degraded`/`down` only exist with a provider down, and both become `error`: the `online` aggregate is never `warn` and `degraded` (e.g. a missing credential) exits with 1.

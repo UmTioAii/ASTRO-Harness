@@ -52,9 +52,9 @@ describe("doctor de anexos (#392)", () => {
     const root = join(base, "missing");
     const env = envFor(astroHome, root);
     const report = runChecks(collectFacts(process.cwd(), { projectCwd, env, checkPrivate: () => true }));
-    const check = report.checks.find((item) => item.label === "anexos");
+    const check = report.checks.find((item) => item.label === "attachments");
     expect(check?.level).toBe("warn");
-    expect(check?.detail).toContain("ausente");
+    expect(check?.detail).toContain("missing");
     expect(existsSync(root)).toBe(false);
   });
 
@@ -64,7 +64,7 @@ describe("doctor de anexos (#392)", () => {
     const root = join(projectCwd, secret);
     const env = envFor(astroHome, root);
     const report = runChecks(collectFacts(process.cwd(), { projectCwd, env, checkPrivate: () => true }));
-    const check = report.checks.find((item) => item.label === "anexos");
+    const check = report.checks.find((item) => item.label === "attachments");
     expect(check?.level).toBe("fail");
     expect(check?.detail).toContain("fora do cwd");
     expect(check?.detail).not.toContain(secret);
@@ -76,9 +76,9 @@ describe("doctor de anexos (#392)", () => {
     writeFileSync(root, "x");
     const env = envFor(astroHome, root);
     const report = runChecks(collectFacts(process.cwd(), { projectCwd, env, checkPrivate: () => true }));
-    const check = report.checks.find((item) => item.label === "anexos");
+    const check = report.checks.find((item) => item.label === "attachments");
     expect(check?.level).toBe("fail");
-    expect(check?.detail).toContain("diretório");
+    expect(check?.detail).toContain("directory");
   });
 
   // Root ignores the mode, so `chmod 600` still reads and writes (#721).
@@ -86,9 +86,9 @@ describe("doctor de anexos (#392)", () => {
     const { projectCwd, astroHome, root } = sandbox();
     chmodSync(root, 0o600);
     const report = runChecks(collectFacts(process.cwd(), { projectCwd, env: envFor(astroHome, root), checkPrivate: () => true }));
-    const check = report.checks.find((item) => item.label === "anexos");
+    const check = report.checks.find((item) => item.label === "attachments");
     expect(check?.level).toBe("fail");
-    expect(check?.detail).toMatch(/gravável|permiss|EACCES/i);
+    expect(check?.detail).toMatch(/writable|permission|EACCES/i);
   });
 
   test.skipIf(process.platform !== "win32")("ACL que nega subdiretório vira fail", () => {
@@ -98,15 +98,15 @@ describe("doctor de anexos (#392)", () => {
       execFileSync("icacls", [root, "/inheritance:r", "/grant:r", `${user}:(OI)(CI)F`], { stdio: "ignore" });
       execFileSync("icacls", [root, "/deny", `${user}:(AD)`], { stdio: "ignore" });
     } catch (error) {
-      throw new Error(`não foi possível preparar a ACL de teste: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(`could not prepare the test ACL: ${error instanceof Error ? error.message : String(error)}`);
     }
     try {
       const report = runChecks(collectFacts(process.cwd(), { projectCwd, env: envFor(astroHome, root), checkPrivate: () => true }));
-      const check = report.checks.find((item) => item.label === "anexos");
+      const check = report.checks.find((item) => item.label === "attachments");
       expect(check?.level).toBe("fail");
-      expect(check?.detail).toContain("gravável");
+      expect(check?.detail).toContain("writable");
     } finally {
-      try { execFileSync("icacls", [root, "/remove:d", user], { stdio: "ignore" }); } catch { /* melhor esforço */ }
+      try { execFileSync("icacls", [root, "/remove:d", user], { stdio: "ignore" }); } catch { /* best effort */ }
     }
   });
 
@@ -117,15 +117,15 @@ describe("doctor de anexos (#392)", () => {
       execFileSync("icacls", [root, "/inheritance:r", "/grant:r", `${user}:(OI)(CI)F`], { stdio: "ignore" });
       execFileSync("icacls", [root, "/deny", `${user}:(RD)`], { stdio: "ignore" });
     } catch (error) {
-      throw new Error(`não foi possível preparar a ACL de teste: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(`could not prepare the test ACL: ${error instanceof Error ? error.message : String(error)}`);
     }
     try {
       const report = runChecks(collectFacts(process.cwd(), { projectCwd, env: envFor(astroHome, root), checkPrivate: () => true }));
-      const check = report.checks.find((item) => item.label === "anexos");
+      const check = report.checks.find((item) => item.label === "attachments");
       expect(check?.level).toBe("fail");
-      expect(check?.detail).toMatch(/gravável|permiss|EACCES|EPERM/i);
+      expect(check?.detail).toMatch(/writable|permission|EACCES|EPERM/i);
     } finally {
-      try { execFileSync("icacls", [root, "/remove:d", user], { stdio: "ignore" }); } catch { /* melhor esforço */ }
+      try { execFileSync("icacls", [root, "/remove:d", user], { stdio: "ignore" }); } catch { /* best effort */ }
     }
   });
 
@@ -133,9 +133,9 @@ describe("doctor de anexos (#392)", () => {
     const { projectCwd, astroHome, root } = sandbox();
     const env = envFor(astroHome, root);
     const report = runChecks(collectFacts(process.cwd(), { projectCwd, env, checkPrivate: () => true, probeWritable: () => false }));
-    const check = report.checks.find((item) => item.label === "anexos");
+    const check = report.checks.find((item) => item.label === "attachments");
     expect(check?.level).toBe("fail");
-    expect(check?.detail).toContain("gravável");
+    expect(check?.detail).toContain("writable");
     expect(readdirSync(root).filter((name) => name.startsWith(".doctor-"))).toEqual([]);
   });
 
@@ -147,7 +147,7 @@ describe("doctor de anexos (#392)", () => {
     });
     expect(facts.attachments.root).toBe(join("rel", "artifacts"));
     expect(facts.attachments.invalidReason).toContain("absoluta");
-    const check = runChecks(facts).checks.find((item) => item.label === "anexos");
+    const check = runChecks(facts).checks.find((item) => item.label === "attachments");
     expect(check?.level).toBe("fail");
   });
 
@@ -161,7 +161,7 @@ describe("doctor de anexos (#392)", () => {
     });
     expect(facts.attachments.root).toBe(override);
     expect(facts.attachments.invalidReason).toBeUndefined();
-    expect(runChecks(facts).checks.find((item) => item.label === "anexos")?.level).toBe("ok");
+    expect(runChecks(facts).checks.find((item) => item.label === "attachments")?.level).toBe("ok");
   });
 
   test("lê TTL e teto da config global efetiva", () => {
@@ -204,7 +204,7 @@ describe("doctor de anexos (#392)", () => {
     const config = report.checks.find((item) => item.name === "config");
     const attachments = report.checks.find((item) => item.name === "attachments");
     expect(config?.level).toBe("fail");
-    expect(config?.detail).toContain("config efetiva inválida");
+    expect(config?.detail).toContain("invalid effective config");
     expect(attachments?.level).toBe("fail");
     expect(attachments?.detail).not.toContain("TTL");
     expect(attachments?.detail).not.toContain("1.0 GiB");
@@ -227,7 +227,7 @@ describe("doctor de anexos (#392)", () => {
     const attachments = report.checks.find((item) => item.name === "attachments");
     expect(config?.level).toBe("fail");
     expect(attachments?.level).toBe("fail");
-    expect(attachments?.detail ?? "").toContain("config efetiva inválida");
+    expect(attachments?.detail ?? "").toContain("invalid effective config");
     expect(attachments?.detail ?? "").not.toContain("TTL");
     expect(attachments?.detail ?? "").not.toContain("1.0 GiB");
     expect(facts.attachments.ttlDays).toBeUndefined();
@@ -249,7 +249,7 @@ describe("doctor de anexos (#392)", () => {
     const config = report.checks.find((item) => item.name === "config");
     const attachments = report.checks.find((item) => item.name === "attachments");
     expect(config?.level).toBe("fail");
-    expect(config?.detail ?? "").toContain("config efetiva inválida");
+    expect(config?.detail ?? "").toContain("invalid effective config");
     expect(attachments?.level).toBe("fail");
     expect(attachments?.detail ?? "").not.toContain("TTL");
     expect(attachments?.detail ?? "").not.toContain("1.0 GiB");
@@ -313,9 +313,9 @@ describe("doctor de anexos (#392)", () => {
     expect(facts.attachments).toMatchObject({ exists: true, usageBytes: 3, artifacts: 1 });
     expect(facts.attachments.lastGc).toBeString();
     expect(readdirSync(root).filter((name) => name.startsWith(".doctor-"))).toEqual([]);
-    const check = runChecks(facts).checks.find((item) => item.label === "anexos");
+    const check = runChecks(facts).checks.find((item) => item.label === "attachments");
     expect(check?.level).toBe("ok");
-    expect(check?.detail).toContain("1 artefato");
+    expect(check?.detail).toContain("1 artifact");
     expect(check?.detail).toContain("3 B");
     expect(check?.detail).toContain("TTL 7d");
     expect(check?.detail).toContain(facts.attachments.lastGc!);
