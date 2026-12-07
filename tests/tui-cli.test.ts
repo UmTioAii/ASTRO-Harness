@@ -59,7 +59,7 @@ test("só flags chegam à TUI: sem TTY o erro é do terminal, não do argv (#543
   // Texto do gate da TUI, não do USAGE (que também cita "terminal interativo"):
   // qualquer recusa de argv cairia no help e passaria por engano.
   expect(stderr).toContain("precisa de um terminal interativo");
-  expect(stderr).not.toContain("Uso:");
+  expect(stderr).not.toContain("Usage:");
 });
 
 test("flag única removida deixa argv vazio e ainda abre a TUI (#543)", async () => {
@@ -71,7 +71,7 @@ test("flag única removida deixa argv vazio e ainda abre a TUI (#543)", async ()
   const stderr = await new Response(proc.stderr).text();
   // `main` tira a flag e chama o parser com argv vazio: é o ramo sem flags da TUI.
   expect(stderr).toContain("precisa de um terminal interativo");
-  expect(stderr).not.toContain("Uso:");
+  expect(stderr).not.toContain("Usage:");
 });
 
 test("as flags da TUI são interpretadas, não descartadas (#543)", async () => {
@@ -80,7 +80,7 @@ test("as flags da TUI são interpretadas, não descartadas (#543)", async () => 
   });
   proc.stdin.end();
   expect(await proc.exited).toBe(1);
-  expect(await new Response(proc.stderr).text()).toContain("--permission-mode aceita");
+  expect(await new Response(proc.stderr).text()).toContain("--permission-mode accepts");
 });
 
 test("argv vazio em pipe imprime o help e sai 0 (#543)", async () => {
@@ -89,7 +89,7 @@ test("argv vazio em pipe imprime o help e sai 0 (#543)", async () => {
   });
   proc.stdin.end();
   expect(await proc.exited).toBe(0);
-  expect(await new Response(proc.stdout).text()).toContain("Uso:");
+  expect(await new Response(proc.stdout).text()).toContain("Usage:");
 });
 
 test("`astro tui` deixou de existir: o comando padrão é `astro`", async () => {
@@ -98,7 +98,7 @@ test("`astro tui` deixou de existir: o comando padrão é `astro`", async () => 
   });
   proc.stdin.end();
   expect(await proc.exited).toBe(1);
-  expect(await new Response(proc.stderr).text()).toContain('comando desconhecido: "tui"');
+  expect(await new Response(proc.stderr).text()).toContain('unknown command: "tui"');
 });
 
 test("--artifact-root aceita caminho e rejeita valor vazio (#392)", async () => {
@@ -109,8 +109,8 @@ test("--artifact-root aceita caminho e rejeita valor vazio (#392)", async () => 
   accepted.stdin.end();
   await accepted.exited;
   const stderr = await new Response(accepted.stderr).text();
-  expect(stderr).not.toContain("opção desconhecida");
-  expect(stderr).not.toContain("falta o valor de --artifact-root");
+  expect(stderr).not.toContain("unknown option");
+  expect(stderr).not.toContain("missing value for --artifact-root");
 
   const empty = Bun.spawn(
     ["bun", "src/cli.ts", "chat", "--artifact-root", "", "--cwd", root],
@@ -118,5 +118,5 @@ test("--artifact-root aceita caminho e rejeita valor vazio (#392)", async () => 
   );
   empty.stdin.end();
   expect(await empty.exited).toBe(1);
-  expect(await new Response(empty.stderr).text()).toContain("falta o valor de --artifact-root");
+  expect(await new Response(empty.stderr).text()).toContain("missing value for --artifact-root");
 });

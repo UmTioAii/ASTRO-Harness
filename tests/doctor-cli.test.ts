@@ -240,7 +240,7 @@ describe("astro doctor CLI (#61)", () => {
     const dir = sandbox();
     const { err, code } = await run(["doctor", "--nope"], dir, { ASTRO_HOME: join(dir, "home") });
     expect(code).toBe(1);
-    expect(err).toContain("opção desconhecida");
+    expect(err).toContain("unknown option");
   });
 
   test("--artifact-root inválido vence a env válida e aparece no check anexos", async () => {
