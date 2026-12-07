@@ -231,7 +231,7 @@ describe("eval harness (F5-2)", () => {
         { from: "fixtures/stale.sha256", to: ".astro/skills/verify/.sha256" },
       ],
       turns: [],
-      expect: { error: "não encontrada", auditAbsent: ["skill.loaded"] },
+      expect: { error: "not found", auditAbsent: ["skill.loaded"] },
     }, {
       task: "/verify conferir a skill instalada\n",
       fixtures: { "verify.md": SKILL_OK, "stale.sha256": `${"0".repeat(64)}\n` },

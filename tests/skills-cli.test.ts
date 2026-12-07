@@ -45,7 +45,7 @@ test("installer baixa de URL e exige force para substituir", async () => {  cons
     const installed = await installSkill({ source: url, root: target, sourceKind: "user" });
     expect(installed.manifest.source).toBe("user");
     expect(verifySkill(target, "commit").ok).toBe(true);
-    await expect(installSkill({ source: url, root: target, sourceKind: "user" })).rejects.toThrow(/instalada/);
+    await expect(installSkill({ source: url, root: target, sourceKind: "user" })).rejects.toThrow(/already installed/);
     const replaced = await installSkill({ source: url, root: target, sourceKind: "user", force: true });
     expect(replaced.manifest.sha256).toBe(installed.manifest.sha256);
   } finally {
@@ -125,19 +125,19 @@ test("installer limita a cadeia de redirects a 5 hops (#256)", async () => {
 test("installer recusa origem que sobrepõe o destino e não apaga a skill", async () => {
   const root = mkdtempSync(join(tmpdir(), "astro-skov-"));
   const dir = skillDir(root, "commit"); // instalar em root de novo = origem é o destino
-  await expect(installSkill({ source: dir, root, sourceKind: "project", force: true })).rejects.toThrow(/sobrepõem/);
+  await expect(installSkill({ source: dir, root, sourceKind: "project", force: true })).rejects.toThrow(/overlap/);
   const kept = verifySkill(root, "commit");
   expect(kept.ok).toBe(false);
-  expect(kept.reason).toMatch(/sha256 não registrado/);
+  expect(kept.reason).toMatch(/sha256 not recorded/);
 
   const wrapper = mkdtempSync(join(tmpdir(), "astro-skov2-")); // origem contém o destino
   writeFileSync(join(wrapper, "SKILL.md"), SKILL);
-  await expect(installSkill({ source: wrapper, root: wrapper, sourceKind: "project" })).rejects.toThrow(/sobrepõem/);
+  await expect(installSkill({ source: wrapper, root: wrapper, sourceKind: "project" })).rejects.toThrow(/overlap/);
 
   // grafias diferentes do mesmo diretório (drive caixa-baixa, prefixo \\?\) também sobrepõem
   const variants = process.platform === "win32" ? [dir.replace(/^([A-Za-z]):/, (d) => d.toLowerCase()), `\\\\?\\${dir}`] : [dir];
   for (const variant of variants) {
-    await expect(installSkill({ source: variant, root, sourceKind: "project", force: true })).rejects.toThrow(/sobrepõem/);
+    await expect(installSkill({ source: variant, root, sourceKind: "project", force: true })).rejects.toThrow(/overlap/);
     expect(existsSync(join(root, "commit", "SKILL.md"))).toBe(true);
   }
 });
@@ -213,7 +213,7 @@ test("installer aborta download acima do teto sem bufferizar o corpo inteiro", a
     root: target,
     sourceKind: "user",
     fetchFn: async () => new Response(body, { status: 200 }),
-  })).rejects.toThrow(/maior que/);
+  })).rejects.toThrow(/larger than/);
   expect(pulled).toBeLessThan(totalChunks); // cortou no teto, não leu tudo
 });
 
