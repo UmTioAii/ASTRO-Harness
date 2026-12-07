@@ -323,7 +323,7 @@ describe("/sessions delete (#366)", () => {
 
       expect(io.outputs).toContain("uso: /sessions delete <número|id>");
       expect(io.outputs).toContain("índice fora da lista; use /sessions");
-      expect(io.outputs).toContain("não é possível excluir a sessão atual");
+      expect(io.outputs).toContain("cannot delete the current session");
       expect(sessionApi.list().map(({ id }) => id)).toEqual(["s1"]);
     } finally {
       sessionApi.close();
@@ -346,7 +346,7 @@ describe("/sessions delete (#366)", () => {
       sessionApi.create(savedRecord("origin", "2026-10-01T10:00:00.000Z"));
       await runRepl(session, io, { sessionApi, interactive: true });
 
-      expect(io.outputs).toContain("não é possível excluir a origem retomada (a conversa continua a partir dela)");
+      expect(io.outputs).toContain("cannot delete the resumed origin (the conversation continues from it)");
       expect(sessionApi.load("origin").id).toBe("origin");
     } finally {
       sessionApi.close();
