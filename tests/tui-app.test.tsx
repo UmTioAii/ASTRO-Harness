@@ -124,8 +124,8 @@ test("o banner saiu: a identidade vem da zona vazia da timeline (#595)", async (
     expect(frame).not.toMatch(/ASTRO v\d+\.\d+\.\d+/);
     expect(frame).not.toContain("· n/a");
     expect(frame).not.toContain("https://");
-    // The empty state still opens with the identity zone and the welcome line.
-    expect(frame).toMatch(/ASTRO|█▀▀█/);
+    // The empty state still opens with the identity zone (5-row lockup, F6) and the welcome line.
+    expect(frame).toContain("▄███▄");
     expect(frame).toContain("astro · /help");
     // Zone 4 keeps the model and the mode.
     expect(frame).toContain("p/m1");
