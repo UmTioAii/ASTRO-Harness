@@ -38,10 +38,19 @@ test("a Bearer token at the end of a line does not consume the next lines (#852)
   const out = sanitizeBlockText(body);
   expect(out).not.toContain(token);
   expect(out).toContain("line1");
+  expect(out).toContain("tail");
+  expect(out).toContain("line4");
   expect(out).toContain("[REDACTED]");
-  // A one-word line after a wrapped value is masked (safe direction), but the
-  // line is kept: the body never loses rows to the mask.
   expect(out.split("\n")).toHaveLength(4);
+});
+
+test("a Bearer line does not mask an ordinary following line (#852)", () => {
+  const token = ["ABCDEFGHIJ", "KLMNOPQRST"].join("");
+  const body = `${BEARER_WORD} ${token}\nbun test ./tests/vitest\n\nalpha.ts`;
+  const out = sanitizeBlockText(body);
+  expect(out).not.toContain(token);
+  expect(out).toContain("bun test ./tests/vitest");
+  expect(out).toContain("alpha.ts");
 });
 
 test("the Bearer mask keeps trailing punctuation and removes non-layout controls (#852)", () => {
