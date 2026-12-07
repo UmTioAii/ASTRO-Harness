@@ -45,7 +45,7 @@ describe("compactação integrada à sessão e ao comando (F-25)", () => {
     expect(created.artifact.source_refs!.ledger_id).toBe(o.ledger.id());
     expect(created.artifact.source_refs!.seq_start).toBeLessThanOrEqual(created.artifact.source_refs!.seq_end);
     // receptor recebeu o nível compacto + a recuperação do intervalo de origem
-    const artifactMsg = requests[1]!.messages.find((m) => m.content?.includes("[Sistema: handoff"))!.content!;
+    const artifactMsg = requests[1]!.messages.find((m) => m.content?.includes("[System: handoff"))!.content!;
     expect(artifactMsg).toContain("recovery");
     expect(artifactMsg).toContain("implementar login");
     expect(artifactMsg).not.toContain(big(50)); // open_questions cortado não vai ao receptor
