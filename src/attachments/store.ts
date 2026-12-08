@@ -112,11 +112,11 @@ export function resolveArtifactRoot(input: ResolveArtifactRootInput): string {
 
 /** Privacidade default: 0700 no POSIX; DACL owner-only no Windows (ver `./acl`). */
 
-/** Valida a raiz antes de qualquer escrita/reidratação; falha tipada, nunca relaxa. */
+/** Validates the root before any write/rehydration; fails typed, never relaxes. */
 export function validateArtifactRoot(root: string, context: ArtifactValidationContext): void {
   const expanded = expandHome(root);
   if (!isAbsolute(expanded)) {
-    throw new AttachmentError("attachment_root_invalid", `raiz de artefato precisa ser absoluta: ${root}`);
+    throw new AttachmentError("attachment_root_invalid", `artifact root must be absolute: ${root}`);
   }
   const real = canonicalize(expanded);
   const astroHome = canonicalize(context.astroHome);
@@ -124,13 +124,13 @@ export function validateArtifactRoot(root: string, context: ArtifactValidationCo
   const folded = fold(real);
 
   if (folded === fold(astroHome)) {
-    throw new AttachmentError("attachment_root_invalid", "raiz de artefato não pode ser o próprio ASTRO_HOME");
+    throw new AttachmentError("attachment_root_invalid", "artifact root cannot be ASTRO_HOME itself");
   }
   if (isWithin(fold(cwd), folded) || isWithin(folded, fold(cwd))) {
-    throw new AttachmentError("attachment_root_invalid", `raiz de artefato precisa ficar fora do cwd: ${real}`);
+    throw new AttachmentError("attachment_root_invalid", `artifact root must be outside the cwd: ${real}`);
   }
   if (existsSync(join(real, ".git"))) {
-    throw new AttachmentError("attachment_root_invalid", `raiz de artefato não pode ser worktree git: ${real}`);
+    throw new AttachmentError("attachment_root_invalid", `artifact root cannot be a git worktree: ${real}`);
   }
   const statePaths = [
     join(astroHome, "vault.json"),
@@ -148,11 +148,11 @@ export function validateArtifactRoot(root: string, context: ArtifactValidationCo
     ...(context.protectedPaths ?? []).map((path) => (isAbsolute(path) ? path : join(cwd, path))),
   ];
   if (statePaths.some((path) => isWithin(fold(canonicalize(path)), folded) || isWithin(folded, fold(canonicalize(path))))) {
-    throw new AttachmentError("attachment_root_invalid", `raiz de artefato conflita com estado do harness: ${real}`);
+    throw new AttachmentError("attachment_root_invalid", `artifact root conflicts with harness state: ${real}`);
   }
   const checkPrivate = context.checkPrivate ?? defaultCheckPrivate;
   if (!checkPrivate(real)) {
-    throw new AttachmentError("attachment_root_invalid", `raiz de artefato precisa ser privada (0700/ACL): ${real}`);
+    throw new AttachmentError("attachment_root_invalid", `artifact root must be private (0700/ACL): ${real}`);
   }
 }
 
@@ -162,7 +162,7 @@ function ownerKey(owner: ArtifactOwner): string {
     : `session-${sha256(Buffer.from(`session\u0000${owner.sessionId}`, "utf8"))}`;
 }
 
-/** Store de artefatos: valida a raiz na construção e revalida cada ref na leitura. */
+/** Artifact store: validates the root on construction and revalidates every ref on read. */
 export class ArtifactStore {
   readonly root: string;
   readonly #context: ArtifactValidationContext;
@@ -185,9 +185,9 @@ export class ArtifactStore {
       validateArtifactRoot(root, this.#context);
       this.root = target;
       mkdirSync(this.root, { recursive: true, mode: 0o700 });
-      // Raiz recém-criada herda a ACL do pai: endurece e revalida em toda plataforma,
-      // fechando o TOCTOU entre o ENOENT do pré-check e o mkdir. Raiz pré-existente
-      // já passou pelo pré-check.
+      // A newly created root inherits the parent ACL: harden and revalidate on every
+      // platform, closing the TOCTOU between the pre-check ENOENT and the mkdir. A
+      // pre-existing root already passed the pre-check.
       if (!existed) {
         if (process.platform === "win32") {
           const harden = this.#context.hardenPrivate ?? hardenWindowsAcl;
@@ -203,17 +203,17 @@ export class ArtifactStore {
         if (!checkPrivate(this.root)) this.#invalidRoot();
       }
     } catch (error) {
-      throw error instanceof AttachmentError ? error : new AttachmentError("attachment_root_invalid", `não foi possível preparar a raiz de artefato: ${error instanceof Error ? error.message : String(error)}`, root);
+      throw error instanceof AttachmentError ? error : new AttachmentError("attachment_root_invalid", `could not prepare the artifact root: ${error instanceof Error ? error.message : String(error)}`, root);
     }
     this.#ttlMs = (options.ttlDays ?? DEFAULT_TTL_DAYS) * 24 * 60 * 60 * 1000;
     this.#maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
     this.#now = options.now ?? Date.now;
   }
 
-  /** Raiz criada mas insegura: remove o diretório vazio (melhor esforço) e falha tipado. */
+  /** Root created but unsafe: removes the empty directory (best effort) and fails typed. */
   #invalidRoot(): never {
-    try { rmdirSync(this.root); } catch { /* vazio; melhor esforço */ }
-    throw new AttachmentError("attachment_root_invalid", `raiz de artefato precisa ser privada (0700/ACL): ${this.root}`);
+    try { rmdirSync(this.root); } catch { /* empty; best effort */ }
+    throw new AttachmentError("attachment_root_invalid", `artifact root must be private (0700/ACL): ${this.root}`);
   }
 
   /** Bytes já usados por artefatos do harness. */
@@ -228,7 +228,7 @@ export class ArtifactStore {
     return total;
   }
 
-  /** Grava os bytes e o metadado; recusa acima do teto do store. Idempotente por hash. */
+  /** Writes the bytes and the metadata; refuses above the store ceiling. Idempotent by hash. */
   save(owner: ArtifactOwner, bytes: Uint8Array, mediaType: string): StoredArtifact {
     const key = ownerKey(owner);
     const hash = sha256(bytes);
@@ -239,10 +239,10 @@ export class ArtifactStore {
     const bytesExist = existsSync(path);
     if (bytesExist && existsSync(metaPath)) return { ref, hash, bytes: bytes.length };
     if (bytes.length > MAX_ATTACHMENT_BYTES) {
-      throw new AttachmentError("attachment_too_large", `artefato excede ${MAX_ATTACHMENT_BYTES} bytes`);
+      throw new AttachmentError("attachment_too_large", `artifact exceeds ${MAX_ATTACHMENT_BYTES} bytes`);
     }
     if (!bytesExist && this.usageBytes() + bytes.length > this.#maxBytes) {
-      throw new AttachmentError("attachment_too_large", `artifact store atingiu o teto de ${this.#maxBytes} bytes`);
+      throw new AttachmentError("attachment_too_large", `artifact store reached the ${this.#maxBytes}-byte ceiling`);
     }
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     if (!bytesExist) this.#writeAtomic(path, bytes);
@@ -261,31 +261,31 @@ export class ArtifactStore {
     return { ref, hash, bytes: bytes.length };
   }
 
-  /** Lê e valida o metadado do artefato; ref/sidecar ausente ou adulterado falha tipado. */
+  /** Reads and validates the artifact metadata; missing or tampered ref/sidecar fails typed. */
   meta(ref: string): ArtifactMeta {
     if (!ARTIFACT_REF_PATTERN.test(ref)) {
-      throw new AttachmentError("attachment_image_invalid", `ref de artefato inválido: ${ref}`);
+      throw new AttachmentError("attachment_image_invalid", `invalid artifact ref: ${ref}`);
     }
     const [key, hash] = ref.split("/") as [string, string];
     const path = join(this.root, key, `${hash}.json`);
     const rel = relative(this.root, path);
     if (rel.startsWith("..") || isAbsolute(rel)) {
-      throw new AttachmentError("attachment_image_invalid", `ref fora da raiz de artefato: ${ref}`);
+      throw new AttachmentError("attachment_image_invalid", `ref outside the artifact root: ${ref}`);
     }
     let raw: string;
     try {
       raw = readFileSync(path, "utf8");
     } catch (error) {
       if (isMissingFile(error)) {
-        throw new AttachmentError("attachment_artifact_missing", `metadado ausente: ${ref}`);
+        throw new AttachmentError("attachment_artifact_missing", `missing metadata: ${ref}`);
       }
-      throw new AttachmentError("attachment_image_invalid", `metadado ilegível: ${ref}`);
+      throw new AttachmentError("attachment_image_invalid", `unreadable metadata: ${ref}`);
     }
     let meta: ArtifactMeta;
     try {
       meta = JSON.parse(raw) as ArtifactMeta;
     } catch {
-      throw new AttachmentError("attachment_image_invalid", `metadado ilegível: ${ref}`);
+      throw new AttachmentError("attachment_image_invalid", `unreadable metadata: ${ref}`);
     }
     if (
       meta === null || typeof meta !== "object" || meta.schema !== "artifact/v1" ||
@@ -296,7 +296,7 @@ export class ArtifactStore {
       (meta.lineage !== undefined && (!Array.isArray(meta.lineage) ||
         meta.lineage.some((id) => typeof id !== "string" || !/^[A-Za-z0-9-]+$/.test(id))))
     ) {
-      throw new AttachmentError("attachment_image_invalid", `metadado adulterado: ${ref}`);
+      throw new AttachmentError("attachment_image_invalid", `tampered metadata: ${ref}`);
     }
     return meta;
   }
@@ -306,28 +306,28 @@ export class ArtifactStore {
     return readGcMarker(this.root);
   }
 
-  /** Lê e valida o hash; ref ausente/adulterado falha tipado. */
+  /** Reads and validates the hash; a missing/tampered ref fails typed. */
   read(ref: string): Uint8Array {
     if (!ARTIFACT_REF_PATTERN.test(ref)) {
-      throw new AttachmentError("attachment_image_invalid", `ref de artefato inválido: ${ref}`);
+      throw new AttachmentError("attachment_image_invalid", `invalid artifact ref: ${ref}`);
     }
     const [key, hash] = ref.split("/") as [string, string];
     const path = join(this.root, key, hash);
     const rel = relative(this.root, path);
     if (rel.startsWith("..") || isAbsolute(rel)) {
-      throw new AttachmentError("attachment_image_invalid", `ref fora da raiz de artefato: ${ref}`);
+      throw new AttachmentError("attachment_image_invalid", `ref outside the artifact root: ${ref}`);
     }
     let bytes: Uint8Array;
     try {
       bytes = new Uint8Array(readFileSync(path));
     } catch (error) {
       if (isMissingFile(error)) {
-        throw new AttachmentError("attachment_artifact_missing", `artefato ausente ou expirado: ${ref}`);
+        throw new AttachmentError("attachment_artifact_missing", `artifact missing or expired: ${ref}`);
       }
-      throw new AttachmentError("attachment_image_invalid", `artefato ilegível: ${ref}`);
+      throw new AttachmentError("attachment_image_invalid", `unreadable artifact: ${ref}`);
     }
     if (sha256(bytes) !== hash) {
-      throw new AttachmentError("attachment_image_invalid", `hash do artefato divergente: ${ref}`);
+      throw new AttachmentError("attachment_image_invalid", `artifact hash mismatch: ${ref}`);
     }
     return bytes;
   }

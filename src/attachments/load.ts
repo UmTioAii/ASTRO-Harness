@@ -115,7 +115,7 @@ function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-/** Listagem não recursiva de diretório, com filtros e teto de 500 entradas. */
+/** Non-recursive directory listing, with filters and a 500-entry ceiling. */
 function listDirectory(
   real: string,
   context: Pick<PathClassifierContext, "cwd" | "astroHome" | "protectedPaths"> & { showHidden: boolean },
@@ -144,7 +144,7 @@ function listDirectory(
   if (lines.length > MAX_DIRECTORY_ENTRIES) {
     throw new AttachmentError(
       "attachment_directory_too_large",
-      `diretório "${basename(real)}" tem ${lines.length} entradas após filtros (máx ${MAX_DIRECTORY_ENTRIES}); use um filtro`,
+      `directory "${basename(real)}" has ${lines.length} entries after filters (max ${MAX_DIRECTORY_ENTRIES}); use a filter`,
       real,
     );
   }
@@ -179,20 +179,20 @@ function detectHeaderKind(header: Uint8Array): DetectedKind | null {
   return null;
 }
 
-/** Erro tipado do teto de leitura por anexo (stat ou range). */
+/** Typed error for the per-attachment read ceiling (stat or range). */
 function attachmentTooLarge(name: string, limit: number, size: number, real: string): AttachmentError {
-  return new AttachmentError("attachment_too_large", `anexo "${name}" excede ${limit} bytes (${size})`, real);
+  return new AttachmentError("attachment_too_large", `attachment "${name}" exceeds ${limit} bytes (${size})`, real);
 }
 
-/** Erro tipado do teto de leitura durante range (ADR-0026): nunca trunca em silêncio. */
+/** Typed read-ceiling error during a range (ADR-0026): never silently truncates. */
 function rangeTooLarge(spec: string, limit: number, real: string): AttachmentError {
-  return new AttachmentError("attachment_too_large", `faixa "${spec}" excede o teto de leitura de ${limit} bytes`, real);
+  return new AttachmentError("attachment_too_large", `range "${spec}" exceeds the ${limit}-byte read limit`, real);
 }
 
 /**
- * Lê só as linhas de `spec` de um arquivo acima do teto, em chunks, sem carregar
- * o restante. `start` além do EOF é erro, `end` além do EOF clampa; o offset da
- * linha `start` e o payload selecionado são limitados a `limit` (ADR-0026).
+ * Reads only the `spec` lines of a file above the ceiling, in chunks, without
+ * loading the rest. `start` past EOF is an error, `end` past EOF is clamped; the
+ * `start` line offset and the selected payload are bounded by `limit` (ADR-0026).
  */
 function readTextRange(real: string, spec: string, limit: number): { data: string; range: AttachmentRange } {
   const requested = parseRange(spec, Number.MAX_SAFE_INTEGER);
@@ -207,8 +207,8 @@ function readTextRange(real: string, spec: string, limit: number): { data: strin
     let done = false;
     const redactedBytes = Buffer.from(REDACTED, "utf8");
     const chunk = Buffer.allocUnsafe(READ_CHUNK_BYTES);
-    // A linha só é classificada depois de varrer todos os bytes: um marcador pode
-    // começar depois do que já saiu para o output.
+    // The line is classified only after scanning all its bytes: a marker may
+    // start after what already went to the output.
     let lineOpen = false;
     let lineSecret = false;
     let lineRedacted = false;
@@ -222,13 +222,13 @@ function readTextRange(real: string, spec: string, limit: number): { data: strin
       if (bytes.length > room) {
         if (room > 0) bytes.copy(output, outputBytes, 0, room);
         outputBytes += Math.max(0, room);
-        lineOverflow = true; // cobrado no fim da linha, depois da varredura
+        lineOverflow = true; // charged at the end of the line, after the scan
         return;
       }
       bytes.copy(output, outputBytes);
       outputBytes += bytes.length;
     };
-    // Marcador achado no meio da linha: desfaz o que já saiu e grava um único `[REDACTED]`.
+    // Marker found in the middle of the line: undoes what already went out and writes a single `[REDACTED]`.
     const redactLine = (): void => {
       outputBytes = lineStartOutput;
       lineOverflow = false;
@@ -244,8 +244,8 @@ function readTextRange(real: string, spec: string, limit: number): { data: strin
       const view = chunk.subarray(0, read);
       let cursor = 0;
       while (cursor < read) {
-        // A linha `start` pode existir com offset acima do cap: aí o erro é de teto.
-        // Se o arquivo terminar antes dela, o erro é range inválido (checado após o loop).
+        // The `start` line may exist with an offset above the cap: then the error is the ceiling.
+        // If the file ends before it, the error is an invalid range (checked after the loop).
         if (line === requested.start && skippedBytes > limit) throw rangeTooLarge(spec, limit, real);
         const newline = view.indexOf(0x0a, cursor);
         const end = newline === -1 ? read : newline;
@@ -286,10 +286,10 @@ function readTextRange(real: string, spec: string, limit: number): { data: strin
           cursor = read;
           continue;
         }
-        // Newline presente: fecha a linha e libera o estado do span.
+        // Newline present: closes the line and releases the span state.
         if (selected) {
           if (!lineSecret && lineOverflow) throw rangeTooLarge(spec, limit, real);
-          // O newline da última linha selecionada não entra no payload: não cobra o cap.
+          // The newline of the last selected line does not enter the payload: it is not charged to the cap.
           if (line < requested.end) {
             if (outputBytes + 1 > limit) throw rangeTooLarge(spec, limit, real);
             output[outputBytes++] = 0x0a;
@@ -307,12 +307,12 @@ function readTextRange(real: string, spec: string, limit: number): { data: strin
         }
       }
     }
-    // Última linha sem newline: o mesmo limite de payload vale no EOF.
+    // Last line without a newline: the same payload limit applies at EOF.
     if (lineOpen && !lineSecret && lineOverflow) throw rangeTooLarge(spec, limit, real);
     if (lastLine < requested.start) {
       throw new AttachmentError(
         "attachment_range_invalid",
-        `faixa fora do arquivo: "${spec}" (o arquivo tem ${lastLine} linha(s))`,
+        `range outside the file: "${spec}" (the file has ${lastLine} line(s))`,
         real,
       );
     }
@@ -320,11 +320,11 @@ function readTextRange(real: string, spec: string, limit: number): { data: strin
     const selected = output.subarray(0, outputBytes);
     let text: string;
     try {
-      // O header só cobre 64 KiB: valida NUL/UTF-8 na faixa que realmente entra no prompt.
+      // The header only covers 64 KiB: validate NUL/UTF-8 on the range that actually enters the prompt.
       if (selected.includes(0)) throw new Error("NUL");
       text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(selected);
     } catch {
-      throw new AttachmentError("attachment_unsupported_binary", `tipo não suportado: ${basename(real)}`, real);
+      throw new AttachmentError("attachment_unsupported_binary", `unsupported type: ${basename(real)}`, real);
     }
     return {
       data: redactSecrets(text),
@@ -336,14 +336,14 @@ function readTextRange(real: string, spec: string, limit: number): { data: strin
 }
 
 /**
- * Carrega um anexo de `path`. Ordem: expande `~` → realpath → classify com
- * `artifactRoot: null` (a raiz de artefato é destino, nunca fonte) → hard-block
- * sem override → fora do cwd pede `confirmOutsideCwd` → leitura e limites.
+ * Loads an attachment from `path`. Order: expand `~` → realpath → classify with
+ * `artifactRoot: null` (the artifact root is a destination, never a source) → hard-block
+ * without override → outside the cwd asks `confirmOutsideCwd` → read and limits.
  */
 export async function loadAttachment(input: LoadAttachmentInput): Promise<LoadedAttachment> {
   const expanded = expandHome(input.path);
   if (expanded === null) {
-    throw new AttachmentError("attachment_hard_blocked", `path não resolvível: ${input.path}`);
+    throw new AttachmentError("attachment_hard_blocked", `unresolvable path: ${input.path}`);
   }
   const absolute = isAbsolute(expanded) ? expanded : resolve(input.cwd, expanded);
   const real = realpathPreservingDots(absolute, input.cwd);
@@ -356,7 +356,7 @@ export async function loadAttachment(input: LoadAttachmentInput): Promise<Loaded
     artifactRoot: null,
   });
   if (pathClass === "hard-block") {
-    throw new AttachmentError("attachment_hard_blocked", `caminho bloqueado: ${real}`, real);
+    throw new AttachmentError("attachment_hard_blocked", `blocked path: ${real}`, real);
   }
 
   if (!withinCwd(input.cwd, real)) {
@@ -364,7 +364,7 @@ export async function loadAttachment(input: LoadAttachmentInput): Promise<Loaded
     if (!approved) {
       throw new AttachmentError(
         "attachment_outside_denied",
-        `anexo fora do diretório de trabalho não aprovado: ${real}`,
+        `attachment outside the working directory not approved: ${real}`,
         real,
       );
     }
@@ -375,7 +375,7 @@ export async function loadAttachment(input: LoadAttachmentInput): Promise<Loaded
 
   if (stats.isDirectory()) {
     if (input.range !== undefined) {
-      throw new AttachmentError("attachment_range_invalid", "range só vale para anexo de texto", real);
+      throw new AttachmentError("attachment_range_invalid", "range only applies to text attachments", real);
     }
     const listing = listDirectory(real, {
       cwd: input.cwd,
@@ -395,12 +395,12 @@ export async function loadAttachment(input: LoadAttachmentInput): Promise<Loaded
   const bytes = oversized ? readHeader(real, READ_CHUNK_BYTES) : new Uint8Array(readFileSync(real));
   const detected = detectKind(bytes) ?? (oversized ? detectHeaderKind(bytes) : null);
   if (detected === null) {
-    throw new AttachmentError("attachment_unsupported_binary", `tipo não suportado: ${name}`, real);
+    throw new AttachmentError("attachment_unsupported_binary", `unsupported type: ${name}`, real);
   }
 
   if (detected.kind === "image") {
     if (rangeSpec !== undefined) {
-      throw new AttachmentError("attachment_range_invalid", "range não vale para imagem", real);
+      throw new AttachmentError("attachment_range_invalid", "range does not apply to images", real);
     }
     const decodedBytes = assertImageLimits(bytes, detected.mediaType);
     assertAttachmentSize(decodedBytes, name);
@@ -416,8 +416,8 @@ export async function loadAttachment(input: LoadAttachmentInput): Promise<Loaded
   }
 
   if (oversized) {
-    // O guard acima já rejeitou arquivo acima do teto sem range; o check explícito
-    // mantém o narrowing do TypeScript sem `!`.
+    // The guard above already rejected a file above the ceiling without a range; the explicit
+    // check keeps the TypeScript narrowing without `!`.
     if (rangeSpec === undefined) throw attachmentTooLarge(name, limit, stats.size, real);
     const ranged = readTextRange(real, rangeSpec, limit);
     const sizeBytes = Buffer.byteLength(ranged.data, "utf8");
@@ -433,9 +433,9 @@ export async function loadAttachment(input: LoadAttachmentInput): Promise<Loaded
     };
   }
 
-  // Ordem do ADR-0026 (mesma de `readTextRange`): marcar spans → fatiar → redigir → medir.
-  // O span PEM é marcado sobre o texto inteiro antes de fatiar: um range que
-  // começa no interior do bloco não vê o BEGIN e vazaria o corpo da chave (I-03).
+  // ADR-0026 order (same as `readTextRange`): mark spans → slice → redact → measure.
+  // The PEM span is marked over the whole text before slicing: a range that
+  // starts inside the block does not see the BEGIN and would leak the key body (I-03).
   const rawText = Buffer.from(bytes).toString("utf8");
   let text = rawText;
   let range: LoadedAttachment["range"];
