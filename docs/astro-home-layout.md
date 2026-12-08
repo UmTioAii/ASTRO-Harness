@@ -42,7 +42,7 @@ Above `PROJECT_KEY_MAX_BYTES` (120 bytes, below the 255 limit of a directory nam
 
 ## Theme and precedence
 
-`loadTuiConfig(cwd)` merges layers: project override > `$ASTRO_HOME/tui.json` > default (`dark`). Each field wins on its own; a list present in the project — including an empty one — replaces the global one, so favorites can be cleared in a project. An absent, invalid file or one escaping `$ASTRO_HOME` via a link counts as empty (tolerant read); on write, the guard runs before any `mkdir` and a target that escapes is refused (`caminho de estado fora do $ASTRO_HOME` — live message, kept verbatim, I-11) without leaving a directory outside the home. The write records only the project layer, without copying global values.
+`loadTuiConfig(cwd)` merges layers: project override > `$ASTRO_HOME/tui.json` > default (`dark`). Each field wins on its own; a list present in the project — including an empty one — replaces the global one, so favorites can be cleared in a project. An absent, invalid file or one escaping `$ASTRO_HOME` via a link counts as empty (tolerant read); on write, the guard runs before any `mkdir` and a target that escapes is refused (`state path outside $ASTRO_HOME` — live message, I-11) without leaving a directory outside the home. The write records only the project layer, without copying global values.
 
 ## Scope and permissions
 
