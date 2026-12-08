@@ -55,7 +55,7 @@ describe("prepareTurnAttachments (ADR-0026, #392)", () => {
     await expect(prepareTurnAttachments({ attachments: [image("a.png", pngData)], owner, store }))
       .rejects.toMatchObject({ code: "attachment_image_denied" });
     await expect(prepareTurnAttachments({ attachments: [image("a.png", pngData)], owner, store, approver: () => false }))
-      .rejects.toThrow(/anexos do turno não aprovados pelo usuário/);
+      .rejects.toThrow(/turn attachments not approved by the user/);
     expect(store.usageBytes()).toBe(0);
   });
   test("imagem aprovada sem store falha e não grava", async () => {
@@ -97,10 +97,10 @@ describe("prepareTurnAttachments (ADR-0026, #392)", () => {
     expect(seen[2]).toMatchObject({ name: "clipboard", kind: "text", mediaType: "text/plain" });
     expect(seen[3]).toMatchObject({ name: "t.txt", kind: "text", range: { start: 2, end: 3 } });
     expect(prompt.split("\n")).toHaveLength(5);
-    expect(prompt).toContain("t.txt - texto - 5 bytes");
-    expect(prompt).toContain("a.png - imagem não redigível - 70 bytes decodificados");
-    expect(prompt).toContain("t.txt - texto - linhas 2-3 - 12 bytes");
-    expect(prompt).toContain("clipboard - texto - 6 bytes");
+    expect(prompt).toContain("t.txt - text - 5 bytes");
+    expect(prompt).toContain("a.png - image not redactable - 70 decoded bytes");
+    expect(prompt).toContain("t.txt - text - lines 2-3 - 12 bytes");
+    expect(prompt).toContain("clipboard - text - 6 bytes");
   });
 
   test("attachment.approved no audit.jsonl preserva o ref completo do artifact store", async () => {
@@ -126,11 +126,11 @@ describe("prepareTurnAttachments (ADR-0026, #392)", () => {
       { kind: "directory", name: "dir", path: "/x/dir", mediaType: "inode/directory", sizeBytes: 42 },
       { kind: "image", name: "mal\nicioso\u001b[31m.png", mediaType: "image/png", sizeBytes: 70 },
     ]);
-    expect(text).toContain("1. /x/um/a.png - imagem não redigível - 70 bytes decodificados - 1x1 (0.0 MPx)");
-    expect(text).toContain("2. só-nome.png - imagem não redigível - 70 bytes decodificados - dimensão desconhecida");
-    expect(text).toContain("3. /x/t.txt - texto - linhas 2-3 - 12 bytes");
-    expect(text).toContain("4. clipboard - texto - 7 bytes");
-    expect(text).toContain("5. /x/dir - diretório - 42 bytes");
+    expect(text).toContain("1. /x/um/a.png - image not redactable - 70 decoded bytes - 1x1 (0.0 MPx)");
+    expect(text).toContain("2. só-nome.png - image not redactable - 70 decoded bytes - unknown dimensions");
+    expect(text).toContain("3. /x/t.txt - text - lines 2-3 - 12 bytes");
+    expect(text).toContain("4. clipboard - text - 7 bytes");
+    expect(text).toContain("5. /x/dir - directory - 42 bytes");
     expect(text.split("\n")).toHaveLength(7); // título + 6 itens: `\n` no nome não forja linha
     expect(text).not.toContain("\u001b");
   });
