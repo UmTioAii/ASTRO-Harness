@@ -229,10 +229,12 @@ test("formatSeedList descreve as sementes em inglês e nunca ecoa valor de segre
   // o nome, o valor tem de aparecer aqui. O fixture é montado em runtime para o
   // gate de segredo do repo não casar com o arquivo versionado.
   const value = ["sk", "-"].join("") + "live-sentinel-123";
+  const previous = process.env.NVIDIA_API_KEY;
   process.env.NVIDIA_API_KEY = value;
   try {
     expect(formatSeedList([seed("nvidia", { credentialRef: "NVIDIA_API_KEY" })])).not.toContain(value);
   } finally {
-    delete process.env.NVIDIA_API_KEY;
+    if (previous === undefined) delete process.env.NVIDIA_API_KEY;
+    else process.env.NVIDIA_API_KEY = previous;
   }
 });
