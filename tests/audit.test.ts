@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { appendFileSync, mkdtempSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Auditor, auditCostUsd, auditDurationMs } from "../src/audit";
@@ -14,6 +14,20 @@ test("append escreve JSONL com seq incremental", () => {
   const lines = readFileSync(path, "utf8").trim().split("\n");
   expect(lines).toHaveLength(2);
   expect(JSON.parse(lines[1]).seq).toBe(2);
+});
+
+test("linha ilegível do audit cita o caminho e o número da linha", () => {
+  const path = join(dir(), "audit.jsonl");
+  writeFileSync(path, '{"seq":1,"tipo":"run.started","run":"r1"}\nbroken\n', "utf8");
+
+  expect(() => new Auditor(path).readAll()).toThrow(`audit at "${path}": line 2 unreadable`);
+});
+
+test("evento final sem seq válido tem mensagem citando o caminho", () => {
+  const path = join(dir(), "audit.jsonl");
+  writeFileSync(path, '{"seq":1,"tipo":"run.started","run":"r1"}\n{"tipo":"run.completed","run":"r1"}\n', "utf8");
+
+  expect(() => new Auditor(path)).toThrow(`audit at "${path}" ends with an event without a valid "seq"`);
 });
 
 test("seq continua de arquivo existente", () => {

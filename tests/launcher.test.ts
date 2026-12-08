@@ -25,11 +25,12 @@ describe("resolveBun", () => {
   });
 
   test("ASTRO_BUN_PATH inexistente falha com mensagem acionável", () => {
+    const missing = join("C:", "nope", "bun.exe");
     expect(() => resolveBun({
       ...base,
-      env: { ASTRO_BUN_PATH: join("C:", "nope", "bun.exe") },
+      env: { ASTRO_BUN_PATH: missing },
       exists: () => false,
-    })).toThrow(/ASTRO_BUN_PATH/);
+    })).toThrow(`ASTRO_BUN_PATH points to "${missing}", which does not exist`);
   });
 
   test("rodando sob Bun usa o próprio executável", () => {

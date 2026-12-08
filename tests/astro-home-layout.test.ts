@@ -7,6 +7,7 @@ import { SessionApi } from "../src/chat/session-api";
 import { astroHomePath } from "../src/astro-home";
 import {
   PROJECT_KEY_MAX_BYTES,
+  assertInsideHome,
   globalTuiConfigPath,
   projectDataDir,
   projectKey,
@@ -290,4 +291,20 @@ describe("loaders leem a raiz nova (#468)", () => {
       expect(statSync(dir).mode & 0o777).toBe(0o700);
     }
   });
+});
+
+test("caminho fora do ASTRO_HOME recusa com mensagem em inglês (I-11)", () => {
+  const { env } = tempHome();
+  const home = astroHomePath(env);
+  const outside = join(home, "..", "fora-do-home");
+
+  let error: unknown;
+  try {
+    assertInsideHome(home, outside);
+  } catch (caught) {
+    error = caught;
+  }
+  expect((error as { message: string }).message).toBe("state path outside $ASTRO_HOME");
+  expect((error as { code: string }).code).toBe("astro_home_scope");
+  expect(() => assertInsideHome(home, join(home, "state.json"))).not.toThrow();
 });
