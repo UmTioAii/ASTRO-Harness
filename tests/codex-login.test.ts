@@ -71,7 +71,7 @@ test("device login respeita cancelamento", async () => {
     return Response.json({ device_auth_id: "dev-1", user_code: "ABCD-1234", interval: "1" });
   }) as unknown as typeof fetch;
   const { done } = await startCodexLogin({ fetchLike, signal: controller.signal, sleep: async () => { controller.abort(); } });
-  await expect(done).rejects.toThrow(/cancelad|abort/i);
+  await expect(done).rejects.toThrow(/canceled|abort/i);
 });
 
 test("device login respeita timeout e resposta de polling incompleta", async () => {
@@ -106,7 +106,7 @@ test("device login classifica 429 como rate limit e recusa user_code inválido",
   expect(error.errClass).toBe("transient_rate_limit");
 
   const invalid = (async () => Response.json({ device_auth_id: "dev-1", user_code: "\u001b]0;x\u0007", interval: "1" })) as unknown as typeof fetch;
-  await expect(startCodexLogin({ fetchLike: invalid })).rejects.toThrow(/user_code inválido/);
+  await expect(startCodexLogin({ fetchLike: invalid })).rejects.toThrow(/invalid device_auth_id\/user_code/);
 });
 
 test("cancelar durante o request não altera o auth.json existente", async () => {
@@ -129,7 +129,7 @@ test("cancelar durante o request não altera o auth.json existente", async () =>
   try {
     const pending = session.loginCodex("c", controller.signal);
     controller.abort();
-    await expect(pending).rejects.toThrow(/cancelad|abort/i);
+    await expect(pending).rejects.toThrow(/canceled|abort/i);
     expect(readFileSync(authPath, "utf8")).toBe("old-auth-content");
   } finally {
     session.close();
@@ -161,7 +161,7 @@ test("cancelar com request pendente não deixa unhandled rejection", async () =>
     })) as unknown as typeof fetch;
   const pending = startCodexLogin({ fetchLike, signal: controller.signal });
   controller.abort();
-  await expect(pending).rejects.toThrow(/cancelad|abort/i);
+  await expect(pending).rejects.toThrow(/canceled|abort/i);
 });
 
 test("stalled body é interrompido pelo deadline", async () => {

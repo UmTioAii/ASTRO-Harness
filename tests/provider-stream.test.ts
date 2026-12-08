@@ -105,10 +105,10 @@ test("200 não-SSE cai no parser normal mesmo com onToken", async () => {
 
 test("frame de erro e stream vazio viram ProviderError", async () => {
   const failing = providerWith(['data: {"error":{"message":"quota"}}\n\n']).provider;
-  await expect(failing.complete({ ...base, onToken: () => {} })).rejects.toThrow(/stream do provider: quota/);
+  await expect(failing.complete({ ...base, onToken: () => {} })).rejects.toThrow(/provider stream: quota/);
 
   const empty = providerWith([]).provider;
-  await expect(empty.complete({ ...base, onToken: () => {} })).rejects.toThrow(/streaming vazia/);
+  await expect(empty.complete({ ...base, onToken: () => {} })).rejects.toThrow(/empty streaming response/);
 });
 
 test("frame de erro redige segredo e tool calls paralelas id-first", async () => {
