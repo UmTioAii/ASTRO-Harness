@@ -1,4 +1,4 @@
-/** Tela cheia de providers (TUI): lista + wizard compartilhado + modelos por provider (#555), sem tocar segredo. */
+/** Full provider screen (TUI): list + shared wizard + models per provider (#555), never touching a secret. */
 import { Box, Text, useInput } from "ink";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { ProfileManager, ProfileView } from "../providers/profile-manager";
@@ -16,7 +16,7 @@ import { ProviderWizardForm } from "./provider-wizard-form";
 export interface ProviderScreenProps {
   manager: ProfileManager;
   colors: ThemeColors;
-  /** Modelo `provider/id` em uso pela sessão, para diferenciar do ativo salvo. */
+  /** `provider/id` model in use by the session, to tell it apart from the saved active one. */
   currentModel?: string;
   /** `credential` (#616): recovery starts at the credential step, keeping the rest of the profile. */
   initial?: { mode: "list" | "add" | "edit" | "remove" | "credential"; target?: string };
@@ -25,17 +25,17 @@ export interface ProviderScreenProps {
   /** Recovery (#616): writes the new ref in the layer that owns the provider. */
   onCredentialRef?: (id: string, ref: string) => void;
   onChanged?: () => void;
-  /** Modelos com metadados (cards) para a troca inline de modelo por provider (#555). */
+  /** Models with metadata (cards) for the inline model switch per provider (#555). */
   modelInfo?: readonly ModelOption[];
-  /** Troca o modelo da sessão a partir de `ref` (`provider/id`) dentro do provider (#555). */
+  /** Switches the session model from `ref` (`provider/id`) inside the provider (#555). */
   onSelectModel?: (ref: string) => void;
-  /** Teste real mínimo do provider (C6); ausente desabilita `t`. */
+  /** Minimal real provider test (C6); absent disables `t`. */
   onTest?: (id: string) => Promise<HealthCheck>;
-  /** Login device flow do Codex; ausente desabilita `l`. */
+  /** Codex device login flow; absent disables `l`. */
   onLogin?: (id: string, signal?: AbortSignal) => Promise<CodexLoginStart>;
-  /** Salva uma chave digitada no cofre e devolve `vault:<id>`; ausente = cofre indisponível. */
+  /** Saves a typed key in the vault and returns `vault:<id>`; absent = vault unavailable. */
   onSaveSecret?: (providerId: string, secret: string) => string;
-  /** Desfaz uma credencial recém-criada quando o perfil não pôde ser gravado. */
+  /** Rolls back a freshly created credential when the profile could not be saved. */
   onDiscardSecret?: (ref: string) => void;
 }
 
@@ -49,7 +49,7 @@ export interface ProviderAction {
   readonly run: () => void;
 }
 
-/** Ações do menu da lista de providers: numeradas (1-9), despachadas por `run`. */
+/** Provider list menu actions: numbered (1-9), dispatched by `run`. */
 export function listActions(opts: {
   current: ProfileView | undefined;
   canTest: boolean;
@@ -62,15 +62,15 @@ export function listActions(opts: {
   login: () => void;
   close: () => void;
 }): ProviderAction[] {
-  const actions: ProviderAction[] = [{ key: "1", label: "Adicionar provider", run: opts.add }];
+  const actions: ProviderAction[] = [{ key: "1", label: "Add provider", run: opts.add }];
   if (opts.current !== undefined) {
-    actions.push({ key: `${actions.length + 1}`, label: "Definir como ativo", run: opts.activate });
-    actions.push({ key: `${actions.length + 1}`, label: "Editar", run: opts.edit });
-    actions.push({ key: `${actions.length + 1}`, label: "Remover", run: opts.remove });
-    if (opts.canTest) actions.push({ key: `${actions.length + 1}`, label: "Testar conexão", run: opts.test });
-    if (opts.canLogin) actions.push({ key: `${actions.length + 1}`, label: "Login Codex", run: opts.login });
+    actions.push({ key: `${actions.length + 1}`, label: "Set active", run: opts.activate });
+    actions.push({ key: `${actions.length + 1}`, label: "Edit", run: opts.edit });
+    actions.push({ key: `${actions.length + 1}`, label: "Remove", run: opts.remove });
+    if (opts.canTest) actions.push({ key: `${actions.length + 1}`, label: "Test connection", run: opts.test });
+    if (opts.canLogin) actions.push({ key: `${actions.length + 1}`, label: "Codex login", run: opts.login });
   }
-  actions.push({ key: `${actions.length + 1}`, label: "Fechar", run: opts.close });
+  actions.push({ key: `${actions.length + 1}`, label: "Close", run: opts.close });
   return actions;
 }
 
@@ -104,12 +104,12 @@ export function ProviderScreen({
   const [credential, setCredential] = useState(initialEdit?.credentialRef ?? "");
   const [message, setMessage] = useState<string | undefined>(() => {
     if (initial?.target === undefined) return undefined;
-    if (initialTarget === undefined) return `provider "${initial.target}" não encontrado`;
+    if (initialTarget === undefined) return `provider "${initial.target}" not found`;
     if (initial?.mode === "edit" && initialEdit === undefined) {
-      return `provider "${initial.target}" é ${initialTarget.source}; edite pelo astro chat`;
+      return `provider "${initial.target}" is ${initialTarget.source}; edit it through astro chat`;
     }
     if (initial?.mode === "remove" && initialRemove === undefined) {
-      return `provider "${initial.target}" é ${initialTarget.source}; não removível aqui`;
+      return `provider "${initial.target}" is ${initialTarget.source}; not removable here`;
     }
     return undefined;
   });
@@ -121,7 +121,7 @@ export function ProviderScreen({
   const [loginStarting, setLoginStarting] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuIndex, setMenuIndex] = useState(0);
-  /** Provider cuja view de modelos está aberta (#555) e índice do modelo selecionado nela. */
+  /** Provider whose model view is open (#555) and the selected model index in it. */
   const [modelsProvider, setModelsProvider] = useState<ProfileView | undefined>(undefined);
   const [modelIndex, setModelIndex] = useState(0);
   const removalInitError = useRef<string | undefined>(undefined);
@@ -138,7 +138,7 @@ export function ProviderScreen({
       return { support, preflight };
     } catch (error) {
       // Keep the screen alive: surface the removal-service/audit failure once mounted.
-      removalInitError.current = `erro: ${messageOf(error)}`;
+      removalInitError.current = `error: ${messageOf(error)}`;
       return undefined;
     }
   });
@@ -156,9 +156,9 @@ export function ProviderScreen({
   const current = list[Math.min(selected, Math.max(list.length - 1, 0))];
 
   /**
-   * Modelos de um provider para a troca inline (#555): vem de `modelInfo`
-   * (cards com status/preço); sem `modelInfo`, cai nos modelos declarados do
-   * perfil, todos como "active".
+   * Models of a provider for the inline switch (#555): from `modelInfo`
+   * (cards with status/price); without `modelInfo`, falls back to the profile's
+   * declared models, all as "active".
    */
   const modelsOf = (providerId: string): ModelOption[] => {
     const fromInfo = (modelInfo ?? []).filter((model) => model.provider === providerId);
@@ -184,8 +184,8 @@ export function ProviderScreen({
   const startEdit = (profile: ProfileView): void => {
     if (profile.source !== "global") {
       setMessage(profile.source === "project"
-        ? `provider "${profile.id}" está definido no astro.config.json`
-        : `provider "${profile.id}" é efêmero (env)`);
+        ? `provider "${profile.id}" is defined in astro.config.json`
+        : `provider "${profile.id}" is ephemeral (env)`);
       return;
     }
     setEditing(profile);
@@ -211,23 +211,23 @@ export function ProviderScreen({
       }
     }
     setView("list");
-    setMessage(activationError === undefined ? `salvo: ${saved.id}` : `salvo: ${saved.id} (não ativado: ${activationError})`);
+    setMessage(activationError === undefined ? `saved: ${saved.id}` : `saved: ${saved.id} (not activated: ${activationError})`);
   };
 
   /** Recovery (#616): the key goes to the vault (or an env name is kept) and only the ref is written. */
   const recoverCredential = (): void => {
     const target = editing;
     if (target === undefined) return;
-    if (onCredentialRef === undefined) { setMessage("recuperação de credencial indisponível nesta tela"); return; }
+    if (onCredentialRef === undefined) { setMessage("credential recovery unavailable on this screen"); return; }
     const value = credential.trim();
     if (value === "") { onClose(); return; } // empty = cancel, nothing written
     let created: string | undefined;
     let ref = value;
     if (looksLikeSecret(value)) {
-      if (onSaveSecret === undefined) { setMessage("cofre de credenciais indisponível nesta tela; use uma variável de ambiente"); return; }
+      if (onSaveSecret === undefined) { setMessage("credential vault unavailable on this screen; use an environment variable"); return; }
       try { ref = created = onSaveSecret(target.id, value); } catch (error) { setMessage(messageOf(error)); return; }
     } else if (!isEnvName(value) && !isVaultCredentialRef(value)) {
-      setMessage("use o nome da variável (ex.: OPENAI_API_KEY) ou cole a chave completa");
+      setMessage("use the variable name (e.g. OPENAI_API_KEY) or paste the full key");
       return;
     }
     try {
@@ -263,11 +263,11 @@ export function ProviderScreen({
         try {
           if (profile.source === "global") manager.use(profile.id);
         } catch (error) {
-          warning = ` (não persistido: ${messageOf(error)})`;
+          warning = ` (not persisted: ${messageOf(error)})`;
         }
         setLogin(undefined);
         setMessageOk(true);
-        setMessage(`${profile.id}: login concluído${warning}`);
+        setMessage(`${profile.id}: login complete${warning}`);
         onChanged?.();
         onActivate(profile.id);
       })
@@ -275,7 +275,7 @@ export function ProviderScreen({
         if (controller.signal.aborted) return;
         setLogin(undefined);
         setMessageOk(false);
-        setMessage(`erro: ${messageOf(error)}`);
+        setMessage(`error: ${messageOf(error)}`);
       })
       .finally(() => {
         loginBusy.current = false;
@@ -288,7 +288,7 @@ export function ProviderScreen({
     try {
       if (current.source === "global") manager.use(current.id);
       onActivate(current.id);
-      setMessage(`ativo: ${current.id}`);
+      setMessage(`active: ${current.id}`);
       onChanged?.();
     } catch (error) {
       setMessage(messageOf(error));
@@ -315,8 +315,8 @@ export function ProviderScreen({
     if (current === undefined) return;
     if (current.source !== "global") {
       setMessage(current.source === "project"
-        ? `provider "${current.id}" está definido no astro.config.json`
-        : `provider "${current.id}" é efêmero (env)`);
+        ? `provider "${current.id}" is defined in astro.config.json`
+        : `provider "${current.id}" is ephemeral (env)`);
       return;
     }
     // PL-5 (#668): preflight before the modal; blockers deny (audited) without a prompt.
@@ -327,7 +327,7 @@ export function ProviderScreen({
       setRemoval({ support, preflight });
       setView("remove");
     } catch (error) {
-      setMessage(`erro: ${messageOf(error)}`);
+      setMessage(`error: ${messageOf(error)}`);
     }
   };
 
@@ -368,7 +368,7 @@ export function ProviderScreen({
         loginAbort.current?.abort();
         setLoginStarting(false);
         setMessageOk(false);
-        setMessage("login cancelado");
+        setMessage("login cancelled");
       }
       return;
     }
@@ -378,7 +378,7 @@ export function ProviderScreen({
         loginAbort.current = undefined;
         setLogin(undefined);
         setMessageOk(false);
-        setMessage("login cancelado");
+        setMessage("login cancelled");
       }
       return;
     }
@@ -403,7 +403,7 @@ export function ProviderScreen({
           })
           .catch((error) => {
             if (token !== probeToken.current) return;
-            setMessage(`erro: ${messageOf(error)}`);
+            setMessage(`error: ${messageOf(error)}`);
             setMessageOk(false);
           })
           .finally(() => {
@@ -436,7 +436,7 @@ export function ProviderScreen({
       if (key.downArrow) { setSelected((value) => Math.min(list.length - 1, value + 1)); setMessage(undefined); return; }
       if (input === "m") { setMenuOpen(true); setMenuIndex(0); return; }
       if (key.rightArrow && current !== undefined && onSelectModel !== undefined) {
-        // drill-down de modelos do provider selecionado (#555); enter continua = ativar
+        // model drill-down for the selected provider (#555); enter still activates
         setModelsProvider(current);
         setModelIndex(0);
         setView("models");
@@ -473,11 +473,11 @@ export function ProviderScreen({
           const outcome = commitRemoval(preflight, support.context);
           if (outcome === "removed" || outcome === "committed_audit_incomplete") {
             onChanged?.();
-            setMessage(`removido: ${preflight.target}`);
+            setMessage(`removed: ${preflight.target}`);
           } else if (outcome === "denied") {
-            setMessage(`remoção recusada: ${preflight.target}`);
+            setMessage(`removal refused: ${preflight.target}`);
           } else {
-            setMessage(`erro: remoção de ${preflight.target} falhou`);
+            setMessage(`error: removal of ${preflight.target} failed`);
           }
           setRemoval(undefined);
           setView("list");
@@ -495,7 +495,7 @@ export function ProviderScreen({
         // A failed audit append (or any removal-service error) must not escape the Ink handler.
         setRemoval(undefined);
         setView("list");
-        setMessage(`erro: ${messageOf(error)}`);
+        setMessage(`error: ${messageOf(error)}`);
       }
       return;
     }
@@ -518,9 +518,9 @@ export function ProviderScreen({
       .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "?");
     return (
       <Box flexDirection="column" borderStyle="round" paddingX={1}>
-        <Text color={colors.warning}>Login Codex: {loginTarget.name}</Text>
-        <Text>grava em {shownPath}</Text>
-        <Text dimColor>enter confirmar · esc cancelar</Text>
+        <Text color={colors.warning}>Codex login: {loginTarget.name}</Text>
+        <Text>writes to {shownPath}</Text>
+        <Text dimColor>enter confirm · esc cancel</Text>
       </Box>
     );
   }
@@ -528,8 +528,8 @@ export function ProviderScreen({
   if (loginStarting) {
     return (
       <Box flexDirection="column" borderStyle="round" paddingX={1}>
-        <Text color={colors.warning}>Login Codex: iniciando…</Text>
-        <Text dimColor>esc cancela</Text>
+        <Text color={colors.warning}>Codex login: starting…</Text>
+        <Text dimColor>esc cancels</Text>
       </Box>
     );
   }
@@ -537,9 +537,9 @@ export function ProviderScreen({
   if (login !== undefined) {
     return (
       <Box flexDirection="column" borderStyle="round" paddingX={1}>
-        <Text color={colors.warning}>Login Codex: {login.target.name}</Text>
-        <Text>abra {login.url} e informe o código {login.userCode}</Text>
-        <Text dimColor>aguardando… esc cancela</Text>
+        <Text color={colors.warning}>Codex login: {login.target.name}</Text>
+        <Text>open {login.url} and enter the code {login.userCode}</Text>
+        <Text dimColor>waiting… esc cancels</Text>
         {message === undefined ? null : <Text color={messageOk ? colors.accent : colors.error}>{message}</Text>}
       </Box>
     );
@@ -548,8 +548,8 @@ export function ProviderScreen({
   if (testTarget !== undefined) {
     return (
       <Box flexDirection="column" borderStyle="round" paddingX={1}>
-        <Text color={colors.warning}>Testar {testTarget.name}?</Text>
-        <Text dimColor>{testing ? "testando…" : "enter confirmar · esc cancelar"}</Text>
+        <Text color={colors.warning}>Test {testTarget.name}?</Text>
+        <Text dimColor>{testing ? "testing…" : "enter confirm · esc cancel"}</Text>
         {message === undefined ? null : <Text color={messageOk ? colors.accent : colors.error}>{message}</Text>}
       </Box>
     );
@@ -559,17 +559,17 @@ export function ProviderScreen({
     const { preflight } = removal;
     return (
       <Box flexDirection="column" borderStyle="round" paddingX={1}>
-        <Text color={colors.warning}>Remover {current?.name ?? preflight.target}?</Text>
+        <Text color={colors.warning}>Remove {current?.name ?? preflight.target}?</Text>
         {preflight.allowed ? (
-          <Text dimColor>s remover · n cancelar</Text>
+          <Text dimColor>s remove · n cancel</Text>
         ) : (
           <Box flexDirection="column">
             {preflight.blockers.map((blocker, index) => (
               <Text key={index} color={colors.error}>
-                bloqueio{blocker.layer === undefined ? "" : ` (${blocker.layer})`}: {blocker.reason}
+                blocker{blocker.layer === undefined ? "" : ` (${blocker.layer})`}: {blocker.reason}
               </Text>
             ))}
-            <Text dimColor>n fechar</Text>
+            <Text dimColor>n close</Text>
           </Box>
         )}
         {message === undefined ? null : <Text color={colors.error}>{message}</Text>}
@@ -581,10 +581,10 @@ export function ProviderScreen({
     if (recovering !== undefined) {
       return (
         <Box flexDirection="column" borderStyle="round" paddingX={1}>
-          <Text bold>{`Editar ${recovering.id}`}</Text>
-          <Text>Chave colada (cofre) ou variável de ambiente · vazio = cancelar</Text>
+          <Text bold>{`Edit ${recovering.id}`}</Text>
+          <Text>Pasted key (vault) or environment variable · empty = cancel</Text>
           <Text color={colors.accent}>{"*".repeat(credential.length) || " "}</Text>
-          <Text dimColor>enter salvar · esc cancelar</Text>
+          <Text dimColor>enter save · esc cancel</Text>
           {message === undefined ? null : <Text color={colors.error}>{message}</Text>}
         </Box>
       );
@@ -609,15 +609,15 @@ export function ProviderScreen({
     const cursor = Math.min(modelIndex, Math.max(models.length - 1, 0));
     return (
       <Box flexDirection="column" borderStyle="round" paddingX={1}>
-        <Text bold>Modelos de {modelsProvider.name} ({modelsProvider.id})</Text>
-        {models.length === 0 ? <Text dimColor>nenhum modelo declarado</Text> : null}
+        <Text bold>Models for {modelsProvider.name} ({modelsProvider.id})</Text>
+        {models.length === 0 ? <Text dimColor>no declared models</Text> : null}
         {models.map((model, index) => (
           <Text key={model.ref} color={index === cursor ? colors.accent : undefined}>
             {index === cursor ? "> " : "  "}
-            {model.ref} {model.status} contexto {model.context ?? "?"} · {priceLabel(model.ref, model.price)}
+            {model.ref} {model.status} context {model.context ?? "?"} · {priceLabel(model.ref, model.price)}
           </Text>
         ))}
-        <Text dimColor>↑↓ escolher · enter trocar modelo · esc voltar</Text>
+        <Text dimColor>↑↓ choose · enter switch model · esc back</Text>
       </Box>
     );
   }
@@ -625,33 +625,33 @@ export function ProviderScreen({
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1}>
       <Text bold>Providers</Text>
-      {currentModel === undefined ? null : <Text dimColor>em uso: {currentModel}</Text>}
-      {list.length === 0 ? <Text dimColor>nenhum provider</Text> : null}
+      {currentModel === undefined ? null : <Text dimColor>in use: {currentModel}</Text>}
+      {list.length === 0 ? <Text dimColor>no providers</Text> : null}
       {list.map((profile, index) => (
         <Text key={profile.id} color={index === selected ? colors.accent : undefined}>
           {index === selected ? "> " : "  "}
           {profile.source === "env" ? "◐" : profile.active ? "●" : "○"} {profile.name} ({profile.id}){" "}
           {profile.kind} {profile.baseUrl ?? profile.credentialsPath ?? "-"}{" "}
-          cred={profile.credentialRef ?? "sem chave"} [{profile.source}]
+          cred={profile.credentialRef ?? "no key"} [{profile.source}]
         </Text>
       ))}
       {menuOpen ? (
         <Box flexDirection="column">
-          <Text bold>Ações</Text>
+          <Text bold>Actions</Text>
           {actions.map((action, index) => (
             <Text key={action.key} color={index === menuIndex ? colors.accent : undefined}>
               {index === menuIndex ? "> " : "  "}{action.key} {action.label}
             </Text>
           ))}
-          <Text dimColor>↑↓ escolher · enter executar · 1-9 direto · m/esc fechar</Text>
+          <Text dimColor>↑↓ choose · enter run · 1-9 direct · m/esc close</Text>
         </Box>
       ) : null}
       <Text dimColor>
-        {["m menu", "a adicionar", "e editar", "d remover",
-          ...(onSelectModel === undefined ? [] : ["→ modelos"]),
-          ...(onTest === undefined ? [] : ["t testar"]),
+        {["m menu", "a add", "e edit", "d remove",
+          ...(onSelectModel === undefined ? [] : ["→ models"]),
+          ...(onTest === undefined ? [] : ["t test"]),
           ...(onLogin === undefined || current?.kind !== "codex-oauth" ? [] : ["l login"]),
-          "enter ativar", "esc voltar"].join(" · ")}
+          "enter activate", "esc back"].join(" · ")}
       </Text>
       {message === undefined ? null : <Text color={messageOk ? colors.accent : colors.error}>{message}</Text>}
     </Box>
