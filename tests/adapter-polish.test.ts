@@ -162,3 +162,10 @@ describe("adapter polish: loopback drop/reset/5xx (#554)", () => {
     expect(calls).toBe(1);
   });
 });
+
+test("#749 non-ok JSON responses use the English HTTP status prose", async () => {
+  const p = provider(async () => json({ error: { code: "insufficient_quota", message: "quota exceeded" } }, 429), { retry: { maxAttempts: 1, windowMs: 1000 } });
+  const error = await errClassOf(p);
+  expect(error.message).toContain("provider responded HTTP 429");
+  expect(error.message).not.toContain("respondeu");
+});

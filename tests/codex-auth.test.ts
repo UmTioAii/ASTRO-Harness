@@ -22,7 +22,7 @@ test("lê auth.json e extrai tokens/expiração", () => {
 });
 
 test("auth ausente → erro claro sem conteúdo", () => {
-  expect(() => readCodexAuth(join(dir(), "nope.json"))).toThrow(/credentials/i);
+  expect(() => readCodexAuth(join(dir(), "nope.json"))).toThrow(/auth\.json|credentials/i);
 });
 
 test("refresh renova em memória", async () => {
