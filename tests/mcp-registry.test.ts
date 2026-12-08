@@ -67,8 +67,8 @@ const waitDead = async (pid: number): Promise<boolean> => {
   return false;
 };
 /**
- * Morte confirmada + entrega do `exit` ao transport. A chamada seguinte precisa ver o cliente
- * fechado: sem essa entrega o write cai em EPIPE e o erro não é /indisponível/ (#540).
+ * Confirmed death + `exit` delivered to the transport. The next call must see the client
+ * closed: without that delivery the write hits EPIPE and the error is not /unavailable/ (#540).
  */
 const waitObservedDeath = async (pid: number, closed: () => boolean): Promise<boolean> => {
   if (!(await waitDead(pid))) return false;
@@ -114,7 +114,7 @@ test("registry conecta com isolamento, namespace e cache", async () => {
 
   expect((await registry.call("fs", "echo", {})).content[0]!.text).toBe("stdio-ok");
   await expect(registry.call("morto", "echo", {})).rejects.toThrow(/morto/);
-  await expect(registry.call("off", "echo", {})).rejects.toThrow(/desabilitado/);
+  await expect(registry.call("off", "echo", {})).rejects.toThrow(/disabled/);
   expect((await registry.call("fs", "echo", {})).content[0]!.text).toBe("stdio-ok"); // fs segue vivo
 
   registry.close();
@@ -135,13 +135,13 @@ test("erro de tool não reconecta nem reexecuta; morte do servidor reconecta uma
   expect((await registry.call("fs", "echo", {})).content[0]!.text).toBe("stdio-ok");
 
   // morte do processo na chamada: reconecta uma vez e segue
-  await expect(registry.call("fs", "suicide", {})).rejects.toThrow(/encerrou|indisponível/);
+  await expect(registry.call("fs", "suicide", {})).rejects.toThrow(/exited|unavailable/);
   expect(pids(pidFile)).toHaveLength(2);
   expect((await registry.call("fs", "echo", {})).content[0]!.text).toBe("stdio-ok");
 
-  // registro fechado não ressuscita servidor
+  // a closed registry does not resurrect a server
   registry.close();
-  await expect(registry.call("fs", "echo", {})).rejects.toThrow(/fechado/);
+  await expect(registry.call("fs", "echo", {})).rejects.toThrow(/closed/);
 }, 20_000); // 2 spawns reais no win32
 
 test("chamadas concorrentes em cliente morto: MCPError e uma reconexão", async () => {
@@ -185,7 +185,7 @@ test("close durante reconexão não deixa órfão e classifica o erro", async ()
     registry.close();
     // The reconnect can only finish after close(), so no fixed window decides the outcome (#628).
     rmSync(hold);
-    await expect(inFlight).rejects.toThrow(/fechado/);
+    await expect(inFlight).rejects.toThrow(/closed/);
     await expect(waitDead(pids(pidFile)[1]!)).resolves.toBe(true); // cliente pós-close é fechado
   } finally {
     // A failed wait above must not leave the reconnect parked: close first, then release the hold (#628).
@@ -210,7 +210,7 @@ test("close durante connectAll não deixa órfãos", async () => {
     // only finishes after it, so the assertion below cannot depend on runner speed (#628).
     registry.close();
     writeFileSync(gate, "go");
-    await expect(inFlight).rejects.toThrow(/fechado/);
+    await expect(inFlight).rejects.toThrow(/closed/);
     await expect(waitDead(pids(slowPidFile)[0]!)).resolves.toBe(true);
     await expect(waitDead(pids(pidFile)[0]!)).resolves.toBe(true); // o servidor que já tinha conectado também morre
   } finally {
@@ -251,18 +251,18 @@ test("reconexão com backoff exponencial: falha rápido no cooldown, dobra e res
     const pid = pids(pidFile)[0]!;
     process.kill(pid);
     await expect(waitObservedDeath(pid, () => registry.isClosed("fs"))).resolves.toBe(true); // morte real + entrega do exit
-    expect(await failure(registry.call("fs", "echo", {}))).toMatch(/indisponível/);
+    expect(await failure(registry.call("fs", "echo", {}))).toMatch(/unavailable/);
     expect(attempts()).toBe(2);
 
     const cooling = await failure(registry.call("fs", "echo", {}));
-    expect(cooling).toMatch(/nova tentativa em 100ms/);
+    expect(cooling).toMatch(/retry in 100ms/);
     expect(attempts()).toBe(2); // cooldown não spawna
 
     // fim do cooldown: tenta de novo, falha e dobra o próximo intervalo
     clock.now = 100;
-    expect(await failure(registry.call("fs", "echo", {}))).toMatch(/indisponível/);
+    expect(await failure(registry.call("fs", "echo", {}))).toMatch(/unavailable/);
     expect(attempts()).toBe(3);
-    expect(await failure(registry.call("fs", "echo", {}))).toMatch(/nova tentativa em 200ms/);
+    expect(await failure(registry.call("fs", "echo", {}))).toMatch(/retry in 200ms/);
     expect(attempts()).toBe(3);
 
     // servidor volta: conecta no fim do cooldown e zera o backoff
@@ -276,9 +276,9 @@ test("reconexão com backoff exponencial: falha rápido no cooldown, dobra e res
     const alive = pids(pidFile)[1]!;
     process.kill(alive);
     await expect(waitObservedDeath(alive, () => registry.isClosed("fs"))).resolves.toBe(true);
-    expect(await failure(registry.call("fs", "echo", {}))).toMatch(/indisponível/);
+    expect(await failure(registry.call("fs", "echo", {}))).toMatch(/unavailable/);
     expect(attempts()).toBe(5);
-    expect(await failure(registry.call("fs", "echo", {}))).toMatch(/nova tentativa em 100ms/);
+    expect(await failure(registry.call("fs", "echo", {}))).toMatch(/retry in 100ms/);
     expect(attempts()).toBe(5);
     expect(warnings.length).toBeGreaterThanOrEqual(2);
   } finally {
@@ -308,7 +308,7 @@ test("3 calls concorrentes na mesma reconexão quebrada contam 1 falha e 1 warn 
     expect(warnings).toHaveLength(1); // 1 warn por tentativa compartilhada, não 3
     // próxima espera == base (100ms); com contagem por chamador seria 100 * 2^2 = 400ms
     const cooling = await failure(registry.call("morto", "echo", {}));
-    expect(cooling).toMatch(/nova tentativa em 100ms/);
+    expect(cooling).toMatch(/retry in 100ms/);
   } finally {
     registry.close();
   }
