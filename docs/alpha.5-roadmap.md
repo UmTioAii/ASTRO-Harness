@@ -154,7 +154,7 @@ P7   docs, README and public repo
 ```
 
 **Order:** P0 and P0.5 first (contract), **P2 in parallel with P3/P4** because the TUIX is the
-backbone and cannot wait for the catalog, **P5/P5.5 after**, **P7 last** (translating a
+backbone and cannot wait for the catalog, **P5/P5.5 after**, **P7 was last** (translating a
 document that still changes is waste).
 
 | ID/phase | Issue | Status | Spec | ADR | Depends on |
