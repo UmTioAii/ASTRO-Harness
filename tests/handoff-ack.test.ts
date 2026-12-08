@@ -55,7 +55,7 @@ describe("handoff com ack e retomada (F-24)", () => {
     expect(events[1].handoff_id).toBe(id);
     expect(events[1].receiver_agent).toBe("coder");
     expect(events[1].received_at).toBeDefined();
-    expect(() => ackHandoff({ ledger, run: "r1" }, "deadbeef", "coder")).toThrow(/não encontrado no ledger/);
+    expect(() => ackHandoff({ ledger, run: "r1" }, "deadbeef", "coder")).toThrow(/not found in the ledger/);
     const badBase = buildHandoffArtifact({ run: "r9", from: "planner", to: "coder", sourceStep: 1, budgetSpent: { tokens: 0, usd: 0 }, draft });
     const bad = { ...badBase, version: 2 } as unknown as HandoffArtifactV1;
     ledger.recordHandoff("handoff.created", "r9", bad, { agent: "planner" });

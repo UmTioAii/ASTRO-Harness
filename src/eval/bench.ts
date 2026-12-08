@@ -11,11 +11,11 @@ import type { CompletionRequest, CompletionResponse, Provider } from "../provide
 
 /** Suite padrão de prompts: mesma para todos os modelos. */
 const PROMPTS: readonly string[] = [
-  "Explique em uma frase o que é uma função pura.",
-  "Escreva uma função TypeScript que devolve o maior de dois números.",
-  "Liste três vantagens de testes automatizados.",
-  "Reescreva: 'o código dele era muito longo' em tom técnico.",
-  "Dê um exemplo de erro off-by-one e como evitá-lo.",
+  "Explain in one sentence what a pure function is.",
+  "Write a TypeScript function that returns the larger of two numbers.",
+  "List three advantages of automated tests.",
+  "Rewrite: 'his code was very long' in a technical tone.",
+  "Give an example of an off-by-one error and how to avoid it.",
 ];
 
 export interface BenchLatency {
@@ -140,21 +140,21 @@ export function selectBenchModels(
     return {
       ok: false,
       error: terms.length > 0
-        ? "nenhum modelo ativo corresponde ao filtro"
-        : "nenhum modelo ativo na configuração",
+        ? "no active model matches the filter"
+        : "no active model in the configuration",
     };
   }
   if (opts.requireFilter === true) {
     if (terms.length === 0) {
-      return { ok: false, error: "--require-filter exige um filtro de modelos (filtro ausente)" };
+      return { ok: false, error: "--require-filter requires a model filter (filter missing)" };
     }
     if (!terms.some((term) => /[\p{L}\p{N}]/u.test(term))) {
-      return { ok: false, error: "--require-filter recusa filtro de modelos sem termo alfanumérico" };
+      return { ok: false, error: "--require-filter rejects a model filter without an alphanumeric term" };
     }
     if (selected.length === models.length) {
       return {
         ok: false,
-        error: "--require-filter recusa um filtro que seleciona todos os modelos ativos",
+        error: "--require-filter rejects a filter that selects every active model",
       };
     }
   }
@@ -170,7 +170,7 @@ function percentile(sorted: readonly number[], p: number): number {
 /** Valida `runs` para chamadas de biblioteca; o CLI já valida o flag. */
 function assertRuns(runs: number): void {
   if (!Number.isInteger(runs) || runs < 1) {
-    throw new RangeError(`runs deve ser inteiro >= 1 (recebido: ${runs})`);
+    throw new RangeError(`runs must be an integer >= 1 (received: ${runs})`);
   }
 }
 
@@ -322,11 +322,11 @@ function fmtRate(r: BenchModelResultLike): string {
 export function formatBenchTable(report: BenchReport): string {
   const lines = report.results.map(
     (r) =>
-      `${r.model} · p50 ${r.latencyMs.p50}ms · ${r.tokensPerSec} tok/s · custo/1k out ` +
+      `${r.model} · p50 ${r.latencyMs.p50}ms · ${r.tokensPerSec} tok/s · cost/1k out ` +
       `${r.costPer1kOutUsd === null ? "n/d" : `US$ ${r.costPer1kOutUsd.toFixed(4)}`} · ` +
-      `sucesso ${fmtRate(r)}`,
+      `success ${fmtRate(r)}`,
   );
-  return [`bench: ${report.results.length} modelos · ${report.prompts} prompts`, ...lines].join("\n");
+  return [`bench: ${report.results.length} models · ${report.prompts} prompts`, ...lines].join("\n");
 }
 
 /** Tabela Markdown do relatório; aceita v1 (sem métricas de sucesso). */
@@ -337,30 +337,30 @@ export function formatMarkdown(report: BenchReportLike): string {
   const completed = withTotals.reduce((sum, r) => sum + (r.completed ?? 0), 0);
   const total = withTotals.reduce((sum, r) => sum + (r.total ?? 0), 0);
   const successLine = withTotals.length === 0
-    ? "Sucesso agregado: n/d."
-    : `Sucesso agregado: ${total === 0 ? 0 : Math.round((completed / total) * 100)}% (${completed}/${total}).`;
-  // Relatório v1 (antes do schema 2) não tem summary: calcula o que existe.
+    ? "Aggregated success: n/d."
+    : `Aggregated success: ${total === 0 ? 0 : Math.round((completed / total) * 100)}% (${completed}/${total}).`;
+  // A v1 report (before schema 2) has no summary: compute what exists.
   const summary = report.summary ?? summarizeBench(report.results);
   const fastest = report.results.find((r) => r.model === summary.fastest);
   const cheapest = report.results.find((r) => r.model === summary.cheapest);
-  // Só elege maior success rate entre resultados com a métrica v2 presente.
+  // Only elect a highest success rate among results that carry the v2 metric.
   const best = report.results.reduce<BenchModelResultLike | undefined>((acc, r) => {
     if (typeof r.successRate !== "number" || !Number.isFinite(r.successRate)) return acc;
     return acc === undefined || r.successRate > (acc.successRate ?? -Infinity) ? r : acc;
   }, undefined);
   const lines = [
-    `# Benchmark de providers - ${report.date}`,
+    `# Provider benchmark - ${report.date}`,
     "",
-    `Prompts por execução: ${report.prompts}. TTFT requer streaming no contrato Provider (pendente).`,
+    `Prompts per run: ${report.prompts}. TTFT requires streaming in the Provider contract (pending).`,
     successLine,
     "",
-    "## Sumário",
+    "## Summary",
     "",
-    `- Mais rápido: ${fastest === undefined ? "n/d" : `\`${fastest.model}\` (p50 ${fastest.latencyMs.p50}ms)`}`,
-    `- Mais barato: ${cheapest === undefined ? "n/d" : `\`${cheapest.model}\` (${fmtCost(cheapest.costPer1kOutUsd)}/1k out)`}`,
-    `- Maior success rate: ${best === undefined ? "n/d" : `\`${best.model}\` (${fmtRate(best)})`}`,
+    `- Fastest: ${fastest === undefined ? "n/d" : `\`${fastest.model}\` (p50 ${fastest.latencyMs.p50}ms)`}`,
+    `- Cheapest: ${cheapest === undefined ? "n/d" : `\`${cheapest.model}\` (${fmtCost(cheapest.costPer1kOutUsd)}/1k out)`}`,
+    `- Highest success rate: ${best === undefined ? "n/d" : `\`${best.model}\` (${fmtRate(best)})`}`,
     "",
-    "| Modelo | Tags | Sucesso | p50 (ms) | p95 (ms) | tokens out/call | tokens/s | custo/1k out |",
+    "| Model | Tags | Success | p50 (ms) | p95 (ms) | tokens out/call | tokens/s | cost/1k out |",
     "|---|---|---|---|---|---|---|---|",
   ];
   for (const r of report.results) {
