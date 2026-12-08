@@ -51,10 +51,10 @@ export function toggleFavorite(ref: string, favorites: readonly string[]): strin
 }
 
 export function modelDetail(model: ModelOption): string {
-  // #511: FREE aparece como `preço: grátis`; `n/d` só quando o preço é desconhecido
-  const price = `preço: ${priceLabel(model.ref, model.price)}`;
+  // #511: a FREE model shows the free-price label; `n/d` only when the price is unknown
+  const price = `price: ${priceLabel(model.ref, model.price)}`;
   const tags = model.tags.length === 0 ? "tags: -" : `tags: ${model.tags.join(", ")}`;
-  return `${model.ref} · ${model.status} · contexto ${model.context ?? "n/d"} · ${tags} · ${price}`;
+  return `${model.ref} · ${model.status} · context ${model.context ?? "n/d"} · ${tags} · ${price}`;
 }
 
 export interface ModelGroup {

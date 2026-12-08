@@ -111,7 +111,7 @@ export function SessionPicker({
       return;
     }
     if (confirmingRef.current !== undefined) {
-      // confirmação de exclusão: só `s`/`y` sem modificador apagam; `n`/esc cancelam (já tratado acima)
+      // delete confirmation: only plain `s`/`y` delete; `n`/esc cancel (already handled above)
       const plain = !key.ctrl && !key.meta;
       if (plain && (value === "s" || value === "S" || value === "y" || value === "Y")) {
         const chosen = confirmingRef.current;
@@ -145,9 +145,9 @@ export function SessionPicker({
 
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1}>
-      <Text bold>Sessões</Text>
-      {sessions.length === 0 ? <Text dimColor>nenhuma sessão salva</Text> : null}
-      {visible.start > 0 ? <Text dimColor>{`… ${visible.start} acima`}</Text> : null}
+      <Text bold>Sessions</Text>
+      {sessions.length === 0 ? <Text dimColor>no saved sessions</Text> : null}
+      {visible.start > 0 ? <Text dimColor>{`… ${visible.start} above`}</Text> : null}
       {sessions.slice(visible.start, visible.end).map((item, offset) => {
         const position = visible.start + offset;
         return (
@@ -157,15 +157,15 @@ export function SessionPicker({
           </Text>
         );
       })}
-      {visible.end < sessions.length ? <Text dimColor>{`… ${sessions.length - visible.end} abaixo`}</Text> : null}
-      {renaming ? <Text>nome: {draft}_</Text> : null}
-      {confirming === undefined ? null : <Text color={colors.warning}>{`excluir ${confirming.id}? (s/n)`}</Text>}
+      {visible.end < sessions.length ? <Text dimColor>{`… ${sessions.length - visible.end} below`}</Text> : null}
+      {renaming ? <Text>name: {draft}_</Text> : null}
+      {confirming === undefined ? null : <Text color={colors.warning}>{`delete ${confirming.id}? (y/n)`}</Text>}
       {error === undefined ? null : <Text color={colors.error}>{error}</Text>}
       <Text dimColor>{renaming
-        ? "enter salvar · esc cancelar"
+        ? "enter save · esc cancel"
         : confirming === undefined
-          ? "↑↓ mover · enter retomar · r renomear · d excluir · esc voltar"
-          : "s excluir · n/esc cancelar"}</Text>
+          ? "↑↓ move · enter resume · r rename · d delete · esc back"
+          : "y delete · n/esc cancel"}</Text>
     </Box>
   );
 }
