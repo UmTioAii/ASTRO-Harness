@@ -31,7 +31,7 @@ export function installCancellation(
       return;
     }
     received = true;
-    controller.abort(new DOMException("cancelado pelo usuário", "AbortError"));
+    controller.abort(new DOMException("cancelled by the user", "AbortError"));
   };
 
   for (const signal of signals) target.on(signal, onSignal);

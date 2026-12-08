@@ -62,7 +62,7 @@ export function migrateConfigFile(
   } else {
     validateProjectLayer(meta.document, env, path);
   }
-  const from = meta.versionDeclared ? meta.declaredVersion : "ausente (0.0.0)";
+  const from = meta.versionDeclared ? meta.declaredVersion : "absent (0.0.0)";
   const base = {
     path,
     declaredVersion: meta.declaredVersion,
@@ -93,6 +93,6 @@ export function migrateConfigFile(
     ...base,
     alreadyCurrent: false,
     written: true,
-    lines: [`config "${path}": schema ${from} -> ${CONFIG_SCHEMA_VERSION}; gravado`],
+    lines: [`config "${path}": schema ${from} -> ${CONFIG_SCHEMA_VERSION}; written`],
   };
 }

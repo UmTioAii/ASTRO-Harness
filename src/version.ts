@@ -20,5 +20,5 @@ export function packageVersion(): string | undefined {
 /** Linha de `astro --version`. */
 export function versionLine(): string {
   const version = packageVersion();
-  return version === undefined ? "astro (versão desconhecida)" : `astro ${version}`;
+  return version === undefined ? "astro (unknown version)" : `astro ${version}`;
 }

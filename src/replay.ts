@@ -82,7 +82,7 @@ export interface ReplayOptions {
 export async function replayRun(opts: ReplayOptions): Promise<ReplayResult> {
   const original = findRunMetrics(opts.auditPath, opts.runId);
   if (original === null) {
-    throw new Error(`run "${opts.runId}" não encontrado na auditoria em "${opts.auditPath}"`);
+    throw new Error(`run "${opts.runId}" not found in the audit at "${opts.auditPath}"`);
   }
 
   const report = await runTask({

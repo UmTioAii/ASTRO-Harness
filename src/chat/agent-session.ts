@@ -893,7 +893,7 @@ export class AgentSession {
         ...(m.toolCalls === undefined ? {} : { toolCalls: m.toolCalls }),
       }) as ChatMessage);
 
-    const summaryPrompt = "Resuma a conversa a seguir de forma concisa, preservando fatos, decisões e tarefas pendentes. Não inclua saudações nem meta-comentários.";
+    const summaryPrompt = "Summarize the conversation below concisely, preserving facts, decisions and pending tasks. Do not include greetings or meta-commentary.";
     const request: ChatMessage[] = [
       { role: "system", content: summaryPrompt },
       ...history,

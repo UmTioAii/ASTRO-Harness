@@ -918,7 +918,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
   // o container explícito; `false` desliga.
   const runCommandMode = resolveRunCommandMode(config.tools?.run_command?.sandbox);
   const sandboxNotice = runCommandMode === "disabled" ? sandboxWarning(false) : undefined;
-  if (sandboxNotice !== undefined && opts.suppressRunEvents !== true) console.warn(`aviso: ${sandboxNotice}`);
+  if (sandboxNotice !== undefined && opts.suppressRunEvents !== true) console.warn(`warning: ${sandboxNotice}`);
   if (runCommandMode === "host") {
     const notice = hostShellNotice(config.agent.tools, runCommandMode, opts.suppressRunEvents);
     if (notice !== undefined) console.warn(notice);
@@ -1090,7 +1090,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     ...(config.memory === undefined ? {} : { maxChars: config.memory.maxChars }),
     // Sem a tool na allowlist, o prompt não ensina uma chamada que vai negar (I-01).
     memoryWriteAllowed: config.agent.tools.includes("memory_write"),
-    warn: (message) => console.warn(`aviso: ${message}`),
+    warn: (message) => console.warn(`warning: ${message}`),
     audit,
     run,
     agent: AGENT_NAME,

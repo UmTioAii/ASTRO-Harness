@@ -46,10 +46,10 @@ export function buildModelCatalog(effective: EffectiveConfig): CatalogModel[] {
 
 /** Uma linha por modelo: `ref · source · status · tags · contexto · preço`. Nunca ecoa segredo. */
 export function formatModelCatalog(models: readonly CatalogModel[]): string {
-  if (models.length === 0) return "nenhum modelo";
+  if (models.length === 0) return "no models";
   return models.map((model) => {
     const tags = model.tags.length === 0 ? "-" : model.tags.join(", ");
-    // #511: três estados — FREE vira `grátis`, preço curado no formato completo, só desconhecido é `n/d`
+    // #511: three states — FREE becomes `free`, curated price in the full format, only unknown is `n/d`
     const price = priceLabel(model.ref, model.price);
     return `${model.ref} · ${model.source} · ${model.status} · ${tags} · ${model.context} · ${price}`;
   }).join("\n");
@@ -57,11 +57,11 @@ export function formatModelCatalog(models: readonly CatalogModel[]): string {
 
 /** Sementes do wizard; só metadados e nomes de variável, nunca valor de segredo (I-03). */
 export function formatSeedList(entries: readonly CatalogEntry[] = PROVIDER_CATALOG): string {
-  if (entries.length === 0) return "nenhuma semente";
+  if (entries.length === 0) return "no seeds";
   return entries.map((entry) => {
-    const endpoint = entry.baseUrl ?? entry.credentialsPath ?? "(definir no wizard)";
-    const key = entry.credentialRef === undefined ? "sem chave" : `chave: ${entry.credentialRef}`;
+    const endpoint = entry.baseUrl ?? entry.credentialsPath ?? "(set in the wizard)";
+    const key = entry.credentialRef === undefined ? "no key" : `key: ${entry.credentialRef}`;
     const models = entry.models.length === 0 ? "-" : entry.models.map((model) => model.id).join(", ");
-    return `${entry.key} · ${entry.name} · ${entry.kind} · ${endpoint} · ${key} · modelos: ${models}`;
+    return `${entry.key} · ${entry.name} · ${entry.kind} · ${endpoint} · ${key} · models: ${models}`;
   }).join("\n");
 }

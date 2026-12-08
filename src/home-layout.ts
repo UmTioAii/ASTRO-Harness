@@ -16,7 +16,7 @@ export const PROJECT_KEY_MAX_BYTES = 120;
 export class HomeScopeError extends Error {
   readonly code = "astro_home_scope";
   constructor() {
-    super("caminho de estado fora do $ASTRO_HOME");
+    super("state path outside $ASTRO_HOME");
     this.name = "HomeScopeError";
   }
 }

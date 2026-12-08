@@ -49,7 +49,7 @@ export function parseJsonl<T>(text: string, label: string): ParsedJsonl<T> {
       entries.push(JSON.parse(line) as T);
     } catch {
       if (index < lines.length - 1 || completeTail) {
-        throw new Error(`${label}: linha ${index + 1} ilegível`);
+        throw new Error(`${label}: line ${index + 1} unreadable`);
       }
       droppedTail = true;
     }
