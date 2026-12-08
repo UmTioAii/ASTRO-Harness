@@ -149,7 +149,7 @@ describe("benchmark de providers (F5-4)", () => {
   test("benchModel e runBenchmark recusam runs < 1", async () => {
     await expect(benchModel(model(), () => delayedProvider(1), 0)).rejects.toThrow(RangeError);
     await expect(benchModel(model(), () => delayedProvider(1), 1.5)).rejects.toThrow(
-      "runs deve ser inteiro >= 1",
+      "runs must be an integer >= 1",
     );
     await expect(
       runBenchmark({ models: [model()], runs: 0, providerFor: () => delayedProvider(1) }),
@@ -191,19 +191,19 @@ describe("benchmark de providers (F5-4)", () => {
     if (unfiltered.ok) expect(refs(unfiltered.models)).toEqual(["nvidia/n1", "openrouter/o1"]);
     const none = selectBenchModels(models, "sem-match");
     expect(none.ok).toBe(false);
-    expect(none.ok ? "" : none.error).toBe("nenhum modelo ativo corresponde ao filtro");
+    expect(none.ok ? "" : none.error).toBe("no active model matches the filter");
   });
 
   test("selectBenchModels distingue registro vazio de filtro sem correspondência", () => {
     const emptyConfig = selectBenchModels([], undefined);
     expect(emptyConfig.ok).toBe(false);
-    expect(emptyConfig.ok ? "" : emptyConfig.error).toBe("nenhum modelo ativo na configuração");
+    expect(emptyConfig.ok ? "" : emptyConfig.error).toBe("no active model in the configuration");
     const onlyEmptyTerms = selectBenchModels([], " ,, ");
-    expect(onlyEmptyTerms.ok ? "" : onlyEmptyTerms.error).toBe("nenhum modelo ativo na configuração");
+    expect(onlyEmptyTerms.ok ? "" : onlyEmptyTerms.error).toBe("no active model in the configuration");
     const emptyFilter = selectBenchModels([], "nvidia");
-    expect(emptyFilter.ok ? "" : emptyFilter.error).toBe("nenhum modelo ativo corresponde ao filtro");
+    expect(emptyFilter.ok ? "" : emptyFilter.error).toBe("no active model matches the filter");
     const noMatch = selectBenchModels([model()], "sem-match");
-    expect(noMatch.ok ? "" : noMatch.error).toBe("nenhum modelo ativo corresponde ao filtro");
+    expect(noMatch.ok ? "" : noMatch.error).toBe("no active model matches the filter");
   });
 
   test("selectBenchModels com requireFilter recusa filtros que não recortam", () => {
@@ -215,14 +215,14 @@ describe("benchmark de providers (F5-4)", () => {
     const require = (filter: string) => selectBenchModels(models, filter, { requireFilter: true });
     const noTerms = require(" ,, ");
     expect(noTerms.ok).toBe(false);
-    expect(noTerms.ok ? "" : noTerms.error).toContain("filtro ausente");
+    expect(noTerms.ok ? "" : noTerms.error).toContain("filter missing");
     const slash = require("/");
     expect(slash.ok).toBe(false);
-    expect(slash.ok ? "" : slash.error).toContain("sem termo alfanumérico");
+    expect(slash.ok ? "" : slash.error).toContain("without an alphanumeric term");
     for (const filter of ["/,nvidia", "nvidia,openrouter,openai"]) {
       const selected = require(filter);
       expect(selected.ok).toBe(false);
-      expect(selected.ok ? "" : selected.error).toContain("seleciona todos os modelos");
+      expect(selected.ok ? "" : selected.error).toContain("selects every active model");
     }
     expect(require("nvidia").ok).toBe(true);
     expect(require("nvidia,openrouter").ok).toBe(true);
@@ -230,7 +230,7 @@ describe("benchmark de providers (F5-4)", () => {
     const two = models.slice(0, 2);
     const allTwo = selectBenchModels(two, "nvidia,openrouter", { requireFilter: true });
     expect(allTwo.ok).toBe(false);
-    expect(allTwo.ok ? "" : allTwo.error).toContain("seleciona todos os modelos");
+    expect(allTwo.ok ? "" : allTwo.error).toContain("selects every active model");
     // Sem a flag, o dispatch manual segue podendo rodar tudo.
     const manual = selectBenchModels(models, "/");
     expect(manual.ok).toBe(true);
@@ -240,11 +240,11 @@ describe("benchmark de providers (F5-4)", () => {
   test("CLI bench --require-filter falha fechado sem recorte", async () => {
     const { dir, cfgPath } = cliBenchConfig();
     const cases: Array<[string | undefined, string]> = [
-      [undefined, "filtro ausente"],
-      ["/", "sem termo alfanumérico"],
-      [" ,, ", "filtro ausente"],
-      ["/,nvidia", "seleciona todos os modelos"],
-      ["sem-match", "nenhum modelo ativo corresponde ao filtro"],
+      [undefined, "filter missing"],
+      ["/", "without an alphanumeric term"],
+      [" ,, ", "filter missing"],
+      ["/,nvidia", "selects every active model"],
+      ["sem-match", "no active model matches the filter"],
     ];
     for (const [filter, message] of cases) {
       const args = [process.execPath, entry, "bench", "--config", cfgPath];
@@ -294,7 +294,7 @@ describe("benchmark de providers (F5-4)", () => {
     const date = report.date;
     expect(existsSync(join(outDir, `bench-${date}.json`))).toBe(true);
     const md = readFileSync(join(outDir, `bench-${date}.md`), "utf8");
-    expect(md).toContain("# Benchmark de providers");
+    expect(md).toContain("# Provider benchmark");
     expect(md).toContain("| mock/bench-model");
     expect(md).toContain("n/d"); // custo null → n/d
     const json = JSON.parse(readFileSync(join(outDir, `bench-${date}.json`), "utf8")) as BenchReport;
@@ -406,14 +406,14 @@ describe("benchmark de providers (F5-4)", () => {
     expect(md).toContain("US$ 1.5000");
     expect(md).toContain("n/d");
     // Success rate por modelo e agregada (completed / total).
-    expect(md).toContain("| Modelo | Tags | Sucesso |");
+    expect(md).toContain("| Model | Tags | Success |");
     expect(md).toContain("80% (4/5)");
     expect(md).toContain("100% (5/5)");
-    expect(md).toContain("Sucesso agregado: 90% (9/10)");
-    expect(md).toContain("## Sumário");
-    expect(md).toContain("- Mais rápido: `a/1` (p50 2ms)");
-    expect(md).toContain("- Mais barato: `a/1` (US$ 1.5000/1k out)");
-    expect(md).toContain("- Maior success rate: `b/2` (100% (5/5))");
+    expect(md).toContain("Aggregated success: 90% (9/10)");
+    expect(md).toContain("## Summary");
+    expect(md).toContain("- Fastest: `a/1` (p50 2ms)");
+    expect(md).toContain("- Cheapest: `a/1` (US$ 1.5000/1k out)");
+    expect(md).toContain("- Highest success rate: `b/2` (100% (5/5))");
   });
 
   test("formatMarkdown com relatório vazio mostra sumário n/d", () => {
@@ -423,10 +423,10 @@ describe("benchmark de providers (F5-4)", () => {
       results: [],
     };
     const md = formatMarkdown(report);
-    expect(md).toContain("- Mais rápido: n/d");
-    expect(md).toContain("- Mais barato: n/d");
-    expect(md).toContain("- Maior success rate: n/d");
-    expect(md).toContain("Sucesso agregado: n/d.");
+    expect(md).toContain("- Fastest: n/d");
+    expect(md).toContain("- Cheapest: n/d");
+    expect(md).toContain("- Highest success rate: n/d");
+    expect(md).toContain("Aggregated success: n/d.");
   });
 
   test("formatMarkdown renderiza relatório v1 sem inventar métricas", () => {
@@ -451,11 +451,11 @@ describe("benchmark de providers (F5-4)", () => {
       ],
     };
     const md = formatMarkdown(v1);
-    expect(md).toContain("Sucesso agregado: n/d.");
+    expect(md).toContain("Aggregated success: n/d.");
     expect(md).toContain("| a/1 | fast | n/d |");
-    expect(md).toContain("- Mais rápido: `a/1` (p50 2ms)");
-    expect(md).toContain("- Mais barato: `a/1` (US$ 1.5000/1k out)");
-    expect(md).toContain("- Maior success rate: n/d");
+    expect(md).toContain("- Fastest: `a/1` (p50 2ms)");
+    expect(md).toContain("- Cheapest: `a/1` (US$ 1.5000/1k out)");
+    expect(md).toContain("- Highest success rate: n/d");
     expect(md).not.toContain("NaN");
     expect(md).not.toContain("undefined");
   });
@@ -475,7 +475,7 @@ describe("benchmark de providers (F5-4)", () => {
       ],
     };
     const table = formatBenchTable(report);
-    expect(table).toContain("sucesso 80% (4/5)");
+    expect(table).toContain("success 80% (4/5)");
     expect(table).toContain("p50 2ms");
   });
 });

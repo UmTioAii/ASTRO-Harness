@@ -47,7 +47,7 @@ export function effectiveRecentBudget(
 
 /** Instrução do resumo; a chamada não expõe tools (CMP-4). */
 export const SUMMARY_PROMPT =
-  "Resuma o histórico a seguir de forma concisa, preservando fatos, decisões, arquivos e tarefas pendentes. Não inclua saudações nem meta-comentários.";
+  "Summarize the history below concisely, preserving facts, decisions, files and pending tasks. Do not include greetings or meta-commentary.";
 
 /** Menor orçamento para o histórico antigo no pedido de resumo. */
 const MIN_SUMMARY_BUDGET = 2_000;
@@ -150,7 +150,7 @@ export interface ReducedHistory {
 
 function clipBoth(value: string): string {
   if (value.length <= CLIP_TOOL_CHARS * 2) return value;
-  return `${value.slice(0, CLIP_TOOL_CHARS)}\n[... truncado ...]\n${value.slice(-CLIP_TOOL_CHARS)}`;
+  return `${value.slice(0, CLIP_TOOL_CHARS)}\n[... truncated ...]\n${value.slice(-CLIP_TOOL_CHARS)}`;
 }
 
 /**

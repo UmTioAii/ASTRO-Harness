@@ -106,13 +106,13 @@ describe("compactação integrada à sessão e ao comando (F-25)", () => {
     const id = o.ledger.readHandoffs()[0]!.handoff_id;
     const out = formatHandoffShow(o.ledger, id);
     expect(out).toContain("handoff");
-    expect(out).toContain("truncate (dropou: open_questions)");
-    expect(out).toContain("truncado (120 → 30 tokens)");
+    expect(out).toContain("truncate (dropped: open_questions)");
+    expect(out).toContain("truncated (120 → 30 tokens)");
     expect(out).toContain("arte.txt");
     const missing = "f".repeat(64);
     const err = (() => { try { formatHandoffShow(o.ledger, missing); } catch (e) { return e as HandoffError; } })();
     expect(err).toBeInstanceOf(HandoffError);
-    expect(err!.message).toContain("não encontrado no ledger");
+    expect(err!.message).toContain("not found in the ledger");
     expect(err!.message).toContain(missing); // handoff show cita o ID sem redigir
   });
 });
