@@ -229,3 +229,15 @@ test("installer recusa skill com link simbólico em vez de seguir o alvo", async
     .rejects.toThrow(/link/);
   expect(existsSync(join(target, "commit", "linked"))).toBe(false);
 });
+
+test("verify failure prints the English error prefix", async () => {
+  const source = mkdtempSync(join(tmpdir(), "astro-sksrc-"));
+  const target = mkdtempSync(join(tmpdir(), "astro-skdst-"));
+  const audit = new Auditor(join(target, "audit.jsonl"));
+  await installSkill({ source: skillDir(source, "commit"), root: target, sourceKind: "project", audit, run: "r1" });
+  writeFileSync(join(target, "commit", "SKILL.md"), "---\nname: commit\n---\nchanged");
+  const lines: string[] = [];
+  const opts = { projectRoot: target, userRoot: target, auditPath: join(target, "audit.jsonl"), out: (line: string) => lines.push(line) };
+  expect(await runSkillsCommand(["verify", "commit"], opts)).toBe(1);
+  expect(lines.join("\n")).toContain("error: sha256");
+});
