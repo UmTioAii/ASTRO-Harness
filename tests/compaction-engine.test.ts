@@ -108,8 +108,8 @@ describe("níveis de redução (S-17, CMP-5)", () => {
     const reduced = applyReduction(older, 2);
     const clipped = reduced.messages.find((message) => message.role === "tool")!;
     expect(reduced.level).toBe(2);
-    expect(clipped.content).toHaveLength(4_000 + "\n[... truncado ...]\n".length);
-    expect(clipped.content).toContain("truncado");
+    expect(clipped.content).toHaveLength(4_000 + "\n[... truncated ...]\n".length);
+    expect(clipped.content).toContain("truncated");
     expect(reduced.messages[0]).toEqual(older[0]!);
   });
 
@@ -176,7 +176,7 @@ describe("compactSession (S-17, CMP-3/CMP-4)", () => {
 
     expect(seen).toHaveLength(1);
     expect(seen[0]![0]!.role).toBe("system");
-    expect(seen[0]![0]!.content).toContain("Resuma");
+    expect(seen[0]![0]!.content).toContain("Summarize");
     expect(result.messages[0]).toEqual({ role: "system", content: "SYS-PROMPT" });
     expect(result.messages[1]!.content).toContain("CompactionArtifactV1");
     expect(result.messages[1]!.content).toContain("Active: tarefa atual");
