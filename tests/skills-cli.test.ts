@@ -304,3 +304,16 @@ test("installer redacts userinfo in a malformed URL (#886)", async () => {
   }
   await expect(installSkill({ source: forms[0]!, root: target, sourceKind: "user" })).rejects.toThrow("path not found");
 });
+
+test("installer redacts a credential in the fragment (#886)", async () => {
+  const target = mkdtempSync(join(tmpdir(), "astro-skfrag-"));
+  const secret = "sk-live-FRAG-do-not-store";
+  const source = `https://example.com/SKILL.md#token=${secret}`;
+  let message = "";
+  try {
+    await installSkill({ source, root: target, sourceKind: "user", fetchFn: async () => { throw new Error("must not fetch"); } });
+  } catch (error) {
+    message = error instanceof Error ? error.message : String(error);
+  }
+  expect(message).not.toContain(secret);
+});
