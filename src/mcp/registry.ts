@@ -74,17 +74,17 @@ export class MCPRegistry {
 
   /** Conecta os habilitados; falha individual vira warn e entra em `failed`. */
   async connectAll(): Promise<{ connected: { server: string; name: string }[]; failed: { server: string; error: string }[] }> {
-    if (this.#closed) throw new MCPError("registro MCP fechado");
+    if (this.#closed) throw new MCPError("MCP registry closed");
     const connected: { server: string; name: string }[] = [];
     const failed: { server: string; error: string }[] = [];
     for (const name of this.#states.keys()) {
-      if (this.#closed) throw new MCPError("registro MCP fechado"); // close() no meio do loop não spawna mais nada
+      if (this.#closed) throw new MCPError("MCP registry closed"); // close() no meio do loop não spawna mais nada
       const state = this.#states.get(name)!;
       try {
         await this.#reconnect(name, state);
         connected.push({ server: name, name: state.client!.serverInfo.name });
       } catch (error) {
-        if (this.#closed) throw new MCPError("registro MCP fechado");
+        if (this.#closed) throw new MCPError("MCP registry closed");
         // #fail/#cooldown já rodaram dentro da tentativa compartilhada (#148).
         failed.push({ server: name, error: state.failed ?? (error instanceof Error ? error.message : String(error)) });
       }
@@ -98,7 +98,7 @@ export class MCPRegistry {
     state.client = undefined;
     state.tools = [];
     state.failed = error instanceof Error ? error.message : String(error);
-    this.#warn(`servidor MCP "${name}" indisponível: ${state.failed}`);
+    this.#warn(`MCP server "${name}" unavailable: ${state.failed}`);
   }
 
   /** Backoff só para falha de CONEXÃO: o próximo `call` espera o intervalo exponencial. */
@@ -127,14 +127,14 @@ export class MCPRegistry {
       state.client?.close();
       try {
         const client = await MCPClient.connect(this.#servers[server]!, this.#env, this.#headerEnvNames);
-        if (this.#closed) { client.close(); throw new MCPError("registro MCP fechado"); }
+        if (this.#closed) { client.close(); throw new MCPError("MCP registry closed"); }
         state.client = client;
         state.tools = await client.listTools();
         state.failed = undefined;
         state.failures = 0;
         state.nextRetryAt = 0;
       } catch (error) {
-        if (this.#closed) throw new MCPError("registro MCP fechado");
+        if (this.#closed) throw new MCPError("MCP registry closed");
         this.#fail(server, state, error);
         this.#cooldown(server, state);
         throw error instanceof Error ? error : new MCPError(String(error));
@@ -146,20 +146,20 @@ export class MCPRegistry {
 
   /** Só reconecta quando o transporte morreu; erro de tool (protocolo) propaga sem reexecução. */
   async call(server: string, tool: string, args: Record<string, unknown>): Promise<MCPToolResult> {
-    if (this.#closed) throw new MCPError("registro MCP fechado");
+    if (this.#closed) throw new MCPError("MCP registry closed");
     const state = this.#states.get(server);
-    if (state === undefined) throw new MCPError(`servidor MCP "${server}" não configurado ou desabilitado`);
+    if (state === undefined) throw new MCPError(`MCP server "${server}" not configured or disabled`);
     if (state.client === undefined) {
       // Backoff: falha recente de conexão bloqueia nova tentativa até o instante calculado (sem spawnar).
       const waitMs = state.nextRetryAt - this.#now();
       if (waitMs > 0) {
-        throw new MCPError(`servidor MCP "${server}" indisponível: ${state.failed ?? "falha anterior"} (nova tentativa em ${waitMs}ms)`);
+        throw new MCPError(`MCP server "${server}" unavailable: ${state.failed ?? "previous failure"} (retry in ${waitMs}ms)`);
       }
       try { await this.#reconnect(server, state); }
       catch (error) {
-        if (this.#closed) throw new MCPError("registro MCP fechado");
+        if (this.#closed) throw new MCPError("MCP registry closed");
         // #fail/#cooldown já rodaram dentro da tentativa compartilhada (#148).
-        throw new MCPError(`servidor MCP "${server}" indisponível: ${state.failed ?? (error instanceof Error ? error.message : String(error))}`);
+        throw new MCPError(`MCP server "${server}" unavailable: ${state.failed ?? (error instanceof Error ? error.message : String(error))}`);
       }
     }
     // Referência desta chamada: irmãos concorrentes podem trocar/anular state.client no meio.
@@ -171,11 +171,11 @@ export class MCPRegistry {
       const detail = error instanceof Error ? error.message : String(error);
       try {
         await this.#reconnect(server, state); // falha marcada 1x dentro da tentativa compartilhada (#148)
-        if (this.#closed) throw new MCPError("registro MCP fechado");
+        if (this.#closed) throw new MCPError("MCP registry closed");
         return await state.client!.callTool(tool, args);
       } catch (retry) {
-        if (this.#closed) throw new MCPError("registro MCP fechado");
-        throw new MCPError(`servidor MCP "${server}" indisponível: ${detail}`);
+        if (this.#closed) throw new MCPError("MCP registry closed");
+        throw new MCPError(`MCP server "${server}" unavailable: ${detail}`);
       }
     }
   }

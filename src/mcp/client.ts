@@ -43,7 +43,7 @@ export class MCPClient {
     } else if (server.transport === "sse") {
       transport = await SseTransport.connect({ url: server.url!, ...(headers === undefined ? {} : { headers }), timeoutMs: server.timeoutMs });
     } else {
-      throw new MCPError(`transport "${server.transport}" não suportado`);
+      throw new MCPError(`transport "${server.transport}" not supported`);
     }
     let result: { serverInfo?: MCPServerInfo };
     try {
@@ -58,7 +58,7 @@ export class MCPClient {
     }
     if (result?.serverInfo === undefined || typeof result.serverInfo.name !== "string") {
       transport.close();
-      throw new MCPError("handshake MCP sem serverInfo");
+      throw new MCPError("MCP handshake without serverInfo");
     }
     transport.notify("notifications/initialized", {});
     return new MCPClient(result.serverInfo, transport);
@@ -66,13 +66,13 @@ export class MCPClient {
 
   async listTools(): Promise<MCPToolDescriptor[]> {
     const result = (await this.#transport.request("tools/list", {})) as { tools?: MCPToolDescriptor[] };
-    if (!Array.isArray(result?.tools)) throw new MCPError("resposta tools/list sem tools");
+    if (!Array.isArray(result?.tools)) throw new MCPError("tools/list response without tools");
     return result.tools.filter((tool) => tool !== null && typeof tool.name === "string");
   }
 
   async callTool(name: string, args: Record<string, unknown>): Promise<MCPToolResult> {
     const result = (await this.#transport.request("tools/call", { name, arguments: args })) as MCPToolResult;
-    if (!Array.isArray(result?.content)) throw new MCPError(`resposta de tools/call "${name}" sem content`);
+    if (!Array.isArray(result?.content)) throw new MCPError(`tools/call response "${name}" without content`);
     return result;
   }
 

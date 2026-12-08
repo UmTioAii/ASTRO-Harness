@@ -100,7 +100,7 @@ test("resolveMcpHeaders rejeita caractere de controle sem ecoar o valor", () => 
     throw new Error("deveria rejeitar");
   } catch (error) {
     const message = (error as Error).message;
-    expect(message).toContain("caractere de controle");
+    expect(message).toContain("control character");
     expect(message).not.toContain("tok-123");
     expect(message).not.toContain("second-line");
   }
@@ -137,7 +137,7 @@ test("client envia o header resolvido e nunca o nome da variável", async () => 
 
 test("resolveMcpHeaders rejeita credencial literal mesmo fora da config", () => {
   expect(() => resolveMcpHeaders({ Authorization: "Bearer sk-live" }, {}))
-    .toThrow(/env:NOME_DA_VARIAVEL/);
+    .toThrow(/env:VAR_NAME/);
 });
 
 test("client falha antes de chamar a rede quando a variável do header falta", async () => {

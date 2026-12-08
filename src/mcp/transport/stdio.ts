@@ -84,7 +84,7 @@ export class StdioTransport {
       this.#pending.delete(message.id);
       clearTimeout(pending.timer);
       if (message.error !== undefined) {
-        pending.reject(new MCPError(message.error.message ?? "erro do servidor MCP"));
+        pending.reject(new MCPError(message.error.message ?? "MCP server error"));
       } else {
         pending.resolve(message.result);
       }
@@ -96,13 +96,13 @@ export class StdioTransport {
   };
 
   #onExit = (): void => {
-    this.#failAll(new MCPError("processo do servidor MCP encerrou"));
+    this.#failAll(new MCPError("MCP server process exited"));
   };
 
   #onClose = (): void => {
     // 'close' can arrive without 'exit'/'error' through the fromChild seam: fail the pending
     // calls before dropping the guards, so nothing waits for the timeout (#643).
-    this.#failAll(new MCPError("processo do servidor MCP encerrou"));
+    this.#failAll(new MCPError("MCP server process exited"));
     this.#detach();
   };
 
@@ -142,7 +142,7 @@ export class StdioTransport {
   }
 
   #closedError(): MCPError {
-    return new MCPError(this.#failure?.message ?? "transport MCP fechado");
+    return new MCPError(this.#failure?.message ?? "MCP transport closed");
   }
 
   /** Bounds the variable part so the description stays small whatever the config (#643). */
@@ -174,7 +174,7 @@ export class StdioTransport {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#pending.delete(id);
-        reject(new MCPError(`timeout de ${this.#timeoutMs}ms no MCP ${method}`));
+        reject(new MCPError(`timeout after ${this.#timeoutMs}ms in MCP ${method}`));
       }, this.#timeoutMs);
       this.#pending.set(id, { resolve, reject, timer });
       this.#write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
@@ -196,7 +196,7 @@ export class StdioTransport {
    * queued write can hit a pipe with no reader and must fail the calls instead of escaping (#643).
    */
   close(): void {
-    this.#failAll(new MCPError("transport MCP fechado"));
+    this.#failAll(new MCPError("MCP transport closed"));
     this.#shutdown();
   }
 }

@@ -31,7 +31,7 @@ export class SseTransport {
     const endpointReady = new Promise<void>((resolve, reject) => {
       transport.#endpointTimer = setTimeout(() => {
         transport.#endpointTimer = undefined;
-        transport.#endpointTimeoutError = new MCPError(`timeout de ${opts.timeoutMs}ms aguardando endpoint SSE`);
+        transport.#endpointTimeoutError = new MCPError(`timeout after ${opts.timeoutMs}ms waiting for SSE endpoint`);
         transport.#abort.abort(); // encerra o fetch/stream pendente junto
         reject(transport.#endpointTimeoutError);
       }, opts.timeoutMs);
@@ -44,14 +44,14 @@ export class SseTransport {
     endpointReady.catch(() => {}); // tratado abaixo: evita rejeição órfã em corrida
     try {
       const response = await fetch(opts.url, { headers: { accept: "text/event-stream", ...opts.headers }, redirect: "error", signal: transport.#abort.signal });
-      if (!response.ok) throw new MCPError(`HTTP ${response.status} abrindo stream SSE do MCP`);
+      if (!response.ok) throw new MCPError(`HTTP ${response.status} opening MCP SSE stream`);
       void transport.#pump(response);
     } catch (error) {
       if (transport.#endpointTimer !== undefined) clearTimeout(transport.#endpointTimer);
       transport.close();
       if (transport.#endpointTimeoutError !== undefined) throw transport.#endpointTimeoutError;
       if (error instanceof MCPError) throw error;
-      throw new MCPError("falha de rede ao abrir o stream SSE do MCP");
+      throw new MCPError("network failure opening the MCP SSE stream");
     }
     await endpointReady;
     if (transport.#endpointError !== undefined) {
@@ -82,7 +82,7 @@ export class SseTransport {
     } catch {
       // stream encerrado/abortado: pendências são rejeitadas abaixo
     }
-    this.#failAll(new MCPError("stream SSE do MCP encerrou"));
+    this.#failAll(new MCPError("MCP SSE stream ended"));
   }
 
   #handleBlock(block: string): void {
@@ -94,7 +94,7 @@ export class SseTransport {
       const endpoint = new URL(data, this.#baseUrl);
       if (endpoint.origin !== new URL(this.#baseUrl).origin) {
         // header de auth só vai para a origem de `url` (I-03): sem POST para a origem estrangeira
-        this.#endpointError = new MCPError("endpoint SSE do MCP com origem diferente da url base");
+        this.#endpointError = new MCPError("MCP SSE endpoint with an origin different from the base url");
         this.#abort.abort();
         this.#onEndpoint();
         return;
@@ -117,7 +117,7 @@ export class SseTransport {
     if (pending === undefined) return;
     this.#pending.delete(message.id);
     clearTimeout(pending.timer);
-    if (message.error != null) pending.reject(new MCPError(message.error.message || "erro do servidor MCP")); // `error: null` = sucesso
+    if (message.error != null) pending.reject(new MCPError(message.error.message || "MCP server error")); // `error: null` = sucesso
     else pending.resolve(message.result);
   }
 
@@ -128,12 +128,12 @@ export class SseTransport {
   }
 
   async request(method: string, params: Record<string, unknown>): Promise<unknown> {
-    if (this.#closed || this.#endpoint === undefined) throw new MCPError("transport MCP fechado");
+    if (this.#closed || this.#endpoint === undefined) throw new MCPError("MCP transport closed");
     const id = this.#nextId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#pending.delete(id);
-        reject(new MCPError(`timeout de ${this.#timeoutMs}ms no MCP ${method}`));
+        reject(new MCPError(`timeout after ${this.#timeoutMs}ms in MCP ${method}`));
       }, this.#timeoutMs);
       this.#pending.set(id, { resolve, reject, timer });
       void fetch(this.#endpoint!, {
@@ -146,12 +146,12 @@ export class SseTransport {
         if (response.ok) return; // resposta chega pelo stream; aqui só se valida o aceite do POST
         this.#pending.delete(id);
         clearTimeout(timer);
-        reject(new MCPError(`HTTP ${response.status} no MCP ${method}`));
+        reject(new MCPError(`HTTP ${response.status} in MCP ${method}`));
       }).catch(() => {
         this.#pending.delete(id);
         clearTimeout(timer);
         // mensagem fixa: o erro do fetch pode carregar a URL do endpoint (I-03)
-        reject(new MCPError(`falha ao enviar no MCP ${method}`));
+        reject(new MCPError(`failure sending in MCP ${method}`));
       });
     });
   }
@@ -166,5 +166,5 @@ export class SseTransport {
     return this.#closed;
   }
 
-  close(): void { this.#abort.abort(); this.#failAll(new MCPError("transport MCP fechado")); }
+  close(): void { this.#abort.abort(); this.#failAll(new MCPError("MCP transport closed")); }
 }
