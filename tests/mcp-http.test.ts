@@ -137,7 +137,7 @@ test("transport http conecta, mantém sessão e chama tools", async () => {
       expect((await client.callTool("echo", {})).content[0]!.text).toBe(`http:3`);
       expectValidPostOrder(posts.map((post) => post.method));
     } finally { client.close(); }
-    await expect(MCPClient.connect({ transport: "http", url: "http://127.0.0.1:1/mcp", timeoutMs: 300, enabled: true })).rejects.toThrow(/timeout|falha/);
+    await expect(MCPClient.connect({ transport: "http", url: "http://127.0.0.1:1/mcp", timeoutMs: 300, enabled: true })).rejects.toThrow(/timeout|network/);
   } finally { server.stop(true); }
 });
 
@@ -151,7 +151,7 @@ test("transport http sobrevive a timeout de requisição sem matar o transport",
       await expect(client.listTools()).rejects.toThrow(/timeout/);
       release();
       expect((await client.callTool("echo", {})).content[0]!.text).toBe("http:3"); // recupera após o timeout
-      client.close(); await expect(client.callTool("echo", {})).rejects.toThrow(/fechado/);
+      client.close(); await expect(client.callTool("echo", {})).rejects.toThrow(/closed/);
     } finally { client.close(); }
   } finally { server.stop(true); }
 });
@@ -161,7 +161,7 @@ test("transport http reporta HTTP não-2xx com o status", async () => {
   try {
     const client = await http(server, 2000);
     try {
-      await expect(client.listTools()).rejects.toThrow(/HTTP 500 no MCP tools\/list/);
+      await expect(client.listTools()).rejects.toThrow(/HTTP 500 in MCP tools\/list/);
     } finally { client.close(); }
   } finally { server.stop(true); }
 });
@@ -191,7 +191,7 @@ test("transport sse conecta via endpoint e recebe respostas pelo stream", async 
       expect((await client.callTool("echo", {})).content[0]!.text).toBe("sse-ok");
       expect(posts.every((body) => body.includes("jsonrpc"))).toBe(true);
     } finally { client.close(); }
-    await expect(MCPClient.connect({ transport: "sse", url: "http://127.0.0.1:1/sse", timeoutMs: 300, enabled: true })).rejects.toThrow(/timeout|falha/);
+    await expect(MCPClient.connect({ transport: "sse", url: "http://127.0.0.1:1/sse", timeoutMs: 300, enabled: true })).rejects.toThrow(/timeout|network/);
   } finally { server.stop(true); }
 });
 
@@ -269,7 +269,7 @@ test("transport sse rejeita endpoint de outra origem sem enviar POST com auth", 
       () => "resolveu",
       (error: Error) => error.message,
     );
-    expect(await outcome).toMatch(/origem/);
+    expect(await outcome).toMatch(/origin/);
     expect(seen).toEqual([]);
   } finally {
     server.stop(true);
@@ -365,7 +365,7 @@ test("transport http recusa redirect 307 para host privado e não reenvia header
         () => "respondeu",
         (error: Error) => error.message,
       );
-      expect(message).toMatch(/falha de rede no MCP initialize/);
+      expect(message).toMatch(/network failure in MCP initialize/);
       expect(message).not.toContain(token);
       expect(redirectHits).toBe(1);
       expect(hits).toEqual([]); // destino do redirect nunca recebe o POST nem o header
@@ -410,7 +410,7 @@ test("transport sse recusa redirect 308 no GET inicial e não envia header", asy
       () => "conectou",
       (error: Error) => error.message,
     );
-    expect(message).toMatch(/falha de rede ao abrir o stream SSE/);
+    expect(message).toMatch(/network failure opening the MCP SSE stream/);
     expect(message).not.toContain(token);
     expect(redirectHits).toBe(1);
     expect(hits).toEqual([]);
@@ -455,7 +455,7 @@ test("transport sse recusa redirect no POST e não reenvia header", async () => 
       );
       // Guarda de "não pendurou" (não é asserção de velocidade): a asserção é a mensagem de erro.
       const message = await Promise.race([outcome, new Promise<string>((resolve) => setTimeout(() => resolve("pendurou"), 5_000))]);
-      expect(message).toMatch(/falha ao enviar no MCP initialize/);
+      expect(message).toMatch(/failure sending in MCP initialize/);
       expect(message).not.toContain(token);
       expect(hits).toEqual([]);
     } finally {

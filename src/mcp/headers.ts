@@ -28,7 +28,7 @@ export function headerEnvNames(headers: Record<string, string> | undefined): str
 function assertHeaderValue(name: string, value: string): void {
   // Só ASCII imprimível: CR/LF/NUL forjariam log e não-ASCII faz o fetch ecoar o valor.
   if (!/^[\u0020-\u007e]*$/.test(value)) {
-    throw new MCPError(`header "${name}" contém caractere de controle ou fora de ASCII imprimível`);
+    throw new MCPError(`header "${name}" contains a control character or non-printable ASCII`);
   }
 }
 
@@ -44,11 +44,11 @@ export function resolveMcpHeaders(
   const resolved: Record<string, string> = Object.create(null) as Record<string, string>;
   for (const [name, value] of Object.entries(headers)) {
     if (!isValidHeaderName(name)) {
-      throw new MCPError(`nome de header inválido: "${name}"`);
+      throw new MCPError(`invalid header name: "${name}"`);
     }
     if (!value.startsWith("env:")) {
       if (isAuthHeader(name) || looksLikeSecret(value)) {
-        throw new MCPError(`header "${name}" parece conter credencial; use "env:NOME_DA_VARIAVEL"`);
+        throw new MCPError(`header "${name}" looks like it contains a credential; use "env:VAR_NAME"`);
       }
       assertHeaderValue(name, value);
       resolved[name] = value;
@@ -56,11 +56,11 @@ export function resolveMcpHeaders(
     }
     const envName = headerEnvName(value);
     if (envName === undefined) {
-      throw new MCPError(`header "${name}" usa env: com nome de variável inválido`);
+      throw new MCPError(`header "${name}" uses env: with an invalid variable name`);
     }
     const secret = env[envName];
     if (secret === undefined || secret.trim() === "") {
-      throw new MCPError(`variável de ambiente ${envName} não definida para o header "${name}"`);
+      throw new MCPError(`environment variable ${envName} is not defined for header "${name}"`);
     }
     assertHeaderValue(name, secret);
     resolved[name] = secret;

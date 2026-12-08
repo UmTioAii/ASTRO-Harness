@@ -68,7 +68,7 @@ export function mcpTools(opts: McpToolsOptions): Tool[] {
   for (const { server, tool } of opts.registry.listTools()) {
     const name = mcpToolName(server, tool.name);
     if (taken.has(name)) {
-      warn(`tool MCP "${name}" ignorada: nome já em uso`);
+      warn(`MCP tool "${name}" ignored: name already in use`);
       continue;
     }
     taken.add(name);
@@ -77,7 +77,7 @@ export function mcpTools(opts: McpToolsOptions): Tool[] {
     tools.push({
       manifest: {
         name,
-        description: nonEmptyString(tool.description) ?? `tool MCP ${server}/${tool.name}`,
+        description: nonEmptyString(tool.description) ?? `MCP tool ${server}/${tool.name}`,
         parameters: schemaObject(tool.inputSchema),
         risk: "high", // servidor MCP é código arbitrário (modelo de confiança)
         permission: `mcp:${server}`,
@@ -93,7 +93,7 @@ export function mcpTools(opts: McpToolsOptions): Tool[] {
       async execute(input, ctx) {
         const started = Date.now();
         if (typeof input !== "object" || input === null || Array.isArray(input)) {
-          return { output: `argumentos inválidos para a tool "${name}": esperado objeto`, isError: true };
+          return { output: `invalid arguments for tool "${name}": expected object`, isError: true };
         }
         try {
           const result = await opts.registry.call(server, tool.name, input as Record<string, unknown>);
