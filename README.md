@@ -474,7 +474,7 @@ Ready-made examples live in [`examples/`](examples): an Ollama provider (`provid
 
 ## Contributing
 
-Contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first. In short: one issue per change, one branch per item, a test-first pull request with two independent reviews, and a squash merge. New artifacts are written in English. Remaining Portuguese docs and CLI strings are being translated in P7 ([#606](https://github.com/UmTioAii/ASTRO-Harness/issues/606)).
+Contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first. In short: one issue per change, one branch per item, a test-first pull request with two independent reviews, and a squash merge. New artifacts are written in English.
 
 ## License
 
