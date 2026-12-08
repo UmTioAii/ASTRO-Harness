@@ -30,6 +30,25 @@ export function TimelineZone({ view, width, zone, dimColor, maxLiveRows, colors,
   const zones = renderTimelineZones(view, width, maxLiveRows, answerAsComponent);
   const zoneLines = zones[zone];
   const answer = zone === "timeline" ? zones.liveAnswer : undefined;
+  const reasoning = new Set(zone === "timeline" ? zones.reasoning : []);
+  /** F8 (#870): one Text with the reasoning body tinted, blank rows preserved. */
+  const styled = (lines: readonly string[], offset: number): ReactElement => {
+    if (colors === undefined || reasoning.size === 0) return <Text dimColor={dimColor}>{lines.join("\n")}</Text>;
+    const groups: Array<{ text: string; tinted: boolean }> = [];
+    lines.forEach((line, index) => {
+      const tinted = reasoning.has(offset + index);
+      const last = groups.at(-1);
+      if (last !== undefined && last.tinted === tinted) last.text += `\n${line}`;
+      else groups.push({ text: line, tinted });
+    });
+    return (
+      <Text dimColor={dimColor}>
+        {groups.map((group, index) => (
+          <Text key={index} color={group.tinted ? colors.reasoning : undefined}>{`${index > 0 ? "\n" : ""}${group.text}`}</Text>
+        ))}
+      </Text>
+    );
+  };
   if (answer !== undefined && colors !== undefined) {
     // The fixed tail (activity line + trailing blank) is structural: `timeline.ts` reports how
     // many rows it owns, so a prompt containing the activity glyph can never move the answer.
@@ -41,12 +60,12 @@ export function TimelineZone({ view, width, zone, dimColor, maxLiveRows, colors,
       // alignItems="flex-start": the answer must not stretch to the full width, so its code box
       // keeps the content width it has in the committed `<Static>` path (F4 parity).
       <Box flexDirection="column" alignItems="flex-start">
-        {before.length > 0 ? <Text dimColor={dimColor}>{before.join("\n")}</Text> : null}
+        {before.length > 0 ? styled(before, 0) : null}
         {answer.hiddenRows > 0 ? <Text dimColor>{`… ${answer.hiddenRows} lines above`}</Text> : null}
         {answer.markdown !== "" ? <Markdown text={answer.markdown} colors={colors} /> : null}
-        {after.length > 0 ? <Text dimColor={dimColor}>{after.join("\n")}</Text> : null}
+        {after.length > 0 ? styled(after, split) : null}
       </Box>
     );
   }
-  return <Text dimColor={dimColor}>{zoneLines.join("\n")}</Text>;
+  return styled(zoneLines, 0);
 }

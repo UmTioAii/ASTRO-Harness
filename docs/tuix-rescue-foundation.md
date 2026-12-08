@@ -15,7 +15,7 @@ Issue: #719. Docs only, no UI code, no RED.
 | D1 exception for execution blocks | `docs/superpowers/specs/2026-11-21-tuix-design.md` §2.2 | bordered container allowed for `run_command`, `write_file`, `edit` and user `!cmd`; user message keeps an accent bar and no box |
 | Zone 2 one line | same spec §3 | confirm "one line"; live answer content belongs to the timeline, not to an extra zone |
 | Acceptance growth | same spec §10 | snapshots at 120/80/60 for the six states; live area height cap |
-| Decisions D1-D6 | `docs/tuix-rescue-roadmap.md` | recorded, D2 and D5 flagged for the maintainer |
+| Decisions D1-D6 | `docs/tuix-rescue-roadmap.md` | recorded; D2 flagged for the maintainer; D5 accepted (#866) |
 | Corrected issue map | `docs/tuix-rescue-roadmap.md` §2 | replaces the divergent `docs/alpha.5-roadmap.md` §6 (D6) |
 
 Acceptance: spec amended, decisions recorded, roadmap consistent with GitHub, every new `docs/` file in `docs/INDEX.md`, no file over 150 lines, no issue state changed.

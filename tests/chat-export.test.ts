@@ -96,14 +96,14 @@ describe("/init cria AGENTS.md sem sobrescrever (T2, #63)", () => {
     const path = initAgents(cwd);
     expect(path).toBe(join(cwd, "AGENTS.md"));
     expect(readFileSync(path, "utf8")).toBe(AGENTS_TEMPLATE);
-    expect(() => initAgents(cwd)).toThrow(/já existe/);
+    expect(() => initAgents(cwd)).toThrow(/already exists/);
   });
 
   test("não altera um AGENTS.md existente", () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-init-keep-"));
     const path = join(cwd, "AGENTS.md");
     writeFileSync(path, "meu conteúdo", "utf8");
-    expect(() => initAgents(cwd)).toThrow(/já existe/);
+    expect(() => initAgents(cwd)).toThrow(/already exists/);
     expect(readFileSync(path, "utf8")).toBe("meu conteúdo");
   });
 });
