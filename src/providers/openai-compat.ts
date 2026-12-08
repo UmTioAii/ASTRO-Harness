@@ -162,16 +162,16 @@ function parseCompletion(text: string, reasoningDeclared: boolean): CompletionRe
   try {
     payload = JSON.parse(text) as unknown;
   } catch {
-    throw new ProviderError("outage", "resposta do provider não é JSON válido");
+    throw new ProviderError("outage", "provider response is not valid JSON");
   }
 
   if (!isRecord(payload) || !Array.isArray(payload.choices) || payload.choices.length === 0) {
-    throw new ProviderError("outage", 'resposta do provider sem "choices"');
+    throw new ProviderError("outage", 'provider response without "choices"');
   }
 
   const first = payload.choices[0];
   if (!isRecord(first) || !isRecord(first.message)) {
-    throw new ProviderError("outage", 'resposta do provider sem "choices[0].message"');
+    throw new ProviderError("outage", 'provider response without "choices[0].message"');
   }
 
   const message = first.message;
@@ -393,7 +393,7 @@ export class OpenAICompatProvider implements Provider {
           signal: net.signal,
         });
       } catch (error) {
-        throw this.networkError(error, signal, net, "falha de rede ao chamar o provider");
+        throw this.networkError(error, signal, net, "network failure calling the provider");
       }
       headersArrived = true;
 
@@ -406,7 +406,7 @@ export class OpenAICompatProvider implements Provider {
           // (como no codex); abort do caller segue cru; resto cai no status (#735).
           const phase = net.ownTimeout(error) ?? net.timeoutPhase();
           if (phase !== undefined) {
-            throw this.networkError(error, signal, net, "falha ao ler a resposta de erro do provider", response.status, true);
+            throw this.networkError(error, signal, net, "failed to read the provider error response", response.status, true);
           }
           if (isAbortError(error, signal)) throw error;
           // corpo de erro ilegível: mensagem usa só o status
@@ -425,7 +425,7 @@ export class OpenAICompatProvider implements Provider {
         } catch (error) {
           // Erros já classificados do stream (ex.: frame de erro, corpo vazio) seguem como estão.
           if (error instanceof ProviderError) throw error;
-          throw this.networkError(error, signal, net, "falha ao ler o stream do provider");
+          throw this.networkError(error, signal, net, "failed to read the provider stream");
         }
       }
 
@@ -433,7 +433,7 @@ export class OpenAICompatProvider implements Provider {
       try {
         text = await response.text();
       } catch (error) {
-        throw this.networkError(error, signal, net, "falha ao ler a resposta do provider", response.status, headersArrived);
+        throw this.networkError(error, signal, net, "failed to read the provider response", response.status, headersArrived);
       }
 
       return { ...parseCompletion(text, this.reasoningDeclared), call };
@@ -462,24 +462,24 @@ export class OpenAICompatProvider implements Provider {
     if (phase === undefined && isRedirectRefusal(error)) {
       return new ProviderError(
         "invalid_request",
-        `${label}: redirect recusado; configure uma URL final (sem redirect) em baseUrl`,
+        `${label}: redirect refused; configure a final URL (without redirect) in baseUrl`,
         status,
       );
     }
     if (phase !== undefined) {
       const name = this.providerName ?? "<name>";
       const limit = phase === "total"
-        ? `stream durou mais de ${this.streamTimeoutMs}ms (timeout total do stream)`
+        ? `stream lasted longer than ${this.streamTimeoutMs}ms (total stream timeout)`
         : phase === "headers"
           ? headersArrived
-            ? `resposta incompleta em ${this.timeoutMs}ms (timeout total da chamada)`
-            : `sem resposta em ${this.timeoutMs}ms (timeout de cabeçalhos)`
-          : `parado por ${this.chunkTimeoutMs}ms (timeout de inatividade)`;
+            ? `incomplete response after ${this.timeoutMs}ms (total call timeout)`
+            : `no response after ${this.timeoutMs}ms (headers timeout)`
+          : `stalled for ${this.chunkTimeoutMs}ms (idle timeout)`;
       const hint = phase === "total"
-        ? `ajuste providers.${name}.streamTimeoutMs`
+        ? `adjust providers.${name}.streamTimeoutMs`
         : phase === "headers"
-          ? `aumente providers.${name}.timeoutMs ou reduza o request (/compact)`
-          : `ajuste providers.${name}.chunkTimeoutMs ou reduza o request (/compact)`;
+          ? `increase providers.${name}.timeoutMs or reduce the request (/compact)`
+          : `adjust providers.${name}.chunkTimeoutMs or reduce the request (/compact)`;
       const timeoutError = new ProviderError("network_timeout", `${label}: ${limit}; ${hint}`, status);
       timeoutError.phase = phase;
       return timeoutError;
@@ -488,7 +488,7 @@ export class OpenAICompatProvider implements Provider {
     if (unreachable !== undefined) {
       const networkFailure = new ProviderError(
         "outage",
-        `${label}: rede inalcançável (${unreachable}); verifique DNS e conectividade`,
+        `${label}: network unreachable (${unreachable}); check DNS and connectivity`,
         status,
       );
       networkFailure.retryFloorMs = UNREACHABLE_BACKOFF_MS;
@@ -509,7 +509,7 @@ export class OpenAICompatProvider implements Provider {
     net: NetworkCall,
   ): Promise<CompletionResponse> {
     if (response.body === null) {
-      throw new ProviderError("outage", "resposta sem corpo para streaming", response.status);
+      throw new ProviderError("outage", "response without a body for streaming", response.status);
     }
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -544,16 +544,16 @@ export class OpenAICompatProvider implements Provider {
         try {
           payload = JSON.parse(data) as typeof payload;
         } catch {
-          throw new ProviderError("outage", "stream do provider inválido");
+          throw new ProviderError("outage", "invalid provider stream");
         }
         frames += 1;
         if (payload.error !== undefined) {
           const raw =
             typeof payload.error === "object" && payload.error !== null && "message" in payload.error
               ? String((payload.error as { message?: unknown }).message ?? "")
-              : "erro reportado";
+              : "reported error";
           const detail = truncate(redactSecrets(this.redact(raw)), MAX_ERROR_DETAIL_LENGTH);
-          throw new ProviderError(classifyStreamError(payload.error, raw), `stream do provider: ${detail}`);
+          throw new ProviderError(classifyStreamError(payload.error, raw), `provider stream: ${detail}`);
         }
         const delta = payload.choices?.[0]?.delta;
         // Reasoning never reaches `onToken` (#679): it streams through its own live sink.
@@ -614,7 +614,7 @@ export class OpenAICompatProvider implements Provider {
     }
     buffer += decoder.decode();
     if (buffer.trim() !== "") consume(buffer);
-    if (frames === 0) throw new ProviderError("outage", "resposta de streaming vazia");
+    if (frames === 0) throw new ProviderError("outage", "empty streaming response");
 
     const toolCalls = [...calls.entries()].map(([key, call]) => ({
       ...call,
@@ -679,7 +679,7 @@ export class OpenAICompatProvider implements Provider {
 
     const detail = truncate(redactSecrets(this.redact(extractErrorDetail(text))), MAX_ERROR_DETAIL_LENGTH);
     const message =
-      `provider respondeu HTTP ${status} (${errClass})` + (detail.length > 0 ? `: ${detail}` : "");
+      `provider responded HTTP ${status} (${errClass})` + (detail.length > 0 ? `: ${detail}` : "");
     const error = new ProviderError(errClass, message, status);
 
     const retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));

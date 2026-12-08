@@ -73,13 +73,13 @@ function readClaims(token: string | undefined): Record<string, unknown> | undefi
 
 function statusError(status: number, action: string): ProviderError {
   const errorClass: ErrorClass = status === 429 ? "transient_rate_limit" : status >= 500 ? "outage" : "auth";
-  return new ProviderError(errorClass, `${action} falhou (HTTP ${status})`, status);
+  return new ProviderError(errorClass, `${action} failed (HTTP ${status})`, status);
 }
 
 function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted === true) {
-      reject(new ProviderError("outage", "login do Codex cancelado"));
+      reject(new ProviderError("outage", "Codex login canceled"));
       return;
     }
     const timer = setTimeout(() => {
@@ -88,7 +88,7 @@ function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
     }, ms);
     const onAbort = (): void => {
       clearTimeout(timer);
-      reject(new ProviderError("outage", "login do Codex cancelado"));
+      reject(new ProviderError("outage", "Codex login canceled"));
     };
     signal?.addEventListener("abort", onAbort, { once: true });
   });
@@ -105,7 +105,7 @@ async function requestWithDeadline<T>(
   consume: (response: Response) => Promise<T>,
 ): Promise<{ response: Response; payload?: T }> {
   const remaining = opts.deadline - opts.now();
-  if (remaining <= 0) throw new ProviderError("outage", "timeout aguardando o login do Codex");
+  if (remaining <= 0) throw new ProviderError("outage", "timeout waiting for the Codex login");
   const controller = new AbortController();
   let timedOut = false;
   let rejectAbort: ((error: Error) => void) | undefined;
@@ -114,16 +114,16 @@ async function requestWithDeadline<T>(
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
-    rejectAbort?.(new ProviderError("outage", "timeout aguardando o login do Codex"));
+    rejectAbort?.(new ProviderError("outage", "timeout waiting for the Codex login"));
   }, remaining);
   const onAbort = (): void => {
     controller.abort();
-    rejectAbort?.(new ProviderError("outage", "login do Codex cancelado"));
+    rejectAbort?.(new ProviderError("outage", "Codex login canceled"));
   };
   if (opts.signal !== undefined) {
     if (opts.signal.aborted) {
       clearTimeout(timer);
-      throw new ProviderError("outage", "login do Codex cancelado");
+      throw new ProviderError("outage", "Codex login canceled");
     }
     opts.signal.addEventListener("abort", onAbort, { once: true });
   }
@@ -134,12 +134,12 @@ async function requestWithDeadline<T>(
     return { response, payload };
   } catch (error) {
     if (error instanceof ProviderError) throw error;
-    if (opts.signal?.aborted === true) throw new ProviderError("outage", "login do Codex cancelado");
-    if (timedOut) throw new ProviderError("outage", "timeout aguardando o login do Codex");
+    if (opts.signal?.aborted === true) throw new ProviderError("outage", "Codex login canceled");
+    if (timedOut) throw new ProviderError("outage", "timeout waiting for the Codex login");
     if (isRedirectRefusal(error)) {
-      throw new ProviderError("outage", "login do Codex recusou redirect; configure o issuer final");
+      throw new ProviderError("outage", "Codex login refused the redirect; configure the final issuer");
     }
-    throw new ProviderError("outage", "falha de rede no login do Codex");
+    throw new ProviderError("outage", "network failure in the Codex login");
   } finally {
     clearTimeout(timer);
     opts.signal?.removeEventListener("abort", onAbort);
@@ -157,12 +157,12 @@ async function requestDevice(
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ client_id: clientId }),
   }, opts, (value) => value.json());
-  if (!response.ok) throw statusError(response.status, "login do Codex");
+  if (!response.ok) throw statusError(response.status, "Codex login");
   const fields = isRecord(payload) ? payload : undefined;
   const deviceAuthId = stringField(fields, "device_auth_id");
   const userCode = stringField(fields, "user_code") ?? stringField(fields, "usercode");
   if (deviceAuthId === undefined || userCode === undefined || !USER_CODE.test(userCode)) {
-    throw new ProviderError("outage", "resposta do login do Codex com device_auth_id/user_code inválido");
+    throw new ProviderError("outage", "Codex login response with invalid device_auth_id/user_code");
   }
   const seconds = Number.parseInt(stringField(fields, "interval") ?? "5", 10);
   return {
@@ -193,16 +193,16 @@ async function exchange(
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body,
   }, opts, (value) => value.json());
-  if (!response.ok) throw statusError(response.status, "troca do código do Codex");
+  if (!response.ok) throw statusError(response.status, "Codex code exchange");
   const fields = isRecord(payload) ? payload : undefined;
   const accessToken = stringField(fields, "access_token");
   const refreshToken = stringField(fields, "refresh_token");
   if (accessToken === undefined || refreshToken === undefined) {
-    throw new ProviderError("outage", "resposta da troca do Codex sem access_token/refresh_token");
+    throw new ProviderError("outage", "Codex exchange response without access_token/refresh_token");
   }
   const idToken = stringField(fields, "id_token");
   const accountId = codexAccountId(idToken) ?? codexAccountId(accessToken);
-  if (accountId === undefined) throw new ProviderError("auth", "login do Codex sem account id");
+  if (accountId === undefined) throw new ProviderError("auth", "Codex login without account id");
   const expiresIn = numberField(fields, "expires_in");
   const expiresAt =
     numberField(readClaims(accessToken), "exp") ??
@@ -227,7 +227,7 @@ export async function startCodexLogin(opts: CodexLoginOptions = {}): Promise<Cod
     let interval = device.intervalMs;
     while (true) {
       throwIfAborted(signal);
-      if (now() >= deadline) throw new ProviderError("outage", "timeout aguardando o login do Codex");
+      if (now() >= deadline) throw new ProviderError("outage", "timeout waiting for the Codex login");
       const { response, payload } = await requestWithDeadline(fetchLike, `${issuer}/api/accounts/deviceauth/token`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -238,7 +238,7 @@ export async function startCodexLogin(opts: CodexLoginOptions = {}): Promise<Cod
         const code = stringField(fields, "authorization_code");
         const verifier = stringField(fields, "code_verifier");
         if (code === undefined || verifier === undefined) {
-          throw new ProviderError("outage", "resposta do polling do Codex sem authorization_code/code_verifier");
+          throw new ProviderError("outage", "Codex polling response without authorization_code/code_verifier");
         }
         return await exchange(fetchLike, issuer, clientId, code, verifier, { deadline, now, ...(signal === undefined ? {} : { signal }) });
       }
@@ -251,7 +251,7 @@ export async function startCodexLogin(opts: CodexLoginOptions = {}): Promise<Cod
         await sleep(Math.min(interval, Math.max(deadline - now(), 0)), signal);
         continue;
       }
-      throw statusError(response.status, "polling do login do Codex");
+      throw statusError(response.status, "Codex login polling");
     }
   })();
   return { device, done };

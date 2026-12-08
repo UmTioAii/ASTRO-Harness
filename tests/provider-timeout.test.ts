@@ -172,7 +172,7 @@ test("codex-oauth: stream silencioso vira network_timeout citando o limite de ch
   expect(error).toBeInstanceOf(ProviderError);
   expect(error.errClass).toBe("network_timeout");
   expect(error.message).toContain("300ms");
-  expect(error.message).toContain("inatividade");
+  expect(error.message).toContain("idle timeout");
   expect(error.message).toContain("providers.codex.chunkTimeoutMs");
 });
 
@@ -229,7 +229,7 @@ test("openai-compat: stream silencioso vira network_timeout citando o limite de 
   expect(error).toBeInstanceOf(ProviderError);
   expect(error.errClass).toBe("network_timeout");
   expect(error.message).toContain("120ms");
-  expect(error.message).toContain("inatividade");
+  expect(error.message).toContain("idle timeout");
   expect(error.message).toContain("providers.<name>.chunkTimeoutMs");
 });
 
@@ -247,7 +247,7 @@ test("openai-compat: espera por cabeçalhos vira timeout de cabeçalhos", async 
   expect(error).toBeInstanceOf(ProviderError);
   expect(error.errClass).toBe("network_timeout");
   expect(error.message).toContain("30ms");
-  expect(error.message).toContain("timeout de cabeçalhos");
+  expect(error.message).toContain("headers timeout");
   expect(error.message).toContain("providers.<name>.timeoutMs");
   expect(error.message).toContain("/compact");
 });
@@ -420,7 +420,7 @@ test("openai-compat: streamTimeoutMs é teto total do stream mesmo com chunks co
   expect(error).toBeInstanceOf(ProviderError);
   expect(error.errClass).toBe("network_timeout");
   expect(error.message).toContain("120ms");
-  expect(error.message).toContain("timeout total do stream");
+  expect(error.message).toContain("total stream timeout");
   expect(error.message).toContain("providers.<name>.streamTimeoutMs");
 });
 
@@ -437,8 +437,8 @@ test("openai-compat: timeout antes do primeiro chunk é inatividade do chunk (#4
   const error = (await p.complete({ ...req, onToken: () => {} }).catch((e) => e)) as ProviderError;
   expect(error).toBeInstanceOf(ProviderError);
   expect(error.errClass).toBe("network_timeout");
-  expect(error.message).toContain("inatividade");
-  expect(error.message).not.toContain("timeout total da chamada");
+  expect(error.message).toContain("idle timeout");
+  expect(error.message).not.toContain("total call timeout");
 });
 
 test("openai-compat: timeout próprio vence sobre abort do caller na mesma janela (#519)", async () => {
@@ -488,8 +488,8 @@ test("codex-oauth: timeout antes do primeiro chunk é inatividade do chunk (#475
   const error = (await p.complete(req).catch((e) => e)) as ProviderError;
   expect(error).toBeInstanceOf(ProviderError);
   expect(error.errClass).toBe("network_timeout");
-  expect(error.message).toContain("inatividade");
-  expect(error.message).not.toContain("timeout total da chamada");
+  expect(error.message).toContain("idle timeout");
+  expect(error.message).not.toContain("total call timeout");
 });
 
 test("openai-compat: gap maior que timeoutMs e menor que chunkTimeoutMs completa (#475/#519)", async () => {

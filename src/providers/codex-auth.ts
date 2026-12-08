@@ -63,14 +63,14 @@ export function readCodexAuth(path: string): CodexTokens {
   try {
     raw = readFileSync(path, "utf8");
   } catch {
-    throw new ProviderError("auth", `não foi possível ler as credenciais do Codex (auth.json) em ${path}`);
+    throw new ProviderError("auth", `could not read the Codex credentials (auth.json) at ${path}`);
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new ProviderError("auth", `credenciais do Codex (auth.json) inválidas em ${path}: JSON inválido`);
+    throw new ProviderError("auth", `invalid Codex credentials (auth.json) at ${path}: invalid JSON`);
   }
 
   const tokens = isRecord(parsed) && isRecord(parsed.tokens) ? parsed.tokens : undefined;
@@ -82,13 +82,13 @@ export function readCodexAuth(path: string): CodexTokens {
   const expiresAt = numberClaim(readClaims(accessToken), "exp");
 
   if (accessToken === undefined || refreshToken === undefined) {
-    throw new ProviderError("auth", `credenciais do Codex (auth.json) inválidas em ${path}: tokens ausentes`);
+    throw new ProviderError("auth", `invalid Codex credentials (auth.json) at ${path}: missing tokens`);
   }
   if (accountId === undefined) {
-    throw new ProviderError("auth", `credenciais do Codex (auth.json) inválidas em ${path}: account_id ausente`);
+    throw new ProviderError("auth", `invalid Codex credentials (auth.json) at ${path}: missing account_id`);
   }
   if (expiresAt === undefined) {
-    throw new ProviderError("auth", `credenciais do Codex (auth.json) inválidas em ${path}: access token sem exp`);
+    throw new ProviderError("auth", `invalid Codex credentials (auth.json) at ${path}: access token without exp`);
   }
 
   return { accessToken, refreshToken, accountId, expiresAt };
@@ -122,9 +122,9 @@ export async function refreshCodexTokens(
   } catch (error) {
     if (isAbortError(error, signal)) throw error;
     if (isRedirectRefusal(error)) {
-      throw new ProviderError("invalid_request", "renovação das credenciais do Codex recusou redirect");
+      throw new ProviderError("invalid_request", "Codex credential refresh refused the redirect");
     }
-    throw new ProviderError("outage", "falha de rede ao renovar as credenciais do Codex");
+    throw new ProviderError("outage", "network failure refreshing the Codex credentials");
   }
 
   let text: string;
@@ -133,7 +133,7 @@ export async function refreshCodexTokens(
   } catch {
     throw new ProviderError(
       "outage",
-      "falha ao ler a resposta da renovação das credenciais do Codex",
+      "failed to read the Codex credential refresh response",
       response.status,
     );
   }
@@ -148,7 +148,7 @@ export async function refreshCodexTokens(
   } catch {
     throw new ProviderError(
       "outage",
-      "resposta da renovação das credenciais do Codex não é JSON válido",
+      "Codex credential refresh response is not valid JSON",
       response.status,
     );
   }
@@ -158,7 +158,7 @@ export async function refreshCodexTokens(
   if (accessToken === undefined) {
     throw new ProviderError(
       "outage",
-      'resposta da renovação das credenciais do Codex sem "access_token"',
+      'Codex credential refresh response without "access_token"',
       response.status,
     );
   }
@@ -177,17 +177,17 @@ function refreshError(status: number, body: string): ProviderError {
     const errClass: ErrorClass = body.toLowerCase().includes("insufficient_quota")
       ? "hard_quota"
       : "transient_rate_limit";
-    return new ProviderError(errClass, "renovação das credenciais do Codex limitada (HTTP 429)", status);
+    return new ProviderError(errClass, "Codex credential refresh rate limited (HTTP 429)", status);
   }
   if (status >= 500) {
-    return new ProviderError("outage", `renovação das credenciais do Codex falhou (HTTP ${status})`, status);
+    return new ProviderError("outage", `Codex credential refresh failed (HTTP ${status})`, status);
   }
   if (status >= 400) {
     return new ProviderError(
       "auth",
-      `renovação das credenciais do Codex recusada (HTTP ${status}); faça login novamente no Codex`,
+      `Codex credential refresh rejected (HTTP ${status}); log in to Codex again`,
       status,
     );
   }
-  return new ProviderError("outage", `renovação das credenciais do Codex falhou (HTTP ${status})`, status);
+  return new ProviderError("outage", `Codex credential refresh failed (HTTP ${status})`, status);
 }

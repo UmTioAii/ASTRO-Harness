@@ -126,7 +126,7 @@ export class FallbackProvider implements Provider {
       if (previous === undefined && this.#currentAccount !== undefined && entry.accountRef !== undefined) {
         const current = this.#currentAccount();
         if (current !== undefined && entry.accountRef !== current) {
-          throw new ProviderError("invalid_request", `conta do agente (${current}) diverge do provider ${entry.name} (${entry.accountRef})`);
+          throw new ProviderError("invalid_request", `agent account (${current}) differs from provider ${entry.name} (${entry.accountRef})`);
         }
       }
       if (previous !== undefined && this.#canUseAccount !== undefined && !this.#canUseAccount(entry)) {

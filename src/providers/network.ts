@@ -114,7 +114,7 @@ export function networkCall(caller: AbortSignal | undefined, timeouts: NetworkTi
       timedOut = true;
       firedPhase = armedPhase;
       idleReason = new DOMException(
-        armedPhase === "headers" ? `timeout de cabeçalhos após ${ms}ms` : `timeout de inatividade após ${ms}ms`,
+        armedPhase === "headers" ? `headers timeout after ${ms}ms` : `idle timeout after ${ms}ms`,
         "TimeoutError",
       );
       controller.abort(idleReason);
@@ -130,7 +130,7 @@ export function networkCall(caller: AbortSignal | undefined, timeouts: NetworkTi
     totalTimer = setTimeout(() => {
       if (disposed || controller.signal.aborted) return;
       totalTimedOutFlag = true;
-      totalReason = new DOMException(`timeout total após ${totalMs}ms`, "TimeoutError");
+      totalReason = new DOMException(`total timeout after ${totalMs}ms`, "TimeoutError");
       controller.abort(totalReason);
     }, totalMs);
   }
