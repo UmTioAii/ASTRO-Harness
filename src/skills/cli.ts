@@ -7,15 +7,15 @@ import { loadSkillsFromRoot } from "./loader";
 import { SkillRegistry } from "./registry";
 import type { SkillSource } from "./types";
 
-const USAGE_SKILLS = `uso: skills <subcomando> [--user] [--force]
-  list                  lista skills do projeto ($ASTRO_HOME/projects/<chave>/skills) e do usuário ($ASTRO_HOME/skills)
-  show <nome>           mostra manifesto e prompt; aceita fonte/nome (project/commit)
-  validate <nome>       valida manifesto da skill; aceita fonte/nome
-  install <url|caminho> instala na raiz do projeto; --user instala em $ASTRO_HOME/skills
-  remove <nome>         remove da raiz do projeto; --user remove da do usuário
-  verify <nome>         confere o sha256 do sidecar da instalação`;
+const USAGE_SKILLS = `usage: skills <subcommand> [--user] [--force]
+  list                  list project skills ($ASTRO_HOME/projects/<key>/skills) and user skills ($ASTRO_HOME/skills)
+  show <name>           show manifest and prompt; accepts source/name (project/commit)
+  validate <name>       validate the skill manifest; accepts source/name
+  install <url|path>    install into the project root; --user installs into $ASTRO_HOME/skills
+  remove <name>         remove from the project root; --user removes from the user root
+  verify <name>         check the installation sha256 sidecar`;
 
-/** Raízes, ambiente e saída injetáveis para teste; defaults seguem o layout de `$ASTRO_HOME`. */
+/** Injectable roots, environment and output for tests; defaults follow the `$ASTRO_HOME` layout. */
 export interface SkillsCliOptions {
   cwd?: string;
   projectRoot?: string;
@@ -26,7 +26,7 @@ export interface SkillsCliOptions {
   out?: (line: string) => void;
 }
 
-/** CLI de skills (C1b): list | show | validate | install | remove | verify. */
+/** Skills CLI (C1b): list | show | validate | install | remove | verify. */
 export async function runSkillsCommand(argv: string[], opts: SkillsCliOptions = {}): Promise<number> {
   const cwd = opts.cwd ?? process.cwd();
   const env = opts.env ?? process.env;
@@ -48,7 +48,7 @@ export async function runSkillsCommand(argv: string[], opts: SkillsCliOptions = 
 
   const loadRegistry = (): SkillRegistry => {
     const registry = new SkillRegistry();
-    const warn = (message: string) => out(`aviso: ${message}`);
+    const warn = (message: string) => out(`warning: ${message}`);
     for (const skill of loadSkillsFromRoot(projectRoot, "project", warn)) registry.register(skill);
     for (const skill of loadSkillsFromRoot(userRoot, "user", warn)) registry.register(skill);
     return registry;
@@ -70,7 +70,7 @@ export async function runSkillsCommand(argv: string[], opts: SkillsCliOptions = 
         if (sub === "validate") { out(`ok: ${skill.manifest.source}/${skill.manifest.name} ${skill.manifest.version}`); return 0; }
         const { manifest } = skill;
         out(`${manifest.source}/${manifest.name} ${manifest.version} — ${manifest.description}`);
-        out(`permissões: tools [${manifest.permissions.tools.join(", ")}], network ${manifest.permissions.network}, filesystem ${manifest.permissions.filesystem}`);
+        out(`permissions: tools [${manifest.permissions.tools.join(", ")}], network ${manifest.permissions.network}, filesystem ${manifest.permissions.filesystem}`);
         if (manifest.scripts.length > 0) out(`scripts: ${manifest.scripts.map((s) => s.name).join(", ")}`);
         out("---");
         out(skill.prompt);
@@ -84,14 +84,14 @@ export async function runSkillsCommand(argv: string[], opts: SkillsCliOptions = 
           source, root, sourceKind, audit, force, run: `skills-${randomUUID()}`,
           ...(opts.fetchFn === undefined ? {} : { fetchFn: opts.fetchFn }),
         });
-        out(`instalada: ${skill.manifest.source}/${skill.manifest.name} ${skill.manifest.version} (sha256 ${skill.manifest.sha256.slice(0, 12)})`);
+        out(`installed: ${skill.manifest.source}/${skill.manifest.name} ${skill.manifest.version} (sha256 ${skill.manifest.sha256.slice(0, 12)})`);
         return 0;
       }
       case "remove": {
         const name = args[0];
         if (name === undefined) { out(USAGE_SKILLS); return 1; }
-        if (!removeSkill(root, name)) { out(`erro: skill "${name}" não encontrada em ${root}`); return 1; }
-        out(`removida: ${name} (de ${root})`);
+        if (!removeSkill(root, name)) { out(`error: skill "${name}" not found in ${root}`); return 1; }
+        out(`removed: ${name} (from ${root})`);
         return 0;
       }
       case "verify": {
@@ -103,12 +103,12 @@ export async function runSkillsCommand(argv: string[], opts: SkillsCliOptions = 
         return 0;
       }
       default:
-        out(`subcomando desconhecido: "${sub}"`);
+        out(`unknown subcommand: "${sub}"`);
         out(USAGE_SKILLS);
         return 1;
     }
   } catch (error) {
-    out(`erro: ${error instanceof Error ? error.message : String(error)}`);
+    out(`error: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
 }
