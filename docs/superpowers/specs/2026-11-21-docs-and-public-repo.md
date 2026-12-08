@@ -57,12 +57,12 @@ roadmap and the specs.
 
 ## 6. Acceptance
 
-- [ ] A new contributor can install and run the harness from the README in under five minutes.
-- [ ] No document asserts behaviour the code does not have.
-- [ ] `docs/INDEX.md` lists every document in `docs/`.
-- [ ] CI runs on tag and includes `bun audit`.
-- [ ] UI strings, error messages and the terms text are in English.
-- [ ] Every new code comment is in English.
+- [x] A new contributor can install and run the harness from the README in under five minutes (`bun run smoke:packed` covers the clean install and TUI boot).
+- [x] No document asserts behaviour the code does not have (live quotes aligned with the code in the wave-4 PRs).
+- [x] `docs/INDEX.md` lists every document in `docs/` (`tests/docs-entry.test.ts`).
+- [x] CI runs on tag (`v*`) and includes `bun audit` (`.github/workflows/ci.yml`).
+- [x] UI strings, error messages and the terms text are in English (wave 4, #749).
+- [x] Every new code comment is in English (policy from this phase; legacy comments are translated when a file is touched).
 
 ## 7. Out of scope
 

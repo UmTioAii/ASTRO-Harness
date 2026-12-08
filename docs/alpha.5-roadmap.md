@@ -169,10 +169,10 @@ document that still changes is waste).
 | S6/P5 | [#603](https://github.com/UmTioAii/ASTRO-Harness/issues/603) | done | `2026-11-21-tools-contract.md` | — | — |
 | S7/P5.5 | [#604](https://github.com/UmTioAii/ASTRO-Harness/issues/604) | done | `2026-11-21-web-tools.md` | — | #603 |
 | P6 | [#605](https://github.com/UmTioAii/ASTRO-Harness/issues/605) | done | `2026-11-21-carry-over.md` | — | #604 |
-| S8/P7 | [#606](https://github.com/UmTioAii/ASTRO-Harness/issues/606) | in progress | `2026-11-21-docs-and-public-repo.md` | — | all |
+| S8/P7 | [#606](https://github.com/UmTioAii/ASTRO-Harness/issues/606) | done | `2026-11-21-docs-and-public-repo.md` | — | all |
 
-Specs in `docs/superpowers/specs/`; ADRs in `docs/adr/`. P0 through P6 are done; P7 (#606) is
-the remaining phase. The milestone corrections #611, #629, #635, #650 and #661 are all closed.
+Specs in `docs/superpowers/specs/`; ADRs in `docs/adr/`. P0 through P7 are done. The milestone
+corrections #611, #629, #635, #650 and #661 are all closed.
 Acceptance criteria and the owning ADR stay in the spec/issue that owns the contract.
 
 ### Deliveries after the specs
