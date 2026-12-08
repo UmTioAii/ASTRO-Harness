@@ -27,7 +27,7 @@ test("LogScreen mostra o cabeçalho da sessão (com endpoint) e as linhas do buf
   );
   try {
     const frame = instance.lastFrame() ?? "";
-    expect(frame).toContain("log da sessão");
+    expect(frame).toContain("session log");
     expect(frame).toContain("ASTRO v1.2.3 · p/m1 · endpoint https://p.example/v1");
     expect(frame).toContain("turno concluído · 1 step(s)");
     expect(frame).toContain("[p/m1] 1 step(s) · 10/5 tokens");
@@ -55,7 +55,7 @@ test("LogScreen com buffer vazio avisa; esc e ctrl+c fecham (#514)", async () =>
     <LogScreen colors={colors} header="ASTRO v1.2.3 · p/m1 · endpoint -" lines={[]} onClose={() => { closed++; }} />,
   );
   try {
-    expect(instance.lastFrame() ?? "").toContain("log vazio");
+    expect(instance.lastFrame() ?? "").toContain("empty log");
     instance.stdin.write("\u001b");
     await waitFor(() => closed === 1);
     instance.stdin.write("\u0003");

@@ -111,7 +111,7 @@ test("imagem na TUI pede aprovação, recusa falha o turno e mantém o anexo (#3
 
     instance.stdin.write("n");
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("turn attachments not approved"));
+    await waitFor(() => frame(instance).includes("error: turn attachments not approved"));
     expect(session.sent).toHaveLength(0);
 
     // o anexo recusado continua pendente: b.txt entra como segundo item

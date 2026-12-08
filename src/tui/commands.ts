@@ -90,7 +90,7 @@ export async function runCommand(
     case "clear":
       // #773: async clear also closes/restarts the parent subagent epoch.
       await session.clear();
-      return { entries: [{ kind: "info", text: "contexto limpo" }] };
+      return { entries: [{ kind: "info", text: "context cleared" }] };
     case "exit":
       return { entries: [], exit: true };
     case "unknown":
@@ -98,15 +98,15 @@ export async function runCommand(
     case "attach":
     case "paste":
     case "detach":
-      return { entries: [{ kind: "info", text: "anexos: use /attach, /paste ou /detach" }] };
+      return { entries: [{ kind: "info", text: "attachments: use /attach, /paste or /detach" }] };
     case "model": {
       if (command.model === undefined) {
         return { entries: [{ kind: "info", text: session.listModels().join("\n") }] };
       }
       try {
-        return { entries: [{ kind: "info", text: `modelo: ${session.setModel(command.model)}` }] };
+        return { entries: [{ kind: "info", text: `model: ${session.setModel(command.model)}` }] };
       } catch (error) {
-        return { entries: [{ kind: "error", text: `erro: ${messageOf(error)}` }] };
+        return { entries: [{ kind: "error", text: `error: ${messageOf(error)}` }] };
       }
     }
     case "mode": {
@@ -116,18 +116,18 @@ export async function runCommand(
         return { entries: [{ kind: "info", text: modeListText(action.current) }] };
       }
       if (action.kind === "invalid") {
-        return { entries: [{ kind: "error", text: `modo inválido: ${action.mode} (use ${PERMISSION_MODES.join(", ")})` }] };
+        return { entries: [{ kind: "error", text: `invalid mode: ${action.mode} (use ${PERMISSION_MODES.join(", ")})` }] };
       }
       if (action.kind === "needs-confirm") {
         return { entries: [{ kind: "error", text: "bypass not enabled: every command would run on the host with your authority and no per-command review — confirm with /mode bypass confirm" }] };
       }
       if (action.kind === "unsupported" || session.setPermissionMode === undefined) {
-        return { entries: [{ kind: "error", text: "esta sessão não aceita trocar o modo de permissão" }] };
+        return { entries: [{ kind: "error", text: "this session does not allow changing the permission mode" }] };
       }
       try {
-        return { entries: [{ kind: "info", text: `modo: ${session.setPermissionMode(action.mode)}` }] };
+        return { entries: [{ kind: "info", text: `mode: ${session.setPermissionMode(action.mode)}` }] };
       } catch (error) {
-        return { entries: [{ kind: "error", text: `erro: ${messageOf(error)}` }] };
+        return { entries: [{ kind: "error", text: `error: ${messageOf(error)}` }] };
       }
     }
     case "shell": {
@@ -135,15 +135,15 @@ export async function runCommand(
       const action = resolveShellCommand(command, available, session.applyConfigEdits !== undefined);
       if (action.kind === "list") {
         const text = available.length === 0
-          ? "nenhum shell suportado encontrado no PATH (pwsh, powershell, cmd, bash, zsh, sh)"
-          : `shells do host: ${available.join(", ")}\nuso: /shell <shell> confirm (grava shell.default)`;
+          ? "no supported shell found on PATH (pwsh, powershell, cmd, bash, zsh, sh)"
+          : `host shells: ${available.join(", ")}\nusage: /shell <shell> confirm (writes shell.default)`;
         return { entries: [{ kind: "info", text }] };
       }
       if (action.kind === "invalid") {
         return {
           entries: [{
             kind: "error",
-            text: `shell indisponível: ${action.shell} (presentes: ${action.shells.join(", ") || "nenhum"})`,
+            text: `shell unavailable: ${action.shell} (available: ${action.shells.join(", ") || "none"})`,
           }],
         };
       }
@@ -151,18 +151,18 @@ export async function runCommand(
         return {
           entries: [{
             kind: "error",
-            text: `shell.default não alterado: confirme com /shell ${action.shell} confirm`,
+            text: `shell.default unchanged: confirm with /shell ${action.shell} confirm`,
           }],
         };
       }
       if (action.kind === "unsupported") {
-        return { entries: [{ kind: "error", text: "esta sessão não aceita editar a config" }] };
+        return { entries: [{ kind: "error", text: "this session does not allow editing the config" }] };
       }
       try {
         session.applyConfigEdits!({ "shell.default": action.shell });
-        return { entries: [{ kind: "info", text: `shell.default: ${action.shell} (gravado na config)` }] };
+        return { entries: [{ kind: "info", text: `shell.default: ${action.shell} (written to config)` }] };
       } catch (error) {
-        return { entries: [{ kind: "error", text: `erro: ${messageOf(error)}` }] };
+        return { entries: [{ kind: "error", text: `error: ${messageOf(error)}` }] };
       }
     }
     case "config": {
@@ -170,21 +170,21 @@ export async function runCommand(
       // sem argumentos abre a tela.
       if (command.key !== undefined) {
         if (session.applyConfigEdits === undefined) {
-          return { entries: [{ kind: "error", text: "esta sessão não aceita editar a config" }] };
+          return { entries: [{ kind: "error", text: "this session does not allow editing the config" }] };
         }
         if (!isEditableConfigKey(command.key)) {
-          return { entries: [{ kind: "error", text: `chave não editável via /config — editáveis: ${EDITABLE_CONFIG_KEYS.join(", ")}` }] };
+          return { entries: [{ kind: "error", text: `key not editable via /config — editable: ${EDITABLE_CONFIG_KEYS.join(", ")}` }] };
         }
         if ((command.rawValue ?? "").trim() === "") {
-          return { entries: [{ kind: "error", text: `uso: /config ${command.key} <valor> — editáveis: ${EDITABLE_CONFIG_KEYS.join(", ")}` }] };
+          return { entries: [{ kind: "error", text: `usage: /config ${command.key} <value> — editable: ${EDITABLE_CONFIG_KEYS.join(", ")}` }] };
         }
         try {
           const key = command.key;
           const value = parseConfigEditValue(key, command.rawValue ?? "");
           session.applyConfigEdits({ [key]: command.rawValue ?? "" });
-          return { entries: [{ kind: "info", text: `salvo: ${key} = ${value === null ? "null" : String(value)} (gravado na config)` }, ...(key === "preset" && value === "control" ? [{ kind: "info" as const, text: CONTROL_ENTRY_WARNING }] : [])] };
+          return { entries: [{ kind: "info", text: `saved: ${key} = ${value === null ? "null" : String(value)} (written to config)` }, ...(key === "preset" && value === "control" ? [{ kind: "info" as const, text: CONTROL_ENTRY_WARNING }] : [])] };
         } catch (error) {
-          return { entries: [{ kind: "error", text: `erro: ${messageOf(error)}` }] };
+          return { entries: [{ kind: "error", text: `error: ${messageOf(error)}` }] };
         }
       }
       return { entries: [], openConfig: true };
@@ -193,20 +193,20 @@ export async function runCommand(
       const current = state.theme ?? "dark";
       if (command.theme === undefined) {
         const lines = THEMES.map((theme) => `${theme === current ? "→" : " "} ${theme}`);
-        return { entries: [{ kind: "info", text: `${lines.join("\n")}\nativo: ${current}` }] };
+        return { entries: [{ kind: "info", text: `${lines.join("\n")}\nactive: ${current}` }] };
       }
       if (!isTheme(command.theme)) {
-        // não ecoa o argumento: ele pode ser um segredo colado por engano (I-03)
-        return { entries: [{ kind: "error", text: `tema inválido (use ${THEMES.join(", ")})` }] };
+        // do not echo the argument: it may be a secret pasted by mistake (I-03)
+        return { entries: [{ kind: "error", text: `invalid theme (use ${THEMES.join(", ")})` }] };
       }
       if (state.setTheme === undefined) {
-        return { entries: [{ kind: "error", text: "tema indisponível nesta sessão" }] };
+        return { entries: [{ kind: "error", text: "theme unavailable in this session" }] };
       }
       try {
         state.setTheme(command.theme);
-        return { entries: [{ kind: "info", text: `tema: ${command.theme}` }] };
+        return { entries: [{ kind: "info", text: `theme: ${command.theme}` }] };
       } catch (error) {
-        return { entries: [{ kind: "error", text: `erro: ${messageOf(error)}` }] };
+        return { entries: [{ kind: "error", text: `error: ${messageOf(error)}` }] };
       }
     }
     case "timeline": {
@@ -233,7 +233,7 @@ export async function runCommand(
       try {
         return { entries: [{ kind: "info", text: usageLines(session.snapshot(), session.budgetStatus?.()).join("\n") }] };
       } catch (error) {
-        return { entries: [{ kind: "error", text: `erro: ${messageOf(error)}` }] };
+        return { entries: [{ kind: "error", text: `error: ${messageOf(error)}` }] };
       }
     }
     case "memory": {
@@ -241,21 +241,21 @@ export async function runCommand(
         const snapshot = loadMemory({ cwd, maxChars: session.memoryMaxChars?.() ?? DEFAULT_MEMORY_MAX_CHARS });
         return { entries: [{ kind: "info", text: memoryReport(snapshot, command.pathsOnly === true ? { pathsOnly: true } : {}) }] };
       } catch (error) {
-        return { entries: [{ kind: "error", text: `erro: ${messageOf(error)}` }] };
+        return { entries: [{ kind: "error", text: `error: ${messageOf(error)}` }] };
       }
     }
     case "log": {
-      // o buffer vive no app (memória da sessão); aqui só abrimos a tela (#514)
+      // the buffer lives in the app (session memory); here we only open the screen (#514)
       if (command.arg === undefined) return { entries: [], openLog: null };
       const n = Number(command.arg);
-      // isSafeInteger barra arg gigante (vira Infinity) além de 0/negativo/quebrado
+      // isSafeInteger rejects a huge arg (becomes Infinity) plus 0/negative/fractional
       if (!/^\d+$/.test(command.arg) || !Number.isSafeInteger(n) || n < 1) {
-        return { entries: [{ kind: "error", text: "uso: /log [n] — n inteiro ≥ 1" }] };
+        return { entries: [{ kind: "error", text: "usage: /log [n] — n integer ≥ 1" }] };
       }
       return { entries: [], openLog: n };
     }
     case "terms":
-      // texto completo por inteiro na TUI, com a versão aceita; estado ilegível vira aviso (#479)
+      // the full text in the TUI, with the accepted version; unreadable state becomes a warning (#479)
       return { entries: [{ kind: "info", text: termsReport(options.termsPath) }] };
     case "providers":
       return { entries: [], openProviders: { mode: "list" } };
@@ -267,7 +267,7 @@ export async function runCommand(
         try {
           return { entries: [{ kind: "info", text: `provider: ${session.setProvider(command.target)}` }] };
         } catch (error) {
-          return { entries: [{ kind: "error", text: `erro: ${messageOf(error)}` }] };
+          return { entries: [{ kind: "error", text: `error: ${messageOf(error)}` }] };
         }
       }
       if (command.action === "list") {
@@ -280,39 +280,39 @@ export async function runCommand(
     }
     case "sessions": {
       if (sessionApi === undefined) {
-        return { entries: [{ kind: "info", text: "sem persistência configurada" }] };
+        return { entries: [{ kind: "info", text: "no persistence configured" }] };
       }
       if (command.delete !== undefined) {
-        // a exclusão na TUI é uma tecla do modal, com confirmação (#366)
-        return { entries: [{ kind: "info", text: "na TUI, use /sessions e pressione d para excluir" }] };
+        // deletion in the TUI is a modal key, with confirmation (#366)
+        return { entries: [{ kind: "info", text: "in the TUI, use /sessions and press d to delete" }] };
       }
-      // na TUI o modal lista/renomeia/exclui/retoma; o REPL mantém a listagem em texto (#64)
+      // in the TUI the modal lists/renames/deletes/resumes; the REPL keeps the text listing (#64)
       return { entries: [], openSessions: true };
     }
     case "resume": {
       if (sessionApi === undefined) {
-        return { entries: [{ kind: "info", text: "sem persistência configurada" }] };
+        return { entries: [{ kind: "info", text: "no persistence configured" }] };
       }
       if (command.ref === undefined) {
-        return { entries: [{ kind: "info", text: "uso: /resume <número|id> (veja /sessions)" }] };
+        return { entries: [{ kind: "info", text: "usage: /resume <number|id> (see /sessions)" }] };
       }
       try {
         let chosen: ApiSessionSummary | undefined;
         if (resumeId === undefined && /^\d+$/.test(command.ref)) {
           chosen = sessionApi.list()[Number(command.ref) - 1]; // sempre relê a lista (#64)
           if (chosen === undefined) {
-            return { entries: [{ kind: "info", text: "índice fora da lista; use /sessions" }] };
+            return { entries: [{ kind: "info", text: "index out of range; use /sessions" }] };
           }
         }
         const loaded = sessionApi.load(resumeId ?? chosen?.id ?? command.ref);
         await session.resume(loaded);
         state.lastFile = undefined;
         return {
-          entries: [{ kind: "info", text: `sessão retomada: ${loaded.id} (${loaded.turns} turnos)` }],
+          entries: [{ kind: "info", text: `session resumed: ${loaded.id} (${loaded.turns} turns)` }],
           lastFile: null,
         };
       } catch (error) {
-        return { entries: [{ kind: "error", text: `erro: ${messageOf(error)}` }] };
+        return { entries: [{ kind: "error", text: `error: ${messageOf(error)}` }] };
       }
     }
     case "compact": {
@@ -320,43 +320,43 @@ export async function runCommand(
         const summary = await session.compact(command.force === true);
         return { entries: [{ kind: "info", text: summary }] };
       } catch (error) {
-        return { entries: [{ kind: "error", text: `erro: ${messageOf(error)}` }] };
+        return { entries: [{ kind: "error", text: `error: ${messageOf(error)}` }] };
       }
     }
     case "export": {
       try {
         const path = exportSession(session.snapshot(), cwd, command.path);
-        return { entries: [{ kind: "info", text: `sessão exportada em ${path}` }] };
+        return { entries: [{ kind: "info", text: `session exported to ${path}` }] };
       } catch (error) {
-        return { entries: [{ kind: "error", text: `erro: ${messageOf(error)}` }] };
+        return { entries: [{ kind: "error", text: `error: ${messageOf(error)}` }] };
       }
     }
     case "init": {
       try {
         const path = initAgents(cwd);
-        return { entries: [{ kind: "info", text: `AGENTS.md criado em ${path}` }] };
+        return { entries: [{ kind: "info", text: `AGENTS.md created at ${path}` }] };
       } catch (error) {
-        return { entries: [{ kind: "error", text: `erro: ${messageOf(error)}` }] };
+        return { entries: [{ kind: "error", text: `error: ${messageOf(error)}` }] };
       }
     }
     case "session":
     case "details": {
       const lines = detailsLines(session.snapshot(), state.lastFile);
-      if (sessionApi === undefined) lines[lines.length - 1] = "arquivo: sem persistência";
+      if (sessionApi === undefined) lines[lines.length - 1] = "file: no persistence";
       return { entries: [{ kind: "info", text: lines.join("\n") }] };
     }
     case "save": {
       if (sessionApi === undefined) {
-        return { entries: [{ kind: "info", text: "sem persistência configurada" }] };
+        return { entries: [{ kind: "info", text: "no persistence configured" }] };
       }
       try {
         sessionApi.save(toSessionRecord(session.snapshot()));
         return {
-          entries: [{ kind: "info", text: `sessão salva em ${sessionApi.databasePath}` }],
+          entries: [{ kind: "info", text: `session saved to ${sessionApi.databasePath}` }],
           lastFile: sessionApi.databasePath,
         };
       } catch (error) {
-        return { entries: [{ kind: "error", text: `erro: ${messageOf(error)}` }], lastFile: null };
+        return { entries: [{ kind: "error", text: `error: ${messageOf(error)}` }], lastFile: null };
       }
     }
   }

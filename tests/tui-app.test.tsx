@@ -219,7 +219,7 @@ test("saúde de um provider não é reaproveitada por outro após /model", async
     await waitFor(() => frameHas(instance, "provider: p/m1"));
     instance.stdin.write("/model p2/m2");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "modelo: p2/m2"));
+    await waitFor(() => frameHas(instance, "model: p2/m2"));
     expect(session.healthCalls).toBe(1);
     // Only the checked provider has a health line; p2 never inherits p's state.
     instance.stdin.write("/log");
@@ -242,11 +242,11 @@ test("comandos /help, /model e /clear aparecem no painel", async () => {
 
     instance.stdin.write("/model p/m2");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("modelo: p/m2") === true);
+    await waitFor(() => instance.lastFrame()?.includes("model: p/m2") === true);
 
     instance.stdin.write("/clear");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("contexto limpo") === true);
+    await waitFor(() => instance.lastFrame()?.includes("context cleared") === true);
     expect(session.cleared).toBe(1);
   } finally {
     instance.unmount();
@@ -262,8 +262,8 @@ test("falha ao gravar o estado da TUI não derruba a TUI", async () => {
   try {
     instance.stdin.write("/model p/m2");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("modelo: p/m2") === true);
-    await waitFor(() => instance.lastFrame()?.includes("erro:") === true);
+    await waitFor(() => instance.lastFrame()?.includes("model: p/m2") === true);
+    await waitFor(() => instance.lastFrame()?.includes("error:") === true);
   } finally { instance.unmount(); }
 });
 
@@ -294,7 +294,7 @@ test("ctrl+c durante o turno aborta e encerra depois", async () => {
     instance.stdin.write("\u0003");
     await waitFor(() => exits === 1);
     expect(session.aborted).toBe(true);
-    expect(instance.lastFrame()).toContain("erro: cancelado");
+    expect(instance.lastFrame()).toContain("error: cancelado");
   } finally {
     instance.unmount();
   }
@@ -312,7 +312,7 @@ test("erro fatal de sessão encerra a TUI", async () => {
     instance.stdin.write("x");
     instance.stdin.write("\r");
     await waitFor(() => exits === 1);
-    expect(instance.lastFrame()).toContain("erro: budget");
+    expect(instance.lastFrame()).toContain("error: budget");
   } finally {
     instance.unmount();
   }
@@ -340,7 +340,7 @@ test("enfileira Enter durante o turno (#560) e atualiza o status após /model", 
 
     instance.stdin.write("/model p/m2");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "modelo: p/m2"), "status refreshed after /model");
+    await waitFor(() => frameHas(instance, "model: p/m2"), "status refreshed after /model");
     // #594: no turn counter in the conversation; the footer still refreshes with usage.
     expect(instance.lastFrame()).not.toMatch(/turno\(s\)/);
     expect(instance.lastFrame()).toContain("tokens");
@@ -436,7 +436,7 @@ test("progresso não fica visível depois de um turno com erro (#508)", async ()
     instance.stdin.write("\r");
     await waitFor(() => gate.parked === 1 && (frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking")), "turn in flight");
     gate.release();
-    await waitFor(() => frameHas(instance, "erro: falhou"), "failed turn reported");
+    await waitFor(() => frameHas(instance, "error: falhou"), "failed turn reported");
     expect(frameHas(instance, "passo")).toBe(false);
     expect(frameHas(instance, "▸ responding") || frameHas(instance, "▸ thinking")).toBe(false);
   } finally {
@@ -458,11 +458,11 @@ test("falha de gravação limpa o caminho mostrado por /session", async () => {
   try {
     instance.stdin.write("/save");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("sessão salva em") === true);
+    await waitFor(() => instance.lastFrame()?.includes("session saved to") === true);
 
     instance.stdin.write("olá");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("erro: disco cheio") === true);
+    await waitFor(() => instance.lastFrame()?.includes("error: disco cheio") === true);
 
     instance.stdin.write("/session");
     instance.stdin.write("\r");
@@ -480,7 +480,7 @@ test("/exit encerra e erro de turno não fecha a TUI", async () => {
     session.failNext = true;
     instance.stdin.write("falha");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("erro: boom") === true);
+    await waitFor(() => instance.lastFrame()?.includes("error: boom") === true);
     expect(exits).toBe(0);
 
     instance.stdin.write("depois");
@@ -636,12 +636,12 @@ test("/sessions abre o painel e /resume por id retoma a sessão vista (#64)", as
     await waitFor(() => instance.lastFrame()?.includes("xyz") === true);
     await new Promise((resolve) => setTimeout(resolve, 50)); // assenta os hooks do modal
     instance.stdin.write("\u001b"); // esc fecha o painel
-    await waitFor(() => (instance.lastFrame() ?? "").includes("Sessões") === false);
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Sessions") === false);
     await new Promise((resolve) => setTimeout(resolve, 50)); // assenta o handler do painel principal
 
     instance.stdin.write("/resume xyz");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("sessão retomada: xyz") === true);
+    await waitFor(() => instance.lastFrame()?.includes("session resumed: xyz") === true);
     expect(session.resumed).toEqual(["xyz"]);
     const config = JSON.parse(readFileSync(projectTuiConfigPath(cwd), "utf8")) as { lastModel?: string };
     expect(config.lastModel).toBe("p/m1");
@@ -664,7 +664,7 @@ test("Tab completa comando e @arquivo no painel", async () => {
     await waitFor(() => instance.lastFrame()?.includes("/resume") === true);
     instance.stdin.write("\t");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("sem persistência configurada") === true);
+    await waitFor(() => instance.lastFrame()?.includes("no persistence configured") === true);
 
     instance.stdin.write("leia @not");
     await waitFor(() => instance.lastFrame()?.includes("@notas.md") === true);
@@ -724,12 +724,12 @@ test("ctrl+x c limpa o contexto e ctrl+x t alterna o tema persistido", async () 
   try {
     instance.stdin.write("\u0018");
     instance.stdin.write("c");
-    await waitFor(() => instance.lastFrame()?.includes("contexto limpo") === true);
+    await waitFor(() => instance.lastFrame()?.includes("context cleared") === true);
     expect(session.cleared).toBe(1);
 
     instance.stdin.write("\u0018");
     instance.stdin.write("t");
-    await waitFor(() => instance.lastFrame()?.includes("tema: light") === true);
+    await waitFor(() => instance.lastFrame()?.includes("theme: light") === true);
     const config = JSON.parse(readFileSync(projectTuiConfigPath(cwd), "utf8")) as { theme?: string };
     expect(config.theme).toBe("light");
   } finally {
@@ -743,7 +743,7 @@ test("/model persiste o último modelo no estado do projeto em $ASTRO_HOME", asy
   try {
     instance.stdin.write("/model p/m2");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("modelo: p/m2") === true);
+    await waitFor(() => instance.lastFrame()?.includes("model: p/m2") === true);
     const config = JSON.parse(readFileSync(projectTuiConfigPath(cwd), "utf8")) as { lastModel?: string };
     expect(config.lastModel).toBe("p/m2");
   } finally {
@@ -852,7 +852,7 @@ test("/config abre a tela de configuração e trocar o modo atualiza o footer (#
     await waitFor(() => frameHas(instance, "modo: ask"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/config");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("Configuração") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Configuration") === true);
     // a tela nova é montada por update: o useEffect que assina o input roda depois do
     // frame — assentamos antes da primeira tecla para não perdê-la
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -867,7 +867,7 @@ test("/config abre a tela de configuração e trocar o modo atualiza o footer (#
     expect(session.saved).toEqual(["allow-edits"]);
     await waitFor(() => instance.lastFrame()?.includes("permissions.mode: allow-edits") === true);
     instance.stdin.write("\u001b"); // esc fecha a tela
-    await waitFor(() => (instance.lastFrame() ?? "").includes("Configuração") === false);
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Configuration") === false);
     await waitFor(() => frameHas(instance, "modo: allow-edits")); // footer reflete o modo novo
   } finally {
     instance.unmount();
@@ -916,12 +916,12 @@ test("/config revoga trust com store real, preserva o resto do state e esc não 
     await waitFor(() => frameHas(instance, "modo: ask"));
     instance.stdin.write("/config");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("Configuração") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Configuration") === true);
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("r");
-    await waitFor(() => instance.lastFrame()?.includes("pasta confiável a revogar") === true);
+    await waitFor(() => instance.lastFrame()?.includes("trusted folder to revoke") === true);
     instance.stdin.write("\r"); // pede confirmação da primeira
-    await waitFor(() => instance.lastFrame()?.includes("revogar trust de") === true);
+    await waitFor(() => instance.lastFrame()?.includes("revoke trust for") === true);
     instance.stdin.write("c");
     await waitFor(() => !new TrustedFolders(path).list().includes(first));
     const state = JSON.parse(readFileSync(path, "utf8")) as {
@@ -931,18 +931,18 @@ test("/config revoga trust com store real, preserva o resto do state e esc não 
     expect(state.trust.folders).toEqual([second]);
     expect(state.migrations).toEqual({ providers: true, trust: true });
     instance.stdin.write("\u001b"); // fecha a config: a linha de info aparece no histórico
-    await waitFor(() => (instance.lastFrame() ?? "").includes("Configuração") === false);
-    await waitFor(() => frameHas(instance, "trust revogado:"));
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Configuration") === false);
+    await waitFor(() => frameHas(instance, "trust revoked:"));
     expect(frameHas(instance, basename(first))).toBe(true);
     // reabre e cancela a revogação da pasta restante: nada é gravado
     instance.stdin.write("/config");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("Configuração") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Configuration") === true);
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("r");
-    await waitFor(() => instance.lastFrame()?.includes("pasta confiável a revogar") === true);
+    await waitFor(() => instance.lastFrame()?.includes("trusted folder to revoke") === true);
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("revogar trust de") === true);
+    await waitFor(() => instance.lastFrame()?.includes("revoke trust for") === true);
     instance.stdin.write("\u001b"); // cancela a confirmação sem revogar
     await waitFor(() => instance.lastFrame()?.includes("trusted folders:") === true);
     expect(new TrustedFolders(path).list()).toEqual([second]);
@@ -958,7 +958,7 @@ test("/config sem configSummary na sessão mostra erro e não abre tela (#273)",
   try {
     instance.stdin.write("/config");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("configuração indisponível") === true);
+    await waitFor(() => instance.lastFrame()?.includes("tela de configuração indisponível") === true);
   } finally {
     instance.unmount();
   }
@@ -1083,15 +1083,15 @@ test("erro aparece uma vez no histórico, com próximo passo e sem toast (#480)"
     await waitFor(() => frameHas(instance, "enter envia"));
     instance.stdin.write("oi");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "erro: boom"));
+    await waitFor(() => frameHas(instance, "error: boom"));
     // sem toast duplicando a linha de erro
-    expect(frameHas(instance, "✖ erro: boom")).toBe(false);
+    expect(frameHas(instance, "✖ error: boom")).toBe(false);
     // não bloqueia: a próxima entrada continua funcionando
     instance.stdin.write("depois");
     instance.stdin.write("\r");
     await waitFor(() => session.sent.length === 2);
     expect(session.sent).toEqual(["oi", "depois"]);
-    expect(frameHas(instance, "erro: boom")).toBe(true);
+    expect(frameHas(instance, "error: boom")).toBe(true);
   } finally {
     instance.unmount();
   }
@@ -1183,13 +1183,13 @@ test("/theme contrast troca o tema ao vivo e persiste no estado do projeto (#64)
     await waitFor(() => frameHas(instance, "enter envia"));
     instance.stdin.write("/theme contrast");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "tema: contrast"));
+    await waitFor(() => frameHas(instance, "theme: contrast"));
     const saved = JSON.parse(readFileSync(projectTuiConfigPath(cwd), "utf8")) as { theme: string };
     expect(saved.theme).toBe("contrast");
     // sem arg lista os três com o ativo marcado
     instance.stdin.write("/theme");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "ativo: contrast"));
+    await waitFor(() => frameHas(instance, "active: contrast"));
   } finally {
     instance.unmount();
   }
@@ -1209,17 +1209,17 @@ test("/sessions abre o picker: r renomeia e enter retoma a sessão (#64)", async
     await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/sessions");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "Sessões"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "Sessions"), "footer frame", 15_000, () => lastFrameOf(instance));
     await new Promise((resolve) => setTimeout(resolve, 50)); // assenta os hooks do modal
     instance.stdin.write("r");
-    await waitFor(() => frameHas(instance, "nome: _"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "name: _"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("nova");
     instance.stdin.write("\r");
     await waitFor(() => sessionApi.list()[0]?.name === "nova");
     expect(store.list()[0]?.name).toBeUndefined(); // o store JSON não é modificado (#366)
     await waitFor(() => frameHas(instance, "nova (abc)"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("\u001b"); // fecha o picker
-    await waitFor(() => frameHas(instance, "Sessões") === false);
+    await waitFor(() => frameHas(instance, "Sessions") === false);
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("oi");
     instance.stdin.write("\r");
@@ -1252,16 +1252,16 @@ test("/sessions renomeia a sessão atual e o auto-save preserva o nome (#428)", 
 
     instance.stdin.write("/sessions");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "Sessões"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "Sessions"), "footer frame", 15_000, () => lastFrameOf(instance));
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("r");
-    await waitFor(() => frameHas(instance, "nome: _"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "name: _"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("nova");
     instance.stdin.write("\r");
     await waitFor(() => sessionApi.list().find((item) => item.id === "s1")?.name === "nova");
 
     instance.stdin.write("\u001b"); // fecha o picker
-    await waitFor(() => frameHas(instance, "Sessões") === false);
+    await waitFor(() => frameHas(instance, "Sessions") === false);
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("segundo");
     instance.stdin.write("\r");
@@ -1294,26 +1294,26 @@ test("/sessions: d exclui a sessão selecionada e recusa a atual (#366)", async 
 
     instance.stdin.write("/sessions");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "Sessões"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "Sessions"), "footer frame", 15_000, () => lastFrameOf(instance));
     await new Promise((resolve) => setTimeout(resolve, 50)); // assenta os hooks do modal
 
     // a primeira linha é a sessão atual (s1): exclusão recusada
     instance.stdin.write("d");
-    await waitFor(() => frameHas(instance, "excluir s1? (s/n)"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "delete s1? (y/n)"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("s");
     await waitFor(() => frameHas(instance, "cannot delete the current session"), "footer frame", 15_000, () => lastFrameOf(instance));
     expect(sessionApi.list().some((item) => item.id === "s1")).toBe(true);
 
     instance.stdin.write("\u001b[B"); // seleciona abc
     instance.stdin.write("d");
-    await waitFor(() => frameHas(instance, "excluir abc? (s/n)"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "delete abc? (y/n)"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("s");
     await waitFor(() => !sessionApi.list().some((item) => item.id === "abc"));
     expect(store.list()).toEqual([]); // a cópia JSON legada foi purgada (#428)
-    await waitFor(() => frameHas(instance, "Sessões") && !frameHas(instance, "abc"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "Sessions") && !frameHas(instance, "abc"), "footer frame", 15_000, () => lastFrameOf(instance));
 
     instance.stdin.write("\u001b"); // fecha o picker
-    await waitFor(() => frameHas(instance, "Sessões") === false);
+    await waitFor(() => frameHas(instance, "Sessions") === false);
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("segundo");
     instance.stdin.write("\r");
@@ -1339,18 +1339,18 @@ test("/sessions: recusa excluir a sessão retomada que segue viva (#366)", async
     await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/sessions");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "Sessões"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "Sessions"), "footer frame", 15_000, () => lastFrameOf(instance));
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("\r"); // retoma abc
     await waitFor(() => session.resumed.length === 1);
-    await waitFor(() => frameHas(instance, "Sessões") === false);
+    await waitFor(() => frameHas(instance, "Sessions") === false);
 
     instance.stdin.write("/sessions");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "Sessões"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "Sessions"), "footer frame", 15_000, () => lastFrameOf(instance));
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("d");
-    await waitFor(() => frameHas(instance, "excluir abc? (s/n)"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "delete abc? (y/n)"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("s");
     await waitFor(() => frameHas(instance, "cannot delete the resumed origin (the conversation continues from it)"), "footer frame", 15_000, () => lastFrameOf(instance));
 
@@ -1378,18 +1378,18 @@ test("80x24 e resize encolhem o picker sem quebrar o input (#64)", async () => {
     await waitFor(() => frameHas(instance, "enter envia"));
     instance.stdin.write("/sessions");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "Sessões"));
+    await waitFor(() => frameHas(instance, "Sessions"));
     await new Promise((resolve) => setTimeout(resolve, 50)); // assenta os hooks do modal
     Object.defineProperty(instance.stdout, "columns", { get: () => 80, configurable: true });
     Object.defineProperty(instance.stdout, "rows", { get: () => 24, configurable: true });
     instance.stdout.emit("resize");
-    await waitFor(() => frameHas(instance, "… 18 abaixo")); // 24 - chrome 6 = 12 (cap)
+    await waitFor(() => frameHas(instance, "… 18 below")); // 24 - chrome 6 = 12 (cap)
     Object.defineProperty(instance.stdout, "columns", { get: () => 40, configurable: true });
     Object.defineProperty(instance.stdout, "rows", { get: () => 10, configurable: true });
     instance.stdout.emit("resize");
-    await waitFor(() => frameHas(instance, "… 26 abaixo")); // 10 - 6 = 4
+    await waitFor(() => frameHas(instance, "… 26 below")); // 10 - 6 = 4
     instance.stdin.write("\u001b"); // fecha o picker
-    await waitFor(() => frameHas(instance, "Sessões") === false);
+    await waitFor(() => frameHas(instance, "Sessions") === false);
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("oi");
     instance.stdin.write("\r");
@@ -1411,15 +1411,15 @@ test("picker: enter retoma a sessão selecionada pelo id (#64)", async () => {
     await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/sessions");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "Sessões"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "Sessions"), "footer frame", 15_000, () => lastFrameOf(instance));
     await new Promise((resolve) => setTimeout(resolve, 50));
     instance.stdin.write("\u001b[B"); // segunda linha: id "7"
     instance.stdin.write("\r");
     await waitFor(() => session.resumed.length === 1);
     expect(session.resumed[0]).toBe("7");
-    await waitFor(() => frameHas(instance, "sessão retomada: 7"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "session resumed: 7"), "footer frame", 15_000, () => lastFrameOf(instance));
     expect(JSON.parse(readFileSync(projectTuiConfigPath(cwd), "utf8")).lastModel).toBe("p/m1");
-    expect(frameHas(instance, "Sessões")).toBe(false);
+    expect(frameHas(instance, "Sessions")).toBe(false);
   } finally { instance.unmount(); sessionApi.close(); }
 }, 20_000);
 
@@ -1454,8 +1454,8 @@ test("erro de provider mostra o próximo passo na mesma linha (#480)", async () 
     await waitFor(() => frameHas(instance, "enter envia"));
     instance.stdin.write("oi");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "revise a credencial com /provider"));
-    expect(frameHas(instance, "erro: HTTP 401 do provider · revise a credencial com /provider")).toBe(true);
+    await waitFor(() => frameHas(instance, "check the credential with /provider"));
+    expect(frameHas(instance, "error: HTTP 401 do provider · check the credential with /provider")).toBe(true);
   } finally {
     instance.unmount();
   }
@@ -1467,16 +1467,16 @@ test("estado repetido aparece uma vez só na sessão (#480)", async () => {
     await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/model p/m2");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "modelo: p/m2"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "model: p/m2"), "footer frame", 15_000, () => lastFrameOf(instance));
     // volta para m1 e depois para m2: a terceira mensagem é idêntica à primeira
     instance.stdin.write("/model p/m1");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "modelo: p/m1"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "model: p/m1"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/model p/m2");
     instance.stdin.write("\r");
     await waitFor(() => frameHas(instance, "p/m2 · /tmp/astro"), "footer frame", 15_000, () => lastFrameOf(instance));
     const frame = instance.lastFrame() ?? "";
-    expect(frame.split("modelo: p/m2").length - 1).toBe(1);
+    expect(frame.split("model: p/m2").length - 1).toBe(1);
   } finally {
     instance.unmount();
   }
@@ -1489,10 +1489,10 @@ test("comando comum repete a saída: só estado deduplica (#480)", async () => {
     for (let index = 0; index < 2; index++) {
       instance.stdin.write("/clear");
       instance.stdin.write("\r");
-      await waitFor(() => (instance.lastFrame() ?? "").split("contexto limpo").length - 1 >= index + 1);
+      await waitFor(() => (instance.lastFrame() ?? "").split("context cleared").length - 1 >= index + 1);
     }
     const frame = instance.lastFrame() ?? "";
-    expect(frame.split("contexto limpo").length - 1).toBe(2);
+    expect(frame.split("context cleared").length - 1).toBe(2);
   } finally {
     instance.unmount();
   }
@@ -1518,7 +1518,7 @@ test("aviso de contexto: 1ª ocorrência só inline, repetições só no /log (#
     await waitFor(() => frameHas(instance, "eco:oi2"));
     instance.stdin.write("/log");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "log da sess"));
+    await waitFor(() => frameHas(instance, "session log"));
     const frame = instance.lastFrame() ?? "";
     expect(frame.split("contexto 85%").length - 1).toBe(1);
   } finally {
@@ -1539,7 +1539,7 @@ test("saúde: só transições vão para o /log; repetir /provider use não dupl
     await waitFor(() => session.healthCalls >= 2);
     instance.stdin.write("/log");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "log da sess"));
+    await waitFor(() => frameHas(instance, "session log"));
     const frame = instance.lastFrame() ?? "";
     expect(frame.split("saúde:").length - 1).toBe(1);
   } finally {
@@ -1558,7 +1558,7 @@ test("budget: 1ª faixa de aviso sai só no toast e não entra no /log (#514, re
     await waitFor(() => frameHas(instance, "custo alto")); // efeito do budget já rodou
     instance.stdin.write("/log");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "log da sess"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "session log"), "footer frame", 15_000, () => lastFrameOf(instance));
     expect((instance.lastFrame() ?? "").includes("custo alto")).toBe(false);
   } finally {
     instance.unmount();
@@ -1576,7 +1576,7 @@ test("quota: 1ª faixa de aviso sai só no toast e não entra no /log (#514, rev
     await waitFor(() => frameHas(instance, "quota d:")); // efeito da quota já rodou
     instance.stdin.write("/log");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "log da sess"));
+    await waitFor(() => frameHas(instance, "session log"));
     expect((instance.lastFrame() ?? "").includes("quota d:")).toBe(false);
   } finally {
     instance.unmount();
@@ -1602,7 +1602,7 @@ test("/log abre a tela com o cabeçalho da sessão (endpoint incluso) e o buffer
     await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/log");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "log da sess"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "session log"), "footer frame", 15_000, () => lastFrameOf(instance));
     const frame = (instance.lastFrame() ?? "").replace(/\s+/g, " ");
     expect(frame).toMatch(/ASTRO v\S+ · p\/m1 · endpoint/);
     // o header principal continua sem endpoint (#520)
@@ -1625,7 +1625,7 @@ test("turno concluído e a linha por turno vão para o buffer; /log <n> mostra s
     await waitFor(() => frameHas(instance, "eco:oi"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/log 2");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "log da sess"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "session log"), "footer frame", 15_000, () => lastFrameOf(instance));
     let frame = (instance.lastFrame() ?? "").replace(/\s+/g, " ");
     expect(frame).toContain("turno conclu");
     expect(frame).toContain("[p/m1] 10/5 tokens");
@@ -1634,7 +1634,7 @@ test("turno concluído e a linha por turno vão para o buffer; /log <n> mostra s
     await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/log 1");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "log da sess"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "session log"), "footer frame", 15_000, () => lastFrameOf(instance));
     frame = (instance.lastFrame() ?? "").replace(/\s+/g, " ");
     expect(frame).toContain("[p/m1] 10/5 tokens");
     expect(frame).not.toContain("turno conclu");
@@ -1672,7 +1672,7 @@ test("/provider abre a tela, seta direita lista modelos e enter troca o modelo d
     await waitFor(() => session.model === "p/m2");
     await waitFor(() => frameHas(instance, "enter ativar")); // voltou à lista de providers
     instance.stdin.write("\u001b"); // esc fecha a tela
-    await waitFor(() => frameHas(instance, "modelo: p/m2"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "model: p/m2"), "footer frame", 15_000, () => lastFrameOf(instance));
     const config = JSON.parse(readFileSync(projectTuiConfigPath(cwd), "utf8")) as { lastModel?: string };
     expect(config.lastModel).toBe("p/m2");
   } finally {
@@ -1771,11 +1771,11 @@ test("Enter decides once: applies the highlighted completion and runs it (#741, 
     await waitFor(() => instance.lastFrame()?.includes("/resume") === true);
     // One press applies the completion and runs it: no second Enter (#741).
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("sem persistência configurada") === true);
+    await waitFor(() => instance.lastFrame()?.includes("no persistence configured") === true);
 
     instance.stdin.write("/clear");
     instance.stdin.write("\r"); // exact line: the first Enter runs it
-    await waitFor(() => instance.lastFrame()?.includes("contexto limpo") === true);
+    await waitFor(() => instance.lastFrame()?.includes("context cleared") === true);
     expect(session.cleared).toBe(1);
   } finally {
     instance.unmount();
@@ -1814,7 +1814,7 @@ test("turno com erro não fatal não engole a fila: drena ao fim do turno (#561)
     instance.stdin.write("\r");
     await waitFor(() => frameHas(instance, "fila: 1"), "queued line counted");
     gate.release();
-    await waitFor(() => frameHas(instance, "erro: boom"), "failed turn reported");
+    await waitFor(() => frameHas(instance, "error: boom"), "failed turn reported");
     // caminho de falha: o erro do turno não pode descartar o enfileirado
     await waitFor(() => gate.parked === 1, "queued prompt started its turn");
     gate.release();
@@ -1842,7 +1842,7 @@ test("fila com comando de barra + prompt drena em ordem FIFO após o turno (#561
     instance.stdin.write("\r");
     await waitFor(() => frameHas(instance, "fila: 2"), "both queued entries counted");
     expect(gate.release()).toBe(true);
-    await waitFor(() => session.cleared === 1 && frameHas(instance, "contexto limpo"), "/clear ran first");
+    await waitFor(() => session.cleared === 1 && frameHas(instance, "context cleared"), "/clear ran first");
     await waitFor(() => gate.parked === 1, "prompt after the bar command started its turn");
     gate.release();
     await waitFor(() => frameHas(instance, "eco:dois"), "queued prompt answered");
@@ -1875,9 +1875,9 @@ test("erro fatal com item na fila encerra a sessão sem enviar o enfileirado (#5
     instance.stdin.write("\r");
     await waitFor(() => frameHas(instance, "fila: 1"), "queued line counted");
     gate.release();
-    await waitFor(() => exits === 1 && frameHas(instance, "erro: budget"), "fatal turn closed the session");
+    await waitFor(() => exits === 1 && frameHas(instance, "error: budget"), "fatal turn closed the session");
     expect(session.sent).toEqual(["vai falhar"]); // fila descartada junto com a sessão
-    expect(instance.lastFrame()).toContain("erro: budget");
+    expect(instance.lastFrame()).toContain("error: budget");
   } finally {
     instance.unmount();
   }
