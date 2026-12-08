@@ -46,8 +46,17 @@ describe("configuração da TUI (T2, #197)", () => {
     expect(loadTuiConfig(broken.cwd, broken.env)).toEqual({ theme: "light", favoriteModels: ["p/a"] });
   });
 
-  test("recusa estado do projeto que escapa do $ASTRO_HOME (I-11)", () => {
+  test("providerTint overrides persist and invalid values are ignored (F11)", () => {
     const { cwd, env } = envs();
+    saveTuiConfig(cwd, { providerTint: { openai: "#123456" } }, env);
+    saveTuiConfig(cwd, { providerTint: { nvidia: "greenBright", codex: "#GGGGGG" } }, env);
+    expect(loadTuiConfig(cwd, env).providerTint).toEqual({ openai: "#123456", nvidia: "greenbright" });
+    const broken = envs();
+    writeProject(broken.cwd, broken.env, JSON.stringify({ theme: "dark", providerTint: { openai: 1, nvidia: "#ABCDEF" } }));
+    expect(loadTuiConfig(broken.cwd, broken.env).providerTint).toEqual({ nvidia: "#ABCDEF" });
+  });
+
+  test("recusa estado do projeto que escapa do $ASTRO_HOME (I-11)", () => {    const { cwd, env } = envs();
     const outside = mkdtempSync(join(tmpdir(), "astro-tui-theme-outside-"));
     mkdirSync(join(env.ASTRO_HOME!, "projects"), { recursive: true });
     symlinkSync(outside, projectDataDir(cwd, env), process.platform === "win32" ? "junction" : "dir");
