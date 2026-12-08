@@ -91,8 +91,8 @@ test("chat continua com /exit quando o banco de sessões está corrompido", asyn
   const stderr = await new Response(proc.stderr).text();
   expect(exit).toBe(0);
   expect(stdout).toContain("astro chat");
-  expect(stderr).toContain("aviso: sessões SQLite indisponíveis");
-  expect(stderr).toContain("/sessions, /resume, auto-save e /save desativados");
+  expect(stderr).toContain("warning: SQLite sessions unavailable");
+  expect(stderr).toContain("/sessions, /resume, auto-save and /save disabled");
   expect(stderr).toContain("/export");
   expect(stderr).not.toContain("erro:");
 }, 20_000);

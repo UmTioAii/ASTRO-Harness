@@ -59,8 +59,8 @@ test("/provider add grava, ativa e aparece na lista", async () => {
     "/provider add\ncustom\nLocal\nhttp://localhost:11434/v1\nllama3.1\n\nS\nS\n/exit\n",
   );
   expect(add.exit).toBe(0);
-  expect(add.stdout).toContain("salvo: local");
-  expect(add.stdout).toContain("provider ativo: local");
+  expect(add.stdout).toContain("saved: local");
+  expect(add.stdout).toContain("active provider: local");
   const store = profileStoreFromConfig(join(home, "config.json")); // #492: camada global
   expect(store.profiles.map((item) => item.id)).toEqual(["local"]);
   expect(store.activeProfileId).toBe("local");
@@ -111,7 +111,7 @@ test("ativar um add em projeto com agent.profile avisa e não derruba o REPL", a
     "/provider add\ncustom\nLocal\nhttp://localhost:1/v1\nm1\n\nS\nS\n/exit\n",
   );
   expect(result.exit).toBe(0);
-  expect(result.stdout).toContain("salvo: local");
+  expect(result.stdout).toContain("saved: local");
   expect(result.stdout).toContain("agent.profile takes precedence");
   expect(profileStoreFromConfig(join(home, "config.json")).profiles.map((item) => item.id)).toEqual(["local"]);
 });
@@ -150,7 +150,7 @@ test("/provider add é recusado com --no-global-config e não grava arquivo", as
 
   expect(result.exit).toBe(0);
   expect(result.stdout).toContain("the global layer is off");
-  expect(result.stdout).not.toContain("salvo: local");
+  expect(result.stdout).not.toContain("saved: local");
   expect(existsSync(join(home, "providers.json"))).toBe(false);
 
   const list = await chat(cwd, cfg, home, "/provider\n/exit\n", { ASTRO_NO_GLOBAL_CONFIG: "1" });

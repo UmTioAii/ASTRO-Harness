@@ -48,7 +48,7 @@ test("add pelo catálogo grava, ativa e chama onUse", async () => {
   expect(store.profiles[0]!.baseUrl).toBe("https://integrate.api.nvidia.com/v1");
   expect([view?.credentialRef, store.profiles[0]!.credentialRef]).toEqual(["NVIDIA_API_KEY", "NVIDIA_API_KEY"]);
   expect(existsSync(join(home, "providers.json"))).toBe(false); // legado nunca é escrito
-  expect(out.join(" ")).toContain("salvo: nvidia-work");
+  expect(out.join(" ")).toContain("saved: nvidia-work");
 });
 
 test("add pelo catálogo persiste o quotaDomain da entrada", async () => {
@@ -71,7 +71,7 @@ test("avisa quando a variável da chave não existe", async () => {
   const { manager } = setup();
   const { io, out } = fakeIO(["custom", "Local", "http://localhost:1/v1", "m1", "MISSING_KEY", "S", "n"]);
   await runProviderWizard(io, manager, { mode: "add" });
-  expect(out.join(" ")).toContain("MISSING_KEY não encontrada");
+  expect(out.join(" ")).toContain("MISSING_KEY not found");
 });
 
 test("cancelar no confirmar não grava", async () => {
@@ -102,7 +102,7 @@ test("modelos vazios não salvam", async () => {
   const { manager } = setup();
   const { io, out } = fakeIO(["custom", "X", "http://x/v1", "", " ; "]);
   await runProviderWizard(io, manager, { mode: "add" });
-  expect(out.join(" ")).toContain("ao menos um modelo");
+  expect(out.join(" ")).toContain("at least one model");
 });
 
 test("credentialRef inválido é re-perguntado até virar nome de variável válido (#286)", async () => {
@@ -110,7 +110,7 @@ test("credentialRef inválido é re-perguntado até virar nome de variável vál
   const { io, out } = fakeIO(["custom", "Local", "http://localhost:1/v1", "m1", "minha chave", "MINHA_CHAVE", "S", "n"]);
   const view = await runProviderWizard(io, manager, { mode: "add" });
   expect(view?.credentialRef).toBe("MINHA_CHAVE");
-  expect(out.join(" ")).toContain("variável");
+  expect(out.join(" ")).toContain("variable");
 });
 
 test("chave colada no prompt de variável não vaza na mensagem (I-03)", async () => {
@@ -120,7 +120,7 @@ test("chave colada no prompt de variável não vaza na mensagem (I-03)", async (
   const view = await runProviderWizard(io, manager, { mode: "add" });
   expect(view).toBeUndefined();
   expect(out.join("\n")).not.toContain(secret);
-  expect(out.join("\n")).toContain("cofre");
+  expect(out.join("\n")).toContain("vault");
 });
 
 test("an invalid catalog answer never echoes a pasted key (#629)", async () => {
@@ -142,7 +142,7 @@ test("a vault write error never prints the pasted key (#629)", async () => {
     discardSecret: () => {},
   });
   expect(view).toBeUndefined();
-  expect(out.join("\n")).toContain("erro:");
+  expect(out.join("\n")).toContain("error:");
   expect(out.join("\n")).not.toContain(secret);
 });
 
@@ -153,7 +153,7 @@ test("vault writes are preflighted and rolled back with the profile (#629)", () 
     manager, mode: "add", draft, secret: "sk-rollback-sentinel",
     saveSecret: () => { vaultWrites++; return "vault:cred-rollback"; },
   });
-  expect(result.saved).toBeUndefined(); expect(result.error).toContain("cofre"); expect(vaultWrites).toBe(0);
+  expect(result.saved).toBeUndefined(); expect(result.error).toContain("vault"); expect(vaultWrites).toBe(0);
   const discarded: string[] = []; manager.edit = () => { throw new Error("profile write failed"); };
   saveProviderProfile({ manager, mode: "add", draft, secret: "sk-rollback-sentinel",
     saveSecret: () => "vault:created", discardSecret: (ref) => { discarded.push(ref); } });

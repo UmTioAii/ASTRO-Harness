@@ -215,22 +215,22 @@ test("a abre o formulário e salva um provider custom", async () => {
       onChanged={() => order.push("changed")}
     />,
   );
-  await waitFor(() => instance.lastFrame()?.includes("De onde partir?") === true);
+  await waitFor(() => instance.lastFrame()?.includes("Start from?") === true);
   instance.stdin.write("\r");
-  await waitFor(() => instance.lastFrame()?.includes("Nome") === true);
+  await waitFor(() => instance.lastFrame()?.includes("Name") === true);
   instance.stdin.write("Local");
   instance.stdin.write("\r");
   await waitFor(() => instance.lastFrame()?.includes("Base URL") === true);
   instance.stdin.write("http://localhost:1/v1");
   await waitFor(() => instance.lastFrame()?.includes("http://localhost:1/v1") === true);
   instance.stdin.write("\r");
-  await waitFor(() => instance.lastFrame()?.includes("Modelos") === true);
+  await waitFor(() => instance.lastFrame()?.includes("Models") === true);
   instance.stdin.write("m1");
   await waitFor(() => instance.lastFrame()?.includes("m1") === true);
   instance.stdin.write("\r");
-  await waitFor(() => instance.lastFrame()?.includes("Variável da chave") === true);
+  await waitFor(() => instance.lastFrame()?.includes("Key variable") === true);
   instance.stdin.write("\r");
-  await waitFor(() => instance.lastFrame()?.includes("Confirmar") === true);
+  await waitFor(() => instance.lastFrame()?.includes("Confirm") === true);
   instance.stdin.write("\r");
   await waitFor(() => instance.lastFrame()?.includes("salvo: local") === true);
   expect(m.list().map((item) => item.id)).toContain("local");
@@ -250,9 +250,9 @@ test("add command forwards its initial provider name", async () => {
     />,
   );
   try {
-    await waitFor(() => frame(instance).includes("De onde partir?"));
+    await waitFor(() => frame(instance).includes("Start from?"));
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("Nome [Work]"));
+    await waitFor(() => frame(instance).includes("Name [Work]"));
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("Base URL"));
   } finally {
@@ -274,27 +274,27 @@ test("initial add name does not leak into a second add", async () => {
   try {
     await fillCredentialsStep(instance, "");
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("Confirmar"));
+    await waitFor(() => frame(instance).includes("Confirm"));
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("salvo: work"));
 
     instance.stdin.write("a");
-    await waitFor(() => frame(instance).includes("De onde partir?"));
+    await waitFor(() => frame(instance).includes("Start from?"));
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("Nome"));
-    expect(frame(instance)).not.toContain("Nome [Work]");
+    await waitFor(() => frame(instance).includes("Name"));
+    expect(frame(instance)).not.toContain("Name [Work]");
 
     instance.stdin.write("Second");
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("Base URL"));
     instance.stdin.write("http://localhost:2/v1");
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("Modelos"));
+    await waitFor(() => frame(instance).includes("Models"));
     instance.stdin.write("m1");
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("Variável da chave"));
+    await waitFor(() => frame(instance).includes("Key variable"));
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("Confirmar"));
+    await waitFor(() => frame(instance).includes("Confirm"));
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("salvo: second"));
     expect(m.list().map((item) => item.id)).toContain("work");
@@ -318,7 +318,7 @@ test("negative confirmation returns to the provider list without saving", async 
   try {
     await fillCredentialsStep(instance);
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("Confirmar"));
+    await waitFor(() => frame(instance).includes("Confirm"));
     instance.stdin.write("n");
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("Providers"));
@@ -334,20 +334,20 @@ const fakeSecret = ["s", "k", "-"].join("") + "live-abcdef12345";
 const frame = (instance: ReturnType<typeof render>): string => instance.lastFrame() ?? "";
 
 async function fillCredentialsStep(instance: ReturnType<typeof render>, name = "Local"): Promise<void> {
-  await waitFor(() => frame(instance).includes("De onde partir?"));
+  await waitFor(() => frame(instance).includes("Start from?"));
   instance.stdin.write("\r");
-  await waitFor(() => frame(instance).includes("Nome"));
+  await waitFor(() => frame(instance).includes("Name"));
   if (name !== "") instance.stdin.write(name);
   instance.stdin.write("\r");
   await waitFor(() => frame(instance).includes("Base URL"));
   instance.stdin.write("http://localhost:1/v1");
   await waitFor(() => frame(instance).includes("http://localhost:1/v1"));
   instance.stdin.write("\r");
-  await waitFor(() => frame(instance).includes("Modelos"));
+  await waitFor(() => frame(instance).includes("Models"));
   instance.stdin.write("m1");
   await waitFor(() => frame(instance).includes("m1"));
   instance.stdin.write("\r");
-  await waitFor(() => frame(instance).includes("Variável da chave"));
+  await waitFor(() => frame(instance).includes("Key variable"));
 }
 
 test("chave colada vai para o cofre e o perfil usa vault:<id> (#350)", async () => {
@@ -374,8 +374,8 @@ test("chave colada vai para o cofre e o perfil usa vault:<id> (#350)", async () 
     instance.stdin.write(fakeSecret);
     await waitFor(() => frame(instance).includes("******"));
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("Confirmar"));
-    expect(frame(instance)).toContain("vault:<novo>");
+    await waitFor(() => frame(instance).includes("Confirm"));
+    expect(frame(instance)).toContain("vault:<new>");
     expect(frame(instance)).not.toContain(fakeSecret);
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("salvo: local"));
@@ -406,8 +406,8 @@ test("chave sem cofre disponível não grava o perfil nem ecoa o segredo (#350)"
     instance.stdin.write(fakeSecret);
     await waitFor(() => frame(instance).includes("******"));
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("cofre de credenciais indisponível"));
-    expect(frame(instance)).toContain("Variável da chave");
+    await waitFor(() => frame(instance).includes("credential vault unavailable"));
+    expect(frame(instance)).toContain("Key variable");
     expect(frame(instance)).not.toContain(fakeSecret);
     expect(m.list().some((item) => item.id === "local")).toBe(false);
   } finally {
@@ -432,8 +432,8 @@ test("entrada que não é env nem chave reconhecível fica no passo (#350)", asy
     instance.stdin.write("minha-chave");
     await waitFor(() => frame(instance).includes("***********")); // 11 chars
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("cole a chave completa"));
-    expect(frame(instance)).toContain("Variável da chave");
+    await waitFor(() => frame(instance).includes("paste the full key"));
+    expect(frame(instance)).toContain("Key variable");
     expect(m.list().some((item) => item.id === "local")).toBe(false);
   } finally {
     instance.unmount();
@@ -460,7 +460,7 @@ test("edit preserva headers e remove confirma", async () => {
     />,
   );
   await waitFor(() => edit.lastFrame()?.includes("Editar casa") === true);
-  for (const label of ["Base URL", "Modelos", "Variável da chave", "Confirmar"]) {
+  for (const label of ["Base URL", "Models", "Key variable", "Confirm"]) {
     edit.stdin.write("\r");
     await waitFor(() => edit.lastFrame()?.includes(label) === true);
   }
@@ -491,12 +491,12 @@ test("add pelo catálogo na TUI persiste quotaDomain", async () => {
   const instance = render(
     <ProviderScreen manager={m} colors={colors} initial={{ mode: "add" }} onClose={() => undefined} onActivate={() => undefined} />,
   );
-  await waitFor(() => instance.lastFrame()?.includes("De onde partir?") === true);
+  await waitFor(() => instance.lastFrame()?.includes("Start from?") === true);
   instance.stdin.write("\u001B[B");
   await waitFor(() => instance.lastFrame()?.includes("> nvidia") === true);
   instance.stdin.write("\r");
-  await waitFor(() => instance.lastFrame()?.includes("Nome") === true);
-  for (const label of ["Base URL", "Modelos", "Variável da chave", "Confirmar"]) {
+  await waitFor(() => instance.lastFrame()?.includes("Name") === true);
+  for (const label of ["Base URL", "Models", "Key variable", "Confirm"]) {
     instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes(label) === true);
   }
@@ -517,22 +517,22 @@ test("falha de ativação aparece na tela", async () => {
       onActivate={() => { throw new Error("boom ativação"); }}
     />,
   );
-  await waitFor(() => instance.lastFrame()?.includes("De onde partir?") === true);
+  await waitFor(() => instance.lastFrame()?.includes("Start from?") === true);
   instance.stdin.write("\r");
-  await waitFor(() => instance.lastFrame()?.includes("Nome") === true);
+  await waitFor(() => instance.lastFrame()?.includes("Name") === true);
   instance.stdin.write("Local");
   instance.stdin.write("\r");
   await waitFor(() => instance.lastFrame()?.includes("Base URL") === true);
   instance.stdin.write("http://localhost:1/v1");
   await waitFor(() => instance.lastFrame()?.includes("http://localhost:1/v1") === true);
   instance.stdin.write("\r");
-  await waitFor(() => instance.lastFrame()?.includes("Modelos") === true);
+  await waitFor(() => instance.lastFrame()?.includes("Models") === true);
   instance.stdin.write("m1");
   await waitFor(() => instance.lastFrame()?.includes("m1") === true);
   instance.stdin.write("\r");
-  await waitFor(() => instance.lastFrame()?.includes("Variável da chave") === true);
+  await waitFor(() => instance.lastFrame()?.includes("Key variable") === true);
   instance.stdin.write("\r");
-  await waitFor(() => instance.lastFrame()?.includes("Confirmar") === true);
+  await waitFor(() => instance.lastFrame()?.includes("Confirm") === true);
   instance.stdin.write("\r");
   await waitFor(() => instance.lastFrame()?.includes("não ativado") === true);
   expect(instance.lastFrame()).toContain("boom ativação");
@@ -662,8 +662,8 @@ test("chave no formato AWS (uppercase) vai para o cofre, não para credentialRef
     instance.stdin.write(awsKey);
     await waitFor(() => frame(instance).includes("*".repeat(awsKey.length)));
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("Confirmar"));
-    expect(frame(instance)).toContain("vault:<novo>");
+    await waitFor(() => frame(instance).includes("Confirm"));
+    expect(frame(instance)).toContain("vault:<new>");
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("salvo: local"));
     expect(savedSecret).toBe(awsKey);
@@ -692,7 +692,7 @@ test("nome de variável continua indo para credentialRef (#350)", async () => {
     instance.stdin.write("OPENAI_API_KEY");
     await waitFor(() => frame(instance).includes("*".repeat("OPENAI_API_KEY".length)));
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("Confirmar"));
+    await waitFor(() => frame(instance).includes("Confirm"));
     expect(frame(instance)).toContain("OPENAI_API_KEY");
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("salvo: local"));
@@ -722,7 +722,7 @@ test("editar perfil com vault:<id> preserva a ref ao passar pelo passo (#351)", 
   );
   try {
     await waitFor(() => frame(instance).includes("Editar casa"));
-    for (const label of ["Base URL", "Modelos", "Variável da chave", "Confirmar"]) {
+    for (const label of ["Base URL", "Models", "Key variable", "Confirm"]) {
       instance.stdin.write("\r");
       await waitFor(() => frame(instance).includes(label));
     }
@@ -752,13 +752,13 @@ test("edit allows clearing an existing credential", async () => {
   );
   try {
     await waitFor(() => frame(instance).includes("Editar casa"));
-    for (const label of ["Base URL", "Modelos", "Variável da chave"]) {
+    for (const label of ["Base URL", "Models", "Key variable"]) {
       instance.stdin.write("\r");
       await waitFor(() => frame(instance).includes(label));
     }
     instance.stdin.write("\u007f".repeat("KEY".length));
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("Confirmar"));
+    await waitFor(() => frame(instance).includes("Confirm"));
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("salvo: casa"));
     expect(m.list().find((item) => item.id === "casa")?.credentialRef).toBeUndefined();
@@ -786,7 +786,7 @@ test("falha do cofre em edição preserva a credencial antiga (#351)", async () 
   );
   try {
     await waitFor(() => frame(instance).includes("Editar casa"));
-    for (const label of ["Base URL", "Modelos", "Variável da chave"]) {
+    for (const label of ["Base URL", "Models", "Key variable"]) {
       instance.stdin.write("\r");
       await waitFor(() => frame(instance).includes(label));
     }
@@ -794,7 +794,7 @@ test("falha do cofre em edição preserva a credencial antiga (#351)", async () 
     instance.stdin.write(fakeSecret);
     await waitFor(() => frame(instance).includes("*".repeat(fakeSecret.length)));
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("Confirmar"));
+    await waitFor(() => frame(instance).includes("Confirm"));
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("cofre falhou"));
     expect(frame(instance)).toContain("Providers");
@@ -830,7 +830,7 @@ test("editar com chave colada grava no cofre pelo caminho compartilhado (#629)",
   );
   try {
     await waitFor(() => frame(instance).includes("Editar casa"));
-    for (const label of ["Base URL", "Modelos", "Variável da chave"]) {
+    for (const label of ["Base URL", "Models", "Key variable"]) {
       instance.stdin.write("\r");
       await waitFor(() => frame(instance).includes(label));
     }
@@ -838,7 +838,7 @@ test("editar com chave colada grava no cofre pelo caminho compartilhado (#629)",
     instance.stdin.write(fakeSecret);
     await waitFor(() => frame(instance).includes("*".repeat(fakeSecret.length)));
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("Confirmar"));
+    await waitFor(() => frame(instance).includes("Confirm"));
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("salvo: casa"));
     expect(savedProvider).toBe("casa");
@@ -869,7 +869,7 @@ test("ref de cofre inválida desfaz o perfil e descarta a credencial criada (#35
     instance.stdin.write(fakeSecret);
     await waitFor(() => frame(instance).includes("*".repeat(fakeSecret.length)));
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("Confirmar"));
+    await waitFor(() => frame(instance).includes("Confirm"));
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("credentialRef"));
     expect(discarded).toBe("vault:invalido");
@@ -905,7 +905,7 @@ test("falha de manager.edit após criar a credencial dispara o descarte (#352)",
     instance.stdin.write(fakeSecret);
     await waitFor(() => frame(instance).includes("*".repeat(fakeSecret.length)));
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("Confirmar"));
+    await waitFor(() => frame(instance).includes("Confirm"));
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("edit falhou"));
     expect(discarded).toBe("vault:cred-12345678");

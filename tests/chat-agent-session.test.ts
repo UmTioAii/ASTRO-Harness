@@ -178,7 +178,7 @@ describe("AgentSession (T1, #62)", () => {
       chat.setModel("p/m2");
       expect(chat.setProvider("q")).toBe("q/m2");
       expect(chat.setProvider("p")).toBe("p/m2");
-      expect(() => chat.setProvider("ghost")).toThrow(/não está configurado/);
+      expect(() => chat.setProvider("ghost")).toThrow(/is not configured/);
     } finally {
       chat.close();
       stop();
@@ -267,7 +267,7 @@ describe("AgentSession (T1, #62)", () => {
       expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
       expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
       chat.close();
-      await expect(chat.send("depois")).rejects.toThrow(/encerrada/);
+      await expect(chat.send("depois")).rejects.toThrow(/session closed/);
     } finally {
       stop();
     }
@@ -277,7 +277,7 @@ describe("AgentSession (T1, #62)", () => {
     const chat = session();
     try {
       await expect(chat.send("x")).rejects.toThrow(/budget/);
-      await expect(chat.send("y")).rejects.toThrow(/encerrada/);
+      await expect(chat.send("y")).rejects.toThrow(/session closed/);
       chat.close();
       const completed = new Auditor(join(cwd, ".astro", "audit.jsonl")).readAll()
         .filter((e) => e.tipo === "run.completed");
@@ -459,7 +459,7 @@ describe("AgentSession.setPermissionMode (#271)", () => {
       await chat.send("antes");
       expect(chat.setPermissionMode("bypass")).toBe("bypass");
       expect(chat.permissionMode()).toBe("bypass");
-      expect(() => chat.setPermissionMode("yolo" as PermissionMode)).toThrow(/modo inválido/);
+      expect(() => chat.setPermissionMode("yolo" as PermissionMode)).toThrow(/invalid mode/);
       await chat.send("depois");
       chat.setPermissionMode("bypass"); // mesmo modo: não audita de novo
       const events = new Auditor(join(cwd, ".astro", "audit.jsonl")).readAll();
@@ -471,7 +471,7 @@ describe("AgentSession.setPermissionMode (#271)", () => {
       // a sessão audita só a troca explícita
       expect(modes.filter((p) => p.previous !== undefined)).toEqual([{ previous: "ask", mode: "bypass" }]);
       chat.close();
-      expect(() => chat.setPermissionMode("ask")).toThrow(/encerrada/);
+      expect(() => chat.setPermissionMode("ask")).toThrow(/session closed/);
     } finally {
       if (saved === undefined) delete process.env.ASTRO_PERMISSION_MODE;
       else process.env.ASTRO_PERMISSION_MODE = saved;
@@ -595,7 +595,7 @@ describe("AgentSession configSummary / savePermissionMode (#273)", () => {
       expect(chat.savePermissionMode("allow-edits")).toBe("allow-edits");
       expect(loadConfig(configPath).permissions.mode).toBe("allow-edits"); // persistido no disco
       expect(chat.permissionMode()).toBe("allow-edits"); // runtime
-      expect(() => chat.savePermissionMode("yolo" as PermissionMode)).toThrow(/modo inválido/);
+      expect(() => chat.savePermissionMode("yolo" as PermissionMode)).toThrow(/invalid mode/);
       expect(loadConfig(configPath).permissions.mode).toBe("allow-edits"); // falha não altera o arquivo
       await chat.send("depois");
       const events = new Auditor(join(cwd, ".astro", "audit.jsonl")).readAll();
@@ -607,7 +607,7 @@ describe("AgentSession configSummary / savePermissionMode (#273)", () => {
       // runTask audita o modo de cada run: ask no 1º turno, allow-edits no 2º
       expect(modes.filter((p) => p.previous === undefined).map((p) => p.mode)).toEqual(["ask", "allow-edits"]);
       chat.close();
-      expect(() => chat.savePermissionMode("ask")).toThrow(/encerrada/);
+      expect(() => chat.savePermissionMode("ask")).toThrow(/session closed/);
       expect(loadConfig(configPath).permissions.mode).toBe("allow-edits"); // sessão fechada não grava
     } finally {
       if (saved === undefined) delete process.env.ASTRO_PERMISSION_MODE;
@@ -733,7 +733,7 @@ describe("AgentSession.revokeTrustedFolder (#267)", () => {
       expect(events).toHaveLength(1);
       expect(events[0]!.payload).toEqual({ folder: canonicalFolder(folder) });
       chat.close();
-      expect(() => chat.revokeTrustedFolder(folder)).toThrow(/encerrada/);
+      expect(() => chat.revokeTrustedFolder(folder)).toThrow(/session closed/);
     } finally {
       stop();
     }
@@ -889,7 +889,7 @@ describe("AgentSession session hooks (#367)", () => {
       expect(emitted).toBe(0);
 
       chat.close();
-      await expect(chat.send("y")).rejects.toThrow(/encerrada/);
+      await expect(chat.send("y")).rejects.toThrow(/session closed/);
       expect(emitted).toBe(0);
     } finally {
       stop();
