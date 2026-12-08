@@ -35,10 +35,10 @@ function whichFromPath(name: string, env: Record<string, string | undefined>): s
 
 function missingRuntime(): MissingBunError {
   return new MissingBunError(
-    "runtime Bun não encontrado. Reinstale o pacote para baixar as dependências corretamente:\n" +
+    "Bun runtime not found. Reinstall the package to download its dependencies correctly:\n" +
     "  npm install -g @umtioai/astro-harness@alpha\n" +
-    "ou aponte para um Bun existente no seu sistema:\n" +
-    "  ASTRO_BUN_PATH=/caminho/para/bun astro --help",
+    "or point to an existing Bun on your system:\n" +
+    "  ASTRO_BUN_PATH=/path/to/bun astro --help",
   );
 }
 
@@ -76,7 +76,7 @@ export function resolveBun(deps: ResolveDeps = {}): string {
   const explicit = env.ASTRO_BUN_PATH;
   if (explicit !== undefined && explicit !== "") {
     if (!exists(explicit)) {
-      throw new MissingBunError(`ASTRO_BUN_PATH aponta para "${explicit}", que não existe`);
+      throw new MissingBunError(`ASTRO_BUN_PATH points to "${explicit}", which does not exist`);
     }
     return explicit;
   }
@@ -150,7 +150,7 @@ function main(): void {
   const child = spawn(bun, bunArgs(cli, process.argv.slice(2)), { stdio: "inherit", env: process.env });
   
   child.on("error", (error) => {
-    console.error(`astro: falha ao executar o Bun: ${error.message}`);
+    console.error(`astro: failed to run Bun: ${error.message}`);
     process.exit(1);
   });
   

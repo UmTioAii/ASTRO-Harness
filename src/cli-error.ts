@@ -1,6 +1,6 @@
 /**
- * Linha de erro da CLI (#510): `erro: <code>: <mensagem>` quando o erro é
- * tipado com `code`, senão `erro: <mensagem>`. A mensagem sempre passa por
+ * Linha de erro da CLI (#510): `error: <code>: <mensagem>` quando o erro é
+ * tipado com `code`, senão `error: <mensagem>`. A mensagem sempre passa por
  * `redactSecrets` (I-03). Puro, sem I/O, para ser testável fora do entrypoint.
  */
 import { redactSecrets } from "./sanitize-external";
@@ -11,5 +11,5 @@ export function cliErrorLine(error: unknown): string {
     ? (error as unknown as { code: string }).code
     : undefined;
   const message = redactSecrets(raw);
-  return code === undefined ? `erro: ${message}` : `erro: ${code}: ${message}`;
+  return code === undefined ? `error: ${message}` : `error: ${code}: ${message}`;
 }

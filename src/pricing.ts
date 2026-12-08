@@ -1,6 +1,6 @@
 /**
- * Preço de modelo em três estados (#476, #511): `grátis` (FREE, ADR-0025),
- * preço curado `in X/M out Y/M (fonte[, não verificado])`, ou `n/d` quando
+ * Preço de modelo em três estados (#476, #511): `free` (FREE, ADR-0025),
+ * preço curado `in X/M out Y/M (fonte[, unverified])`, ou `n/d` quando
  * desconhecido. Puro, sem I/O; usado por ledger, catálogo e TUI.
  */
 import type { PriceConfig } from "./core/config";
@@ -16,12 +16,12 @@ export function isFreeModel(model: string, price?: PriceConfig): boolean {
  * (src/ledger.ts — `estimateCost(...) ?? (isFreeModel ? 0 : null)`), que é a
  * fonte de verdade do custo. Preço curado não-zero renderiza a linha de preço
  * mesmo com slug `:free` (o ledger cobraria o preço); FREE (slug `:free` sem
- * preço, ou preço 0/0) renderiza `grátis` e nunca cai em `n/d`; sem preço é `n/d`.
+ * preço, ou preço 0/0) renderiza `free` e nunca cai em `n/d`; sem preço é `n/d`.
  */
 export function priceLabel(model: string, price?: PriceConfig): string {
   if (price !== undefined && (price.inputPerM !== 0 || price.outputPerM !== 0)) {
-    return `in ${price.inputPerM}/M out ${price.outputPerM}/M (${price.fonte}${price.verificado ? "" : ", não verificado"})`;
+    return `in ${price.inputPerM}/M out ${price.outputPerM}/M (${price.fonte}${price.verificado ? "" : ", unverified"})`;
   }
-  if (isFreeModel(model, price)) return "grátis";
+  if (isFreeModel(model, price)) return "free";
   return "n/d";
 }

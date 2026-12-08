@@ -43,9 +43,9 @@ function providerKey(provider: string): string {
  */
 export function registerTokenizer(provider: string, tokenizer: Tokenizer, name?: string): void {
   const key = providerKey(provider);
-  if (key.length === 0) throw new Error("provider vazio no registro de tokenizer");
+  if (key.length === 0) throw new Error("empty provider in the tokenizer registry");
   if (typeof tokenizer !== "function") {
-    throw new Error(`tokenizer do provider "${key}" deve ser uma função`);
+    throw new Error(`tokenizer for provider "${key}" must be a function`);
   }
   const label = name === undefined || name.trim().length === 0 ? key : name;
   TOKENIZERS.set(key, { fn: tokenizer, name: label });
@@ -92,7 +92,7 @@ function countPieces(pieces: readonly string[], opts: TokenCountOptions): TokenC
     // Texto não vazio nunca conta zero: um tokenizer que devolve 0 está quebrado
     // e não pode fazer a compactação acreditar que a mensagem é grátis.
     if (!Number.isFinite(value) || value < 1) {
-      throw new Error(`tokenizer "${tokenizer?.name ?? "estimate"}" retornou contagem inválida para texto não vazio`);
+      throw new Error(`tokenizer "${tokenizer?.name ?? "estimate"}" returned an invalid count for non-empty text`);
     }
     tokens += Math.trunc(value);
   }
