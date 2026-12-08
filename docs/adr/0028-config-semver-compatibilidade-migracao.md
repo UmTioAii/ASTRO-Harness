@@ -36,7 +36,7 @@
 
 **Scope.** Only `astro.config.json` (including `--config`). User stores (`providers.json`, `trusted.json`, `vault.json`) have their own format and stay out; if they gain a version, their own ADR. Persisted data keeps the integer (ADR-0002), not semver.
 
-**Errors.** `config_ahead_of_harness`, `config_migration_required`, `config_unknown_key` and `version` validation are `ConfigError`s, with a message in Portuguese citing the key, the destination major and the available migration (never suggesting removal), the expected `version` format (never the raw value) and no secret (I-03); the refusal exits before the run, with exit ≠ 0 (not an I-19 checkpoint).
+**Errors.** `config_ahead_of_harness`, `config_migration_required`, `config_unknown_key` and `version` validation are `ConfigError`s, with a message citing the key, the destination major and the available migration (never suggesting removal), the expected `version` format (never the raw value) and no secret (I-03); the refusal exits before the run, with exit ≠ 0 (not an I-19 checkpoint).
 
 ## Consequences
 

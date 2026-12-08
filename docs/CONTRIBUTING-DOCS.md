@@ -19,7 +19,7 @@ Goal: define the format of all documentation published in the repository.
 | 6 | No emojis, no marketing, no "let's", no "our"; direct, impersonal language. |
 | 7 | Every roadmap item has: ID, title, phase, status (`completed` \| `in progress` \| `planned` \| `blocked`), issue (`#n`) and dependencies. |
 | 8 | Dates only when there is a verifiable event (merge, release). |
-| 9 | Everything in the repository is written in English: `README.md`, every doc in `docs/`, code comments, UI strings and error messages. Portuguese is used only for chat explanations to the maintainer (see `AGENTS.md`, Documentation). Sole tracked exception: the alpha.5 planning set (`docs/alpha.5-roadmap.md` and `docs/superpowers/specs/2026-11-21-*.md`) stays in Portuguese until the P7 translation (#606). |
+| 9 | Everything in the repository is written in English: `README.md`, every doc in `docs/`, code comments, UI strings and error messages. Portuguese is used only for chat explanations to the maintainer (see `AGENTS.md`, Documentation). |
 
 ## Verification
 

@@ -15,7 +15,7 @@
 - Zero new runtime dependencies (D-02); `ink-testing-library` is already in `package.json:42`.
 - Every behavior change starts with a failing test (RED); `bun test` and `bun run typecheck` green before the PR; the RED goes into the PR.
 - No credential value is read, echoed or persisted (I-03); only the variable name.
-- PR target of 200 lines, ceiling 400; commits `type: summary` with footer `Refs #n`. Docs in Portuguese; code identifiers in English.
+- PR target of 200 lines, ceiling 400; commits `type: summary` with footer `Refs #n`. Docs in Portuguese at the time of this plan; code identifiers in English (the repository is fully English since #606).
 
 ## Review Focus
 

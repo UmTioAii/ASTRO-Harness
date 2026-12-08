@@ -434,7 +434,6 @@ Report security issues privately through the repository's security advisories, n
 - Path confinement collapses `..` lexically before `realpath` (follow-up F-00, see [`docs/invariants.md`](docs/invariants.md)).
 - MCP `tools/call` is at-least-once on transport reconnect, so a tool may run twice. Plugins do not yet run in a separate process (I-13, partial).
 - Declared agent roles (planner and writer split) are still maturing (#58). Some invariants are marked partial in `docs/invariants.md`.
-- Some UI strings and error messages are still in Portuguese while they are translated to English in waves (P7, #606).
 
 ## Development
 
@@ -475,7 +474,7 @@ Ready-made examples live in [`examples/`](examples): an Ollama provider (`provid
 
 ## Contributing
 
-Contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first. In short: one issue per change, one branch per item, a test-first pull request with two independent reviews, and a squash merge. New artifacts are written in English. Remaining Portuguese docs and CLI strings are being translated in P7 ([#606](https://github.com/UmTioAii/ASTRO-Harness/issues/606)).
+Contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first. In short: one issue per change, one branch per item, a test-first pull request with two independent reviews, and a squash merge. New artifacts are written in English.
 
 ## License
 
