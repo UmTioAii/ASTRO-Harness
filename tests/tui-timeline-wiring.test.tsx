@@ -292,7 +292,7 @@ test("a failed turn keeps the body of a tool that already succeeded (#635)", asy
   try {
     instance.stdin.write("inspect");
     instance.stdin.write("\r");
-    await waitFor(() => (instance.lastFrame() ?? "").includes("erro: boom"));
+    await waitFor(() => (instance.lastFrame() ?? "").includes("error: boom"));
     expect(committed?.results?.["c1"]).toBe("file body");
     expect(instance.lastFrame()).toContain("✓ read_file src/a.ts");
   } finally {
