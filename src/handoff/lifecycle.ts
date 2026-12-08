@@ -81,11 +81,11 @@ export function ackHandoff(deps: { ledger: Ledger; run: string; cwd?: string }, 
   if (created === undefined) {
     // D-18: handoff_mismatch mapeia para invalid_request e NÃO é retryable;
     // só handoff_ack_timeout é transient_rate_limit/retryable (RETRYABLE em types.ts).
-    throw new HandoffError("handoff_mismatch", `handoff ${handoffId} não encontrado no ledger`, { hexIdentifiers: true });
+    throw new HandoffError("handoff_mismatch", `handoff ${handoffId} not found in the ledger`, { hexIdentifiers: true });
   }
   // Verifier de identidade (F-26): o id gravado precisa casar com o artefato
   if (handoffIdOf(created.artifact) !== handoffId) {
-    throw new HandoffError("handoff_mismatch", `handoff_id divergente do artefato: ${handoffId}`, { hexIdentifiers: true });
+    throw new HandoffError("handoff_mismatch", `handoff_id diverges from the artifact: ${handoffId}`, { hexIdentifiers: true });
   }
   const artifact = validateHandoffArtifact(created.artifact);
   // Recepção (F-25): artefatos citados existem dentro do cwd e o digest bate (I-11)
@@ -102,7 +102,7 @@ export function ackHandoff(deps: { ledger: Ledger; run: string; cwd?: string }, 
  */
 export function readSourceRefs(ledger: Ledger, refs: HandoffSourceRefs): LedgerAnyEntry[] {
   if (refs.ledger_id !== ledger.id()) {
-    throw new HandoffError("handoff_mismatch", `source_refs aponta para outro ledger: ${refs.ledger_id}`, { hexIdentifiers: true });
+    throw new HandoffError("handoff_mismatch", `source_refs points to another ledger: ${refs.ledger_id}`, { hexIdentifiers: true });
   }
   return ledger.readSeqRange(refs.seq_start, refs.seq_end);
 }
@@ -111,17 +111,17 @@ export function readSourceRefs(ledger: Ledger, refs: HandoffSourceRefs): LedgerA
 export function formatHandoffShow(ledger: Ledger, handoffId: string): string {
   const events = ledger.readHandoffs().filter((e) => e.handoff_id === handoffId);
   if (events.length === 0) {
-    throw new HandoffError("handoff_mismatch", `handoff ${handoffId} não encontrado no ledger`, { hexIdentifiers: true });
+    throw new HandoffError("handoff_mismatch", `handoff ${handoffId} not found in the ledger`, { hexIdentifiers: true });
   }
   const latest = events.at(-1)!;
   const a = latest.artifact;
   const compaction = a.compaction ?? { strategy: "none" as const, droppedFields: [] };
   return [
     `handoff ${handoffId} [${latest.kind}]`,
-    `  run: ${a.run} · de "${a.from}" para "${a.to}" · passo ${a.source_step}`,
+    `  run: ${a.run} · from "${a.from}" to "${a.to}" · step ${a.source_step}`,
     `  budget: ${a.budget_spent.tokens} tokens · US$ ${a.budget_spent.usd}`,
-    `  compactação: ${compaction.strategy}${compaction.droppedFields.length > 0 ? ` (dropou: ${compaction.droppedFields.join(", ")})` : ""}${a.truncated === true ? ` · truncado (${a.originalTokens} → ${a.returnedTokens} tokens)` : ""}`,
-    `  artefatos: ${a.artifacts === undefined || a.artifacts.length === 0 ? "nenhum" : a.artifacts.map((r) => `${r.path} (${r.digest.slice(0, 12)}…)`).join(", ")}`,
-    `  artefato: ${JSON.stringify(a)}`,
+    `  compaction: ${compaction.strategy}${compaction.droppedFields.length > 0 ? ` (dropped: ${compaction.droppedFields.join(", ")})` : ""}${a.truncated === true ? ` · truncated (${a.originalTokens} → ${a.returnedTokens} tokens)` : ""}`,
+    `  artifacts: ${a.artifacts === undefined || a.artifacts.length === 0 ? "none" : a.artifacts.map((r) => `${r.path} (${r.digest.slice(0, 12)}…)`).join(", ")}`,
+    `  artifact: ${JSON.stringify(a)}`,
   ].join("\n");
 }

@@ -66,7 +66,7 @@ export function digestArtifacts(cwd: string, paths: readonly string[]): HandoffA
     try {
       content = readFileSync(resolved, "utf8");
     } catch {
-      throw new HandoffError("handoff_artifact_mismatch", `artefato declarado não encontrado: ${path}`);
+      throw new HandoffError("handoff_artifact_mismatch", `declared artifact not found: ${path}`);
     }
     return { path, digest: createHash("sha256").update(content).digest("hex") };
   });
@@ -83,10 +83,10 @@ export function validateArtifacts(cwd: string, refs: readonly HandoffArtifactRef
       content = readFileSync(resolveWithin(cwd, ref.path), "utf8");
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      throw new HandoffError("handoff_artifact_mismatch", `artefato "${ref.path}" indisponível no cwd: ${detail}`);
+      throw new HandoffError("handoff_artifact_mismatch", `artifact "${ref.path}" unavailable in the cwd: ${detail}`);
     }
     if (createHash("sha256").update(content).digest("hex") !== ref.digest) {
-      throw new HandoffError("handoff_artifact_mismatch", `digest divergente do artefato "${ref.path}"`);
+      throw new HandoffError("handoff_artifact_mismatch", `digest diverges from the artifact "${ref.path}"`);
     }
   }
 }

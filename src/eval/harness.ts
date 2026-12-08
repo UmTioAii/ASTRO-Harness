@@ -159,12 +159,12 @@ function mockProvider(caseDir: string, files: string[]): Provider {
       step++;
       if (step === 1) {
         return {
-          content: "aplicando resultado esperado",
+          content: "applying expected result",
           toolCalls: writes,
           usage: { inputTokens: 10, outputTokens: 5 },
         };
       }
-      return { content: "concluído", toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 } };
+      return { content: "completed", toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 } };
     },
   };
 }
@@ -175,7 +175,7 @@ export async function runCase(golden: GoldenCase, opts: { mock: boolean }): Prom
   const cwd = mkdtempSync(join(tmpdir(), `astro-eval-${randomUUID().slice(0, 8)}-`));
   const started = Date.now();
   try {
-    // Semeia o workspace inicial (cases sem arquivos iniciais não têm workspace/)
+    // Seed the initial workspace (cases without initial files have no workspace/)
     const workspaceDir = join(golden.dir, "workspace");
     if (existsSync(workspaceDir)) {
       cpSync(workspaceDir, cwd, { recursive: true });
@@ -186,7 +186,7 @@ export async function runCase(golden: GoldenCase, opts: { mock: boolean }): Prom
     let tokens = 0;
 
     if (golden.scenario !== undefined) {
-      // Cenário (#59): roda o app real contra os mocks declarados no scenario.json.
+      // Scenario (#59): run the real app against the mocks declared in scenario.json.
       const scenario = await runScenario(golden.scenario, { cwd, caseDir: golden.dir, task });
       tokens = scenario.tokens;
       diffSummary.push(...scenario.diffSummary);
@@ -194,17 +194,17 @@ export async function runCase(golden: GoldenCase, opts: { mock: boolean }): Prom
       const auditPath = join(cwd, ".audit.jsonl");
       const ledgerPath = join(cwd, ".ledger.jsonl");
       const audit = new Auditor(auditPath);
-      const ledger = new Ledger(ledgerPath, { warn: () => {} }); // eval não precisa de aviso de preço
+      const ledger = new Ledger(ledgerPath, { warn: () => {} }); // eval does not need a price warning
       const executor = new ToolExecutor({
         tools: [readFileTool, writeFileTool],
         allow: ["read_file", "write_file"],
         audit,
-        // Eval roda em modo ask sem TTY: aprovador automático determinístico.
+        // Eval runs in ask mode without a TTY: deterministic automatic approver.
         approveTool: () => true,
       });
 
-      // Modo mock (determinístico, sem credenciais): o provider aplica os arquivos
-      // esperados via write_file, exercitando o loop real de sessão + tools.
+      // Mock mode (deterministic, no credentials): the provider applies the expected
+      // files via write_file, exercising the real session loop + tools.
       const provider = mockProvider(golden.dir, golden.files);
       await runSession(
         {
@@ -220,14 +220,14 @@ export async function runCase(golden: GoldenCase, opts: { mock: boolean }): Prom
     for (const file of golden.files) {
       const producedPath = join(cwd, file);
       if (!existsSync(producedPath)) {
-        diffSummary.push(`${file}: não foi criado`);
+        diffSummary.push(`${file}: was not created`);
         continue;
       }
       const produced = readFileSync(producedPath, "utf8");
       const expected = readFileSync(join(golden.dir, "expected", file), "utf8");
       const cmp = await compareFile(file, produced, expected);
       if (!cmp.equal) {
-        diffSummary.push(`${file}: conteúdo divergente (${cmp.mode})`);
+        diffSummary.push(`${file}: content differs (${cmp.mode})`);
       }
     }
     return {
@@ -238,7 +238,7 @@ export async function runCase(golden: GoldenCase, opts: { mock: boolean }): Prom
     const message = error instanceof Error ? error.message : String(error);
     return {
       case: golden.id, category: golden.category, passed: false, tokens: 0,
-      latencyMs: Date.now() - started, diffSummary: [`erro na execução: ${message}`],
+      latencyMs: Date.now() - started, diffSummary: [`execution error: ${message}`],
     };
   } finally {
     rmSync(cwd, { recursive: true, force: true });

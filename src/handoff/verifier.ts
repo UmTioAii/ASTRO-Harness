@@ -21,7 +21,7 @@ export interface HandoffIdentity {
 /** Verifica a identidade do artefato; lança `handoff_mismatch` na divergência. */
 export function verifyHandoffIdentity(expected: HandoffIdentity, artifact: HandoffArtifactV1): void {
   const mismatch = (field: string): never => {
-    throw new HandoffError("handoff_mismatch", `divergência de identidade no handoff: campo ${field}`);
+    throw new HandoffError("handoff_mismatch", `handoff identity mismatch: field ${field}`);
   };
   if (artifact.run !== expected.run) mismatch("run");
   if (artifact.from !== expected.from) mismatch("from");

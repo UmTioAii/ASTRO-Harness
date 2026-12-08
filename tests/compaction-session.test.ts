@@ -92,7 +92,7 @@ const midBandHistory = [
   { role: "assistant" as const, content: "b".repeat(15_000) },
 ];
 const isSummary = (body: Body): boolean =>
-  body.tools === undefined && body.messages?.[0]?.content?.includes("Resuma") === true;
+  body.tools === undefined && body.messages?.[0]?.content?.includes("Summarize") === true;
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const unit = (p: Partial<CompletionResponse> = {}): CompletionResponse => ({
   content: "", toolCalls: [], usage: { inputTokens: 1, outputTokens: 1 }, ...p,
@@ -122,7 +122,7 @@ describe("compactação na sessão (S-17, CMP-8)", () => {
 
       const summary = mock.bodies[0]!;
       expect(summary.tools).toBeUndefined();
-      expect(summary.messages?.[0]?.content).toContain("Resuma");
+      expect(summary.messages?.[0]?.content).toContain("Summarize");
       // O resumo passa pela mesma redação do prompt normal (I-03).
       expect(JSON.stringify(summary)).not.toContain("sk-live-0123456789abcdef");
       expect(JSON.stringify(summary)).toContain("[REDACTED]");
@@ -290,7 +290,7 @@ describe("compactação na sessão (S-17, CMP-8)", () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-compaction-close-"));
     writeFileSync(join(cwd, "nota.txt"), "conteúdo");
     const mock = server(async (calls, body) => {
-      if (body.tools === undefined && body.messages?.[0]?.content?.includes("Resuma")) {
+      if (body.tools === undefined && body.messages?.[0]?.content?.includes("Summarize")) {
         await new Promise((resolve) => setTimeout(resolve, 30));
         return ok("resumo");
       }
