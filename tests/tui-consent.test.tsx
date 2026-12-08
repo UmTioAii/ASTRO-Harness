@@ -57,6 +57,7 @@ describe("consent screen (F9, #875)", () => {
     expect(await press("trust", "\u0013")).toBe(false); // Ctrl-S
     expect(await press("trust", "\u0019")).toBe(false); // Ctrl-Y
     expect(await press("terms", "\n")).toBe(true); // a bare LF Enter
+    expect(await press("terms", "\u001b\r")).toBe(false); // Option/Alt+Enter
   });
 
   test("the trust bridge queues the folder and resolves once", async () => {
