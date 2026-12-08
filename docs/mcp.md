@@ -37,8 +37,8 @@ Redirects are not followed on the `http` and `sse` transports (GET and POST use 
 - Tool namespace seen by the model: `mcp__<server>__<tool>`; a collision with a builtin/plugin or another MCP tool is ignored with a warn (a builtin is never overwritten).
 - `connectAll` with isolation: an individual failure becomes warn + `failed`, it does not bring the others down.
 - `call`: a tool error (protocol, live transport) propagates raw, **without re-execution**; transport death reconnects **once** (dedup per server; concurrent callers share the attempt) and resends the `tools/call` — the tool may execute twice (at-least-once).
-- Backoff: a connection failure enters exponential cooldown (`retryBackoffMs × 2^(failures−1)`, 30s ceiling); during the cooldown, `call` fails fast with `nova tentativa em <ms>` (live message, kept verbatim) and **does not spawn**. Success zeroes the backoff. The failure is counted **once per shared reconnection attempt**, not per concurrent caller (#148).
-- `close` is terminal: `call`/`connectAll` after `close` reject with `registro MCP fechado` (live message, kept verbatim) and nothing spawns afterwards.
+- Backoff: a connection failure enters exponential cooldown (`retryBackoffMs × 2^(failures−1)`, 30s ceiling); during the cooldown, `call` fails fast with `retry in <ms>` (live message, kept verbatim) and **does not spawn**. Success zeroes the backoff. The failure is counted **once per shared reconnection attempt**, not per concurrent caller (#148).
+- `close` is terminal: `call`/`connectAll` after `close` reject with `MCP registry closed` (live message, kept verbatim) and nothing spawns afterwards.
 - Lifecycle without orphans: every discarded client is closed first; an in-flight reconnection respects `close()`.
 
 ## Adapter (`src/mcp/tool.ts`)
@@ -57,11 +57,11 @@ Redirects are not followed on the `http` and `sse` transports (GET and POST use 
 
 ## Trust model
 
-An MCP stdio server is **arbitrary code**: it runs with a sanitized env and the `command` is the responsibility of whoever writes the config. In `headers`, use `"env:NOME_DA_VARIAVEL"`: the value is resolved at connect time, only reaches the HTTP/SSE server and is not written back to the config (I-03). A missing variable, a value with a non-printable-ASCII character or a literal auth header fail before the network; the message cites only the name. In a neutral header, the literal-value block is **heuristic** (known prefixes, `Bearer`/`Basic` with token, JWT); it is not a guarantee that any arbitrary secret will be detected — that is why the header variable name, of any server, is also removed from `run_command` and from every stdio child.
+An MCP stdio server is **arbitrary code**: it runs with a sanitized env and the `command` is the responsibility of whoever writes the config. In `headers`, use `"env:VAR_NAME"`: the value is resolved at connect time, only reaches the HTTP/SSE server and is not written back to the config (I-03). A missing variable, a value with a non-printable-ASCII character or a literal auth header fail before the network; the message cites only the name. In a neutral header, the literal-value block is **heuristic** (known prefixes, `Bearer`/`Basic` with token, JWT); it is not a guarantee that any arbitrary secret will be detected — that is why the header variable name, of any server, is also removed from `run_command` and from every stdio child.
 
 ## CLI (`astro mcp list|test`)
 
-- `astro mcp list`: connects the enabled ones and lists the discovered tools; a down server becomes `indisponível` (live output, kept verbatim) and does not bring the command down.
+- `astro mcp list`: connects the enabled ones and lists the discovered tools; a down server becomes `unavailable` (live output, kept verbatim) and does not bring the command down.
 - `astro mcp test <server> <tool> [--args '<json>']`: runs the tool via the adapter (audit `mcp.call` without arguments/response, I-03); `isError` exits with code 1.
 - `--config <path>`: alternative config (default: `astro.config.json`); a repeated flag is rejected — the duplicate guard applies to `--config` **and** to `--args`.
 - `--args` only counts in `test` and is validated before connecting; `list` rejects extra arguments.
