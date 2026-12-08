@@ -434,7 +434,6 @@ Report security issues privately through the repository's security advisories, n
 - Path confinement collapses `..` lexically before `realpath` (follow-up F-00, see [`docs/invariants.md`](docs/invariants.md)).
 - MCP `tools/call` is at-least-once on transport reconnect, so a tool may run twice. Plugins do not yet run in a separate process (I-13, partial).
 - Declared agent roles (planner and writer split) are still maturing (#58). Some invariants are marked partial in `docs/invariants.md`.
-- Some UI strings and error messages are still in Portuguese while they are translated to English in waves (P7, #606).
 
 ## Development
 
