@@ -136,7 +136,7 @@ function mismatch(message: string): never {
 
 function asObject(value: unknown, field: string): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    mismatch(`campo "${field}" deve ser objeto`);
+    mismatch(`field "${field}" must be an object`);
   }
   return value as Record<string, unknown>;
 }
@@ -146,7 +146,7 @@ export const CHILD_OUTPUT_FORMAT_MAX_CHARS = 160;
 
 function asString(value: unknown, field: string): string {
   if (typeof value !== "string" || value.trim().length === 0) {
-    mismatch(`campo "${field}" deve ser string não vazia`);
+    mismatch(`field "${field}" must be a non-empty string`);
   }
   return value;
 }
@@ -161,21 +161,21 @@ function asBoundedString(value: unknown, field: string, max: number): string {
 /** Valida lista de strings obrigatória (artefato v1). */
 function asRequiredStringArray(value: unknown, field: string): string[] {
   if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
-    mismatch(`campo "${field}" deve ser lista de strings`);
+    mismatch(`field "${field}" must be a list of strings`);
   }
   return value as string[];
 }
 
 function asNonNegative(value: unknown, field: string): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    mismatch(`campo "${field}" deve ser número não negativo`);
+    mismatch(`field "${field}" must be a non-negative number`);
   }
   return value;
 }
 
 function asPositiveInt(value: unknown, field: string): number {
   const n = asNonNegative(value, field);
-  if (!Number.isInteger(n) || n < 1) mismatch(`campo "${field}" deve ser inteiro positivo`);
+  if (!Number.isInteger(n) || n < 1) mismatch(`field "${field}" must be a positive integer`);
   return n;
 }
 
@@ -198,31 +198,31 @@ function validateCompactFields(raw: Record<string, unknown>): {
   const refs = raw.source_refs === undefined ? undefined : (() => {
     const o = asObject(raw.source_refs, "source_refs");
     const ledgerId = asString(o.ledger_id, "source_refs.ledger_id");
-    if (!/^[0-9a-f]{64}$/.test(ledgerId)) mismatch('campo "source_refs.ledger_id" deve ser sha256 em hex');
+    if (!/^[0-9a-f]{64}$/.test(ledgerId)) mismatch('field "source_refs.ledger_id" must be a sha256 hex digest');
     const seq_start = asPositiveInt(o.seq_start, "source_refs.seq_start"), seq_end = asPositiveInt(o.seq_end, "source_refs.seq_end");
-    if (seq_start > seq_end) mismatch('campo "source_refs" precisa de seq_start <= seq_end');
+    if (seq_start > seq_end) mismatch('field "source_refs" requires seq_start <= seq_end');
     return { ledger_id: ledgerId, seq_start, seq_end };
   })();
   const artifacts = raw.artifacts === undefined ? undefined : (() => {
-    if (!Array.isArray(raw.artifacts)) mismatch('campo "artifacts" deve ser lista');
+    if (!Array.isArray(raw.artifacts)) mismatch('field "artifacts" must be a list');
     return raw.artifacts.map((item: unknown) => {
       const o = asObject(item, "artifacts[]");
       const digest = asString(o.digest, "artifacts[].digest");
-      if (!/^[0-9a-f]{64}$/.test(digest)) mismatch('campo "artifacts[].digest" deve ser sha256 em hex');
+      if (!/^[0-9a-f]{64}$/.test(digest)) mismatch('field "artifacts[].digest" must be a sha256 hex digest');
       return { path: asString(o.path, "artifacts[].path"), digest };
     });
   })();
   const compaction = raw.compaction === undefined ? undefined : (() => {
     const o = asObject(raw.compaction, "compaction");
-    if (!COMPACTION_STRATEGIES.includes(o.strategy as string)) mismatch(`campo "compaction.strategy" deve ser um de ${COMPACTION_STRATEGIES.join(", ")}`);
+    if (!COMPACTION_STRATEGIES.includes(o.strategy as string)) mismatch(`field "compaction.strategy" must be one of ${COMPACTION_STRATEGIES.join(", ")}`);
     const droppedFields = asRequiredStringArray(o.droppedFields, "compaction.droppedFields");
-    if (droppedFields.some((f) => !DROPPABLE_FIELDS.includes(f))) mismatch(`campo "compaction.droppedFields" aceita só ${DROPPABLE_FIELDS.join(", ")}`);
+    if (droppedFields.some((f) => !DROPPABLE_FIELDS.includes(f))) mismatch(`field "compaction.droppedFields" accepts only ${DROPPABLE_FIELDS.join(", ")}`);
     return { strategy: o.strategy as HandoffCompaction["strategy"], droppedFields };
   })();
   const truncation = raw.truncated === undefined && raw.originalTokens === undefined && raw.returnedTokens === undefined
     ? undefined
     : (() => {
-      if (raw.truncated !== true) mismatch('campo "truncated" deve ser true quando os metadados existem');
+      if (raw.truncated !== true) mismatch('field "truncated" must be true when the metadata exists');
       return { truncated: true, originalTokens: asNonNegative(raw.originalTokens, "originalTokens"), returnedTokens: asNonNegative(raw.returnedTokens, "returnedTokens") };
     })();
   return {
@@ -249,12 +249,12 @@ export function validateHandoffDraft(value: unknown): HandoffDraft {
 /** Valida o artefato completo; rejeita com `handoff_artifact_mismatch`. */
 export function validateHandoffArtifact(value: unknown): HandoffArtifactV1 {
   const raw = asObject(value, "artifact");
-  if (raw.version !== 1) mismatch('campo "version" deve ser 1');
+  if (raw.version !== 1) mismatch('field "version" must be 1');
   const budget = asObject(raw.budget_spent, "budget_spent");
   const sourceStep = asNonNegative(raw.source_step, "source_step");
-  if (!Number.isInteger(sourceStep)) mismatch('campo "source_step" deve ser inteiro');
+  if (!Number.isInteger(sourceStep)) mismatch('field "source_step" must be an integer');
   const tokens = asNonNegative(budget.tokens, "budget_spent.tokens");
-  if (!Number.isInteger(tokens)) mismatch('campo "budget_spent.tokens" deve ser inteiro');
+  if (!Number.isInteger(tokens)) mismatch('field "budget_spent.tokens" must be an integer');
 
   return {
     version: 1,

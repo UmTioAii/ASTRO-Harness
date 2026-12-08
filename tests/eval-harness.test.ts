@@ -336,7 +336,7 @@ describe("eval harness (F5-2)", () => {
       { cwd, caseDir, task: "tarefa" },
     );
     expect(result.diffSummary.join("\n")).toContain("outside the working directory");
-    expect(result.diffSummary.join("\n")).not.toContain("não deveria existir");
+    expect(result.diffSummary.join("\n")).not.toContain("should not exist");
   });
 
   test("runCase recusa URL não-loopback em mcpServers", async () => {
@@ -462,7 +462,7 @@ describe("eval harness (F5-2)", () => {
     await expect(runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
       { cwd, caseDir, task: "tarefa" },
-    )).rejects.toThrow(/loopback.*fallback\[0\]\.baseUrl \(endpoint padrão de google; declare um baseUrl loopback\)/);
+    )).rejects.toThrow(/loopback.*fallback\[0\]\.baseUrl \(default endpoint for google; declare a loopback baseUrl\)/);
   });
 
   test("runCase recusa fallback de webSearch com baseUrl declarado fora do loopback", async () => {
@@ -491,7 +491,7 @@ describe("eval harness (F5-2)", () => {
     await expect(runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
       { cwd, caseDir, task: "tarefa" },
-    )).rejects.toThrow(/não-loopback em webSearch\.fallback\[0\]\.baseUrl: https:\/\/www\.googleapis\.com/);
+    )).rejects.toThrow(/non-loopback URL in webSearch\.fallback\[0\]\.baseUrl: https:\/\/www\.googleapis\.com/);
   });
 
   test("runCase não ecoa credencial embutida na URL da cadeia webSearch", async () => {
@@ -922,7 +922,7 @@ describe("eval harness (F5-2)", () => {
     await expect(runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
       { cwd, caseDir, task: "tarefa" },
-    )).rejects.toThrow(/expect desconhecido/);
+    )).rejects.toThrow(/unknown expect key/);
   });
 
   test("placeholder não resolvido falha fechado", async () => {
