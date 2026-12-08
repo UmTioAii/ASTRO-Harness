@@ -51,7 +51,7 @@ modo: ask"
 exports[`thinking frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### thinking @120
 astro · /help para comandos · /exit para sair
-  > oi
+  ▌ oi
   ▸ thinking
 
 
@@ -63,7 +63,7 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 
 ### thinking @80
 astro · /help para comandos · /exit para sair
-> oi
+▌ oi
 ▸ thinking
 
 
@@ -75,7 +75,7 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 
 ### thinking @60
 astro · /help para comandos · /exit para sair
-  > oi
+  ▌ oi
   ▸ thinking
 
 
@@ -91,7 +91,7 @@ modo: ask"
 exports[`streaming frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### streaming @120
 astro · /help para comandos · /exit para sair
-  > oi
+  ▌ oi
 The ledger grew because every tool call appends a record.
   ▸ responding
 
@@ -104,7 +104,7 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 
 ### streaming @80
 astro · /help para comandos · /exit para sair
-> oi
+▌ oi
 The ledger grew because every tool call appends a record.
 ▸ responding
 
@@ -117,7 +117,7 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 
 ### streaming @60
 astro · /help para comandos · /exit para sair
-  > oi
+  ▌ oi
 The ledger grew because every tool call appends a record.
   ▸ responding
 
@@ -134,7 +134,7 @@ modo: ask"
 exports[`done frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### done @120
 astro · /help para comandos · /exit para sair
-  > oi
+  ▌ oi
 
 eco:oi
 
@@ -146,7 +146,7 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 
 ### done @80
 astro · /help para comandos · /exit para sair
-> oi
+▌ oi
 
 eco:oi
 
@@ -158,7 +158,7 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 
 ### done @60
 astro · /help para comandos · /exit para sair
-  > oi
+  ▌ oi
 
 eco:oi
 
@@ -173,7 +173,7 @@ modo: ask"
 exports[`error frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### error @120
 astro · /help para comandos · /exit para sair
-  > oi
+  ▌ oi
 
 erro: network timeout
 
@@ -185,7 +185,7 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 
 ### error @80
 astro · /help para comandos · /exit para sair
-> oi
+▌ oi
 
 erro: network timeout
 
@@ -197,7 +197,7 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 
 ### error @60
 astro · /help para comandos · /exit para sair
-  > oi
+  ▌ oi
 
 erro: network timeout
 
@@ -212,7 +212,7 @@ modo: ask"
 exports[`approval frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### approval @120
 astro · /help para comandos · /exit para sair
-  > run tests
+  ▌ run tests
   ╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
   │ $ bun test · ▸                                                                                 │
   ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -227,7 +227,7 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 
 ### approval @80
 astro · /help para comandos · /exit para sair
-> run tests
+▌ run tests
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ $ bun test · ▸                                                             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -243,7 +243,7 @@ p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
 
 ### approval @60
 astro · /help para comandos · /exit para sair
-  > run tests
+  ▌ run tests
   ╭────────────────────────────────────────────────────────╮
   │ $ bun test · ▸                                       │
   ╰────────────────────────────────────────────────────────╯
