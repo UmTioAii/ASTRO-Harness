@@ -114,6 +114,15 @@ export function privateUrlsAllowed(): boolean {
   return process.env.ASTRO_ALLOW_PRIVATE_URLS === "1";
 }
 
+/** Display form of a URL-ish string: removes userinfo and sensitive query values (I-03). */
+export function redactUrlCredentials(raw: string): string {
+  const withoutUserinfo = raw.replace(/^((?:[a-z][a-z0-9+.-]{1,}:?)?\/{1,2})[^/?#@]*@/i, "$1");
+  return withoutUserinfo.replace(/([?&])([^=&#]*)(=)([^&#]*)/g, (match, sep: string, key: string, eq: string) => {
+    let decoded = key;
+    try { decoded = decodeURIComponent(key); } catch { /* keep the raw key */ }
+    return SENSITIVE_QUERY.test(decoded) ? `${sep}${key}${eq}[REDACTED]` : match;
+  });
+}
 export function urlProblem(raw: string): string | undefined {
   const url = parse(raw);
   if (url === undefined) return "not a valid http(s) URL";
