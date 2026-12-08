@@ -5,9 +5,9 @@ import { loadEffectiveConfig } from "../providers/profiles";
 import { MCPRegistry, mcpToolName } from "./registry";
 import { mcpTools } from "./tool";
 
-const USAGE_MCP = `uso: mcp <subcomando> [--config <caminho>]
-  list                  lista servidores MCP e tools descobertas
-  test <server> <tool>  executa a tool; --args '<json>' (default: {})`;
+const USAGE_MCP = `usage: mcp <subcommand> [--config <path>]
+  list                  list MCP servers and discovered tools
+  test <server> <tool>  run the tool; --args '<json>' (default: {})`;
 
 /** Saída injetável para teste; defaults seguem o convênio do ASTRO. */
 export interface McpCliOptions {
@@ -32,16 +32,16 @@ export async function runMcpCommand(argv: string[], opts: McpCliOptions = {}): P
     const arg = argv[i] as string;
     if (arg === "--config" || arg === "--args") {
       if (arg === "--config" && configProvided) {
-        out("erro: --config duplicado");
+        out("error: duplicate --config");
         return 1;
       }
       if (arg === "--args" && argsProvided) {
-        out("erro: --args duplicado");
+        out("error: duplicate --args");
         return 1;
       }
       const value = argv.at(i + 1);
       if (value === undefined || value.startsWith("-")) {
-        out(`erro: falta o valor de ${arg}`);
+        out(`error: missing value for ${arg}`);
         return 1;
       }
       i++;
@@ -51,11 +51,11 @@ export async function runMcpCommand(argv: string[], opts: McpCliOptions = {}): P
       } else {
         try {
           const parsed: unknown = JSON.parse(value);
-          if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("não-objeto");
+          if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("non-object");
           args = parsed;
           argsProvided = true;
         } catch {
-          out("erro: --args deve ser um objeto JSON válido");
+          out("error: --args must be a valid JSON object");
           return 1;
         }
       }
@@ -63,7 +63,7 @@ export async function runMcpCommand(argv: string[], opts: McpCliOptions = {}): P
     }
     if (arg === "list" || arg === "test") {
       if (sub !== undefined) {
-        out(`erro: subcomando duplicado: "${arg}"`);
+        out(`error: duplicate subcommand: "${arg}"`);
         return 1;
       }
       sub = arg;
@@ -73,16 +73,16 @@ export async function runMcpCommand(argv: string[], opts: McpCliOptions = {}): P
       if (server === undefined) server = arg;
       else if (tool === undefined) tool = arg;
       else {
-        out(`erro: argumentos demais para test: "${arg}"`);
+        out(`error: too many arguments for test: "${arg}"`);
         return 1;
       }
       continue;
     }
     if (sub === "list") {
-      out(`erro: argumentos demais para list: "${arg}"`);
+      out(`error: too many arguments for list: "${arg}"`);
       return 1;
     }
-    out(`subcomando desconhecido: "${arg}"`);
+    out(`unknown subcommand: "${arg}"`);
     out(USAGE_MCP);
     return 1;
   }
@@ -92,11 +92,11 @@ export async function runMcpCommand(argv: string[], opts: McpCliOptions = {}): P
     return 1;
   }
   if (sub === "list" && argsProvided) {
-    out("erro: --args só é válido com test");
+    out("error: --args is only valid with test");
     return 1;
   }
   if (sub === "test" && (server === undefined || tool === undefined)) {
-    out("erro: test exige <server> e <tool>");
+    out("error: test requires <server> and <tool>");
     out(USAGE_MCP);
     return 1;
   }
@@ -105,11 +105,11 @@ export async function runMcpCommand(argv: string[], opts: McpCliOptions = {}): P
     const config = loadEffectiveConfig(resolve(cwd, configPath)).config;
     const servers = config.mcpServers ?? {};
     if (sub === "list" && Object.keys(servers).length === 0) {
-      out("nenhum servidor MCP configurado");
+      out("no MCP server configured");
       return 0;
     }
 
-    const registry = new MCPRegistry({ servers, warn: (message) => out(`aviso: ${message}`) });
+    const registry = new MCPRegistry({ servers, warn: (message) => out(`warning: ${message}`) });
     try {
       if (sub === "list") {
         const { failed } = await registry.connectAll();
@@ -120,18 +120,18 @@ export async function runMcpCommand(argv: string[], opts: McpCliOptions = {}): P
           // list não executa tool: nada a auditar, sem efeito de criar arquivo.
           audit: { append: () => {} },
           reserved: [],
-          warn: (message) => out(`aviso: ${message}`),
+          warn: (message) => out(`warning: ${message}`),
         });
         for (const name of Object.keys(servers)) {
           const serverConfig = servers[name]!;
           const state = serverConfig.enabled === false
-            ? "desabilitado"
-            : failedOf.has(name) ? `indisponível: ${failedOf.get(name)}` : "habilitado";
-          out(`Servidor: ${name} — ${serverConfig.transport}, ${state}`);
+            ? "disabled"
+            : failedOf.has(name) ? `unavailable: ${failedOf.get(name)}` : "enabled";
+          out(`Server: ${name} — ${serverConfig.transport}, ${state}`);
           if (serverConfig.enabled === false) continue;
           const namespace = mcpToolName(name, ""); // prefixo `mcp__<server>__` do contrato (#56)
           const mine = tools.filter((entry) => entry.manifest.name.startsWith(namespace));
-          if (mine.length === 0) out("  (nenhuma tool descoberta)");
+          if (mine.length === 0) out("  (no tools discovered)");
           for (const entry of mine) out(`  ${entry.manifest.name}  ${entry.manifest.description}`);
         }
         return 0;
@@ -145,17 +145,17 @@ export async function runMcpCommand(argv: string[], opts: McpCliOptions = {}): P
         servers,
         audit,
         reserved: [],
-        warn: (message) => out(`aviso: ${message}`),
+        warn: (message) => out(`warning: ${message}`),
       });
       const wanted = mcpToolName(server!, tool!); // garantidos pelo check de "test" acima
       const found = tools.find((entry) => entry.manifest.name === wanted);
       if (found === undefined) {
-        out(`erro: tool "${wanted}" não encontrada`);
+        out(`error: tool "${wanted}" not found`);
         return 1;
       }
       const result = await found.execute(args, { cwd, run: `mcp-cli-${randomUUID()}`, agent: "cli" });
       if (result.isError) {
-        out(`erro: ${result.output}`);
+        out(`error: ${result.output}`);
         return 1;
       }
       out(result.output);
@@ -164,7 +164,7 @@ export async function runMcpCommand(argv: string[], opts: McpCliOptions = {}): P
       registry.close();
     }
   } catch (error) {
-    out(`erro: ${error instanceof Error ? error.message : String(error)}`);
+    out(`error: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
 }

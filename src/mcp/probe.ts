@@ -54,7 +54,7 @@ function safeReason(error: unknown, secrets: readonly string[]): string {
 function withTimeout(work: Promise<McpProbeClient>, timeoutMs: number): Promise<McpProbeClient> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`timeout de ${timeoutMs}ms`)), timeoutMs);
+    timer = setTimeout(() => reject(new Error(`timeout after ${timeoutMs}ms`)), timeoutMs);
   });
   return Promise.race([work, limit]).finally(() => clearTimeout(timer));
 }
@@ -78,7 +78,7 @@ export async function probeMcpServer(
   const slug = `mcp:${name}`;
   // Defesa em profundidade: `validateMcpServers` já recusa transporte fora da lista.
   if (!MCP_TRANSPORTS.includes(server.transport)) {
-    return { name: slug, level: "error", message: `transporte "${String(server.transport)}" não suportado; conexão não tentada` };
+    return { name: slug, level: "error", message: `transport "${String(server.transport)}" not supported; connection not attempted` };
   }
   const env = options.env ?? process.env;
   const secrets = serverSecrets(server, env);
@@ -97,7 +97,7 @@ export async function probeMcpServer(
   let client: McpProbeClient | undefined;
   try {
     client = await withTimeout(pending, timeoutMs);
-    return { name: slug, level: "ok", message: `conectado via ${server.transport}` };
+    return { name: slug, level: "ok", message: `connected via ${server.transport}` };
   } catch (error) {
     void pending.then((late) => closeQuietly(late)).catch(() => undefined); // cliente tardio não fica aberto
     return { name: slug, level: "error", message: reason(error) };
