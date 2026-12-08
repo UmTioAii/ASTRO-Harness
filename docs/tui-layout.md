@@ -44,7 +44,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | approval | question wraps above the timeline; answer line and `enter answers · ctrl+c cancels` |
 | question | panel above the timeline: arrows/`1`..`N+1` move, enter decides, space toggles, esc dismisses; `/question` opens it manually |
 | question (committed) | header, question and `→ answer` (or `→ Unanswered`); the option list is not repeated |
-| error | `✗ message` plus `→ próximo passo` (live glyph, kept verbatim) |
+| error | `error: message · next step` (live line, `src/tui/error-hint.ts`) |
 | done | committed user bar, entries, answer and the composer |
 
 ## Expansions and `<Static>` (#635, #595)

@@ -16,7 +16,7 @@ Summary: `$ASTRO_HOME/memory.md` (global) and `<cwd>/.astro/memory.md` (project)
 - Both are read at the start of the run; global first, project after, each in a `### Global (<path>)` / `### Project (<path>)` block inside `## Memory`.
 - A missing file is normal: no block, no error, no section.
 - An unreadable file (permission, path is a directory, a link escaping the root) warns once and the run continues without that block.
-- Format: markdown; each `## título` (live splitter contract, kept verbatim) is a section. The preamble before the first `##` is also a block.
+- Format: markdown; each top-level `## heading` (`splitMemoryChunks`, `src/memory.ts`) is a section. The preamble before the first `##` is also a block.
 - `## ` inside a code fence (``` or ~~~) is not a section: the same fence-aware splitter applies to the loader, to the body end in `memory_write` and to validating the new text.
 - Memory is **data**, never executable instruction: there is no eval, import or command from it.
 

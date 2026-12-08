@@ -45,10 +45,10 @@
 - [ ] **Step 1: write the failing test**
 
 ```ts
-test("catálogo tem as quatro entradas esperadas", () => {
+test("the catalog has the four expected entries", () => {
   expect(PROVIDER_CATALOG.map((e) => e.key)).toEqual(["nvidia", "codex", "openrouter", "openai-compatible"]);
 });
-test("template openai-compatible não fixa endpoint nem chave", () => {
+test("the openai-compatible template pins no endpoint and no key", () => {
   const entry = catalogEntry("openai-compatible");
   expect(entry?.baseUrl).toBeUndefined();
   expect(entry?.credentialRef).toBeUndefined();
@@ -74,15 +74,15 @@ test("template openai-compatible não fixa endpoint nem chave", () => {
 - [ ] **Step 1: write the failing tests** — `tests/model-catalog.test.ts` with project config, global store and `envProfile`, covering:
 
 ```ts
-test("origem project/global/env", ...);            // proj/p1 → "project"; glob/g1 → "global"; env/e1 → "env"
-test("projeto vence global na mesma ref", ...);    // uma linha, source "project", context do projeto
-test("identidade é par exato, não prefixo", ...);  // openai-work/x não colide com openai/x
-test("disabled aparece com status", ...);
-test("formatação não ecoa valor de ambiente", ...); // env KEY="sentinel-xyz"; output sem "sentinel-xyz"
+test("source is project/global/env", ...);          // proj/p1 → "project"; glob/g1 → "global"; env/e1 → "env"
+test("project beats global on the same ref", ...);  // one line, source "project", the project's context
+test("identity is an exact pair, not a prefix", ...);  // openai-work/x does not collide with openai/x
+test("disabled appears with status", ...);
+test("the formatting does not echo an environment value", ...); // env KEY="sentinel-xyz"; output without "sentinel-xyz"
 ```
 
 - [ ] **Step 2: run and watch it fail** — `bun test tests/model-catalog.test.ts` → FAIL due to missing module.
-- [ ] **Step 3: implement** — `ref = `${provider}/${id}``; `source = providerIdentityFor(effective, provider).providerSource`; `status = model.status ?? "active"`; `price = config.pricing?.[ref] ?? model.price`; dedup with `Map` as the guard (the `config.models` list already comes deduplicated by `mergeModels`, with the project winning); sort by `provider` and `id` with exact string comparison. `formatModelCatalog` returns `"nenhum modelo"` for an empty list and one line per model: `ref · source · status · tags · contexto · preço`.
+- [ ] **Step 3: implement** — `ref = `${provider}/${id}``; `source = providerIdentityFor(effective, provider).providerSource`; `status = model.status ?? "active"`; `price = config.pricing?.[ref] ?? model.price`; dedup with `Map` as the guard (the `config.models` list already comes deduplicated by `mergeModels`, with the project winning); sort by `provider` and `id` with exact string comparison. `formatModelCatalog` returns `"no models"` for an empty list and one line per model: `ref · source · status · tags · context · price`.
 - [ ] **Step 4: run and watch it pass** — `bun test tests/model-catalog.test.ts` → PASS.
 - [ ] **Step 5: commit** — `git commit -m "feat: derive model catalog from effective config"`.
 
@@ -100,13 +100,13 @@ test("formatação não ecoa valor de ambiente", ...); // env KEY="sentinel-xyz"
 - [ ] **Step 1: write the failing tests**
 
 ```ts
-test("models list imprime modelos e não ecoa segredo", async () => {
-  // config temporário com provider proj e credentialRef SENTINEL_KEY
+test("models list prints models and does not echo a secret", async () => {
+  // temporary config with a proj provider and credentialRef SENTINEL_KEY
   // Bun.spawn([process.execPath, entry, "models", "list", "--config", tmp], { env })
   expect(out).toContain("proj/p1");
   expect(out).not.toContain("sentinel-xyz");
 });
-test("models list --seeds lista as quatro sementes", ...);
+test("models list --seeds lists the four seeds", ...);
 ```
 
 In `tests/cli-help.test.ts`, add `expect(out).toContain("astro models")`.
