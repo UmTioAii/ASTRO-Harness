@@ -14,13 +14,13 @@ export interface PrepareTurnInput { attachments: readonly LoadedAttachment[]; ow
 
 export interface PreparedTurn { images: ImagePart[]; metas: AttachmentMeta[] }
 
-/** Texto do prompt de aprovação: uma linha por anexo, sem conteúdo (ADR-0026). */
+/** Approval prompt text: one line per attachment, no content (ADR-0026). */
 export function formatApprovalPrompt(items: readonly AttachmentApprovalItem[]): string {
-  const lines = ["anexos deste turno (imagens não redigíveis):"];
+  const lines = ["attachments in this turn (images are not redactable):"];
   items.forEach((item, index) => {
-    const label = item.kind === "image" ? "imagem não redigível" : item.kind === "text" ? "texto" : "diretório";
-    const range = item.range === undefined ? "" : ` - linhas ${item.range.start}-${item.range.end}`;
-    const pixels = item.pixels === undefined ? "dimensão desconhecida"
+    const label = item.kind === "image" ? "image not redactable" : item.kind === "text" ? "text" : "directory";
+    const range = item.range === undefined ? "" : ` - lines ${item.range.start}-${item.range.end}`;
+    const pixels = item.pixels === undefined ? "unknown dimensions"
       : `${item.pixels.width}x${item.pixels.height} (${((item.pixels.width * item.pixels.height) / 1_000_000).toFixed(1)} MPx)`;
     const detail = item.kind === "image" ? ` - ${pixels}` : "";
     lines.push(`${index + 1}. ${(item.path ?? item.name).replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")} - ${label}${range} - ${attachmentSizeLabel(item)}${detail}`);
@@ -37,7 +37,7 @@ function approvalItem(attachment: LoadedAttachment): AttachmentApprovalItem {
   return { ...base, ...(pixels === null ? {} : { pixels }) };
 }
 
-/** Deduplica preservando a primeira ocorrência, aplica o teto, exige aprovação quando há imagem, grava no store e devolve `ref`/`hash` + `images`. */
+/** Deduplicates keeping the first occurrence, applies the ceiling, requires approval when an image is present, writes to the store and returns `ref`/`hash` + `images`. */
 export async function prepareTurnAttachments(input: PrepareTurnInput): Promise<PreparedTurn> {
   const unique = input.attachments.filter((a, i, all) => all.findIndex((b) => dedupeKey(b) === dedupeKey(a)) === i);
   assertTurnSize(unique);
@@ -45,11 +45,11 @@ export async function prepareTurnAttachments(input: PrepareTurnInput): Promise<P
   const images = unique.filter((attachment) => attachment.kind === "image");
   const stored = new Map<LoadedAttachment, StoredArtifact>();
   if (images.length > 0) {
-    if (input.approver === undefined) throw new AttachmentError("attachment_image_denied", "imagem anexada exige aprovação explícita; sem aprovador o turno é negado");
-    if (!(await input.approver(unique.map(approvalItem)))) throw new AttachmentError("attachment_image_denied", "anexos do turno não aprovados pelo usuário");
-    // O store é criado só depois da aprovação: negar não cria raiz nem grava GC.
+    if (input.approver === undefined) throw new AttachmentError("attachment_image_denied", "an attached image requires explicit approval; without an approver the turn is denied");
+    if (!(await input.approver(unique.map(approvalItem)))) throw new AttachmentError("attachment_image_denied", "turn attachments not approved by the user");
+    // The store is created only after approval: denying creates no root and writes no GC.
     const store = typeof input.store === "function" ? input.store() : input.store;
-    if (store === undefined) throw new AttachmentError("attachment_root_invalid", "artifact store indisponível para persistir a imagem");
+    if (store === undefined) throw new AttachmentError("attachment_root_invalid", "artifact store unavailable to persist the image");
     for (const attachment of images) stored.set(attachment, store.save(input.owner, Buffer.from(attachment.data, "base64"), attachment.mediaType));
   }
 

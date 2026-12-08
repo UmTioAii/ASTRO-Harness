@@ -60,11 +60,11 @@ describe("imageDimensions", () => {
 });
 
 describe("assertImageLimits", () => {
-  test("bytes decodificados são 4 por pixel (RGBA), não o tamanho comprimido", () => {
+  test("decoded bytes são 4 por pixel (RGBA), não o tamanho comprimido", () => {
     expect(decodedImageBytes({ width: 100, height: 100 })).toBe(40_000);
   });
 
-  test("devolve os bytes decodificados calculados internamente", () => {
+  test("devolve os decoded bytes calculados internamente", () => {
     expect(assertImageLimits(png(100, 100), "image/png")).toBe(40_000);
   });
 
