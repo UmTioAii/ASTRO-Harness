@@ -188,7 +188,7 @@ describe("CLI: flags só em run/chat/tui, validadas antes do run", () => {
     writeFileSync(file, "x");
     const { code, stderr } = await spawnCli(["run", "tarefa", "--allow-critical", file, "--i-understand"], cwd);
     expect(code).toBe(1); // segue até a carga da config, não sai na allowlist
-    expect(stderr).toContain("erro:");
+    expect(stderr).toContain("error:");
     expect(stderr).not.toContain("allow_invalid");
     expect(stderr).not.toContain("Usage:");
   });

@@ -74,7 +74,7 @@ describe("contagem de tokens por provider (S-19, D-22)", () => {
     expect(hasTokenizer("openai")).toBe(false);
     expect(countMessageTokens([user("abcd")], { provider: "openai" }).source).toBe("estimate");
 
-    expect(() => registerTokenizer("   ", () => 1)).toThrow(/provider vazio/);
+    expect(() => registerTokenizer("   ", () => 1)).toThrow(/empty provider/);
     expect(hasTokenizer("   ")).toBe(false);
     expect(() => unregisterTokenizer("   ")).not.toThrow();
   });
@@ -116,7 +116,7 @@ describe("contagem de tokens por provider (S-19, D-22)", () => {
   test("tokenizer que devolve zero, negativo ou não finito falha em vez de reportar grátis", () => {
     for (const value of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
       registerTokenizer("native", () => value, "broken");
-      expect(() => countMessageTokens([user("abcd")], { provider: "native" })).toThrow(/contagem inválida/);
+      expect(() => countMessageTokens([user("abcd")], { provider: "native" })).toThrow(/invalid count/);
     }
 
     // Sem tokenizer, o provider volta à estimativa documentada e nunca a zero.
@@ -127,7 +127,7 @@ describe("contagem de tokens por provider (S-19, D-22)", () => {
 
   test("registro rejeita tokenizer que não é função e nome vazio usa a chave", () => {
     expect(() => registerTokenizer("native", undefined as unknown as (text: string) => number))
-      .toThrow(/deve ser uma função/);
+      .toThrow(/must be a function/);
     expect(hasTokenizer("native")).toBe(false);
 
     registerTokenizer(" native ", (text) => text.length);

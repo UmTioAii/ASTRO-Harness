@@ -29,7 +29,7 @@ export class AgentManager {
   /** Ativa um agent declarado na config; emite `agent.created` (I-04). */
   create(name: string, run: string): ManagedAgent {
     if (this.#active.has(name)) {
-      throw new Error(`agent "${name}" já está ativo no manager`);
+      throw new Error(`agent "${name}" is already active in the manager`);
     }
     const agent = this.#registry.requireAgent(name);
     const resolved: ModelEntry =
@@ -66,7 +66,7 @@ export class AgentManager {
   destroy(name: string, run: string): void {
     const managed = this.#active.get(name);
     if (managed === undefined) {
-      throw new Error(`agent "${name}" não está ativo no manager`);
+      throw new Error(`agent "${name}" is not active in the manager`);
     }
     this.#active.delete(name);
     this.#audit.append({
@@ -86,7 +86,7 @@ export class AgentManager {
 /** Linhas do `astro agents list` (F-28): leitura pura da config, sem eventos de audit. */
 export function formatAgentsList(config: AstroConfig): string {
   if (config.agents === undefined || Object.keys(config.agents).length === 0) {
-    return "nenhum agent nomeado declarado em agents";
+    return "no named agent declared in agents";
   }
   const registry = new Registry(config);
   const lines: string[] = [];

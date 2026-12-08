@@ -160,10 +160,10 @@ describe("formatPoolList e CLI (F-27)", () => {
     expect(out).toContain("coding-premium");
     expect(out).toContain("openai/gpt-4o-mini");
     expect(out).toContain("writing-code");
-    expect(out).toContain("exige tools");
+    expect(out).toContain("requires tools");
     expect(out).toContain("fallback coding-premium");
     expect(out).toContain("cheap-explorer");
-    expect(formatPoolList(validateConfig(baseConfig()))).toContain("nenhum profile");
+    expect(formatPoolList(validateConfig(baseConfig()))).toContain("no profile");
   });
 
   test("bun src/cli.ts pool list imprime os profiles do config", async () => {

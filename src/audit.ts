@@ -134,7 +134,7 @@ export class Auditor {
 
   /** Eventos legíveis; cauda parcial de append interrompido é descartada. */
   private parseLines(): AuditEvent[] {
-    return parseJsonl<AuditEvent>(this.readText(), `auditoria em "${this.path}"`).entries;
+    return parseJsonl<AuditEvent>(this.readText(), `audit at "${this.path}"`).entries;
   }
 
   private readLastSeq(): number {
@@ -147,7 +147,7 @@ export class Auditor {
       last === null ||
       typeof (last as { seq?: unknown }).seq !== "number"
     ) {
-      throw new Error(`auditoria em "${this.path}" termina com um evento sem "seq" válido`);
+      throw new Error(`audit at "${this.path}" ends with an event without a valid "seq"`);
     }
     return (last as AuditEvent).seq;
   }

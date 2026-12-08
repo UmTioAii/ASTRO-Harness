@@ -94,7 +94,7 @@ test("chat continua com /exit quando o banco de sessões está corrompido", asyn
   expect(stderr).toContain("warning: SQLite sessions unavailable");
   expect(stderr).toContain("/sessions, /resume, auto-save and /save disabled");
   expect(stderr).toContain("/export");
-  expect(stderr).not.toContain("erro:");
+  expect(stderr).not.toContain("error:");
 }, 20_000);
 
 test("erro de provider não encerra o REPL e aceita /exit", async () => {
@@ -128,7 +128,7 @@ test("chat sem --config inválido falha claro", async () => {
   });
   proc.stdin.end();
   expect(await proc.exited).toBe(1);
-  expect(await new Response(proc.stderr).text()).toContain("erro:");
+  expect(await new Response(proc.stderr).text()).toContain("error:");
 }, 20_000);
 
 test("chat com --config inválido não imprime o aviso dos termos antes do erro de config (#591)", async () => {
@@ -145,7 +145,7 @@ test("chat com --config inválido não imprime o aviso dos termos antes do erro 
   const stderr = await new Response(proc.stderr).text();
   // O aviso não pode vir antes de um erro de config que ele não causa.
   expect(stderr).not.toContain(TERMS_UNATTENDED_NOTICE);
-  expect(stderr).toContain("erro:");
+  expect(stderr).toContain("error:");
 }, 20_000);
 
 /** `chat` sem TTY com mock que pede uma tool na 1ª chamada e responde texto na 2ª (#262). */
@@ -220,7 +220,7 @@ test("chat aceita --artifact-root e rejeita valor vazio (#392)", async () => {
   expect(await accepted.exited).toBe(1); // falha na config ausente, não na flag
   const stderr = await new Response(accepted.stderr).text();
   expect(stderr).not.toContain("unknown option");
-  expect(stderr).toContain("erro:");
+  expect(stderr).toContain("error:");
 
   const empty = Bun.spawn(
     ["bun", "src/cli.ts", "chat", "--artifact-root", "", "--cwd", cwd],
