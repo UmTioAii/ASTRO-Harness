@@ -79,7 +79,7 @@ export function DiffViewer({ path, diff, colors, onClose, viewport }: DiffViewer
         </Text>
       ))}
       <Text dimColor>
-        {`↑↓/jk rolar · pgup/pgdn página · esc/q voltar · linha ${lines.length === 0 ? 0 : displayOffset + 1}-${last}/${lines.length}`}
+        {`↑↓/jk scroll · pgup/pgdn page · esc/q back · line ${lines.length === 0 ? 0 : displayOffset + 1}-${last}/${lines.length}`}
       </Text>
     </Box>
   );

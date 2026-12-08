@@ -47,7 +47,7 @@ class RecordingSession implements ChatSession {
 }
 
 /** Only reachable when `/resume` actually ran, so it cannot be satisfied by the panel. */
-const RESUME_RAN = "sem persist";
+const RESUME_RAN = "no persist";
 
 async function open(session: RecordingSession): Promise<ReturnType<typeof render>> {
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-enter-"));
