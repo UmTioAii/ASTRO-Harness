@@ -62,7 +62,7 @@ test("credentialRef sem a variável no ambiente continua erro", () => {
     baseUrl: "http://127.0.0.1:1/v1",
     credentialRef: "KEY",
   });
-  expect(() => createProvider(config, modelOf(config), {})).toThrow(/defina KEY no ambiente/);
+  expect(() => createProvider(config, modelOf(config), {})).toThrow(/set KEY in the environment/);
 });
 
 test("ledger aceita entrada sem credentialRef", () => {

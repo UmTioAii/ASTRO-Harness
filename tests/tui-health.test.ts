@@ -29,6 +29,11 @@ test("classifica o check de health na taxonomia de erro do provider", () => {
   // cofre (ADR-0019): ref citada no detail é problema de credencial, não de rede
   expect(classifyProviderCheck({ name: "provider:p", status: "down", detail: 'credencial de vault "vault:cred-12345678-abcd" não encontrada' })).toBe("auth");
   expect(classifyProviderCheck({ name: "provider:p", status: "down", detail: 'credencial "vault:cred-12345678-abcd": falha ao decifrar a credencial no cofre (DPAPI)' })).toBe("auth");
+  expect(classifyProviderCheck({ name: "provider:p", status: "down", detail: 'credential "vault:cred-12345678-abcd": failed to decrypt the credential in the vault (DPAPI)' })).toBe("auth");
+  // #749: credential-ref now emits English; both prefixes stay classified as auth
+  expect(classifyProviderCheck({ name: "provider:p", status: "down", detail: 'set OPENAI_API_KEY in the environment (provider "openai") · export the variable in the shell or save the credential in the vault (astro providers vault-import; /provider in the TUI)' })).toBe("auth");
+  expect(classifyProviderCheck({ name: "provider:p", status: "down", detail: "set the provider environment variable (name suppressed: it looks like a secret) · export the variable in the shell or save the credential in the vault" })).toBe("auth");
+  expect(classifyProviderCheck({ name: "provider:p", status: "down", detail: 'vault credential "vault:cred-12345678-abcd" is missing or empty · save the credential in the vault (/provider in the TUI)' })).toBe("auth");
 });
 
 test("probe real distingue quota esgotada de rate limit e timeout", async () => {
@@ -57,7 +62,7 @@ test("providerHealth usa o check do provider ativo e trata plugin como n/d", () 
     checks: [
       { name: "provider:p", status: "ok" as const, latencyMs: 5 },
       { name: "provider:q", status: "down" as const, detail: "HTTP 401 em GET /models" },
-      { name: "provider:plugin", status: "ok" as const, detail: 'kind "plugin" de plugin; sem check automático' },
+      { name: "provider:plugin", status: "ok" as const, detail: 'kind "plugin" from a plugin; no automatic check' },
     ],
   };
   expect(providerHealth(report, "p")).toBe("ok");

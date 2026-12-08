@@ -230,7 +230,7 @@ describe("execução de resume (F-22, #131)", () => {
       const ledger = seedInterrupted(cwd);
       ledger.recordAgentDestroyed({ run: "r1", agent_id: "coder", session_id: "r1", reason: "completed" });
       ledger.recordState("r1", "completed", { agent: "coder" });
-      await expect(runTask({ configPath, task: "x", cwd, env: testEnv({ TEST_KEY: "x" }), resume: "r1" })).rejects.toThrow(/já concluído/);
+      await expect(runTask({ configPath, task: "x", cwd, env: testEnv({ TEST_KEY: "x" }), resume: "r1" })).rejects.toThrow(/already completed/);
       expect(seen).toEqual([]);
     } finally {
       server.stop(true);

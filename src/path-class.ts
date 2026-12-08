@@ -133,31 +133,31 @@ function isSensitivePath(real: string): boolean {
 function resolveAllowCritical(entries: readonly string[], cwd: string, ctx: FoldedContext): Set<string> {
   if (entries.length > MAX_ALLOW_ENTRIES) {
     throw new AllowlistInvalidError(
-      `${entries.length} entradas`,
-      `allow-critical excede o limite de ${MAX_ALLOW_ENTRIES} entradas`,
+      `${entries.length} entries`,
+      `allow-critical exceeds the limit of ${MAX_ALLOW_ENTRIES} entries`,
     );
   }
   const resolved = new Set<string>();
   for (const entry of entries) {
     if (typeof entry !== "string" || entry.length === 0 || !isAbsolute(expandTilde(entry) ?? "")) {
-      throw new AllowlistInvalidError(entry, `entrada de allow-critical sem realpath absoluto: ${entry}`);
+      throw new AllowlistInvalidError(entry, `allow-critical entry without an absolute realpath: ${entry}`);
     }
     if (GLOB_CHARS.test(entry) || entry.endsWith(sep)) {
-      throw new AllowlistInvalidError(entry, `entrada de allow-critical com glob ou diretório não é permitida: ${entry}`);
+      throw new AllowlistInvalidError(entry, `allow-critical entry with a glob or directory is not allowed: ${entry}`);
     }
     const real = stripAds(fold(realpathPreservingDots(expandTilde(entry) ?? "", resolve(cwd))));
     try {
       if (fs.statSync(real).isDirectory()) {
-        throw new AllowlistInvalidError(entry, `entrada de allow-critical é um diretório: ${entry}`);
+        throw new AllowlistInvalidError(entry, `allow-critical entry is a directory: ${entry}`);
       }
     } catch (error) {
       if (error instanceof AllowlistInvalidError) throw error;
       const code = (error as NodeJS.ErrnoException).code;
-      // só ENOENT/ENOTDIR é "inexistente aceito"; outro erro falha fechado (allow_invalid)
-      if (code !== "ENOENT" && code !== "ENOTDIR") throw new AllowlistInvalidError(entry, `entrada de allow-critical não inspecionável: ${entry}`);
+      // only ENOENT/ENOTDIR is "nonexistent accepted"; any other error fails closed (allow_invalid)
+      if (code !== "ENOENT" && code !== "ENOTDIR") throw new AllowlistInvalidError(entry, `allow-critical entry is not inspectable: ${entry}`);
     }
     if (isImmutableHardBlock(real, ctx)) {
-      throw new AllowlistInvalidError(entry, `entrada de allow-critical casa o tier imutável (sem override): ${entry}`);
+      throw new AllowlistInvalidError(entry, `allow-critical entry matches the immutable tier (no override): ${entry}`);
     }
     resolved.add(real);
   }

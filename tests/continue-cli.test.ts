@@ -79,8 +79,8 @@ describe("astro continue (#135 slice 1)", () => {
       expect(result.out).toContain("continued from run r1 (agent planner)");
       expect(result.out).toMatch(/as [0-9a-f-]{36}/);
       expect(result.out).toContain("continuado ok");
-      expect(requests.join("\n")).toContain("Resumo: resumo do checkpoint");
-      expect(requests.join("\n")).toContain("Próximo passo: rodar os testes");
+      expect(requests.join("\n")).toContain("Summary: resumo do checkpoint");
+      expect(requests.join("\n")).toContain("Next step: rodar os testes");
 
       const ledger = readJsonl(join(cwd, ".astro", "ledger.jsonl"));
       expect(ledger.some((entry) => entry.run !== undefined && entry.run !== "r1")).toBe(true);

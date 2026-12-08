@@ -81,12 +81,12 @@ describe("store de trust (#267)", () => {
     expect(corrupt.message).not.toContain(FAKE_SECRET);
     writeFileSync(path, JSON.stringify({ version: 1, folders: [], surprise: FAKE_SECRET }));
     const unknown = errOf(() => loadTrustedStore(path));
-    expect(unknown.message).toMatch(/campo desconhecido/);
+    expect(unknown.message).toMatch(/unknown field/);
     expect(unknown.message).not.toContain(FAKE_SECRET);
     // segredo como NOME de chave também não pode vazar na mensagem (I-03)
     writeFileSync(path, JSON.stringify({ version: 1, folders: [], [FAKE_SECRET]: 1 }));
     const keySecret = errOf(() => loadTrustedStore(path));
-    expect(keySecret.message).toMatch(/campo desconhecido/);
+    expect(keySecret.message).toMatch(/unknown field/);
     expect(keySecret.message).not.toContain(FAKE_SECRET);
     // segredo como entrada de folders é recusado sem ecoar o valor (I-03)
     const folderSecret = errOf(() => validateTrustedStore({ version: 1, folders: [FAKE_SECRET] }));

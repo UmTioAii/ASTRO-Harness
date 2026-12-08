@@ -165,7 +165,7 @@ describe("bounded spawn (ADR-0037)", () => {
     const second = await tool.execute({ need: "writing-code", task: "b", tools: [] }, ctx);
     expect(second.isError).toBe(true);
     expect(JSON.parse(second.output)).toMatchObject({ error: "spawn_limit_exceeded" });
-    expect(JSON.parse(second.output).message).toContain("concorrência");
+    expect(JSON.parse(second.output).message).toContain("concurrency");
   });
 
   test("agents.maxActive is the explicit tier and wins over spawn.maxConcurrent", async () => {
@@ -258,7 +258,7 @@ describe("shared account accounting", () => {
     const locks = summarizeLocks(ledger, () => true);
     expect(locks).toHaveLength(2);
     const text = formatLocksList(locks);
-    expect(text).toContain("2 execuções ativas em 1 conta");
-    expect(text).toContain("2 execuções");
+    expect(text).toContain("2 active executions across 1 account");
+    expect(text).toContain("2 executions");
   });
 });

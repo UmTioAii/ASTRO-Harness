@@ -9,7 +9,7 @@ export const DEFAULT_LOCK_TIMEOUT_MS = 1_000;
 const STALE_LOCK_MS = 5_000;
 /** Espera síncrona entre tentativas (o fluxo é síncrono). */
 const RETRY_WAIT_MS = 5;
-/** Lock de arquivo não pôde ser adquirido e a operação exige exclusividade (A4). */
+/** File lock could not be acquired and the operation requires exclusivity (A4). */
 export class FileLockError extends Error {
   readonly code = "lock_timeout";
   constructor(message: string) {
@@ -106,7 +106,7 @@ export function withFileLock<T>(
     if (stale !== undefined && removeIfUnchanged(lockPath, stale)) continue;
     if (Date.now() >= deadline) {
       if (opts.failClosed !== false) {
-        throw new FileLockError(`lock "${lockPath}" indisponível após ${timeoutMs}ms`);
+        throw new FileLockError(`lock "${lockPath}" unavailable after ${timeoutMs}ms`);
       }
       return critical(); // melhor esforço explícito (CAS de handoff, ADR-0006)
     }

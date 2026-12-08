@@ -91,7 +91,7 @@ describe("reconstrução da árvore de agentes (F-22, #131)", () => {
 
     const done = newLedger();
     seedChain(done);
-    expect(() => planResume(done, "r1")).toThrow(/já concluído/);
+    expect(() => planResume(done, "r1")).toThrow(/already completed/);
     expect(() => planResume(newLedger(), "r1")).toThrow(ReplayIncompleteError);
   });
 
@@ -228,14 +228,14 @@ describe("reconstrução da árvore de agentes (F-22, #131)", () => {
       l.recordAgentCreated({ run: "r1", agent_id: id, session_id: "r1", model: "m", ...(parent === undefined ? {} : { parent_agent_id: parent }) });
     const destroy = (l: Ledger, id: string) => l.recordAgentDestroyed({ run: "r1", agent_id: id, session_id: "r1", reason: "x" });
     const cases: [string, (l: Ledger) => void, RegExp][] = [
-      ["pai inexistente", (l) => create(l, "child", "ghost"), /pai "ghost" inexistente/],
-      ["dois ativos irmãos", (l) => { create(l, "a"); create(l, "b", "a"); create(l, "c", "a"); destroy(l, "a"); }, /2 agentes ativos/],
-      ["pai com dois filhos ativos", (l) => { create(l, "a"); create(l, "b", "a"); create(l, "c", "a"); }, /3 agentes ativos/],
+      ["pai inexistente", (l) => create(l, "child", "ghost"), /missing parent "ghost"/],
+      ["dois ativos irmãos", (l) => { create(l, "a"); create(l, "b", "a"); create(l, "c", "a"); destroy(l, "a"); }, /2 active agents/],
+      ["pai com dois filhos ativos", (l) => { create(l, "a"); create(l, "b", "a"); create(l, "c", "a"); }, /3 active agents/],
       ["session divergente", (l) => l.recordAgentCreated({ run: "r1", agent_id: "a", session_id: "other", model: "m" }), /session_id/],
-      ["destroyed sem created", (l) => destroy(l, "ghost"), /replay incompleto/],
-      ["created duplicado", (l) => { create(l, "a"); create(l, "a"); }, /criado duas vezes/],
-      ["duas raízes", (l) => { create(l, "a"); create(l, "b"); }, /raízes/],
-      ["destroyed duplo", (l) => { create(l, "a"); destroy(l, "a"); destroy(l, "a"); }, /destruído duas vezes/],
+      ["destroyed sem created", (l) => destroy(l, "ghost"), /replay incomplete/],
+      ["created duplicado", (l) => { create(l, "a"); create(l, "a"); }, /created twice/],
+      ["duas raízes", (l) => { create(l, "a"); create(l, "b"); }, /roots/],
+      ["destroyed duplo", (l) => { create(l, "a"); destroy(l, "a"); destroy(l, "a"); }, /destroyed twice/],
     ];
     for (const [name, seed, error] of cases) {
       const ledger = newLedger();
@@ -250,7 +250,7 @@ describe("reconstrução da árvore de agentes (F-22, #131)", () => {
 
     const noSeq = newLedger();
     appendFileSync(noSeq.path, `${JSON.stringify({ schemaVersion: 1, ts: "t", run: "r1", kind: "agent", event: "created", agent_id: "a", session_id: "r1" })}\n`);
-    expect(() => rebuildAgentTree(noSeq, "r1")).toThrow(/sem seq/);
+    expect(() => rebuildAgentTree(noSeq, "r1")).toThrow(/without seq/);
 
     const shared = newLedger();
     seedChain(shared, "r1");

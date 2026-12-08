@@ -188,7 +188,7 @@ test("chat sem TTY em ask nega escrita com permission.pending e para o turno (#2
     args: { path: "saida.txt", content: "ok" },
   });
   expect(result.exit).toBe(0);
-  expect(result.stdout).toContain('permissão pendente para a tool "write_file"');
+  expect(result.stdout).toContain('permission pending for tool "write_file"');
   expect(result.stdout).not.toContain("pronto"); // o turno parou antes da resposta final
   expect(existsSync(join(result.cwd, "saida.txt"))).toBe(false);
   const pending = result.audit.filter((e) => e.tipo === "permission.pending");
@@ -202,7 +202,7 @@ test("chat sem TTY em ask nega execução com permission.pending e não roda o c
     prefix: "astro-chat-cli-pending-exec-", tools: ["run_command"], name: "run_command", args: { command },
   });
   expect(result.exit).toBe(0);
-  expect(result.stdout).toContain('permissão pendente para a tool "run_command"');
+  expect(result.stdout).toContain('permission pending for tool "run_command"');
   expect(result.stdout).not.toContain("pronto");
   expect(existsSync(join(result.cwd, "saida.txt"))).toBe(false);
   const pending = result.audit.filter((e) => e.tipo === "permission.pending");

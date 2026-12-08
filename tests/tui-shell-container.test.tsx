@@ -104,7 +104,7 @@ describe("!cmd shell container (F7, #849 part 2)", () => {
     expect(entryTextOf(bare)).not.toContain("$ body line");
   });
 
-  test("entryRows equals the rows EntryLine draws", () => {
+  test("entryRows covers the rows EntryLine draws", () => {
     const drawn = (entry: Entry, expanded?: { tools?: boolean }): number => {
       const instance = render(<EntryLine entry={entry} colors={getThemeColors("dark")} expanded={expanded} />);
       try {
@@ -113,6 +113,7 @@ describe("!cmd shell container (F7, #849 part 2)", () => {
         instance.unmount();
       }
     };
+    // ink-testing-library's fake stdout reports 100 columns; price with the same width.
     expect(entryRows(shell, 100)).toBe(drawn(shell));
     expect(entryRows(shell, 100)).toBe(10);
     expect(entryRows(shell, 100, { tools: true })).toBe(drawn(shell, { tools: true }));
@@ -123,6 +124,9 @@ describe("!cmd shell container (F7, #849 part 2)", () => {
     const bare: Entry = { kind: "shell", text: "body line" };
     expect(entryRows(bare, 100)).toBe(drawn(bare));
     expect(entryRows(bare, 100)).toBe(4);
+    const long: Entry = { ...shell, shell: { ...shell.shell!, command: `echo ${"y".repeat(165)}` } };
+    // A wrapped header may reserve one extra row in the model; the direction is safe.
+    expect(entryRows(long, 100)).toBeGreaterThanOrEqual(drawn(long));
   });
 
   test("a long !cmd command keeps every character in the header", () => {

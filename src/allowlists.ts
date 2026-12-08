@@ -80,10 +80,10 @@ function sensitiveResult(entry: string, c: Ctx): "applied" | "ignored" {
 function validateCriticalEntry(entry: string, c: Ctx): string {
   const expanded = expandTilde(entry);
   if (expanded === null || entry.length === 0 || !isAbsolute(expanded)) {
-    throw new AllowlistInvalidError(entry, `entrada de allow-critical sem realpath absoluto: ${entry}`);
+    throw new AllowlistInvalidError(entry, `allow-critical entry without an absolute realpath: ${entry}`);
   }
   if (GLOB_CHARS.test(entry) || entry.endsWith(sep)) {
-    throw new AllowlistInvalidError(entry, `entrada de allow-critical com glob ou diretório não é permitida: ${entry}`);
+    throw new AllowlistInvalidError(entry, `allow-critical entry with a glob or directory is not allowed: ${entry}`);
   }
   let isFile = false;
   try {
@@ -91,14 +91,14 @@ function validateCriticalEntry(entry: string, c: Ctx): string {
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code !== "ENOENT" && code !== "ENOTDIR") {
-      throw new AllowlistInvalidError(entry, `entrada de allow-critical não inspecionável: ${entry}`);
+      throw new AllowlistInvalidError(entry, `allow-critical entry is not inspectable: ${entry}`);
     }
   }
-  if (!isFile) throw new AllowlistInvalidError(entry, `entrada de allow-critical não é arquivo existente: ${entry}`);
+  if (!isFile) throw new AllowlistInvalidError(entry, `allow-critical entry is not an existing file: ${entry}`);
   const real = realpathPreservingDots(expanded, c.cwd);
   // Tier imutável não tem override: hard-block com e sem allow.
   if (classify(real, c) === "hard-block" && classify(real, c, [real]) === "hard-block") {
-    throw new AllowlistInvalidError(entry, `entrada de allow-critical casa o tier imutável (sem override): ${entry}`);
+    throw new AllowlistInvalidError(entry, `allow-critical entry matches the immutable tier (no override): ${entry}`);
   }
   return real;
 }
@@ -106,10 +106,10 @@ function validateCriticalEntry(entry: string, c: Ctx): string {
 export function validateAllowlistFlags(flags: AllowlistFlags, cwd: string): CliAllowlists {
   const c = ctxOf(cwd);
   if (flags.allowCriticalRaw.length > 0 && !flags.iUnderstand) {
-    throw new AllowlistInvalidError(flags.allowCriticalRaw[0] ?? "--allow-critical", "allow_invalid: --allow-critical exige --i-understand na mesma invocação");
+    throw new AllowlistInvalidError(flags.allowCriticalRaw[0] ?? "--allow-critical", "allow_invalid: --allow-critical requires --i-understand in the same invocation");
   }
   if (flags.allowCriticalRaw.length > MAX_ALLOWLIST_ENTRIES || flags.allowSensitiveRaw.length > MAX_ALLOWLIST_ENTRIES) {
-    throw new AllowlistInvalidError(`${Math.max(flags.allowCriticalRaw.length, flags.allowSensitiveRaw.length)} entradas`, `allowlist excede o limite de ${MAX_ALLOWLIST_ENTRIES} entradas por flag`);
+    throw new AllowlistInvalidError(`${Math.max(flags.allowCriticalRaw.length, flags.allowSensitiveRaw.length)} entries`, `allowlist exceeds the limit of ${MAX_ALLOWLIST_ENTRIES} entries per flag`);
   }
   const events: AllowlistLoadEvent[] = [];
   const allowCritical = flags.allowCriticalRaw.map((entry) => {

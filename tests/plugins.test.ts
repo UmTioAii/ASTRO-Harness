@@ -157,7 +157,7 @@ describe("plugin system (F7-1)", () => {
     const warnings: string[] = [];
     const loaded = await loadPlugins([bad], { warn: (m) => warnings.push(m), localTrusted: true, baseDir: dir });
     expect(loaded.tools).toHaveLength(0);
-    expect(warnings.some((w) => w.includes("não exporta"))).toBe(true);
+    expect(warnings.some((w) => w.includes("does not export"))).toBe(true);
   });
 
   test("runTask ponta a ponta com plugin: tool sql_query e provider bigquery sem tocar o core", async () => {
@@ -207,7 +207,7 @@ describe("plugin manifest validation (#264, P0)", () => {
     const warnings: string[] = [];
     const loaded = await loadPlugins([entry], { localTrusted: true, baseDir: dir, warn: (m) => warnings.push(m) });
     expect(loaded.tools).toHaveLength(0);
-    expect(warnings.join("\n")).toMatch(/class|inválid/i);
+    expect(warnings.join("\n")).toMatch(/class|invalid/i);
   });
 });
 
@@ -307,7 +307,7 @@ describe("plugin trust order (#255, P0)", () => {
     const { report, warnings } = await runPluginTask(dir, entry, () => true);
     expect(report.final).toBe("ok");
     expect(existsSync(marker)).toBe(false); // trust da pasta não cobre código externo
-    expect(warnings.join("\n")).toMatch(/fora do cwd|fora da pasta|fora do projeto/i);
+    expect(warnings.join("\n")).toMatch(/outside the project cwd/i);
   });
 
   test("trust do cwd não carrega plugin local via ../", async () => {
@@ -317,7 +317,7 @@ describe("plugin trust order (#255, P0)", () => {
     const { report, warnings } = await runPluginTask(dir, relative(dir, entry), () => true);
     expect(report.final).toBe("ok");
     expect(existsSync(marker)).toBe(false);
-    expect(warnings.join("\n")).toMatch(/fora do cwd/i);
+    expect(warnings.join("\n")).toMatch(/outside the project cwd/i);
   });
 
   test("trust do cwd não carrega plugin local via junction/symlink para fora", async () => {
@@ -329,7 +329,7 @@ describe("plugin trust order (#255, P0)", () => {
     const { report, warnings } = await runPluginTask(dir, `./link-dir/${basename(entry)}`, () => true);
     expect(report.final).toBe("ok");
     expect(existsSync(marker)).toBe(false);
-    expect(warnings.join("\n")).toMatch(/fora do cwd/i);
+    expect(warnings.join("\n")).toMatch(/outside the project cwd/i);
   });
 
   test("runTask usa ASTRO_PLUGIN_ALLOWLIST do env do run, não do process.env", async () => {

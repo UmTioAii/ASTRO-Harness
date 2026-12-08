@@ -87,9 +87,9 @@ describe("pipeline de candidatos (S-09, ADR-0011)", () => {
 
   test("requires desconhecido e need fora de ROLE_TAGS falham", () => {
     const deps = setup();
-    expect(() => listModelCandidates({ need: "chef" }, deps)).toThrow(/invalid_need|não é um papel/);
+    expect(() => listModelCandidates({ need: "chef" }, deps)).toThrow(/invalid_need|not a valid role/);
     expect(() => listModelCandidates({ need: "writing-code", requires: ["quantum"] }, deps))
-      .toThrow(/invalid_requires|não é uma capacidade/);
+      .toThrow(/invalid_requires|not a valid capability/);
     expect(() => listModelCandidates({ need: "writing-code", requires: ["quantum"] }, deps))
       .toThrow(ModelChoiceError);
   });
@@ -248,7 +248,7 @@ describe("pipeline de candidatos (S-09, ADR-0011)", () => {
     expect(explicit.candidate.model).toBe("p2/noprice");
     expect(explicit.reason).toContain("explicit_choice");
 
-    expect(() => resolveModelChoice(snapshot.snapshot_id, "p1/ghost", deps)).toThrow(/invalid_model_choice|fora do snapshot/);
+    expect(() => resolveModelChoice(snapshot.snapshot_id, "p1/ghost", deps)).toThrow(/invalid_model_choice|outside the snapshot/);
   });
 
   test("snapshot expira em 5 min e health invalida com a lista nova", () => {

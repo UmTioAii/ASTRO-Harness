@@ -34,7 +34,7 @@ export type MemoryScope = "global" | "project";
 export const MEMORY_SCOPES: readonly MemoryScope[] = ["global", "project"];
 
 /** Linha fixa do bloco: diz ao modelo que só `memory_write` altera a memória. */
-const MEMORY_HINT = "Memória persistida entre runs. Escreva só com memory_write({ scope, section, text }).";
+const MEMORY_HINT = "Memory persisted across runs. Write only with memory_write({ scope, section, text }).";
 
 export interface MemoryPaths {
   global: string;
@@ -94,7 +94,7 @@ export function resolveMemoryPaths(
 
 /** Marcador de corte, sempre visível: o modelo sabe que falta conteúdo. */
 export function memoryTruncationMarker(omittedBytes: number): string {
-  return `[... memória truncada: ${omittedBytes} bytes omitidos ...]`;
+  return `[... memory truncated: ${omittedBytes} bytes omitted ...]`;
 }
 
 /**
@@ -186,24 +186,24 @@ function readMemoryFile(
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR") return undefined;
-    warn(`memória: não foi possível ler ${path} (${code ?? "erro"}); seguindo sem ela`);
+    warn(`memory: could not read ${path} (${code ?? "error"}); continuing without it`);
     return undefined;
   }
   if (!stat.isFile()) {
-    warn(`memória: ${path} não é um arquivo; seguindo sem ela`);
+    warn(`memory: ${path} is not a file; continuing without it`);
     return undefined;
   }
   try {
     assertConfinedPath(root, path, protectedPaths);
   } catch {
-    warn(`memória: ${path} fora da raiz permitida (link?); seguindo sem ela`);
+    warn(`memory: ${path} is outside the allowed root (link?); continuing without it`);
     return undefined;
   }
   try {
     const text = redactSecrets(readFileSync(path, "utf8"));
     return splitMemoryChunks(text).map((chunk) => ({ scope, path, text: chunk }));
   } catch {
-    warn(`memória: não foi possível ler ${path}; seguindo sem ela`);
+    warn(`memory: could not read ${path}; continuing without it`);
     return undefined;
   }
 }
@@ -331,9 +331,9 @@ export function memoryReport(snapshot: MemorySnapshot, opts: { pathsOnly?: boole
     `project: ${snapshot.paths.project}`,
   ];
   if (opts.pathsOnly === true) return pathLines.join("\n");
-  const header = `memória: ${snapshot.usedChars}/${snapshot.maxChars} caracteres (restante ${snapshot.remainingChars})`;
+  const header = `memory: ${snapshot.usedChars}/${snapshot.maxChars} characters (remaining ${snapshot.remainingChars})`;
   const body = snapshot.prompt === undefined
-    ? ["(nenhum bloco: arquivos ausentes ou vazios)"]
+    ? ["(no blocks: files missing or empty)"]
     : [snapshot.prompt];
   return [header, ...pathLines, "", ...body].join("\n");
 }

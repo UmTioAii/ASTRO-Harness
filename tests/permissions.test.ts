@@ -673,7 +673,7 @@ describe("hard-block no gate de dispatch (ADR-0027, #391 slice 1)", () => {
     }
     const fora = await executor.run({ cwd, run: "r1", agent: "a" },
       { id: "c2", name: "read_file", arguments: JSON.stringify({ path: "~/.ssh/id_rsa" }) });
-    expect(fora.output).toContain("<fora do cwd>");
+    expect(fora.output).toContain("<outside cwd>");
   });
 
   test("bypass não escreve .env (hard-block tem precedência sobre critical_write)", async () => {
@@ -813,7 +813,7 @@ describe("argumento material no pedido de aprovação (#536)", () => {
       .toEqual({ kind: "path", value: "tmp/a.txt" });
     // remoção de diretório: o prompt precisa mostrar que é recursiva (#535)
     expect(approvalDetailOf(call("delete_path", { path: "tmp/a.txt", recursive: true })))
-      .toEqual({ kind: "path", value: "tmp/a.txt (recursivo)" });
+      .toEqual({ kind: "path", value: "tmp/a.txt (recursive)" });
   });
 
   test("approval detail redacts a Bearer token split by a control (#852)", () => {
@@ -839,7 +839,7 @@ describe("argumento material no pedido de aprovação (#536)", () => {
 
   test("move com overwrite mostra que o destino será sobrescrito (review #535)", () => {
     expect(approvalDetailOf(call("move_path", { from: "a.ts", to: "b.ts", overwrite: true })))
-      .toEqual({ kind: "path", value: "a.ts -> b.ts (sobrescreve)" });
+      .toEqual({ kind: "path", value: "a.ts -> b.ts (overwrites)" });
     expect(approvalDetailOf(call("move_path", { from: "a.ts", to: "b.ts", overwrite: false }))?.value)
       .toBe("a.ts -> b.ts");
   });

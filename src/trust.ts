@@ -24,19 +24,19 @@ export function trustStatePath(env: NodeJS.ProcessEnv = process.env): string {
 }
 /** Valida o store inteiro; campo desconhecido é erro, nunca ignorado. */
 export function validateTrustedStore(raw: unknown): TrustedStore {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) fail(`"store" deve ser um objeto`);
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) fail(`"store" must be an object`);
   const root = raw as Record<string, unknown>;
   for (const key of Object.keys(root)) {
-    // I-03: nunca interpolar a chave — ela é conteúdo do arquivo e pode ser um segredo colado.
-    if (!ROOT_KEYS.has(key)) fail("store de trust contém campo desconhecido");
+    // I-03: never interpolate the key — it is file content and may be a pasted secret.
+    if (!ROOT_KEYS.has(key)) fail("trust store contains an unknown field");
   }
-  if (root.version !== 1) fail(`"version" deve ser 1`);
-  if (!Array.isArray(root.folders)) fail(`"folders" deve ser uma lista`);
+  if (root.version !== 1) fail(`"version" must be 1`);
+  if (!Array.isArray(root.folders)) fail(`"folders" must be a list`);
   const folders: string[] = [];
   for (const entry of root.folders) {
-    if (typeof entry !== "string" || entry.trim() === "") fail(`"folders" deve conter só caminhos não vazios`);
-    // I-03: recusar caminho com cara de segredo, sem ecoar o valor.
-    if (looksLikeSecret(entry)) fail(`"folders" contém entrada inválida`);
+    if (typeof entry !== "string" || entry.trim() === "") fail(`"folders" must contain only non-empty paths`);
+    // I-03: reject a path that looks like a secret, without echoing the value.
+    if (looksLikeSecret(entry)) fail(`"folders" contains an invalid entry`);
     if (!folders.includes(entry)) folders.push(entry);
   }
   return { version: 1, folders };
@@ -49,20 +49,20 @@ function loadTrustedFile(path: string): TrustedStore {
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT") return { version: 1, folders: [] };
-    throw new Error(`store de trust inválido em "${path}": ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`invalid trust store at "${path}": ${error instanceof Error ? error.message : String(error)}`);
   }
   if (text.trim() === "") return { version: 1, folders: [] };
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    // Nunca ecoar o detalhe do parser: ele cita o início do conteúdo, que pode ser segredo (I-03).
-    throw new Error(`store de trust inválido em "${path}": JSON inválido`);
+    // Never echo the parser detail: it quotes the start of the content, which may be a secret (I-03).
+    throw new Error(`invalid trust store at "${path}": invalid JSON`);
   }
   try {
     return validateTrustedStore(parsed);
   } catch (error) {
-    throw new Error(`store de trust inválido em "${path}": ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`invalid trust store at "${path}": ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -172,16 +172,16 @@ export class TrustedFolders {
 export class TrustDeniedError extends Error {
   readonly code = "trust_denied";
   constructor(readonly folder: string) {
-    super(`pasta não confiável: "${folder}" (negada pelo usuário)`);
+    super(`untrusted folder: "${folder}" (denied by the user)`);
     this.name = "TrustDeniedError";
   }
 }
 /** Pergunta interativa de trust; ausente = modo não interativo (não persiste). */
 export type TrustAsk = (cwd: string) => boolean | Promise<boolean>;
 export function trustPrompt(cwd: string): string {
-  return `a pasta "${cwd}" ainda não é confiável. confiar nesta pasta? [s/N] `;
+  return `the folder "${cwd}" is not trusted yet. trust this folder? [y/N] `;
 }
-/** `s/sim/y/yes` confia; qualquer outra coisa (inclusive EOF) não confia. */
+/** `s/sim/y/yes` trusts; anything else (including EOF) does not. */
 export function trustChoice(answer: string | null | undefined): boolean {
   return answer != null && /^(s|sim|y|yes)$/i.test(answer.trim());
 }
