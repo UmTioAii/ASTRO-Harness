@@ -3,7 +3,7 @@ import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeF
 import { basename, dirname, join, resolve } from "node:path";
 import type { Auditor } from "../audit";
 import { ensurePrivateDir } from "../home-layout";
-import { resolvedOutboundUrlProblem } from "../url-safety";
+import { redactUrlCredentials, resolvedOutboundUrlProblem } from "../url-safety";
 import { parseSkill } from "./loader";
 import { SKILL_MAX_BYTES, SKILL_NAME_RE, SkillError, type Skill, type SkillSource } from "./types";
 
@@ -49,7 +49,7 @@ export interface VerifyResult {
 async function readCappedBody(response: Response, source: string): Promise<string> {
   const declared = Number(response.headers.get("content-length") ?? "");
   if (Number.isFinite(declared) && declared > SKILL_MAX_BYTES) {
-    throw new SkillError(`skill "${source}": larger than ${SKILL_MAX_BYTES} bytes`);
+    throw new SkillError(`skill "${redactUrlCredentials(source)}": larger than ${SKILL_MAX_BYTES} bytes`);
   }
   if (response.body === null) return "";
   const reader = response.body.getReader();
@@ -62,7 +62,7 @@ async function readCappedBody(response: Response, source: string): Promise<strin
       total += value.byteLength;
       if (total > SKILL_MAX_BYTES) {
         await reader.cancel().catch(() => {});
-        throw new SkillError(`skill "${source}": larger than ${SKILL_MAX_BYTES} bytes`);
+        throw new SkillError(`skill "${redactUrlCredentials(source)}": larger than ${SKILL_MAX_BYTES} bytes`);
       }
       chunks.push(value);
     }
@@ -101,30 +101,31 @@ async function readSource(
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
       // Revalidate every hop by the literal and the resolved addresses (SSRF/DNS rebinding).
       const problem = await resolvedOutboundUrlProblem(current);
-      if (problem !== undefined) throw new SkillError(`skill "${source}": ${problem}`);
+      if (problem !== undefined) throw new SkillError(`skill "${redactUrlCredentials(source)}": ${problem}`);
       let response: Response;
       try { response = await fetchFn(current, { redirect: "manual" }); } catch (error) {
-        throw new SkillError(`failed to download skill "${source}": ${error instanceof Error ? error.message : String(error)}`);
+        const detail = (error instanceof Error ? error.message : String(error)).split(source).join(redactUrlCredentials(source));
+        throw new SkillError(`failed to download skill "${redactUrlCredentials(source)}": ${detail}`);
       }
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get("location");
-        if (location === null) throw new SkillError(`skill "${source}": redirect without Location`);
+        if (location === null) throw new SkillError(`skill "${redactUrlCredentials(source)}": redirect without Location`);
         try { current = new URL(location, current).toString(); }
-        catch { throw new SkillError(`skill "${source}": invalid redirect`); }
+        catch { throw new SkillError(`skill "${redactUrlCredentials(source)}": invalid redirect`); }
         continue;
       }
-      if (!response.ok) throw new SkillError(`failed to download skill "${source}": HTTP ${response.status}`);
+      if (!response.ok) throw new SkillError(`failed to download skill "${redactUrlCredentials(source)}": HTTP ${response.status}`);
       const content = await readCappedBody(response, source);
       return { content };
     }
-    throw new SkillError(`skill "${source}": too many redirects (maximum ${MAX_REDIRECTS})`);
+    throw new SkillError(`skill "${redactUrlCredentials(source)}": too many redirects (maximum ${MAX_REDIRECTS})`);
   }
 
   const absolute = resolve(source);
-  if (!existsSync(absolute)) throw new SkillError(`skill "${source}": path not found`);
+  if (!existsSync(absolute)) throw new SkillError(`skill "${redactUrlCredentials(source)}": path not found`);
   const directory = statSync(absolute).isDirectory() ? absolute : undefined;
   const file = directory === undefined ? absolute : join(directory, "SKILL.md");
-  if (!existsSync(file)) throw new SkillError(`skill "${source}": SKILL.md not found`);
+  if (!existsSync(file)) throw new SkillError(`skill "${redactUrlCredentials(source)}": SKILL.md not found`);
   const content = readFileSync(file, "utf8");
   if (Buffer.byteLength(content) > SKILL_MAX_BYTES) throw new SkillError(`skill "${file}": larger than ${SKILL_MAX_BYTES} bytes`);
   return { content, ...(directory === undefined ? {} : { directory }) };
