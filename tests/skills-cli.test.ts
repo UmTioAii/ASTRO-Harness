@@ -251,3 +251,17 @@ test("verify failure prints the English error prefix", async () => {
   expect(await runSkillsCommand(["verify", "commit"], opts)).toBe(1);
   expect(lines.join("\n")).toContain("error: sha256");
 });
+
+test("installer never echoes URL credentials in errors (#886)", async () => {
+  const target = mkdtempSync(join(tmpdir(), "astro-skcred-"));
+  const secret = "sk-live-SEGREDO123";
+  const source = `https://user:${secret}@203.0.113.9/SKILL.md`;
+  let message = "";
+  try {
+    await installSkill({ source, root: target, sourceKind: "user", fetchFn: async () => { throw new Error("must not fetch"); } });
+  } catch (error) {
+    message = error instanceof Error ? error.message : String(error);
+  }
+  expect(message).toContain("credential");
+  expect(message).not.toContain(secret);
+});
