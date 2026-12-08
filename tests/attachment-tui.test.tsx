@@ -81,7 +81,7 @@ test("/attach na TUI materializa o texto e envia metadados (#392)", async () => 
   try {
     instance.stdin.write("/attach a.txt");
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("anexo adicionado"));
+    await waitFor(() => frame(instance).includes("attachment added"));
     instance.stdin.write("resuma");
     instance.stdin.write("\r");
     await waitFor(() => session.sent.length === 1);
@@ -102,7 +102,7 @@ test("imagem na TUI pede aprovação, recusa falha o turno e mantém o anexo (#3
   try {
     instance.stdin.write("/attach a.png");
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("anexo adicionado"));
+    await waitFor(() => frame(instance).includes("attachment added"));
 
     instance.stdin.write("resuma");
     instance.stdin.write("\r");
@@ -132,10 +132,10 @@ test("/attach repetido na TUI é recusado e materializa um bloco só (#392)", as
   try {
     instance.stdin.write("/attach a.txt");
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("anexo adicionado"));
+    await waitFor(() => frame(instance).includes("attachment added"));
     instance.stdin.write("/attach a.txt");
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("já adicionado: a.txt"));
+    await waitFor(() => frame(instance).includes("already added: a.txt"));
 
     instance.stdin.write("resuma");
     instance.stdin.write("\r");
@@ -158,7 +158,7 @@ test("showHidden da sessão controla a listagem de diretório na TUI (#392)", as
   try {
     instance.stdin.write("/attach d");
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("anexo adicionado"));
+    await waitFor(() => frame(instance).includes("attachment added"));
     instance.stdin.write("liste");
     instance.stdin.write("\r");
     await waitFor(() => session.sent.length === 1);

@@ -248,7 +248,7 @@ test("the approval takeover is reserved so the question cannot scroll away (#726
   expect(approvalRows("a".repeat(400), WIDTH)).toBe(8);
   // The composer collapses line breaks, so a batch reads as one long line that wraps.
   expect(approvalRows(Array.from({ length: 6 }, (_, index) => `attachment ${index}: C:/very/long/path/to/an/image/file/number/${index}.png`).join("\n"), WIDTH)).toBe(8);
-  // A diff-bearing approval appends " · tab ver diff" to the same row the composer wraps,
+  // A diff-bearing approval appends " · tab shows diff" to the same row the composer wraps,
   // so a prompt in the 101-116 band at 120 columns costs one row more.
   expect(approvalRows("b".repeat(107), WIDTH)).toBe(5);
   expect(approvalRows("b".repeat(107), WIDTH, true)).toBe(6);
@@ -341,8 +341,8 @@ test("the busy frame the app really draws fits the terminal, reasoning stream in
     const frame = instance.lastFrame() ?? "";
     // The composer and the status line are still below the timeline, and the whole
     // frame — thinking box included — fits the terminal.
-    expect(frame).toContain("ctrl+t recolhe");
-    expect(frame).toContain("modo: ask");
+    expect(frame).toContain("ctrl+t thinking");
+    expect(frame).toContain("mode: ask");
     // #784: the viewport bounds the dynamic frame, not the <Static> scrollback the debug frame also carries.
     const dynamic = dynamicLinesOf(frame, "por que o frame pisca");
     expect(dynamic.length).toBeLessThanOrEqual(ROWS);
@@ -489,10 +489,10 @@ test("long session + bypass + queue at 80x24: live answer visible and frame fits
     await waitFor(() => park.parked === 1, "turn 2 parked", 20_000);
     instance.stdin.write("na fila");
     instance.stdin.write("\r");
-    await waitFor(() => (instance.lastFrame() ?? "").includes("fila: 1 na fila"), "queue notice", 20_000);
+    await waitFor(() => (instance.lastFrame() ?? "").includes("queue: 1 queued"), "queue notice", 20_000);
     await new Promise((resolve) => setTimeout(resolve, 150));
     const frame = instance.lastFrame() ?? "";
-    expect(frame).toContain("fila: 1 na fila");
+    expect(frame).toContain("queue: 1 queued");
     expect(frame).toContain("bypass active");
     const dynamic = dynamicLinesOf(frame, "segundo");
     expect(dynamic.join("\n")).toContain("resposta numero 39");

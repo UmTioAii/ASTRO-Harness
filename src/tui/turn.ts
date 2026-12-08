@@ -142,18 +142,18 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
 
   const listPending = (): string =>
     pendingAttachments.current.length === 0
-      ? "nenhum anexo pendente"
+      ? "no pending attachments"
       : pendingAttachments.current
           .map((attachment, index) => `${index + 1}. ${attachment.name} (${attachmentSizeLabel(attachment)})`)
           .join("\n");
 
   /** Image batch approval on the TUI line; without the bridge it denies (fail closed). */
   const approveAttachment: AttachmentApprover = async (items) =>
-    approvals !== undefined && isYes(await approvals.askText(`${formatApprovalPrompt(items)}\naprovar envio? (s/n)`));
+    approvals !== undefined && isYes(await approvals.askText(`${formatApprovalPrompt(items)}\napprove sending? (y/n)`));
 
   const duplicateMessage = (attachment: LoadedAttachment): string | undefined => {
     const existing = pendingAttachments.current.find((item) => dedupeKey(item) === dedupeKey(attachment));
-    return existing === undefined ? undefined : `erro: anexo já adicionado: ${existing.name} (o mesmo anexo já está pendente)`;
+    return existing === undefined ? undefined : `error: attachment already added: ${existing.name} (the same attachment is already pending)`;
   };
 
   const handleAttachmentCommand = async (command: ReplCommand): Promise<void> => {
@@ -173,7 +173,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
           confirmOutsideCwd: async (absolute) =>
             approvals === undefined
               ? false
-              : isYes(await approvals.askText(`anexo fora do cwd: ${absolute} — aprovar? (s/n)`)),
+              : isYes(await approvals.askText(`attachment outside cwd: ${absolute} — approve? (y/n)`)),
         });
         const duplicate = duplicateMessage(loaded);
         if (duplicate !== undefined) {
@@ -181,7 +181,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
           return;
         }
         pendingAttachments.current.push(loaded);
-        options.push([{ kind: "info", text: `anexo adicionado: ${command.path}\n${listPending()}` }]);
+        options.push([{ kind: "info", text: `attachment added: ${command.path}\n${listPending()}` }]);
       } catch (error) {
         options.push([{ kind: "error", text: errorLine(error, messageOf(error)) }]);
       }
@@ -196,7 +196,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
           return;
         }
         pendingAttachments.current.push(pasted);
-        options.push([{ kind: "info", text: `anexo adicionado: clipboard\n${listPending()}` }]);
+        options.push([{ kind: "info", text: `attachment added: clipboard\n${listPending()}` }]);
       } catch (error) {
         options.push([{ kind: "error", text: errorLine(error, messageOf(error)) }]);
       }
@@ -209,12 +209,12 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       }
       if (command.target === "all") {
         pendingAttachments.current = [];
-        options.push([{ kind: "info", text: "anexos removidos" }]);
+        options.push([{ kind: "info", text: "attachments removed" }]);
         return;
       }
       const index = Number(command.target);
       if (!Number.isInteger(index) || index < 1 || index > pendingAttachments.current.length) {
-        options.push([{ kind: "error", text: `anexo inválido: ${command.target}` }]);
+        options.push([{ kind: "error", text: `invalid attachment: ${command.target}` }]);
         return;
       }
       pendingAttachments.current.splice(index - 1, 1);
@@ -263,7 +263,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       const command = text.slice(1);
       options.push([{ kind: "user", text }]);
       if (shell === undefined) {
-        options.push([{ kind: "error", text: "shell indisponível" }]);
+        options.push([{ kind: "error", text: "shell unavailable" }]);
         return;
       }
       busyRef.current = true;
@@ -276,7 +276,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
         options.push([{
           kind: "shell",
           text: result.output,
-          shell: { command, cwd, exitLabel: result.isError ? "erro" : "0", isError: result.isError },
+          shell: { command, cwd, exitLabel: result.isError ? "error" : "0", isError: result.isError },
         }]);
       } finally {
         busyRef.current = false;
@@ -316,7 +316,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       }
       if (outcome.openProviders !== undefined) {
         if (options.manager === undefined) {
-          options.push([{ kind: "error", text: "tela de providers indisponível" }]);
+          options.push([{ kind: "error", text: "providers screen unavailable" }]);
           return;
         }
         options.push(outcome.entries);
@@ -325,7 +325,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       }
       if (outcome.openConfig === true) {
         if (session.configSummary === undefined) {
-          options.push([{ kind: "error", text: "tela de configuração indisponível nesta sessão" }]);
+          options.push([{ kind: "error", text: "configuration screen unavailable in this session" }]);
           return;
         }
         options.openConfig();
@@ -428,13 +428,13 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
         : session.send(prompt, controller.signal, undefined, undefined, turnOptions));
       pendingAttachments.current = [];
       answerRefresh.flush();
-      // Turn summary leaves the conversation and goes to /log (#514, docs/tui-layout.md), lane [turno] (#560)
-      options.log(laneLine("turno", "turno concluído"));
-      options.log(laneLine("turno", statusLine(result)));
-      const contextNote = result.warning ? `⚠ contexto ${Math.round(result.contextRatio * 100)}% (≥80%)` : undefined;
+      // Turn summary leaves the conversation and goes to /log (#514, docs/tui-layout.md), lane [turn] (#560)
+      options.log(laneLine("turn", "turn completed"));
+      options.log(laneLine("turn", statusLine(result)));
+      const contextNote = result.warning ? `⚠ context ${Math.round(result.contextRatio * 100)}% (≥80%)` : undefined;
       if (contextNote !== undefined) {
-        // First occurrence stays inline only; repeats go to /log (#514, doc §/log), lane [aviso] (#560)
-        if (contextInlineRef.current) options.log(laneLine("aviso", contextNote));
+        // First occurrence stays inline only; repeats go to /log (#514, doc §/log), lane [warning] (#560)
+        if (contextInlineRef.current) options.log(laneLine("warning", contextNote));
         else contextInlineRef.current = true;
       }
       const timelineEntry = commitTimeline("done");
@@ -443,7 +443,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
         { kind: "assistant", text: sanitizeBlockText(result.final) },
         // A warning that changes the answer stays inline once; repetition is state (#480).
         ...(contextNote === undefined ? [] : [{ kind: "info" as const, state: true, text: contextNote }]),
-        ...(result.trimmed ? [{ kind: "info" as const, state: true, text: "turno antigo descartado" }] : []),
+        ...(result.trimmed ? [{ kind: "info" as const, state: true, text: "older turn discarded" }] : []),
       ]);
     } catch (error) {
       const timelineEntry = commitTimeline(timeline.status === "running" ? "failed" : timeline.status);

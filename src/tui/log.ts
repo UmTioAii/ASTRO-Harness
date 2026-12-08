@@ -42,7 +42,7 @@ export function sessionHeaderLine(data: { version: string; model: string; endpoi
 }
 
 /** Lanes do buffer do /log (#560): cada linha carrega o prefixo `[lane]`. */
-export type LogLane = "sessão" | "turno" | "saúde" | "aviso";
+export type LogLane = "session" | "turn" | "health" | "warning";
 
 /**
  * Prefixa a linha com a lane para o `/log` mostrar as lanes separadas (#560).

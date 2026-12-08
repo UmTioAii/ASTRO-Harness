@@ -6,7 +6,7 @@ import { KEYBINDS } from "../src/tui/keybinds";
 /** Bindings the composer screen answers to; `/help` and the layout doc must agree. */
 const COMPOSER = ["ctrl+o", "ctrl+t", "ctrl+c", "ctrl+d", "tab", "shift+enter", "backspace"];
 /** Approval keys shown by the composer takeover and accepted by the bridge. */
-const APPROVAL = ["enter responde", "s aprova uma vez", "a aprova sempre", "r recusa", "n nega", "tab ver diff"];
+const APPROVAL = ["enter answers", "s approves once", "a always approves", "r rejects", "n denies", "tab shows diff"];
 /** Screens own their keys but share esc to go back. */
 const SCREENS = ["esc"];
 

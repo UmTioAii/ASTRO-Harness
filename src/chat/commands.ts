@@ -84,8 +84,8 @@ export const HELP_TEXT = [
   "  ctrl+x l        lists saved sessions",
   "  ctrl+x t        toggles the theme",
   "Approval (the question takes over the composer):",
-  "  enter responde  s aprova uma vez · a aprova sempre · r recusa · n nega",
-  "  tab ver diff    abre o diff quando a chamada tem patch",
+  "  enter answers  s approves once · a always approves · r rejects · n denies",
+  "  tab shows diff  opens the diff when the call carries a patch",
   "Screens: esc back; arrows move; enter confirms; ctrl+c/ctrl+d exits",
 ].join("\n");
 

@@ -75,11 +75,11 @@ function healthRequest(): RecordedRequest {
 
 test("firstFrame acha a zona de status mesmo com ANSI e código de controle", () => {
   const output = [
-    "\u001b[?2026hastro · /help para comandos · /exit para sair",
-    "\u001b[2K\u001b[Gmock/mock-model · /tmp/mock · modo: ask",
+    "\u001b[?2026hastro · /help for commands · /exit to quit",
+    "\u001b[2K\u001b[Gmock/mock-model · /tmp/mock · mode: ask",
     "│ > ",
   ].join("\n");
-  expect(firstFrame(output)).toBe("mock/mock-model · /tmp/mock · modo: ask");
+  expect(firstFrame(output)).toBe("mock/mock-model · /tmp/mock · mode: ask");
   expect(firstFrame("│ > \n")).toBeUndefined();
   expect(firstFrame("mock/mock-model\n")).toBeUndefined();
 });
@@ -214,7 +214,7 @@ test("summaryFor só é ok com a TUI bootada, mesmo sem falha registrada", () =>
 });
 
 test("tuiBootError falha fechado quando o pacote reporta falta de terminal", () => {
-  const semTty = tuiBootError("astro: precisa de um terminal interativo\nsegunda linha", 3);
+  const semTty = tuiBootError("astro: needs an interactive terminal\nsegunda linha", 3);
   expect(semTty).toBeInstanceOf(SmokeError);
   expect(semTty.message).toContain("preload");
   expect(semTty.message).toContain("obrigatória");
@@ -239,14 +239,14 @@ test("logHeaderShown exige a linha da tela /log, não a linha da lane no buffer"
   const header = `ASTRO v${version} · mock/${SMOKE_MODEL} · endpoint http://127.0.0.1:43117/v1`;
   expect(logHeaderShown(header, version, 43117)).toBe(true);
   expect(logHeaderShown(`\u001b[1m${header}\u001b[22m`, version, 43117)).toBe(true);
-  expect(logHeaderShown(`[sessão] ${header}`, version, 43117)).toBe(false);
+  expect(logHeaderShown(`[session] ${header}`, version, 43117)).toBe(false);
   expect(logHeaderShown(header.replace("43117", "43118"), version, 43117)).toBe(false);
 });
 
 test("turnLogged e providerOk ancoram a linha inteira", () => {
-  expect(turnLogged("[turno] turno concluído")).toBe(true);
-  expect(turnLogged("antes [turno] turno concluído")).toBe(false);
-  expect(turnLogged("[turno] turno concluído · 1 step(s)")).toBe(false);
+  expect(turnLogged("[turn] turn completed")).toBe(true);
+  expect(turnLogged("before [turn] turn completed")).toBe(false);
+  expect(turnLogged("[turn] turn completed · 1 step(s)")).toBe(false);
 
   expect(providerOk("mock: ok · 12ms")).toBe(true);
   expect(providerOk("│ mock: ok · 12ms                        │")).toBe(true);
@@ -343,12 +343,12 @@ test("requiredProviderOkLine não inventa \"ok\" quando a linha não existe", ()
 });
 
 test("bootOutcome só passa com o primeiro frame; não existe boot pulado", () => {
-  const frame = `mock/${SMOKE_MODEL} · /tmp/mock · modo: ask`;
+  const frame = `mock/${SMOKE_MODEL} · /tmp/mock · mode: ask`;
   expect(bootOutcome(frame, null)).toEqual({ status: "passed", frame });
   expect(bootOutcome(`\u001b[2K${frame}`, 0)).toEqual({ status: "passed", frame });
   expect(() => bootOutcome("│ > \n", 0)).toThrow(SmokeError);
   expect(() => bootOutcome("", null)).toThrow(/primeiro frame/);
-  expect(() => bootOutcome("astro: precisa de um terminal interativo", 3)).toThrow(/preload/);
+  expect(() => bootOutcome("astro: needs an interactive terminal", 3)).toThrow(/preload/);
 });
 
 test("requirePort recusa porta que apontaria a config para :0", () => {

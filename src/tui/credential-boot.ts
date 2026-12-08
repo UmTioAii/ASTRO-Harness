@@ -93,7 +93,7 @@ export async function recoverActiveCredential(opts: CredentialRecoveryOptions): 
   opts.notify(missing.message);
   if (!(await opts.recover(missing))) return { kind: "declined", message: missing.message };
   const left = opts.probe();
-  if (left !== undefined) return { kind: "unresolved", message: `referência "${left.credentialRef}" gravada, mas o valor ainda não resolve · ${left.message}` };
+  if (left !== undefined) return { kind: "unresolved", message: `reference "${left.credentialRef}" written, but the value still does not resolve · ${left.message}` };
   return { kind: "recovered", provider: missing.provider, model: missing.model };
 }
 
@@ -106,7 +106,7 @@ export function writeRecoveredCredentialRef(input: {
   missing: MissingActiveCredential; ref: string; configPath: string; env: NodeJS.ProcessEnv;
 }): void {
   if (!isVaultCredentialRef(input.ref) && !isEnvName(input.ref)) {
-    throw new ConfigError('credentialRef inválido: use "vault:<credentialId>" ou um nome de variável de ambiente', "config_invalid_schema");
+    throw new ConfigError('invalid credentialRef: use "vault:<credentialId>" or an environment variable name', "config_invalid_schema");
   }
   if (input.missing.source === "project") return updateProjectProviderCredentialRef(input.configPath, input.env, input.missing.provider, input.ref);
   updateGlobalProviderCredentialRef(input.env, input.missing.provider, input.ref);
