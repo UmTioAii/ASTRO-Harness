@@ -1,4 +1,4 @@
-/** Sessão de chat (T1): multi-turn sobre o mesmo run; a UI só fala com esta classe. */
+/** Chat session (T1): multi-turn over the same run; the UI only talks to this class. */
 import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -565,9 +565,9 @@ export class AgentSession {
    */
   setPermissionMode(mode: PermissionMode): PermissionMode {
     if (!isPermissionMode(mode)) {
-      throw new Error(`modo inválido: ${String(mode)} (use bypass, allow-edits ou ask)`);
+      throw new Error(`invalid mode: ${String(mode)} (use bypass, allow-edits or ask)`);
     }
-    if (this.#closed || this.#fatal) throw new Error("sessão de chat encerrada");
+    if (this.#closed || this.#fatal) throw new Error("chat session closed");
     if (mode !== this.#permissionMode) {
       const previous = this.#permissionMode;
       this.#permissionMode = mode;
@@ -607,12 +607,12 @@ export class AgentSession {
    */
   savePermissionMode(mode: PermissionMode): PermissionMode {
     if (!isPermissionMode(mode)) {
-      throw new Error(`modo inválido: ${String(mode)} (use bypass, allow-edits ou ask)`);
+      throw new Error(`invalid mode: ${String(mode)} (use bypass, allow-edits or ask)`);
     }
-    if (this.#closed || this.#fatal) throw new Error("sessão de chat encerrada");
-    // #494: a escrita no projeto não pode ampliar o teto global; falhou, nada é
-    // gravado e a sessão continua no modo anterior. O home é resolvido com o mesmo
-    // merge do loader (`process.env` + env da sessão): um env parcial não realoca ~/.astro.
+    if (this.#closed || this.#fatal) throw new Error("chat session closed");
+    // #494: a write in the project cannot widen the global ceiling; on failure, nothing is
+    // written and the session stays in the previous mode. The home is resolved with the same
+    // loader merge (`process.env` + session env): a partial env does not relocate ~/.astro.
     const env = { ...process.env, ...this.#env };
     if (env.ASTRO_NO_GLOBAL_CONFIG !== "1") {
       const permissions = loadGlobalConfig(env)?.permissions;
@@ -632,8 +632,8 @@ export class AgentSession {
    * arquivo — o valor novo vale já no próximo turno.
    */
   applyConfigEdits(edits: Partial<Record<EditableConfigKey, string>>): AstroConfig {
-    if (this.#closed || this.#fatal) throw new Error("sessão de chat encerrada");
-    // Mesmo merge do loader: um env parcial não realoca ~/.astro (#494).
+    if (this.#closed || this.#fatal) throw new Error("chat session closed");
+    // Same loader merge: a partial env does not relocate ~/.astro (#494).
     const env = { ...process.env, ...this.#env };
     updateConfigKnobs(this.#configPath, edits, { env });
     this.reload();
@@ -648,7 +648,7 @@ export class AgentSession {
    * O próximo open do cwd revogado volta a perguntar no TTY.
    */
   revokeTrustedFolder(dir: string): boolean {
-    if (this.#closed || this.#fatal) throw new Error("sessão de chat encerrada");
+    if (this.#closed || this.#fatal) throw new Error("chat session closed");
     const folders = new TrustedFolders(trustStatePath(this.#env));
     const removed = folders.revoke(dir);
     if (removed) this.#append("trust.revoked", { folder: canonicalFolder(dir) });
@@ -793,11 +793,11 @@ export class AgentSession {
   async loginCodex(name: string, signal?: AbortSignal): Promise<CodexLoginStart> {
     const provider = this.#config.providers[name];
     if (provider === undefined || provider.kind !== "codex-oauth") {
-      throw new Error(`provider "${name}" não é codex-oauth`);
+      throw new Error(`provider "${name}" is not codex-oauth`);
     }
     const credentialsPath = (provider as { credentialsPath?: string }).credentialsPath ?? "~/.codex/auth.json";
     const expanded = expandHomePath(credentialsPath);
-    if (!isAbsolute(expanded)) throw new Error(`credentialsPath "${credentialsPath}" precisa ser absoluto ou começar com ~`);
+    if (!isAbsolute(expanded)) throw new Error(`credentialsPath "${credentialsPath}" must be absolute or start with ~`);
     const path = resolve(expanded);
     const canonical = (value: string): string => {
       try { return realpathSync(value); } catch {
@@ -808,7 +808,7 @@ export class AgentSession {
     if (root !== undefined) {
       const relRoot = relative(canonical(root), canonical(path));
       const insideRepo = relRoot === "" || (relRoot !== ".." && !relRoot.startsWith(`..${sep}`) && !isAbsolute(relRoot));
-      if (insideRepo) throw new Error("credentialsPath não pode ficar dentro do repositório");
+      if (insideRepo) throw new Error("credentialsPath cannot be inside the repository");
     }
     const start = await startCodexLogin({
       ...(signal === undefined ? {} : { signal }),
@@ -826,12 +826,12 @@ export class AgentSession {
 
   /** Troca de provider mantendo o id do modelo quando existir; senão o primeiro ativo. */
   setProvider(name: string): string {
-    if (!(name in this.#config.providers)) throw new Error(`provider "${name}" não está configurado`);
+    if (!(name in this.#config.providers)) throw new Error(`provider "${name}" is not configured`);
     const candidates = this.#config.models
       .filter((model) => model.provider === name)
       .map((model) => this.#registry.get(`${name}/${model.id}`))
       .filter((model): model is ModelEntry => model !== undefined && model.status === "active");
-    if (candidates.length === 0) throw new Error(`provider "${name}" não tem modelo ativo`);
+    if (candidates.length === 0) throw new Error(`provider "${name}" has no active model`);
     const currentId = this.#registry.require(this.#modelRef).id;
     const chosen = candidates.find((model) => model.id === currentId) ?? candidates[0]!;
     this.#modelRef = `${name}/${chosen.id}`;
@@ -854,7 +854,7 @@ export class AgentSession {
    * and restarts it, without reconstructing the session.
    */
   async clear(): Promise<void> {
-    if (this.#busy) throw new Error("turno em andamento");
+    if (this.#busy) throw new Error("turn already in progress");
     await this.#withEpochRestart(() => {
       this.#messages = [{ role: "system", content: this.#systemPrompt }];
       this.#resumedFrom = undefined;
@@ -864,11 +864,11 @@ export class AgentSession {
 
   /** Compacta o histórico: pede ao provider um sumário sem tools, substitui mensagens (mantém system). */
   async compact(force = false): Promise<string> {
-    if (this.#busy) throw new Error("turno em andamento");
-    if (this.#closed || this.#fatal) throw new Error("sessão de chat encerrada");
+    if (this.#busy) throw new Error("turn already in progress");
+    if (this.#closed || this.#fatal) throw new Error("chat session closed");
 
-    // Se não há histórico além do system, é no-op
-    if (this.#messages.length <= 1) return "histórico vazio, nada para compactar";
+    // If there is no history beyond the system, it is a no-op
+    if (this.#messages.length <= 1) return "empty history, nothing to compact";
 
     const modelEntry = this.#registry.require(this.#modelRef);
     const setup = createProvider(this.#config, modelEntry, this.#env ?? process.env);
@@ -982,20 +982,20 @@ export class AgentSession {
           const meta = store.meta(attachment.ref);
           const allowed = meta.sessionId !== undefined && lineage.includes(meta.sessionId);
           if (!allowed) {
-            throw new AttachmentError("attachment_image_invalid", `imagem de outra sessão: ${attachment.ref}`);
+            throw new AttachmentError("attachment_image_invalid", `image from another session: ${attachment.ref}`);
           }
           const bytes = store.read(attachment.ref);
           images.push({ mediaType: meta.mediaType, dataBase64: Buffer.from(bytes).toString("base64") });
           kept.push(attachment);
         } catch (error) {
-          // Snapshot antigo com ref redigido ou artefato/sidecar ausente não
-          // pode derrubar o resume: descarta a imagem e o metadado, avisa e
-          // mantém a sessão retomável (#252). Integridade/linhagem são fatais.
+          // An old snapshot with a redacted ref or a missing artifact/sidecar cannot
+          // bring down resume: drop the image and the metadata, warn and
+          // keep the session resumable (#252). Integrity/lineage are fatal.
           const unavailable = error instanceof AttachmentError
             && (error.code === "attachment_artifact_missing"
               || (error.code === "attachment_image_invalid" && attachment.ref.includes("[REDACTED]")));
           if (unavailable) {
-            console.warn("aviso: imagem indisponível ignorada ao retomar a sessão");
+            console.warn("warning: unavailable image ignored while resuming the session");
             continue;
           }
           throw error;
@@ -1015,8 +1015,8 @@ export class AgentSession {
    * ID/generation/promptHash/delivery metadata before it enters the session.
    */
   async resume(snapshot: SessionSnapshot): Promise<void> {
-    if (this.#busy) throw new Error("turno em andamento");
-    if (this.#closed || this.#fatal) throw new Error("sessão de chat encerrada");
+    if (this.#busy) throw new Error("turn already in progress");
+    if (this.#closed || this.#fatal) throw new Error("chat session closed");
     await this.#withEpochRestart(() => {
       const lineage = [...new Set([...(snapshot.lineage ?? []), snapshot.id])].slice(-32);
       const messages = this.#rehydrate(
@@ -1051,8 +1051,8 @@ export class AgentSession {
     attachments?: AttachmentMeta[],
     turn?: SendTurnOptions,
   ): Promise<TurnResult> {
-    if (this.#closed || this.#fatal) throw new Error("sessão de chat encerrada");
-    if (this.#busy) throw new Error("turno já em andamento");
+    if (this.#closed || this.#fatal) throw new Error("chat session closed");
+    if (this.#busy) throw new Error("turn already in progress");
     const snapshot = this.#captureTurn();
     const contextLimit = snapshot.registry.require(snapshot.modelRef).context;
     const permissionMode = this.#permissionMode;
@@ -1080,21 +1080,21 @@ export class AgentSession {
         metas = prepared.metas.length === 0 ? undefined : prepared.metas;
         images = prepared.images.length === 0 ? undefined : prepared.images;
       }
-      // A imagem entra na estimativa e no pré-check antes de qualquer request (ADR-0026).
+      // The image enters the estimate and the pre-check before any request (ADR-0026).
       const guard = guardContext([...before, { role: "user", content: prompt,
         ...(metas === undefined ? {} : { attachments: metas }),
         ...(images === undefined ? {} : { images }) }], contextLimit);
-      const history = guard.messages.slice(0, -1); // o último é o prompt deste turno
-      // Pré-check de anexo antes de qualquer request (ADR-0026/D-22): tokens do turno
-      // inteiro + reserva de saída. `originalTokens` (antes do descarte) impede que o
-      // anexo caiba só porque o guard descartou histórico em silêncio; o guardContext
-      // não é backstop.
+      const history = guard.messages.slice(0, -1); // the last one is this turn's prompt
+      // Attachment pre-check before any request (ADR-0026/D-22): tokens of the whole
+      // turn + output reserve. `originalTokens` (before trimming) prevents the
+      // attachment from fitting just because the guard silently dropped history; guardContext
+      // is not a backstop.
       if (metas !== undefined && metas.length > 0) {
         const window = contextLimit;
         const reserve = effectiveOutputCap(snapshot.config.outputLimit, window);
         if (guard.originalTokens + reserve > window) {
           throw new AttachmentError("attachment_turn_too_large",
-            `anexos excedem a janela de contexto do modelo: ~${guard.originalTokens} tokens + ${reserve} de saída > ${window}`);
+            `attachments exceed the model context window: ~${guard.originalTokens} tokens + ${reserve} output > ${window}`);
         }
       }
       this.#append("chat.prompt", { taskHash: shortTaskHash(prompt) }, snapshot.auditPath);
@@ -1256,7 +1256,7 @@ export class AgentSession {
    */
   close(): Promise<void> {
     if (this.#closePromise !== undefined) return this.#closePromise;
-    if (this.#busy) throw new Error("turno em andamento");
+    if (this.#busy) throw new Error("turn already in progress");
     this.#closed = true;
     this.#append("run.completed", {
       session: true,

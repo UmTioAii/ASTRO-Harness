@@ -324,7 +324,7 @@ describe("comandos da TUI (T2, #63)", () => {
     expect(escape.entries[0]!.text).toContain("outside the cwd");
 
     expect((await runCommand({ kind: "init" }, session, {}, { cwd })).entries[0]!.text).toContain("AGENTS.md created");
-    expect((await runCommand({ kind: "init" }, session, {}, { cwd })).entries[0]!.text).toContain("já existe");
+    expect((await runCommand({ kind: "init" }, session, {}, { cwd })).entries[0]!.text).toContain("already exists");
   });
 });
 
