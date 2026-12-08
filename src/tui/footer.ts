@@ -5,10 +5,10 @@ import type { ThemeColors } from "./theme";
 
 let cachedVersion: string | undefined;
 
-/** Version from `src/version.ts` (module cache); "desconhecida" when absent. */
+/** Version from `src/version.ts` (module cache); "unknown" when absent. */
 export function packageVersion(): string {
   if (cachedVersion !== undefined) return cachedVersion;
-  cachedVersion = manifestVersion() ?? "desconhecida";
+  cachedVersion = manifestVersion() ?? "unknown";
   return cachedVersion;
 }
 

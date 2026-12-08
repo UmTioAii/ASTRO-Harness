@@ -1,4 +1,4 @@
-/** Seletor de modelos da TUI (#227): busca, favoritos, recentes e detalhe. */
+/** TUI model picker (#227): search, favourites, recents and detail. */
 import { Box, Text, useInput } from "ink";
 import { useState, type ReactElement } from "react";
 import { priceLabel } from "../pricing";
@@ -72,9 +72,9 @@ export function ModelPicker({
 
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1}>
-      <Text bold>Modelos</Text>
-      <Text>{query === "" ? "buscar: _" : `buscar: ${query}`}</Text>
-      {ordered.length === 0 ? <Text dimColor>nenhum modelo</Text> : null}
+      <Text bold>Models</Text>
+      <Text>{query === "" ? "search: _" : `search: ${query}`}</Text>
+      {ordered.length === 0 ? <Text dimColor>no models</Text> : null}
       {groupModels(ordered).map((group) => (
         <Box key={group.provider} flexDirection="column">
           <Text bold>{group.provider} · {group.models.length}</Text>
@@ -84,14 +84,14 @@ export function ModelPicker({
               <Text key={model.ref} color={index === selected ? colors.accent : undefined}>
                 {index === selected ? "> " : "  "}
                 {favorites.includes(model.ref) ? "* " : "  "}
-                {model.ref} {model.status} contexto {model.context ?? "n/d"} · {priceLabel(model.ref, model.price)}
+                {model.ref} {model.status} context {model.context ?? "n/d"} · {priceLabel(model.ref, model.price)}
               </Text>
             );
           })}
         </Box>
       ))}
       {current === undefined ? null : <Text dimColor>{modelDetail(current)}</Text>}
-      <Text dimColor>↑↓/tab mover · enter trocar · ctrl+f favorito · esc voltar</Text>
+      <Text dimColor>↑↓/tab move · enter switch · ctrl+f favourite · esc back</Text>
     </Box>
   );
 }
