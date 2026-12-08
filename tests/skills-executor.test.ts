@@ -55,12 +55,12 @@ test("resolveSkillCommand substitui $ARGUMENTS, anexa scripts e falha fechado", 
   expect(namespaced.skill.manifest.source).toBe("project");
   expect(namespaced.prompt).toContain("revisar o diff");
 
-  expect(() => resolveSkillCommand("/ausente", { registry, allow })).toThrow(/não encontrada/);
+  expect(() => resolveSkillCommand("/ausente", { registry, allow })).toThrow(/not found/);
   expect(() => resolveSkillCommand("tarefa normal", { registry, allow })).not.toThrow();
 
   skillDir(userRoot, "commit", SKILL.replace("Cria um commit", "Commit do usuário"));
   const ambiguous = buildSkillRegistry({ projectRoot, userRoot, warn: () => {} });
-  expect(() => resolveSkillCommand("/commit", { registry: ambiguous, allow })).toThrow(/ambíguo/);
+  expect(() => resolveSkillCommand("/commit", { registry: ambiguous, allow })).toThrow(/ambiguous/);
   const viaUser = resolveSkillCommand("/user/commit", { registry: ambiguous, allow })!;
   expect(viaUser.skill.manifest.source).toBe("user");
 
@@ -79,7 +79,7 @@ test("loadSkillsFromRoot não segue links de diretório e avisa", () => {
   const skills = loadSkillsFromRoot(root, "project", (message) => warnings.push(message));
 
   expect(skills.map((skill) => skill.manifest.name)).toEqual(["commit"]);
-  expect(warnings.join("\n")).toMatch(/linked.*link não seguido/);
+  expect(warnings.join("\n")).toMatch(/linked.*link not followed/);
 });
 
 test("resolveTaskSkill audita skill.loaded e devolve a task normal quando não é comando", () => {
@@ -107,7 +107,7 @@ test("loadSkillsFromRoot recusa SKILL.md acima do teto de 1MB", () => {
   const skills = loadSkillsFromRoot(root, "project", (message) => warnings.push(message));
 
   expect(skills).toEqual([]);
-  expect(warnings.join("\n")).toMatch(/giant.*maior que/);
+  expect(warnings.join("\n")).toMatch(/giant.*larger than/);
 });
 
 test("run via /commit injeta o prompt da skill, audita skill.loaded e não persiste conteúdo", async () => {

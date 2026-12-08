@@ -4,7 +4,7 @@ import { loadSkillsFromRoot } from "./loader";
 import { SkillRegistry } from "./registry";
 import { SkillError, type Skill, type SkillSource } from "./types";
 
-/** Comando de skill: `/<nome>` ou `/<fonte>/<nome>` (desambiguação da chave completa). */
+/** Skill command: `/<name>` or `/<source>/<name>` (full-key disambiguation). */
 const SLASH_COMMAND = /^\/((?:project|user)\/[a-z0-9][a-z0-9_-]*|[a-z0-9][a-z0-9_-]*)(?:\s+([\s\S]*))?$/;
 
 export function isSkillCommand(task: string): boolean {
@@ -17,7 +17,7 @@ export interface BuildRegistryOptions {
   warn?: (message: string) => void;
 }
 
-/** Registro das duas raízes (project antes de user); conflito vira warn, não derruba a carga. */
+/** Registry of both roots (project before user); a conflict becomes a warning and does not take down the load. */
 export function buildSkillRegistry(opts: BuildRegistryOptions): SkillRegistry {
   const registry = new SkillRegistry();
   const warn = opts.warn ?? ((message: string) => console.warn(`skills: ${message}`));
@@ -31,42 +31,42 @@ export function buildSkillRegistry(opts: BuildRegistryOptions): SkillRegistry {
 
 export interface ResolveSkillOptions {
   registry: SkillRegistry;
-  /** Allowlist de tools do agent (I-01). */
+  /** Agent tool allowlist (I-01). */
   allow: readonly string[];
 }
 
 export interface SkillInvocation {
   skill: Skill;
-  /** Prompt da skill com `$ARGUMENTS` substituído e scripts declarados anexados. */
+  /** Skill prompt with `$ARGUMENTS` substituted and declared scripts appended. */
   prompt: string;
 }
 
-/** Resolve `/nome args`: tools fora da allowlist falham fechado (I-01); sem barra, undefined. */
+/** Resolves `/name args`: tools outside the allowlist fail closed (I-01); without a slash, undefined. */
 export function resolveSkillCommand(task: string, opts: ResolveSkillOptions): SkillInvocation | undefined {
   const match = SLASH_COMMAND.exec(task);
   if (match === null) return undefined;
   const name = match[1]!;
   const skill = opts.registry.get(name);
-  if (skill === undefined) throw new SkillError(`skill "${name}" não encontrada`);
+  if (skill === undefined) throw new SkillError(`skill "${name}" not found`);
   const missing = skill.manifest.permissions.tools.filter((tool) => !opts.allow.includes(tool));
   if (missing.length > 0) {
-    throw new SkillError(`skill "${name}" pede tools fora da allowlist do agent: ${missing.join(", ")}`);
+    throw new SkillError(`skill "${name}" requests tools outside the agent allowlist: ${missing.join(", ")}`);
   }
   let prompt = skill.prompt.replaceAll("$ARGUMENTS", (match[2] ?? "").trim());
   if (skill.manifest.scripts.length > 0) {
     const scripts = skill.manifest.scripts.map((script) => `- ${script.name}: ${script.command}`).join("\n");
-    prompt += `\n\nScripts declarados (via run_command, sujeitos a sandbox e timeout):\n${scripts}`;
+    prompt += `\n\nDeclared scripts (via run_command, subject to sandbox and timeout):\n${scripts}`;
   }
   return { skill, prompt };
 }
 
 export interface SkillTaskOptions {
   cwd: string;
-  /** Raiz de skills do projeto; default `$ASTRO_HOME/projects/<chave>/skills` (injetável para teste/eval). */
+  /** Project skills root; default `$ASTRO_HOME/projects/<key>/skills` (injectable for test/eval). */
   projectRoot?: string;
-  /** Raiz de skills do usuário; default `$ASTRO_HOME/skills` (injetável para teste). */
+  /** User skills root; default `$ASTRO_HOME/skills` (injectable for tests). */
   userRoot?: string;
-  /** `$ASTRO_HOME` efetivo; default `process.env` (injetável para teste). */
+  /** Effective `$ASTRO_HOME`; default `process.env` (injectable for tests). */
   env?: NodeJS.ProcessEnv;
   allow: readonly string[];
   audit: Auditor;
@@ -74,7 +74,7 @@ export interface SkillTaskOptions {
   agent: string;
 }
 
-/** Task vista pelo modelo: `/nome` vira o prompt da skill; audit `skill.loaded`; nada persistido (I-04). */
+/** Task seen by the model: `/name` becomes the skill prompt; audits `skill.loaded`; nothing persisted (I-04). */
 export function resolveTaskSkill(task: string, opts: SkillTaskOptions): string {
   if (!isSkillCommand(task)) return task;
   const env = opts.env ?? process.env;
