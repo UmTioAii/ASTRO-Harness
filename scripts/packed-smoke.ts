@@ -401,7 +401,7 @@ export function requiredProviderOkLine(output: string, provider = SMOKE_PROVIDER
   return line;
 }
 
-/** Confirmação do `t` na tela de providers (`Testar mock?`). */
+/** Confirmação do `t` na tela de providers (`Test mock?`). */
 export function providerTestPrompt(output: string): boolean {
   return tuiLines(output).includes(`Test ${SMOKE_PROVIDER}?`);
 }
