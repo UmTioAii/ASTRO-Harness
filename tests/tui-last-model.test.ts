@@ -24,6 +24,6 @@ test("falha ao persistir o último modelo não desfaz a ativação", () => {
 
   expect(() => activateProvider(session, dir, "p", (text) => warnings.push(text))).not.toThrow();
   expect(calls).toEqual(["reload", "use:p"]);
-  expect(warnings[0]).toContain("aviso");
-  expect(warnings[0]).toContain("último modelo");
+  expect(warnings[0]).toContain("warning");
+  expect(warnings[0]).toContain("last model");
 });

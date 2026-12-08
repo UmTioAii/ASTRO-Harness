@@ -5,32 +5,32 @@ import { ProviderError } from "../providers/types";
 import { CompactionPausedError } from "../compaction/breaker";
 
 /**
- * Texto curto de próximo passo para o erro. `undefined` quando a causa é
- * desconhecida: melhor não inventar instrução do que mandar o usuário ao lugar
- * errado. Tabela dona: `docs/tui-layout.md`.
+ * Short next-step text for the error. `undefined` when the cause is
+ * unknown: better not to invent an instruction than to send the user to the
+ * wrong place. Owner table: `docs/tui-layout.md`.
  */
 export function errorHint(error: unknown): string | undefined {
   if (error instanceof ProviderError) {
     switch (error.errClass) {
       case "auth":
-        return "revise a credencial com /provider";
+        return "check the credential with /provider";
       case "hard_quota":
-        return "troque de modelo com /model";
+        return "switch models with /model";
       case "transient_rate_limit":
-        return "aguarde e repita; o retry já tentou";
+        return "wait and retry; the retry already ran";
       case "network_timeout":
-        return "repita; se persistir, aumente providers.<nome>.timeoutMs";
+        return "retry; if it persists, raise providers.<name>.timeoutMs";
       case "outage":
-        return "repita ou troque com /model";
+        return "retry or switch with /model";
       case "invalid_request":
-        return "ajuste o pedido; /help lista os comandos";
+        return "adjust the request; /help lists the commands";
     }
   }
-  if (error instanceof NoProviderError) return "configure com /provider";
-  if (error instanceof ConfigError) return "rode astro doctor";
+  if (error instanceof NoProviderError) return "configure with /provider";
+  if (error instanceof ConfigError) return "run astro doctor";
   if (error instanceof CompactionPausedError) {
     const retrySeconds = Math.ceil(error.remainingMs / 1000);
-    return `Compaction paused (3 failures, retry in ${retrySeconds}s) · /compact force para retentar agora`;
+    return `Compaction paused (3 failures, retry in ${retrySeconds}s) · /compact force to retry now`;
   }
   return undefined;
 }
@@ -42,5 +42,5 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u20
 export function errorLine(error: unknown, message: string): string {
   const safe = message.replace(CONTROL, " ").trim();
   const hint = errorHint(error);
-  return hint === undefined ? `erro: ${safe}` : `erro: ${safe} · ${hint}`;
+  return hint === undefined ? `error: ${safe}` : `error: ${safe} · ${hint}`;
 }

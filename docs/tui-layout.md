@@ -92,7 +92,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 
 ## Error and state
 
-- Error: `erro: <mensagem> · <próximo passo>`, red, once, in order; the message is redacted (I-03). A fatal error prints the line and ends the session.
+- Error: `error: <message> · <next step>`, red, once, in order; the message is redacted (I-03). A fatal error prints the line and ends the session.
 - State (provider activated, model changed, session resumed): gray, once per session; identical text does not repeat. A context warning (≥80%) stays inline once; repeats go to `/log`.
 
 ## /log
