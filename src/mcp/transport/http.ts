@@ -22,7 +22,7 @@ export class HttpTransport {
   }
 
   async request(method: string, params: Record<string, unknown>): Promise<unknown> {
-    if (this.#closed) throw new MCPError("transport MCP fechado");
+    if (this.#closed) throw new MCPError("MCP transport closed");
     const id = this.#nextId++;
     // Um controller por requisição: timeout só aborta a própria; close aborta todas.
     const requestAbort = new AbortController();
@@ -41,18 +41,18 @@ export class HttpTransport {
       if (session !== null) this.#session = session;
       if (!response.ok) {
         if (response.status === 404 && this.#session !== undefined) this.#dead = true; // sessão expirada (spec streamable HTTP)
-        throw new MCPError(`HTTP ${response.status} no MCP ${method}`);
+        throw new MCPError(`HTTP ${response.status} in MCP ${method}`);
       }
       const contentType = response.headers.get("content-type") ?? "";
       if (contentType.includes("text/event-stream")) return await this.#readEventStream(response, id, method);
       const message = (await response.json()) as { result?: unknown; error?: { message?: string } | null };
-      if (message.error != null) throw new MCPError(message.error.message || "erro do servidor MCP"); // `error: null` = sucesso
+      if (message.error != null) throw new MCPError(message.error.message || "MCP server error"); // `error: null` = sucesso
       return message.result;
     } catch (error) {
       if (error instanceof MCPError) throw error;
-      if (this.#closed) throw new MCPError("transport MCP fechado");
-      if (requestAbort.signal.aborted) throw new MCPError(`timeout de ${this.#timeoutMs}ms no MCP ${method}`);
-      throw new MCPError(`falha de rede no MCP ${method}`);
+      if (this.#closed) throw new MCPError("MCP transport closed");
+      if (requestAbort.signal.aborted) throw new MCPError(`timeout after ${this.#timeoutMs}ms in MCP ${method}`);
+      throw new MCPError(`network failure in MCP ${method}`);
     } finally {
       clearTimeout(timer);
       this.#closeController.signal.removeEventListener("abort", onClose);
@@ -80,11 +80,11 @@ export class HttpTransport {
         if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) continue; // null/array/número: ignora
         const message = parsed as { id?: number; result?: unknown; error?: { message?: string } | null };
         if (message.id !== id) continue;
-        if (message.error != null) throw new MCPError(message.error.message || "erro do servidor MCP"); // `error: null` = sucesso
+        if (message.error != null) throw new MCPError(message.error.message || "MCP server error"); // `error: null` = sucesso
         return message.result;
       }
     }
-    throw new MCPError(`stream do MCP ${method} encerrou sem resposta`);
+    throw new MCPError(`MCP stream ${method} ended without a response`);
   }
 
   #protocolHeaders(): Record<string, string> {

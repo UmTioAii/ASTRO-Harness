@@ -75,9 +75,9 @@ test("mcp list mostra servidor, estado e tools descobertas; close mata o process
   expect(await runMcpCommand(["list"], { cwd: dir, out })).toBe(0);
 
   const text = lines();
-  expect(text).toContain("Servidor: mock");
+  expect(text).toContain("Server: mock");
   expect(text).toContain("stdio");
-  expect(text).toContain("habilitado");
+  expect(text).toContain("enabled");
   expect(text).toContain("mcp__mock__echo");
   expect(text).toContain("Ecoa o texto");
   expect(await waitDead(pidOf(dir)!)).toBe(true);
@@ -88,7 +88,7 @@ test("mcp list sem servidores (com --config) avisa e sai 0", async () => {
   const { dir, out, lines } = setup(() => ({}), "vazia.json");
 
   expect(await runMcpCommand(["list", "--config", "vazia.json"], { cwd: dir, out })).toBe(0);
-  expect(lines()).toContain("nenhum servidor MCP configurado");
+  expect(lines()).toContain("no MCP server configured");
 });
 
 test("mcp list mostra desabilitado sem conectar", async () => {
@@ -96,8 +96,8 @@ test("mcp list mostra desabilitado sem conectar", async () => {
 
   expect(await runMcpCommand(["list"], { cwd: dir, out })).toBe(0);
   const text = lines();
-  expect(text).toContain("Servidor: off");
-  expect(text).toContain("desabilitado");
+  expect(text).toContain("Server: off");
+  expect(text).toContain("disabled");
   expect(existsSync(join(dir, "pids"))).toBe(false); // nunca spawnou
 });
 
@@ -105,7 +105,7 @@ test("mcp list não derruba o comando quando o servidor cai", async () => {
   const { dir, out, lines } = setup(() => ({ bad: { transport: "stdio", command: "astro-mcp-clone-inexistente", args: [], timeoutMs: 2000, enabled: true } }));
 
   expect(await runMcpCommand(["list"], { cwd: dir, out })).toBe(0);
-  expect(lines()).toContain("indisponível");
+  expect(lines()).toContain("unavailable");
 });
 
 test("mcp test executa a tool, imprime o texto e audita mcp.call sem argumentos", async () => {
@@ -125,7 +125,7 @@ test("mcp test com tool inexistente sai 1 e ainda fecha o servidor", async () =>
   const { dir, out, lines } = setup((d) => ({ mock: stdio(d) }));
 
   expect(await runMcpCommand(["test", "mock", "ghost"], { cwd: dir, out })).toBe(1);
-  expect(lines()).toContain("tool \"mcp__mock__ghost\" não encontrada");
+  expect(lines()).toContain("tool \"mcp__mock__ghost\" not found");
   expect(await waitDead(pidOf(dir)!)).toBe(true);
 }, 20_000); // spawn real do stub + handshake no win32
 
@@ -134,7 +134,7 @@ test("mcp test rejeita --args que não é objeto JSON, sem conectar", async () =
 
   expect(await runMcpCommand(["test", "mock", "echo", "--args", "{"], { cwd: dir, out })).toBe(1);
   expect(await runMcpCommand(["test", "mock", "echo", "--args", "[1]"], { cwd: dir, out })).toBe(1);
-  expect(lines()).toContain("--args deve ser um objeto JSON válido");
+  expect(lines()).toContain("--args must be a valid JSON object");
   expect(existsSync(join(dir, "pids"))).toBe(false); // validação antes de conectar
 });
 
@@ -145,23 +145,23 @@ test("mcp sem subcomando válido sai 1 com uso", async () => {
   expect(await runMcpCommand(["bla"], { cwd: dir, out })).toBe(1);
   expect(await runMcpCommand(["test", "mock"], { cwd: dir, out })).toBe(1);
   const text = lines();
-  expect(text).toContain("uso: mcp");
-  expect(text).toContain("subcomando desconhecido: \"bla\"");
+  expect(text).toContain("usage: mcp");
+  expect(text).toContain("unknown subcommand: \"bla\"");
 });
 
 test("mcp valida ramos órfãos antes de conectar: duplicado, argumentos demais e flag repetida", async () => {
   const { dir, out, lines } = setup((d) => ({ mock: stdio(d) }));
 
   expect(await runMcpCommand(["list", "list"], { cwd: dir, out })).toBe(1);
-  expect(lines()).toContain('subcomando duplicado: "list"');
+  expect(lines()).toContain('duplicate subcommand: "list"');
   expect(await runMcpCommand(["list", "extra"], { cwd: dir, out })).toBe(1);
-  expect(lines()).toContain('argumentos demais para list: "extra"');
+  expect(lines()).toContain('too many arguments for list: "extra"');
   expect(await runMcpCommand(["test", "mock", "echo", "extra"], { cwd: dir, out })).toBe(1);
-  expect(lines()).toContain('argumentos demais para test: "extra"');
+  expect(lines()).toContain('too many arguments for test: "extra"');
   expect(await runMcpCommand(["list", "--config"], { cwd: dir, out })).toBe(1);
-  expect(lines()).toContain("falta o valor de --config");
+  expect(lines()).toContain("missing value for --config");
   expect(await runMcpCommand(["list", "--config", "a.json", "--config", "b.json"], { cwd: dir, out })).toBe(1);
-  expect(lines()).toContain("erro: --config duplicado");
+  expect(lines()).toContain("error: duplicate --config");
   expect(existsSync(join(dir, "pids"))).toBe(false); // tudo rejeitado antes de spawnar
 });
 
@@ -169,7 +169,7 @@ test("mcp list rejeita --args, que só é válido em test", async () => {
   const { dir, out, lines } = setup((d) => ({ mock: stdio(d) }));
 
   expect(await runMcpCommand(["list", "--args", "{}"], { cwd: dir, out })).toBe(1);
-  expect(lines()).toContain("erro: --args só é válido com test");
+  expect(lines()).toContain("error: --args is only valid with test");
   expect(existsSync(join(dir, "pids"))).toBe(false);
 });
 
@@ -187,7 +187,7 @@ test("bun src/cli.ts mcp list executa o wiring real do comando", async () => {
   const exit = await proc.exited;
   const stdout = await new Response(proc.stdout).text();
   expect(exit).toBe(0);
-  expect(stdout).toContain("Servidor: mock");
+  expect(stdout).toContain("Server: mock");
   expect(stdout).toContain("mcp__mock__echo");
   expect(await waitDead(pidOf(dir)!)).toBe(true);
 }, 30_000);

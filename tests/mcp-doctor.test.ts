@@ -145,7 +145,7 @@ test("recusa e timeout viram check error, sem derrubar o doctor", async () => {
   const started = Date.now();
   const timed = await collectOnlineChecks(env(), { onlineCwd: dir, fetchLike: okFetch, mcpConnect: late, timeoutMs: 20 });
   expect(Date.now() - started).toBeLessThan(2_000);
-  expect(mcpChecks(timed)[0]?.detail).toContain("timeout de 20ms");
+  expect(mcpChecks(timed)[0]?.detail).toContain("timeout after 20ms");
   expect(exitCode({ checks: timed })).toBe(1);
 
   release?.(); // cliente tardio não pode ficar aberto (processo/stream órfão)
