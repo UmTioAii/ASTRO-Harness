@@ -1181,3 +1181,23 @@ test("fluxo de remoção não exibe canário, revisão ou valores crus na UI (#6
   // a ref pública sobrevive ao cancelamento; o segredo nunca aparece
   expect(m.list().find((item) => item.id === added.id)?.credentialRef).toBe(`vault:${cred.id}`);
 });
+
+test("tints each provider row by its id", async () => {
+  const seen: string[] = [];
+  const instance = render(
+    <ProviderScreen
+      manager={manager()}
+      colors={colors}
+      currentModel="p/m1"
+      onClose={() => undefined}
+      onActivate={() => undefined}
+      tint={(key) => { seen.push(key); return "#123456"; }}
+    />,
+  );
+  try {
+    await waitFor(() => seen.includes("p"));
+    expect(seen).toContain("p");
+  } finally {
+    instance.unmount();
+  }
+});
