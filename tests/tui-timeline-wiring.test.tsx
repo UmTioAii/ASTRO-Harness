@@ -355,8 +355,9 @@ test("ctrl+o expands the live tool body by callId and ctrl+t never invents reaso
       "running tool line",
     );
     const collapsed = (instance.lastFrame() ?? "").split("\n");
-    const promptAt = collapsed.findIndex((line) => line.includes("> inspect"));
+    const promptAt = collapsed.findIndex((line) => line.includes("▌ inspect"));
     const toolAt = collapsed.findIndex((line) => line.includes("read_file"));
+    expect(promptAt, "prompt row").toBeGreaterThanOrEqual(0);
     // Collapsed is one line: no body, and no reasoning line when the provider emitted none.
     expect(collapsed.join("\n")).not.toContain("line one");
     expect(collapsed.join("\n")).not.toContain("reasoning");
@@ -368,7 +369,7 @@ test("ctrl+o expands the live tool body by callId and ctrl+t never invents reaso
     expect(expanded.join("\n")).not.toContain(secret);
     expect(expanded.join("\n")).toContain("    indented");
     // Expansion only appends lines: nothing above the tool entry moves.
-    expect(expanded.findIndex((line) => line.includes("> inspect"))).toBe(promptAt);
+    expect(expanded.findIndex((line) => line.includes("▌ inspect"))).toBe(promptAt);
     expect(expanded.findIndex((line) => line.includes("read_file"))).toBe(toolAt);
 
     instance.stdin.write("\u0014"); // ctrl+t: no reasoning was emitted, so no line appears

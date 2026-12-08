@@ -245,10 +245,10 @@ test("a long user line is clipped to the terminal width (#751)", async () => {
   // the production path, where `useWindowSize` already reports the real width at mount.
   const prompt = "uma linha de prompt deliberadamente longa para estourar quarenta colunas";
   const drawn = printableRows(await rows(40, { prompt }));
-  const echoed = drawn.filter((line) => line.startsWith("> "));
+  const echoed = drawn.filter((line) => line.trimStart().startsWith("▌ "));
   expect(echoed.length, "prompt line at 40").toBeGreaterThan(0);
   for (const line of echoed) {
-    // The echoed prompt carries no ambiguous glyph, so both conventions agree here.
+    // The bar is an ambiguous glyph; the conservative width model counts two columns.
     expect(displayWidth(line), `@40: ${line}`).toBeLessThanOrEqual(40);
   }
 }, 60_000);
