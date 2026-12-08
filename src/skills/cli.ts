@@ -98,7 +98,7 @@ export async function runSkillsCommand(argv: string[], opts: SkillsCliOptions = 
         const name = args[0];
         if (name === undefined) { out(USAGE_SKILLS); return 1; }
         const result = verifySkill(root, name);
-        if (!result.ok) { out(`erro: ${result.reason}`); return 1; }
+        if (!result.ok) { out(`error: ${result.reason}`); return 1; }
         out(`ok: ${name} sha256 ${result.sha256}`);
         return 0;
       }
