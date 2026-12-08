@@ -267,6 +267,7 @@ describe("astro config migrate (ADR-0028)", () => {
     const lines = report.lines.join("\n");
     expect(lines).toContain("--apply");
     expect(lines).toContain(CONFIG_SCHEMA_VERSION);
+    expect(lines).toContain("absent (0.0.0)");
     expect(lines).not.toContain(SENTINEL);
   });
 
@@ -284,6 +285,7 @@ describe("astro config migrate (ADR-0028)", () => {
     }));
     const report = migrateConfigFile(path, { apply: true });
     expect(report.written).toBe(true);
+    expect(report.lines.join("\n")).toContain("; written");
     const written = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
     expect(written.version).toBe(CONFIG_SCHEMA_VERSION);
     expect(written.$schema).toBe("https://example.invalid/s.json");

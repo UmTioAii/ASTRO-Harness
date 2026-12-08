@@ -1136,10 +1136,10 @@ test("toast de custo alto aparece quando o budget entra em aviso (#64)", async (
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
-    expect(frameHas(instance, "⚠ custo alto")).toBe(false);
+    expect(frameHas(instance, "⚠ high cost")).toBe(false);
     instance.stdin.write("oi");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "⚠ custo alto · budget: 90% · US$ 4.500000/US$ 5.000000"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "⚠ high cost · budget: 90% · US$ 4.500000/US$ 5.000000"), "footer frame", 15_000, () => lastFrameOf(instance));
   } finally {
     instance.unmount();
   }
@@ -1555,11 +1555,11 @@ test("budget: 1ª faixa de aviso sai só no toast e não entra no /log (#514, re
     await waitFor(() => frameHas(instance, "enter envia"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("oi");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "custo alto")); // efeito do budget já rodou
+    await waitFor(() => frameHas(instance, "high cost")); // efeito do budget já rodou
     instance.stdin.write("/log");
     instance.stdin.write("\r");
     await waitFor(() => frameHas(instance, "session log"), "footer frame", 15_000, () => lastFrameOf(instance));
-    expect((instance.lastFrame() ?? "").includes("custo alto")).toBe(false);
+    expect((instance.lastFrame() ?? "").includes("high cost")).toBe(false);
   } finally {
     instance.unmount();
   }

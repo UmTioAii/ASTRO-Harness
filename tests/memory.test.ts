@@ -134,6 +134,31 @@ describe("mem\u00f3ria: inje\u00e7\u00e3o no system prompt (#532)", () => {
     expect(memoryPrompt(snapshot)).toBeUndefined();
   });
 
+  test("runTask avisa a memória ilegível com o prefixo de aviso em inglês", async () => {
+    const { cwd, env } = project();
+    mkdirSync(join(cwd, ".astro", "memory.md")); // diretório no lugar do arquivo: leitura falha
+    const server = Bun.serve({
+      port: 0,
+      fetch: async () => Response.json({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }),
+    });
+    const warnings: string[] = [];
+    const original = console.warn;
+    console.warn = (message?: unknown) => { warnings.push(String(message)); };
+    try {
+      const configPath = join(cwd, "astro.config.json");
+      writeFileSync(configPath, JSON.stringify({
+        providers: { mock: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "TEST_KEY" } },
+        models: [{ provider: "mock", id: "mock-1", tags: ["writing-code"], context: 4096 }],
+        agent: { model: "mock/mock-1", maxSteps: 1, tools: [] },
+      }));
+      await runTask({ configPath, task: "oi", cwd, env: { ...env, TEST_KEY: "test-key" } });
+    } finally {
+      console.warn = original;
+      server.stop(true);
+    }
+    expect(warnings.some((message) => message.startsWith("warning: "))).toBe(true);
+  });
+
   test("runTask injeta a mem\u00f3ria no system prompt do run", async () => {
     const { cwd, home, env } = project();
     writeGlobalMemory(home, "## Global\n\nresposta curta\n");

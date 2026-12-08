@@ -30,8 +30,8 @@ export function useAlarms(options: TuiAlarmsOptions): { budget: BudgetStatus | u
     const high = budget !== undefined && (budget.warning || budget.exhausted || budget.ceilingHit);
     if (high && budget !== undefined) {
       // first warning band goes to the toast only (transient); repeats go to /log (#514, #64, doc §/log)
-      if (budgetAlarm.current) options.log(`custo alto · ${budgetSegment(budget)}`);
-      else options.toast({ kind: "warning", text: `custo alto · ${budgetSegment(budget)}` });
+      if (budgetAlarm.current) options.log(`high cost · ${budgetSegment(budget)}`);
+      else options.toast({ kind: "warning", text: `high cost · ${budgetSegment(budget)}` });
     }
     budgetAlarm.current = high;
   }, [budget]);

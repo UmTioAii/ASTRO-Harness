@@ -92,7 +92,7 @@ describe("handoff durável na sessão multi-agent (F-23)", () => {
     // emissor e não vaza para o receptor junto com o resto do histórico.
     expect(msgs.find((m) => m.toolCallId === "c2")).toBeUndefined();
     expect(msgs.some((m) => m.role === "user")).toBe(false);
-    expect(msgs.some((m) => m.content?.includes("[Sistema: handoff"))).toBe(true);
+    expect(msgs.some((m) => m.content?.includes("[System: handoff"))).toBe(true);
   });
   test("handoff A→B registra servedModels ordenado pelo provider que atendeu (PL-7)", async () => {
     const modelA: ModelEntry = { provider: "pa", id: "a1", tags: ["writing-code"], context: 128000, status: "active" };
