@@ -313,7 +313,7 @@ function parseSse(
     try {
       event = JSON.parse(data);
     } catch {
-      throw new ProviderError("outage", "evento SSE inválido do provider Codex");
+      throw new ProviderError("outage", "invalid SSE event from the Codex provider");
     }
     if (!isRecord(event) || typeof event.type !== "string") continue;
 
@@ -390,7 +390,7 @@ function parseSse(
   }
 
   if (!completed) {
-    throw new ProviderError("outage", "stream do provider Codex terminou sem response.completed");
+    throw new ProviderError("outage", "Codex provider stream ended without response.completed");
   }
   const reasoning = [...reasoningItems.values()].map((item) => item.text).join("");
 
@@ -468,7 +468,7 @@ export class CodexOAuthProvider implements Provider {
             signal: net.signal,
           });
         } catch (error) {
-          throw this.networkError(error, signal, net, "falha de rede ao chamar o provider Codex");
+          throw this.networkError(error, signal, net, "network failure calling the Codex provider");
         }
         let text: string;
         if (response.ok) {
@@ -482,7 +482,7 @@ export class CodexOAuthProvider implements Provider {
               error,
               signal,
               net,
-              "falha ao ler a resposta do provider Codex",
+              "failed to read the Codex provider response",
               response.status,
             );
           }
@@ -498,7 +498,7 @@ export class CodexOAuthProvider implements Provider {
             error,
             signal,
             net,
-            "falha ao ler a resposta do provider Codex",
+            "failed to read the Codex provider response",
             response.status,
             true,
           );
@@ -559,24 +559,24 @@ export class CodexOAuthProvider implements Provider {
     if (phase === undefined && isRedirectRefusal(error)) {
       return new ProviderError(
         "invalid_request",
-        `${label}: redirect recusado; configure uma URL final (sem redirect) em baseUrl`,
+        `${label}: redirect refused; configure a final URL (without redirect) in baseUrl`,
         status,
       );
     }
     if (phase !== undefined) {
       const name = this.providerName ?? "<name>";
       const limit = phase === "total"
-        ? `stream durou mais de ${this.streamTimeoutMs}ms (timeout total do stream)`
+        ? `stream lasted longer than ${this.streamTimeoutMs}ms (total stream timeout)`
         : phase === "headers"
           ? headersArrived
-            ? `resposta incompleta em ${this.timeoutMs}ms (timeout total da chamada)`
-            : `sem resposta em ${this.timeoutMs}ms (timeout de cabeçalhos)`
-          : `parado por ${this.chunkTimeoutMs}ms (timeout de inatividade)`;
+            ? `incomplete response after ${this.timeoutMs}ms (total call timeout)`
+            : `no response after ${this.timeoutMs}ms (headers timeout)`
+          : `stalled for ${this.chunkTimeoutMs}ms (idle timeout)`;
       const hint = phase === "total"
-        ? `ajuste providers.${name}.streamTimeoutMs`
+        ? `adjust providers.${name}.streamTimeoutMs`
         : phase === "headers"
-          ? `aumente providers.${name}.timeoutMs ou reduza o request (/compact)`
-          : `ajuste providers.${name}.chunkTimeoutMs ou reduza o request (/compact)`;
+          ? `increase providers.${name}.timeoutMs or reduce the request (/compact)`
+          : `adjust providers.${name}.chunkTimeoutMs or reduce the request (/compact)`;
       const timeoutError = new ProviderError("network_timeout", `${label}: ${limit}; ${hint}`, status);
       timeoutError.phase = phase;
       return timeoutError;
@@ -587,7 +587,7 @@ export class CodexOAuthProvider implements Provider {
       // o C6 decide a espera com `retryBackoffMs`. O class como `outage` é o que importa.
       return new ProviderError(
         "outage",
-        `${label}: rede inalcançável (${unreachable}); verifique DNS e conectividade`,
+        `${label}: network unreachable (${unreachable}); check DNS and connectivity`,
         status,
       );
     }
@@ -616,7 +616,7 @@ export class CodexOAuthProvider implements Provider {
       if (own !== undefined || net.timedOut()) {
         throw new ProviderError(
           "network_timeout",
-          `renovação das credenciais do Codex sem resposta em ${this.timeoutMs}ms`,
+          `Codex credential refresh with no response after ${this.timeoutMs}ms`,
         );
       }
       throw error;
