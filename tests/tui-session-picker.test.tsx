@@ -26,7 +26,7 @@ test("lista, navega e retoma com enter (#64)", async () => {
       onClose={() => {}} onResume={(chosen) => resumed.push(chosen.id)} onRename={() => undefined} onDelete={() => undefined} />,
   );
   try {
-    await waitFor(() => frame(instance).includes("Sessões"));
+    await waitFor(() => frame(instance).includes("Sessions"));
     expect(frame(instance)).toContain("feature (b)");
     instance.stdin.write("\u001b[B"); // down
     await waitFor(() => frame(instance).includes("> 2."));
@@ -45,22 +45,22 @@ test("r renomeia; enter salva; erro fica na tela; esc cancela sem fechar (#64)",
       onRename={(chosen, name) => { calls.push([chosen.id, name]); return fail ? "erro: nome inválido" : undefined; }} />,
   );
   try {
-    await waitFor(() => frame(instance).includes("Sessões"));
+    await waitFor(() => frame(instance).includes("Sessions"));
     instance.stdin.write("r");
-    await waitFor(() => frame(instance).includes("nome: _"));
+    await waitFor(() => frame(instance).includes("name: _"));
     instance.stdin.write("novo");
     instance.stdin.write("\r");
     await waitFor(() => calls.length === 1);
     expect(calls[0]).toEqual(["a", "novo"]);
-    await waitFor(() => !frame(instance).includes("nome: _"));
+    await waitFor(() => !frame(instance).includes("name: _"));
     fail = true;
     instance.stdin.write("r");
-    await waitFor(() => frame(instance).includes("nome: _"));
+    await waitFor(() => frame(instance).includes("name: _"));
     instance.stdin.write("x");
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("erro: nome inválido"));
     instance.stdin.write("\u001b"); // cancela o rename, não fecha o modal
-    await waitFor(() => !frame(instance).includes("nome: _"));
+    await waitFor(() => !frame(instance).includes("name: _"));
     expect(closed).toBe(0);
   } finally { instance.unmount(); }
 });
@@ -71,7 +71,7 @@ test("alt+enter não retoma; key repeat retoma uma vez (#64)", async () => {
     <SessionPicker sessions={[summary("a")]} colors={colors} onClose={() => {}} onResume={(chosen) => resumed.push(chosen.id)} onRename={() => undefined} onDelete={() => undefined} />,
   );
   try {
-    await waitFor(() => frame(instance).includes("Sessões"));
+    await waitFor(() => frame(instance).includes("Sessions"));
     instance.stdin.write("\u001b\r"); // alt+enter
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(resumed).toEqual([]);
@@ -90,11 +90,11 @@ test("o rascunho descarta controles e mantém ZWJ/ZWNJ (#64)", async () => {
       onRename={(chosen, name) => { calls.push([chosen.id, name]); return undefined; }} />,
   );
   try {
-    await waitFor(() => frame(instance).includes("Sessões"));
+    await waitFor(() => frame(instance).includes("Sessions"));
     instance.stdin.write("r");
-    await waitFor(() => frame(instance).includes("nome: _"));
+    await waitFor(() => frame(instance).includes("name: _"));
     instance.stdin.write("a\u0000b\u200bc👨‍👩‍👧");
-    await waitFor(() => frame(instance).includes("nome: ab"));
+    await waitFor(() => frame(instance).includes("name: ab"));
     instance.stdin.write("\r");
     await waitFor(() => calls.length === 1);
     expect(calls[0]![1]).toBe("abc👨‍👩‍👧");
@@ -106,12 +106,12 @@ test("ctrl+r não abre o rename; r simples abre (#64)", async () => {
     <SessionPicker sessions={[summary("a")]} colors={colors} onClose={() => {}} onResume={() => {}} onRename={() => undefined} onDelete={() => undefined} />,
   );
   try {
-    await waitFor(() => frame(instance).includes("Sessões"));
+    await waitFor(() => frame(instance).includes("Sessions"));
     instance.stdin.write("\u0012"); // ctrl+r
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(frame(instance)).not.toContain("nome: _");
+    expect(frame(instance)).not.toContain("name: _");
     instance.stdin.write("r");
-    await waitFor(() => frame(instance).includes("nome: _"));
+    await waitFor(() => frame(instance).includes("name: _"));
   } finally { instance.unmount(); }
 });
 
@@ -121,7 +121,7 @@ test("navegação multi-passo no mesmo chunk usa o estado mais novo (#64)", asyn
       onClose={() => {}} onResume={() => {}} onRename={() => undefined} onDelete={() => undefined} />,
   );
   try {
-    await waitFor(() => frame(instance).includes("Sessões"));
+    await waitFor(() => frame(instance).includes("Sessions"));
     instance.stdin.write("\u001b[B\u001b[B"); // dois downs no mesmo chunk
     await waitFor(() => frame(instance).includes("> 3."));
   } finally { instance.unmount(); }
@@ -135,13 +135,13 @@ test("janela limita a lista e mantém o selecionado visível (#64)", async () =>
       onClose={() => {}} onResume={(chosen) => resumed.push(chosen.id)} onRename={() => undefined} onDelete={() => undefined} />,
   );
   try {
-    await waitFor(() => frame(instance).includes("… 25 abaixo"));
+    await waitFor(() => frame(instance).includes("… 25 below"));
     expect(frame(instance)).toContain("> 1.");
     expect(frame(instance)).toContain(" s4 ");
     expect(frame(instance)).not.toContain(" s5 ");
     for (let i = 0; i < 10; i++) instance.stdin.write("\u001b[B");
-    await waitFor(() => frame(instance).includes("… 8 acima"));
-    expect(frame(instance)).toContain("… 17 abaixo");
+    await waitFor(() => frame(instance).includes("… 8 above"));
+    expect(frame(instance)).toContain("… 17 below");
     expect(frame(instance)).toContain("> 11.");
     expect(frame(instance)).toContain(" s8 ");
     expect(frame(instance)).not.toContain(" s7 ");
@@ -158,13 +158,13 @@ test("redimensionar o terminal encolhe a janela do picker (#64)", async () => {
     <SessionPicker sessions={sessions} colors={colors} onClose={() => {}} onResume={() => {}} onRename={() => undefined} onDelete={() => undefined} />,
   );
   try {
-    await waitFor(() => frame(instance).includes("Sessões"));
+    await waitFor(() => frame(instance).includes("Sessions"));
     Object.defineProperty(instance.stdout, "rows", { get: () => 24, configurable: true });
     instance.stdout.emit("resize");
-    await waitFor(() => frame(instance).includes("… 18 abaixo")); // 24 - chrome 6 = 12 (cap)
+    await waitFor(() => frame(instance).includes("… 18 below")); // 24 - chrome 6 = 12 (cap)
     Object.defineProperty(instance.stdout, "rows", { get: () => 10, configurable: true });
     instance.stdout.emit("resize");
-    await waitFor(() => frame(instance).includes("… 26 abaixo")); // 10 - 6 = 4
+    await waitFor(() => frame(instance).includes("… 26 below")); // 10 - 6 = 4
     expect(frame(instance)).toContain(" s3 ");
     expect(frame(instance)).not.toContain(" s4 ");
   } finally { instance.unmount(); }
@@ -176,7 +176,7 @@ test("lista vazia avisa e esc fecha (#64)", async () => {
     <SessionPicker sessions={[]} colors={colors} onClose={() => { closed++; }} onResume={() => {}} onRename={() => undefined} onDelete={() => undefined} />,
   );
   try {
-    await waitFor(() => frame(instance).includes("nenhuma sessão salva"));
+    await waitFor(() => frame(instance).includes("no saved sessions"));
     instance.stdin.write("\u001b");
     await waitFor(() => closed === 1);
   } finally { instance.unmount(); }
@@ -191,29 +191,29 @@ test("d pede confirmação; n e esc cancelam; s exclui (#366)", async () => {
       onDelete={(chosen) => { deleted.push(chosen.id); return undefined; }} />,
   );
   try {
-    await waitFor(() => frame(instance).includes("Sessões"));
-    expect(frame(instance)).toContain("d excluir");
+    await waitFor(() => frame(instance).includes("Sessions"));
+    expect(frame(instance)).toContain("d delete");
 
     instance.stdin.write("d");
-    await waitFor(() => frame(instance).includes("excluir a? (s/n)"));
+    await waitFor(() => frame(instance).includes("delete a? (y/n)"));
     instance.stdin.write("n");
-    await waitFor(() => !frame(instance).includes("excluir a? (s/n)"));
+    await waitFor(() => !frame(instance).includes("delete a? (y/n)"));
     expect(deleted).toEqual([]);
     expect(closed).toBe(0);
 
     instance.stdin.write("d");
-    await waitFor(() => frame(instance).includes("excluir a? (s/n)"));
+    await waitFor(() => frame(instance).includes("delete a? (y/n)"));
     instance.stdin.write("\u001b"); // cancela a confirmação, não fecha o modal
-    await waitFor(() => !frame(instance).includes("excluir a? (s/n)"));
+    await waitFor(() => !frame(instance).includes("delete a? (y/n)"));
     expect(deleted).toEqual([]);
     expect(closed).toBe(0);
 
     instance.stdin.write("d");
-    await waitFor(() => frame(instance).includes("excluir a? (s/n)"));
+    await waitFor(() => frame(instance).includes("delete a? (y/n)"));
     instance.stdin.write("s");
     await waitFor(() => deleted.length === 1);
     expect(deleted).toEqual(["a"]);
-    await waitFor(() => !frame(instance).includes("excluir a? (s/n)"));
+    await waitFor(() => !frame(instance).includes("delete a? (y/n)"));
   } finally { instance.unmount(); }
 });
 
@@ -225,9 +225,9 @@ test("ctrl+s, alt+s, ctrl+n e alt+n não confirmam nem cancelam a exclusão (#36
       onDelete={(chosen) => { deleted.push(chosen.id); return undefined; }} />,
   );
   try {
-    await waitFor(() => frame(instance).includes("Sessões"));
+    await waitFor(() => frame(instance).includes("Sessions"));
     instance.stdin.write("d");
-    await waitFor(() => frame(instance).includes("excluir a? (s/n)"));
+    await waitFor(() => frame(instance).includes("delete a? (y/n)"));
 
     instance.stdin.write("\u0013"); // ctrl+s
     instance.stdin.write("\u001bs"); // alt+s
@@ -235,12 +235,12 @@ test("ctrl+s, alt+s, ctrl+n e alt+n não confirmam nem cancelam a exclusão (#36
     instance.stdin.write("\u001bn"); // alt+n
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(deleted).toEqual([]);
-    expect(frame(instance)).toContain("excluir a? (s/n)");
+    expect(frame(instance)).toContain("delete a? (y/n)");
 
     instance.stdin.write("y"); // y simples continua confirmando
     await waitFor(() => deleted.length === 1);
     expect(deleted).toEqual(["a"]);
-    await waitFor(() => !frame(instance).includes("excluir a? (s/n)"));
+    await waitFor(() => !frame(instance).includes("delete a? (y/n)"));
   } finally { instance.unmount(); }
 });
 
@@ -252,12 +252,12 @@ test("erro da exclusão fica na tela e mantém o modal (#366)", async () => {
       onDelete={() => "não é possível excluir a sessão atual"} />,
   );
   try {
-    await waitFor(() => frame(instance).includes("Sessões"));
+    await waitFor(() => frame(instance).includes("Sessions"));
     instance.stdin.write("d");
-    await waitFor(() => frame(instance).includes("excluir a? (s/n)"));
+    await waitFor(() => frame(instance).includes("delete a? (y/n)"));
     instance.stdin.write("s");
     await waitFor(() => frame(instance).includes("não é possível excluir a sessão atual"));
-    expect(frame(instance)).not.toContain("excluir a? (s/n)");
+    expect(frame(instance)).not.toContain("delete a? (y/n)");
     expect(closed).toBe(0);
   } finally { instance.unmount(); }
 });

@@ -36,7 +36,7 @@ describe("keybindings da TUI (T2, #197)", () => {
       const { context, entries, calls } = setup();
       expect(runKeybind(`ctrl+x ${key}`, context)).toBe(true);
       expect(calls.cleared).toBe(1);
-      expect(entries.at(-1)).toEqual({ kind: "info", text: "contexto limpo" });
+      expect(entries.at(-1)).toEqual({ kind: "info", text: "context cleared" });
     }
   });
 
@@ -47,7 +47,7 @@ describe("keybindings da TUI (T2, #197)", () => {
     const light = setup({ theme: "light" });
     runKeybind("ctrl+x t", light.context);
     expect(light.calls.themes).toEqual(["contrast"]); // ciclo dark -> light -> contrast (#64)
-    expect(light.entries.at(-1)?.text).toBe("tema: contrast");
+    expect(light.entries.at(-1)?.text).toBe("theme: contrast");
     const contrast = setup({ theme: "contrast" });
     runKeybind("ctrl+x t", contrast.context);
     expect(contrast.calls.themes).toEqual(["dark"]);
@@ -59,12 +59,12 @@ describe("keybindings da TUI (T2, #197)", () => {
     expect(sessions.entries.at(-1)?.text).toContain("abc");
     const noStore = setup();
     runKeybind("ctrl+x l", noStore.context);
-    expect(noStore.entries.at(-1)?.text).toBe("sem persistência configurada");
+    expect(noStore.entries.at(-1)?.text).toBe("no persistence configured");
   });
 
   test("erro de keybind é redigido", () => {
     const { context, entries } = setup({ sessionApi: { list: () => { throw new Error("token=segredo123"); } } });
     expect(runKeybind("ctrl+x l", context)).toBe(true);
-    expect(entries.at(-1)?.text).toBe("erro: token=[REDACTED]");
+    expect(entries.at(-1)?.text).toBe("error: token=[REDACTED]");
   });
 });
