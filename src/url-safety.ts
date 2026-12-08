@@ -114,6 +114,32 @@ export function privateUrlsAllowed(): boolean {
   return process.env.ASTRO_ALLOW_PRIVATE_URLS === "1";
 }
 
+/** Strips userinfo from a URL-ish string, including the malformed forms a parser still accepts (I-03). */
+function stripUserinfo(raw: string): string {
+  try {
+    const url = new URL(raw);
+    if (url.username !== "" || url.password !== "") {
+      url.username = "";
+      url.password = "";
+      return url.toString();
+    }
+    return raw;
+  } catch {
+    // Not a URL: strip a userinfo-looking prefix only when a scheme colon or leading slashes anchor it,
+    // so a relative path such as `foo@bar/baz` and a Windows drive path are left alone.
+    return raw.replace(/^((?:[a-z][a-z0-9+.-]{1,}:(?:[\\/]{0,2})|[a-z][a-z0-9+.-]{2,}\/{2}|\/\/))[^\\/?#@]*@/i, "$1");
+  }
+}
+
+/** Display form of a URL-ish string: removes userinfo and sensitive query values (I-03). */
+export function redactUrlCredentials(raw: string): string {
+  const withoutUserinfo = stripUserinfo(raw);
+  return withoutUserinfo.replace(/([?&#])([^=&#]*)(=)([^&#]*)/g, (match, sep: string, key: string, eq: string) => {
+    let decoded = key;
+    try { decoded = decodeURIComponent(key); } catch { /* keep the raw key */ }
+    return SENSITIVE_QUERY.test(decoded) ? `${sep}${key}${eq}[REDACTED]` : match;
+  });
+}
 export function urlProblem(raw: string): string | undefined {
   const url = parse(raw);
   if (url === undefined) return "not a valid http(s) URL";

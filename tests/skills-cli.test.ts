@@ -251,3 +251,69 @@ test("verify failure prints the English error prefix", async () => {
   expect(await runSkillsCommand(["verify", "commit"], opts)).toBe(1);
   expect(lines.join("\n")).toContain("error: sha256");
 });
+
+test("installer never echoes URL credentials in errors (#886)", async () => {
+  const target = mkdtempSync(join(tmpdir(), "astro-skcred-"));
+  const secret = "sk-live-SEGREDO123";
+  const source = `https://user:${secret}@203.0.113.9/SKILL.md`;
+  let message = "";
+  try {
+    await installSkill({ source, root: target, sourceKind: "user", fetchFn: async () => { throw new Error("must not fetch"); } });
+  } catch (error) {
+    message = error instanceof Error ? error.message : String(error);
+  }
+  expect(message).toContain("credential");
+  expect(message).not.toContain(secret);
+});
+
+test("installer redacts a credential in the query (#886)", async () => {
+  const target = mkdtempSync(join(tmpdir(), "astro-skquery-"));
+  const secret = "sk-live-QUERY-do-not-store";
+  const source = `https://example.com/SKILL.md?token=${secret}`;
+  let message = "";
+  try {
+    await installSkill({ source, root: target, sourceKind: "user", fetchFn: async () => { throw new Error("must not fetch"); } });
+  } catch (error) {
+    message = error instanceof Error ? error.message : String(error);
+  }
+  expect(message).toContain("credential");
+  expect(message).not.toContain(secret);
+});
+
+test("installer redacts userinfo in a malformed URL (#886)", async () => {
+  const target = mkdtempSync(join(tmpdir(), "astro-skmal-"));
+  const secret = "tok-malformed";
+  const forms = [
+    `https//user:${secret}@example.com/SKILL.md`,
+    `https:/user:${secret}@example.com/SKILL.md`,
+    `https:///user:${secret}@example.com/SKILL.md`,
+    `https:////user:${secret}@example.com/SKILL.md`,
+    String.raw`https:\user:${secret}@example.com\SKILL.md`,
+    String.raw`https:\\user:${secret}@example.com\\x`,
+    `https:user:${secret}@example.com/SKILL.md`,
+    `https://user:p@ss${secret}@example.com/SKILL.md`,
+  ];
+  for (const source of forms) {
+    let message = "";
+    try {
+      await installSkill({ source, root: target, sourceKind: "user", fetchFn: async () => { throw new Error("must not fetch"); } });
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).not.toContain(secret);
+  }
+  await expect(installSkill({ source: forms[0]!, root: target, sourceKind: "user" })).rejects.toThrow("path not found");
+});
+
+test("installer redacts a credential in the fragment (#886)", async () => {
+  const target = mkdtempSync(join(tmpdir(), "astro-skfrag-"));
+  const secret = "sk-live-FRAG-do-not-store";
+  const source = `https://example.com/SKILL.md#token=${secret}`;
+  let message = "";
+  try {
+    await installSkill({ source, root: target, sourceKind: "user", fetchFn: async () => { throw new Error("must not fetch"); } });
+  } catch (error) {
+    message = error instanceof Error ? error.message : String(error);
+  }
+  expect(message).not.toContain(secret);
+});
