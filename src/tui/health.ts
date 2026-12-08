@@ -1,12 +1,12 @@
-/** Classificação e formatação do health de provider na TUI (#228). */
+/** Provider health classification and formatting for the TUI (#228). */
 import type { HealthCheck, HealthReport } from "../health";
 import type { ErrorClass } from "../providers/types";
 import { redactSecrets } from "../sanitize-external";
 
-/** Qualquer classe da taxonomia D-14/D-18, inclusive `hard_quota`. */
+/** Any class of the D-14/D-18 taxonomy, including `hard_quota`. */
 export type HealthErrorClass = ErrorClass;
 
-/** Mapeia o detalhe do health para a taxonomia de erro; `ok` não tem classe. */
+/** Maps the health detail to the error taxonomy; `ok` has no class. */
 export function classifyProviderCheck(check: HealthCheck): HealthErrorClass | undefined {
   if (check.status === "ok") return undefined;
   const detail = check.detail ?? "";
@@ -27,7 +27,7 @@ export function classifyProviderCheck(check: HealthCheck): HealthErrorClass | un
   return "outage";
 }
 
-/** Linha curta para a tela de providers; nunca inclui credencial. */
+/** Short line for the providers screen; never includes a credential. */
 export function formatProviderCheck(check: HealthCheck): string {
   const detail = check.detail?.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, " ");
   if (detail !== undefined && detail.includes("no automatic check")) return "n/d (no check)";
@@ -37,7 +37,7 @@ export function formatProviderCheck(check: HealthCheck): string {
   return check.status === "ok" ? `ok${latency}` : `down (${errorClass})${latency}${shown}`;
 }
 
-/** Estado do provider ativo para a status bar; plugin sem check é `n/d`, nunca `ok`. */
+/** Active provider state for the status bar; a plugin without a check is `n/d`, never `ok`. */
 export function providerHealth(report: HealthReport, provider: string): "ok" | "down" | undefined {
   const check = report.checks.find((item) => item.name === `provider:${provider}`);
   if (check === undefined || (check.detail ?? "").includes("no automatic check")) return undefined;
