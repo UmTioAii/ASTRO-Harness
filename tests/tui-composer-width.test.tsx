@@ -151,7 +151,7 @@ async function rows(width: number, options: FrameOptions = {}): Promise<string[]
           const next = `${top}/${lines.length}`;
           stable = next === signature ? stable + 1 : 0;
           signature = next;
-          return top >= 0 && stable >= 3 && lines.join("\n").includes("enter responde");
+          return top >= 0 && stable >= 3 && lines.join("\n").includes("enter answers");
         },
         `approval frame settled @${width}`,
       );
@@ -194,7 +194,7 @@ test("the approval question replaces the composer in place (#751)", async () => 
 
     // The question and its hint live inside the box, not somewhere in the frame.
     const question = drawn.findIndex((row, index) => index > top && index < bottom && row.includes("run_command"));
-    const hint = drawn.findIndex((row, index) => index > top && index < bottom && row.includes("enter responde"));
+    const hint = drawn.findIndex((row, index) => index > top && index < bottom && row.includes("enter answers"));
     expect(question, `question inside the box at ${width}`).toBeGreaterThan(top);
     expect(hint, `hint inside the box at ${width}`).toBeGreaterThan(top);
 
@@ -230,7 +230,7 @@ test("a typed input row stays inside the terminal width (#751)", async () => {
     expect(input, `input row inside the box at ${width}`).toBeGreaterThan(top);
     expect(input, `input row inside the box at ${width}`).toBeLessThan(bottom);
     // The idle hint is the composer's own line under the box, above the status line.
-    const hint = drawn.findIndex((row) => row.includes("enter envia"));
+    const hint = drawn.findIndex((row) => row.includes("enter sends"));
     expect(hint, `idle hint below the box at ${width}`).toBeGreaterThan(bottom);
     const lastNonEmpty = drawn.reduce((last, row, index) => (row.trim() === "" ? last : index), -1);
     expect(hint, `idle hint above the status line at ${width}`).toBeLessThan(lastNonEmpty);

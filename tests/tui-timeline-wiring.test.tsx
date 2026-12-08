@@ -255,13 +255,13 @@ test("live tool transitions come from tool.start/tool.end and redact arguments (
 
 test("footer at 80 columns carries the model once and follows the documented order (#595)", async () => {
   for (const [mode, expected] of [
-    ["ask", "p/m1 · /tmp/astro (main) · US$ 0.001000 · modo: ask"], ["bypass", "p/m1 · /tmp/astro (main) · US$ 0.001000 · modo: bypass"],
+    ["ask", "p/m1 · /tmp/astro (main) · US$ 0.001000 · mode: ask"], ["bypass", "p/m1 · /tmp/astro (main) · US$ 0.001000 · mode: bypass"],
   ] as const) {
     const instance = render(<TuiApp session={fakeSession({ permissionMode: () => mode })} cwd="/tmp/astro" branch="main" />);
     try {
       Object.defineProperty(instance.stdout, "columns", { get: () => 80, configurable: true });
       instance.stdout.emit("resize");
-      await waitFor(() => (instance.lastFrame() ?? "").includes("enter envia"));
+      await waitFor(() => (instance.lastFrame() ?? "").includes("enter sends"));
       const frame = instance.lastFrame() ?? "";
       // The header is gone, so the model appears exactly once, in zone 4.
       expect(frame.split("p/m1")).toHaveLength(2);
@@ -416,7 +416,7 @@ test("approval takes over the composer zone while the running timeline stays vis
     expect(frame).toContain("$ bun test · ▸");
     expect(frame).not.toContain("❯");
     // The composer shows the neutral prompt; the choices live in the wrapped question.
-    expect(frame).toContain("enter responde");
+    expect(frame).toContain("enter answers");
     expect(frame).toContain("[d] deny once"); // shell prompt: a/d/p (#714)
 
     instance.stdin.write("a");

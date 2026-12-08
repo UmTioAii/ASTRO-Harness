@@ -108,7 +108,7 @@ export function createShellRunner(opts: ShellOptions): ShellRunner {
             reason: "tool_not_allowed",
           },
         });
-        return { output: "run_command não está na allowlist de agent.tools", isError: true };
+        return { output: "run_command is not in the agent.tools allowlist", isError: true };
       },
     };
   }
@@ -126,7 +126,7 @@ export function createShellRunner(opts: ShellOptions): ShellRunner {
     enabled: true,
     run: async (command, signal) => {
       const input = command.trim();
-      if (input === "") return { output: "uso: !<comando>", isError: true };
+      if (input === "") return { output: "usage: !<command>", isError: true };
       // Auditor novo por execução: o seq é local e não colide com a sessão.
       const runId = randomUUID();
       const audit = new Auditor(auditPath);
@@ -188,7 +188,7 @@ export function createShellRunner(opts: ShellOptions): ShellRunner {
       if (!current.agent.tools.includes("run_command")) {
         return denyForConfig(
           "tool_not_allowed",
-          "run_command não está na allowlist de agent.tools",
+          "run_command is not in the agent.tools allowlist",
           effectiveRunCommandMode,
           currentMode,
         );

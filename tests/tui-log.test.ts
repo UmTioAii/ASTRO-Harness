@@ -58,10 +58,10 @@ describe("buffer de log da sessão em memória (#514, docs/tui-layout.md §/log)
 
 describe("laneLine — prefixo de lane para o /log mostrar lanes separadas (#560)", () => {
   test("prefixa a linha com [lane] e a sanitização continua no appendLog", () => {
-    expect(laneLine("turno", "turno concluído · 1 step(s)")).toBe("[turno] turno concluído · 1 step(s)");
-    expect(laneLine("sessão", "ASTRO v1.0.0 · p/m1")).toBe("[sessão] ASTRO v1.0.0 · p/m1");
-    const [line] = appendLog([], laneLine("aviso", "custo alto token=abcdef123456"));
-    expect(line).toContain("[aviso]");
+    expect(laneLine("turn", "turn completed · 1 step(s)")).toBe("[turn] turn completed · 1 step(s)");
+    expect(laneLine("session", "ASTRO v1.0.0 · p/m1")).toBe("[session] ASTRO v1.0.0 · p/m1");
+    const [line] = appendLog([], laneLine("warning", "high cost token=abcdef123456"));
+    expect(line).toContain("[warning]");
     expect(line).toContain("[REDACTED]"); // I-03: a lane não enfraquece a redação
     expect(line).not.toContain("abcdef123456");
   });
@@ -78,8 +78,8 @@ describe("linha de turno com servedModels no buffer do /log (PL-7, #668)", () =>
   test("servedModels entram no buffer na ordem e o canary é suprimido (PL-7)", () => {
     const canary = randomBytes(20).toString("hex"); // runtime-built opaque canary
     let lines: string[] = [];
-    lines = appendLog(lines, laneLine("turno", statusLine(pl7Turn(["p/a1", "q/b1"]))));
-    lines = appendLog(lines, laneLine("turno", statusLine(pl7Turn([`x-${canary}`]))));
+    lines = appendLog(lines, laneLine("turn", statusLine(pl7Turn(["p/a1", "q/b1"]))));
+    lines = appendLog(lines, laneLine("turn", statusLine(pl7Turn([`x-${canary}`]))));
     const log = tailLog(lines).join("\n");
     expect(log).toContain("[p/m1]");
     expect(log).toContain("p/a1"); // RED on HEAD: served identities not rendered

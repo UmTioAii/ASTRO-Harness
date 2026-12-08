@@ -1,7 +1,7 @@
 /**
  * Virtualização do histórico da TUI (#64): o `<Static>` do ink é append-only,
  * então com turnos longos o array de entradas cresce sem freio. A janela
- * visível é limitada e o resto vira um marcador "… N mensagens anteriores".
+ * visível é limitada e o resto vira um marcador "… N earlier messages".
  */
 
 /** Entradas do histórico mantidas visíveis por padrão (razoável para 80x24). */

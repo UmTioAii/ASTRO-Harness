@@ -92,9 +92,9 @@ describe("resumo do turno com servedModels vai ao /log na ordem (PL-7, #514)", (
 
   test("linhas de turno no /log preservam o model solicitado e a ordem das identidades servidas", () => {
     let lines: string[] = [];
-    lines = appendLog(lines, laneLine("turno", "turno concluído"));
-    lines = appendLog(lines, laneLine("turno", statusLine(pl7Turn(["p/a1", "q/b1"]))));
-    lines = appendLog(lines, laneLine("turno", statusLine(pl7Turn(["q/b1", "r/c1"]))));
+    lines = appendLog(lines, laneLine("turn", "turn completed"));
+    lines = appendLog(lines, laneLine("turn", statusLine(pl7Turn(["p/a1", "q/b1"]))));
+    lines = appendLog(lines, laneLine("turn", statusLine(pl7Turn(["q/b1", "r/c1"]))));
     const log = tailLog(lines).join("\n");
     expect(log).toContain("[p/m1]"); // requested model stays in the turn line
     expect(log).toContain("p/a1"); // RED on HEAD: served identities not rendered

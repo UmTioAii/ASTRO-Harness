@@ -58,7 +58,7 @@ export interface TuiAppProps {
 }
 
 /** The identity row. Exported so a width guard can name the one row <Static> prints before a resize. */
-export const WELCOME = "astro · /help para comandos · /exit para sair";
+export const WELCOME = "astro · /help for commands · /exit to quit";
 
 export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBridge, shell, manager, onExit, toastTtlMs = TOAST_TTL_MS, streamThrottleMs = STREAM_THROTTLE_MS, historyLimit = HISTORY_LIMIT, saveSecret, discardSecret, onTimelineEntry }: TuiAppProps): ReactElement {
   const { columns, rows } = useWindowSize();
@@ -115,7 +115,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       const state = providerHealth(report, provider);
       // Only health transitions go to /log (#514, docs/tui-layout.md §/log)
       if (state !== undefined) {
-        const line = laneLine("saúde", `saúde: ${provider} ${state}`); // separate lane (#560)
+        const line = laneLine("health", `health: ${provider} ${state}`); // separate lane (#560)
         if (lastHealthLogRef.current !== line) {
           lastHealthLogRef.current = line;
           logLine(line);
@@ -150,7 +150,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
     const header = sessionHeaderLine({ version: packageVersion(), model: session.snapshot().model, endpoint: endpointOf() });
     if (lastLogHeaderRef.current === header) return;
     lastLogHeaderRef.current = header;
-    logLine(laneLine("sessão", header)); // separate lane in /log (#560)
+    logLine(laneLine("session", header)); // separate lane in /log (#560)
   };
   const [toasts, setToasts] = useState<Toast[]>([]);
   const addToast = (toast: { kind: Toast["kind"]; text: string }): void => {
@@ -392,7 +392,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
     footerModel(status.model),
     footerBase({ place, tokensIn: status.tokensIn, tokensOut: status.tokensOut, costUsd: status.costUsd }),
     ...(budget === undefined ? [] : [budgetSegment(budget)]),
-    `modo: ${mode}`,
+    `mode: ${mode}`,
   ].join(" · ");
   const banner = modeBanner(mode);
   const liveRows = liveAreaBudget(rows, {
@@ -401,8 +401,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       : approvalRows(question.text, width, question.diff !== undefined),
     statusLines: estimateRows(statusText, width),
     toastLines: toasts.reduce((total, toast) => total + estimateRows(toastLine(toast), width), 0),
-    extraLines: (turn.queued > 0 ? estimateRows(`fila: ${turn.queued} na fila (enviada ao fim do turno)`, width) : 0)
-      + (hiddenEntries > 0 ? estimateRows(`… ${hiddenEntries} mensagens anteriores`, width) : 0)
+    extraLines: (turn.queued > 0 ? estimateRows(`queue: ${turn.queued} queued (sent at the end of the turn)`, width) : 0)
+      + (hiddenEntries > 0 ? estimateRows(`… ${hiddenEntries} earlier messages`, width) : 0)
       // Q4 (#838): the panel is chrome, not live timeline; price the editor row too so typing
       // "other…" never grows the frame past the viewport.
       + (pendingQuestion === undefined ? 0 : questionPanelRows(pendingQuestion.question, width, true))
@@ -413,7 +413,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       {turn.liveTimeline === undefined && entries.every((entry) => entry.kind === "info")
         ? <TimelineZone view={{ state: { kind: "empty" }, status: timelineStatus }} width={width} zone="identity" />
         : null}
-      {hiddenEntries > 0 ? <Text dimColor>{`… ${hiddenEntries} mensagens anteriores`}</Text> : null}
+      {hiddenEntries > 0 ? <Text dimColor>{`… ${hiddenEntries} earlier messages`}</Text> : null}
       <Static items={entries}>
         {(entry, index) => <EntryLine key={index} entry={entry} colors={colors} expanded={timelineExpanded} verbosity={verbosity} />}
       </Static>
@@ -437,7 +437,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
           {toastLine(toast)}
         </Text>
       ))}
-      {turn.queued > 0 ? <Text color={colors.warning}>{`fila: ${turn.queued} na fila (enviada ao fim do turno)`}</Text> : null}
+      {turn.queued > 0 ? <Text color={colors.warning}>{`queue: ${turn.queued} queued (sent at the end of the turn)`}</Text> : null}
       {banner === undefined ? null : (
         // Persistent alert banner (#270, #714): the risk stays visible while bypass is on.
         <Text color={modeColor(mode, colors)}>{banner}</Text>
@@ -472,7 +472,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
             {` · ${budgetSegment(budget)}`}
           </Text>
         )}
-        {" · modo: "}
+        {" · mode: "}
         <Text color={modeColor(mode, colors)}>{mode}</Text>
       </Text>
     </Box>

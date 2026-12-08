@@ -21,7 +21,7 @@ test("LogScreen mostra o cabeçalho da sessão (com endpoint) e as linhas do buf
     <LogScreen
       colors={colors}
       header="ASTRO v1.2.3 · p/m1 · endpoint https://p.example/v1"
-      lines={["turno concluído · 1 step(s)", "[p/m1] 1 step(s) · 10/5 tokens"]}
+      lines={["turn completed · 1 step(s)", "[p/m1] 1 step(s) · 10/5 tokens"]}
       onClose={() => {}}
     />,
   );
@@ -29,7 +29,7 @@ test("LogScreen mostra o cabeçalho da sessão (com endpoint) e as linhas do buf
     const frame = instance.lastFrame() ?? "";
     expect(frame).toContain("session log");
     expect(frame).toContain("ASTRO v1.2.3 · p/m1 · endpoint https://p.example/v1");
-    expect(frame).toContain("turno concluído · 1 step(s)");
+    expect(frame).toContain("turn completed · 1 step(s)");
     expect(frame).toContain("[p/m1] 1 step(s) · 10/5 tokens");
   } finally {
     instance.unmount();

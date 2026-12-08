@@ -94,7 +94,7 @@ async function parkQuiet(): Promise<{ frame: () => string; release: () => void; 
   session.park = parkGate;
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-quiet-"));
   const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
-  await waitFor(() => (instance.lastFrame() ?? "").includes("enter envia"), "composer ready");
+  await waitFor(() => (instance.lastFrame() ?? "").includes("enter sends"), "composer ready");
   instance.stdin.write("oi");
   instance.stdin.write("\r");
   await waitFor(() => parkGate.parked === 1, "turn parked");
@@ -114,7 +114,7 @@ async function park(
   session.park = parkGate;
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-single-source-"));
   const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
-  await waitFor(() => (instance.lastFrame() ?? "").includes("enter envia"), "composer ready");
+  await waitFor(() => (instance.lastFrame() ?? "").includes("enter sends"), "composer ready");
   instance.stdin.write("oi");
   instance.stdin.write("\r");
   await waitFor(() => parkGate.parked === 1, "turn parked");
@@ -164,7 +164,7 @@ test("the activity zone is exactly one line (#729)", async () => {
     const frame = live.frame();
     expect(occurrences(frame, "▸ responding")).toBe(1);
     // The composer and the status line are still below it, so the zone is a single row.
-    expect(frame).toContain("enter entra na fila");
+    expect(frame).toContain("enter queues");
     live.release();
   } finally {
     live.unmount();
@@ -179,7 +179,7 @@ test("the elapsed price resets on the next turn, on the same session (#729)", as
   session.park = gate;
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-two-turns-"));
   const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
-  await waitFor(() => (instance.lastFrame() ?? "").includes("enter envia"), "composer ready");
+  await waitFor(() => (instance.lastFrame() ?? "").includes("enter sends"), "composer ready");
   const frame = (): string => instance.lastFrame() ?? "";
   try {
     instance.stdin.write("um");
