@@ -76,3 +76,12 @@ for (const [name, open] of terminalAdapters) {
     } finally { close(); }
   });
 }
+
+test("SIGINT aborts with the English reason", async () => {
+  const input = Object.assign(new PassThrough(), { isTTY: true });
+  const io = nodeReplIO(input, new PassThrough());
+  input.write("\x03");
+  await new Promise((resolve) => setImmediate(resolve));
+  expect((io.signal.reason as Error).message).toBe("canceled");
+  io.close();
+});

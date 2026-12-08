@@ -337,6 +337,7 @@ describe("AgentSession resume (T2, #63)", () => {
       await chat.send(`minha chave é ${secret}`);
       await chat.compact();
       const summaryBody = bodies.at(-1)!;
+      expect(summaryBody.messages?.[0]?.content).toContain("Summarize the conversation below concisely");
       expect(JSON.stringify(summaryBody)).toContain("[REDACTED]");
       expect(JSON.stringify(summaryBody)).not.toContain(secret);
 

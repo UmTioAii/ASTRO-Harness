@@ -511,7 +511,7 @@ describe("subagent safe envelope through the real ToolExecutor (#680)", () => {
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const result = await new ToolExecutor({ tools: [outputTool("z".repeat(40_000), "other")], allow: ["other"], audit, permissionMode: "bypass", permission: "execute" })
       .run({ cwd, run: "r1", agent: "plan", permission: "execute", outputLimitTokens: 50 }, { id: "c1", name: "other", arguments: "{}" });
-    expect(result.output).toContain("[saída truncada");
+    expect(result.output).toContain("[output truncated");
     expect(artifactFiles(cwd)).not.toEqual([]);
   });
 });

@@ -66,12 +66,12 @@ describe("OpenRouter preset cards (#753)", () => {
     }
   });
 
-  test("the free models carry no price and render as grátis", () => {
+  test("the free models carry no price and render as free", () => {
     for (const card of CARDS.filter((entry) => entry.ref.endsWith(":free"))) {
       const model = offer(card.ref);
       expect(model.free).toBe(true);
       expect(model.price).toBeNull();
-      expect(priceLabel(card.ref, effectiveCard(model).price ?? undefined)).toBe("grátis");
+      expect(priceLabel(card.ref, effectiveCard(model).price ?? undefined)).toBe("free");
     }
   });
 
@@ -85,7 +85,7 @@ describe("OpenRouter preset cards (#753)", () => {
       expect(model.price!.fonte).toMatch(/^https:\/\/openrouter\.ai\//);
       expect(model.price!.verificado).toBe(price.verificado);
       // The floor price OpenRouter routes to is never presented as verified.
-      if (!price.verificado) expect(priceLabel(price.ref, model.price!)).toContain("não verificado");
+      if (!price.verificado) expect(priceLabel(price.ref, model.price!)).toContain("unverified");
     }
   });
 

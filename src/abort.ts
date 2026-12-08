@@ -13,5 +13,5 @@ export function isAbortError(error: unknown, signal?: AbortSignal): boolean {
 export function throwIfAborted(signal?: AbortSignal): void {
   if (signal === undefined || signal.aborted !== true) return;
   const reason = (signal as AbortSignal & { reason?: unknown }).reason;
-  throw reason instanceof Error ? reason : new DOMException("Abortado", "AbortError");
+  throw reason instanceof Error ? reason : new DOMException("Aborted", "AbortError");
 }

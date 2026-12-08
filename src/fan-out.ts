@@ -38,7 +38,7 @@ function errorMessage(error: unknown): string {
 /** Valida o teto antes de qualquer job começar. */
 export function assertFanOutBound(maxActive: number): void {
   if (!Number.isInteger(maxActive) || maxActive < 1) {
-    throw new RangeError(`fan-out: maxActive deve ser inteiro positivo (recebido ${String(maxActive)})`);
+    throw new RangeError(`fan-out: maxActive must be a positive integer (received ${String(maxActive)})`);
   }
 }
 

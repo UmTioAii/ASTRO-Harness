@@ -47,7 +47,7 @@ export function nodeReplIO(
     for (const waiter of waiters.splice(0)) waiter(null);
   });
   rl.on("SIGINT", () => {
-    controller.abort(new Error("cancelado"));
+    controller.abort(new Error("canceled"));
     rl.close();
   });
   const write = (text: string): void => {

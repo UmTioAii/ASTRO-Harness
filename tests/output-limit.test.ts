@@ -38,11 +38,11 @@ describe("limite de saída por tool (S-16, CMP-10)", () => {
     expect(readFileSync(result.artifactPath!, "utf8")).toContain("linha 400");
 
     const text = result.output;
-    expect(text).toContain("saída truncada");
-    expect(text).toContain("limite 100");
+    expect(text).toContain("output truncated");
+    expect(text).toContain("limit 100");
     expect(text).toContain(`tool_call=call-1`);
     expect(text).toContain(".txt");
-    expect(text).toContain("linhas omitidas");
+    expect(text).toContain("lines omitted");
     expect(text).toContain("linha 001"); // head
     expect(text).toContain("linha 400"); // tail
     expect(text).not.toContain("linha 200"); // meio não entra no contexto

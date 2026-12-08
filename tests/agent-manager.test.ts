@@ -71,8 +71,8 @@ describe("AgentManager (F-28)", () => {
     const m = new AgentManager({ registry, audit });
     expect(() => m.create("fantasma", "r1")).toThrow(/fantasma/);
     m.create("coder", "r1");
-    expect(() => m.create("coder", "r1")).toThrow(/ativo/);
-    expect(() => m.destroy("explorer", "r1")).toThrow(/ativo/);
+    expect(() => m.create("coder", "r1")).toThrow(/active/);
+    expect(() => m.destroy("explorer", "r1")).toThrow(/active/);
     // agent da config continua válido sem o manager (compat): registry intocado
     expect(registry.requireAgent("coder").model).toBe("openai/gpt-4o-mini");
   });
@@ -97,7 +97,7 @@ describe("formatAgentsList e CLI (F-28)", () => {
     expect(out).toContain("explorer");
     expect(out).toContain("cheap-explorer");
     expect(out).toContain("openai/llama-3");
-    expect(formatAgentsList(validateConfig(cfgRaw({ agents: undefined })))).toContain("nenhum agent");
+    expect(formatAgentsList(validateConfig(cfgRaw({ agents: undefined })))).toContain("no named agent");
   });
 
   test("bun src/cli.ts agents list imprime os agents nomeados", async () => {

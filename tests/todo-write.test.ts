@@ -190,7 +190,7 @@ describe("todo_write saída redigida e audit sem conteúdo (I-03)", () => {
       { id: "call-big", name: "todo_write", arguments: JSON.stringify({ items }) },
     );
     expect(result.isError).not.toBe(true);
-    expect(result.output).toContain("saída truncada");
+    expect(result.output).toContain("output truncated");
     // O artefato é do executor (CMP-10), não da tool: existe, e o texto é redigido.
     const artifactDir = join(cwd, ".astro", "outputs", "r1");
     const files = readdirSync(artifactDir);

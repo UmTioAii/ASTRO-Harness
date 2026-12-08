@@ -145,6 +145,6 @@ describe("replay (F6-5)", () => {
     }).then(() => null, (e) => e as Error);
     expect(err).toBeInstanceOf(Error);
     expect(err!.message).toContain("fantasma");
-    expect(err!.message).toContain("não encontrado");
+    expect(err!.message).toContain("not found");
   });
 });
