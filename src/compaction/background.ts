@@ -99,7 +99,7 @@ function atomicWrite(path: string, data: string): void {
     writeFileSync(tmp, data, { encoding: "utf8", mode: 0o600, flag: "wx" });
     renameSync(tmp, path);
   } catch (error) {
-    try { unlinkSync(tmp); } catch { /* tmp não existe */ }
+    try { unlinkSync(tmp); } catch { /* tmp does not exist */ }
     throw error;
   }
 }
@@ -179,7 +179,7 @@ export class BackgroundCompactor {
         if (controller.signal.aborted || this.#closed || result.olderCount === 0) return;
         const job: BackgroundCompaction = { ...result, snapshotKey: key, snapshotCount: count, identity };
         this.#memory = { agent, job };
-        try { this.#persist(agent, job); } catch { /* sem disco a memória ainda vale */ }
+        try { this.#persist(agent, job); } catch { /* without disk the memory still holds */ }
       } catch (error) {
         if (controller.signal.aborted || isAbortError(error, controller.signal)) return;
         // One failure per snapshot. Prewarming is opportunistic: it never enters
@@ -217,7 +217,7 @@ export class BackgroundCompactor {
     if (memory?.agent === agent) {
       this.#memory = undefined;
       if (sameIdentity(memory.job.identity, identity) && matches(memory.job, messages)) {
-        this.#clear(agent); // remove a cópia persistida do mesmo job
+        this.#clear(agent); // remove the persisted copy of the same job
         return memory.job;
       }
     }
@@ -299,7 +299,7 @@ export class BackgroundCompactor {
   #clear(agent: string): void {
     const { artifact, marker } = compactionArtifactPaths(this.#dir, this.#run, agent);
     for (const path of [artifact, marker]) {
-      try { unlinkSync(path); } catch { /* já consumido */ }
+      try { unlinkSync(path); } catch { /* already consumed */ }
     }
   }
 
@@ -309,7 +309,7 @@ export class BackgroundCompactor {
     const prefix = `${safeName(this.#run)}.`;
     for (const name of entries) {
       if (!name.startsWith(prefix) || !name.endsWith(".tmp")) continue;
-      try { unlinkSync(join(this.#dir, name)); } catch { /* já removido */ }
+      try { unlinkSync(join(this.#dir, name)); } catch { /* already removed */ }
     }
   }
 }

@@ -287,7 +287,7 @@ function scheduleCompaction(
   if (background === undefined || response.toolCalls.length === 0) return;
   const window = opts.window();
   const trigger = window - reserveTokens(window, opts.compaction.buffer);
-  if (trigger < PREWARM_MARGIN * 2) return; // janela pequena: inline é previsível
+  if (trigger < PREWARM_MARGIN * 2) return; // small window: inline is predictable
   const tokens = countMessageTokens(messages, { provider: opts.provider() }).tokens;
   if (tokens >= trigger || tokens < trigger - PREWARM_MARGIN) return;
   if (compactionState(opts.ledger, opts.run).paused) return;
@@ -306,7 +306,7 @@ function scheduleCompaction(
       summarize,
       signal,
     }), opts.signal);
-  } catch { /* pré-aquecimento nunca quebra o turno */ }
+  } catch { /* prewarming never breaks the turn */ }
 }
 
 /** Compacta antes da chamada quando o gatilho dispara e retenta uma vez por overflow. */

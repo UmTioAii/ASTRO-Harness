@@ -108,7 +108,7 @@ function serveLoopback(options: { fetch: (request: Request) => Response | Promis
   const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: options.fetch });
   if (server.hostname !== "127.0.0.1") {
     server.stop(true);
-    throw new Error(`mock de cenário ligou em "${server.hostname}" em vez de 127.0.0.1`);
+    throw new Error(`scenario mock bound to "${server.hostname}" instead of 127.0.0.1`);
   }
   return server;
 }
@@ -192,7 +192,7 @@ function endpointLabel(raw: string): string {
     const url = new URL(raw);
     return `${url.protocol}//${url.host}`;
   } catch {
-    return "(URL não parseável)";
+    return "(unparsable URL)";
   }
 }
 
@@ -201,25 +201,25 @@ function assertLoopbackUrl(raw: string, field: string): void {
   const placeholder = /^\{\{([A-Za-z0-9_]+)\}\}$/.exec(raw);
   if (placeholder !== null) {
     if (!URL_PLACEHOLDERS.has(placeholder[1]!)) {
-      throw new Error(`cenário com placeholder de URL desconhecido em ${field}: {{${placeholder[1]}}}`);
+      throw new Error(`scenario with unknown URL placeholder in ${field}: {{${placeholder[1]}}}`);
     }
-    return; // resolvido para 127.0.0.1 pelo próprio runner
+    return; // resolved to 127.0.0.1 by the runner itself
   }
   if (raw.includes("{{")) {
-    throw new Error(`cenário com placeholder de URL não suportado em ${field}`);
+    throw new Error(`scenario with unsupported URL placeholder in ${field}`);
   }
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
-    throw new Error(`cenário com URL inválida em ${field}: ${endpointLabel(raw)}`);
+    throw new Error(`scenario with invalid URL in ${field}: ${endpointLabel(raw)}`);
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error(`cenário com URL não-http em ${field}: ${endpointLabel(raw)}`);
+    throw new Error(`scenario with non-http URL in ${field}: ${endpointLabel(raw)}`);
   }
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   const loopback = host === "localhost" || host === "::1" || /^127(?:\.\d{1,3}){3}$/.test(host);
-  if (!loopback) throw new Error(`cenário com URL não-loopback em ${field}: ${endpointLabel(raw)}`);
+  if (!loopback) throw new Error(`scenario with non-loopback URL in ${field}: ${endpointLabel(raw)}`);
 }
 
 function configUrls(config: Record<string, unknown> | undefined): Array<{ field: string; url: string }> {
@@ -261,7 +261,7 @@ function assertLoopbackFixtures(spec: ScenarioSpec): void {
       const raw = call.arguments.url;
       if (raw === undefined) continue;
       const field = `turns[${index}].toolCalls[${callIndex}].url`;
-      if (typeof raw !== "string") throw new Error(`cenário com URL inválida em ${field}`);
+      if (typeof raw !== "string") throw new Error(`scenario with invalid URL in ${field}`);
       assertLoopbackUrl(raw, field);
     }
   }
@@ -286,7 +286,7 @@ function leakedEnvNames(env: Record<string, string>, texts: readonly string[]): 
 
 function assertKnownExpectKeys(expect: ScenarioExpectations | undefined): void {
   for (const key of Object.keys(expect ?? {})) {
-    if (!EXPECT_KEYS.has(key)) throw new Error(`cenário com expect desconhecido: ${key}`);
+    if (!EXPECT_KEYS.has(key)) throw new Error(`scenario with unknown expect key: ${key}`);
   }
 }
 
@@ -296,7 +296,7 @@ const UNRESOLVED_PLACEHOLDER = /\{\{[A-Za-z0-9_]+\}\}/;
 function assertNoUnresolvedPlaceholders(value: unknown, field: string): void {
   if (typeof value === "string") {
     if (UNRESOLVED_PLACEHOLDER.test(value)) {
-      throw new Error(`cenário com placeholder não resolvido em ${field}: ${value}`);
+      throw new Error(`scenario with unresolved placeholder in ${field}: ${value}`);
     }
     return;
   }
@@ -346,7 +346,7 @@ function startProvider(turns: ScenarioTurn[], state: ProviderState): { server: M
       const turn = turns[state.calls];
       state.calls += 1;
       if (turn === undefined) {
-        return Response.json({ error: { message: "cenário sem turno declarado" } }, { status: 400 });
+        return Response.json({ error: { message: "scenario has no declared turn" } }, { status: 400 });
       }
       const toolCalls = (turn.toolCalls ?? []).map((call, index) => ({
         id: `c${state.calls}_${index}`,
@@ -413,7 +413,7 @@ function startMcp(spec: ScenarioMcpServer): { server: MockServer; url: string } 
           result: { content: [{ type: "text", text: tool?.text ?? "" }] },
         });
       }
-      return Response.json({ jsonrpc: "2.0", id: body.id, error: { message: "método desconhecido" } }, { status: 400 });
+      return Response.json({ jsonrpc: "2.0", id: body.id, error: { message: "unknown method" } }, { status: 400 });
     },
   });
   return { server, url: `http://127.0.0.1:${server.port}/mcp` };
@@ -469,44 +469,44 @@ interface Observation {
 function checkExpectations(expect: ScenarioExpectations, obs: Observation): string[] {
   const diff: string[] = [];
   if (expect.error !== undefined) {
-    if (obs.error === undefined) diff.push(`erro esperado não ocorreu: ${expect.error}`);
-    else if (!obs.error.includes(expect.error)) diff.push(`erro "${obs.error}" não contém "${expect.error}"`);
+    if (obs.error === undefined) diff.push(`expected error did not occur: ${expect.error}`);
+    else if (!obs.error.includes(expect.error)) diff.push(`error "${obs.error}" does not contain "${expect.error}"`);
   } else if (obs.error !== undefined) {
-    diff.push(`erro na execução: ${obs.error}`);
+    diff.push(`execution error: ${obs.error}`);
   }
   if (expect.final !== undefined && obs.final !== expect.final) {
-    diff.push(`final divergente: esperado "${expect.final}", recebido "${obs.final ?? "(sem final)"}"`);
+    diff.push(`final mismatch: expected "${expect.final}", got "${obs.final ?? "(no final)"}"`);
   }
   const types = new Set(obs.auditEvents.map((event) => (typeof event.tipo === "string" ? event.tipo : "")));
   for (const tipo of expect.audit ?? []) {
-    if (!types.has(tipo)) diff.push(`audit sem evento "${tipo}"`);
+    if (!types.has(tipo)) diff.push(`audit missing event "${tipo}"`);
   }
   for (const tipo of expect.auditAbsent ?? []) {
-    if (types.has(tipo)) diff.push(`audit contém evento proibido "${tipo}"`);
+    if (types.has(tipo)) diff.push(`audit contains forbidden event "${tipo}"`);
   }
   for (const needle of expect.auditText ?? []) {
-    if (!obs.auditText.includes(needle)) diff.push(`audit sem "${needle}"`);
+    if (!obs.auditText.includes(needle)) diff.push(`audit missing "${needle}"`);
   }
   for (const needle of expect.auditTextAbsent ?? []) {
-    if (obs.auditText.includes(needle)) diff.push(`audit contém "${needle}"`);
+    if (obs.auditText.includes(needle)) diff.push(`audit contains "${needle}"`);
   }
   if (expect.requests !== undefined && obs.bodies.length !== expect.requests) {
-    diff.push(`requests: esperado ${expect.requests}, recebido ${obs.bodies.length}`);
+    diff.push(`requests: expected ${expect.requests}, got ${obs.bodies.length}`);
   }
   if (expect.models !== undefined && JSON.stringify(obs.models) !== JSON.stringify(expect.models)) {
-    diff.push(`models: esperado ${JSON.stringify(expect.models)}, recebido ${JSON.stringify(obs.models)}`);
+    diff.push(`models: expected ${JSON.stringify(expect.models)}, got ${JSON.stringify(obs.models)}`);
   }
   const bodiesText = JSON.stringify(obs.bodies);
   for (const needle of expect.requestsContain ?? []) {
-    if (!bodiesText.includes(needle)) diff.push(`requests sem "${needle}"`);
+    if (!bodiesText.includes(needle)) diff.push(`requests missing "${needle}"`);
   }
   for (const needle of expect.toolResultsContain ?? []) {
-    if (!obs.toolResultsText.includes(needle)) diff.push(`toolResultsContain: nenhum resultado de tool contém "${needle}"`);
+    if (!obs.toolResultsText.includes(needle)) diff.push(`toolResultsContain: no tool result contains "${needle}"`);
   }
   for (const expected of expect.auditEvents ?? []) {
     const found = obs.auditEvents.some((event) =>
       event.tipo === expected.tipo && payloadMatches(event.payload, expected.payload));
-    if (!found) diff.push(`audit sem evento "${expected.tipo}" com payload esperado`);
+    if (!found) diff.push(`audit missing event "${expected.tipo}" with the expected payload`);
   }
   const exposedTools = obs.bodies.flatMap((body) => {
     if (!isRecord(body) || !Array.isArray(body.tools)) return [];
@@ -516,31 +516,31 @@ function checkExpectations(expect: ScenarioExpectations, obs: Observation): stri
     });
   });
   for (const name of expect.toolsAbsent ?? []) {
-    if (exposedTools.includes(name)) diff.push(`tool "${name}" não deveria ser exposta ao modelo`);
+    if (exposedTools.includes(name)) diff.push(`tool "${name}" should not be exposed to the model`);
   }
   if (expect.searchRequests !== undefined && obs.searchRequests !== expect.searchRequests) {
-    diff.push(`web_search requests: esperado ${expect.searchRequests}, recebido ${obs.searchRequests}`);
+    diff.push(`web_search requests: expected ${expect.searchRequests}, got ${obs.searchRequests}`);
   }
   for (const agent of expect.agents ?? []) {
-    if (!obs.agents.includes(agent)) diff.push(`agente "${agent}" ausente (${obs.agents.join(", ")})`);
+    if (!obs.agents.includes(agent)) diff.push(`agent "${agent}" missing (${obs.agents.join(", ")})`);
   }
   for (const file of expect.absentFiles ?? []) {
     try {
-      if (existsSync(resolveWithin(obs.cwd, file))) diff.push(`${file}: não deveria existir`);
+      if (existsSync(resolveWithin(obs.cwd, file))) diff.push(`${file}: should not exist`);
     } catch (error) {
       diff.push(`absentFiles: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
   if (expect.health !== undefined) {
-    if (obs.health === undefined) diff.push("health: relatório ausente");
+    if (obs.health === undefined) diff.push("health: report missing");
     else {
       if (obs.health.status !== expect.health.status) {
-        diff.push(`health.status: esperado "${expect.health.status}", recebido "${obs.health.status}"`);
+        diff.push(`health.status: expected "${expect.health.status}", got "${obs.health.status}"`);
       }
       for (const [name, status] of Object.entries(expect.health.checks ?? {})) {
         const check = obs.health.checks.find((entry) => entry.name === name);
-        if (check === undefined) diff.push(`health sem check "${name}"`);
-        else if (check.status !== status) diff.push(`health check "${name}": esperado ${status}, recebido ${check.status}`);
+        if (check === undefined) diff.push(`health missing check "${name}"`);
+        else if (check.status !== status) diff.push(`health check "${name}": expected ${status}, got ${check.status}`);
       }
     }
   }
@@ -551,21 +551,21 @@ function checkExpectations(expect: ScenarioExpectations, obs: Observation): stri
 function assertEffectiveLoopback(config: AstroConfig): void {
   for (const [name, provider] of Object.entries(config.providers)) {
     if (provider.kind === "codex-oauth") {
-      throw new Error(`cenário não permite provider codex-oauth: ${name}`);
+      throw new Error(`scenario does not allow a codex-oauth provider: ${name}`);
     }
     const baseUrl = (provider as { baseUrl?: unknown }).baseUrl;
     if (typeof baseUrl === "string") assertLoopbackUrl(baseUrl, `providers.${name}.baseUrl`);
   }
   for (const [name, server] of Object.entries(config.mcpServers ?? {})) {
     if (server.transport === "stdio" || server.command !== undefined) {
-      throw new Error(`cenário não permite MCP stdio: ${name}`);
+      throw new Error(`scenario does not allow MCP stdio: ${name}`);
     }
     if (typeof server.url === "string") assertLoopbackUrl(server.url, `mcpServers.${name}.url`);
   }
   if (config.webSearch !== undefined) {
     const check = (field: string, base: string | undefined): void => {
       if (base === undefined || base === "") {
-        throw new Error(`cenário com ${field} ausente; o endpoint não é loopback`);
+        throw new Error(`scenario with ${field} missing; the endpoint is not loopback`);
       }
       assertLoopbackUrl(base, field);
     };
@@ -576,10 +576,10 @@ function assertEffectiveLoopback(config: AstroConfig): void {
     for (const [index, entry] of (config.webSearch.fallback ?? []).entries()) {
       const base = entry.baseUrl ?? DEFAULT_BASE[entry.provider];
       if (base === undefined || base === "") {
-        throw new Error(`cenário com webSearch.fallback[${index}].baseUrl ausente; declare um endpoint loopback para o backend "${entry.provider}"`);
+        throw new Error(`scenario with webSearch.fallback[${index}].baseUrl missing; declare a loopback endpoint for the "${entry.provider}" backend`);
       }
       assertLoopbackUrl(base, entry.baseUrl === undefined
-        ? `webSearch.fallback[${index}].baseUrl (endpoint padrão de ${entry.provider}; declare um baseUrl loopback)`
+        ? `webSearch.fallback[${index}].baseUrl (default endpoint for ${entry.provider}; declare a loopback baseUrl)`
         : `webSearch.fallback[${index}].baseUrl`);
     }
   }
@@ -592,18 +592,18 @@ function assertEffectiveLoopback(config: AstroConfig): void {
   const toolLists = [config.agent.tools, ...Object.values(config.agents ?? {}).map((agent) => agent.tools ?? [])];
   const declaresTests = config.run?.tests !== undefined
     || toolLists.some((tools) => tools.includes("run_tests"));
-  // Hermético (#578): `run_tests` executa o comando de teste da config no
-  // sandbox; o golden não declara shell nem comando de teste do projeto.
+  // Hermetic (#578): `run_tests` runs the config's test command in the
+  // sandbox; the golden declares no shell and no project test command.
   if (config.tools?.run_command !== undefined || declaresTests
     || toolLists.some((tools) => tools.includes("run_command"))) {
-    throw new Error("cenário não permite run_command nem run_tests");
+    throw new Error("scenario does not allow run_command or run_tests");
   }
 }
 
 /** Recusa link em qualquer nível da árvore de seed antes de copiar. */
 function assertSeedTree(path: string, field: string): void {
   const stat = lstatSync(path);
-  if (stat.isSymbolicLink()) throw new Error(`cenário seed com link: ${field}`);
+  if (stat.isSymbolicLink()) throw new Error(`scenario seed with a link: ${field}`);
   if (!stat.isDirectory()) return;
   for (const entry of readdirSync(path)) assertSeedTree(join(path, entry), `${field}/${entry}`);
 }
@@ -625,10 +625,10 @@ export async function runScenario(
   spec: ScenarioSpec,
   opts: { cwd: string; caseDir: string; task: string },
 ): Promise<ScenarioResult> {
-  if (spec.schema !== 1) throw new Error(`scenario schema inválido: ${String(spec.schema)}`);
+  if (spec.schema !== 1) throw new Error(`invalid scenario schema: ${String(spec.schema)}`);
   const kind = spec.kind ?? "app";
-  if (kind !== "app" && kind !== "health") throw new Error(`scenario kind inválido: ${String(kind)}`);
-  if (kind === "app" && !Array.isArray(spec.turns)) throw new Error("scenario app exige turns[]");
+  if (kind !== "app" && kind !== "health") throw new Error(`invalid scenario kind: ${String(kind)}`);
+  if (kind === "app" && !Array.isArray(spec.turns)) throw new Error("scenario app requires turns[]");
   assertKnownExpectKeys(spec.expect);
   assertLoopbackFixtures(spec);
 
@@ -666,10 +666,10 @@ export async function runScenario(
       const skillFile = join(skillDir, "SKILL.md");
       const sidecar = resolveWithin(opts.cwd, join(relativeDir, ".sha256"));
       if (lstatSync(skillFile).isSymbolicLink()) {
-        throw new Error(`cenário sidecar com SKILL.md link: ${relativeDir}`);
+        throw new Error(`scenario sidecar with a SKILL.md link: ${relativeDir}`);
       }
       if (existsSync(sidecar) && lstatSync(sidecar).isSymbolicLink()) {
-        throw new Error(`cenário sidecar não pode ser link: ${relativeDir}/.sha256`);
+        throw new Error(`scenario sidecar cannot be a link: ${relativeDir}/.sha256`);
       }
       // Contrato do loader/installer: <skillDir>/.sha256, digest de SKILL.md (BOM removido).
       const sidecarDigest = parseSkill(readFileSync(skillFile, "utf8"), "project", skillFile).manifest.sha256;
@@ -742,14 +742,14 @@ export async function runScenario(
       ...(health === undefined ? {} : { health }),
     };
     const diffSummary = checkExpectations(spec.expect ?? {}, observation);
-    // I-03: todo valor de env do cenário, no audit e no ledger.
+    // I-03: every scenario env value, in the audit and in the ledger.
     for (const name of leakedEnvNames(scenarioEnv, [audit.text, ledgerText])) {
-      diffSummary.push(`segredo de "${name}" apareceu no audit/ledger`);
+      diffSummary.push(`secret from "${name}" appeared in the audit/ledger`);
     }
     return { tokens: report === undefined ? 0 : report.tokensIn + report.tokensOut, diffSummary };
   } finally {
     for (const server of servers.reverse()) {
-      try { server.stop(true); } catch { /* servidor já parado */ }
+      try { server.stop(true); } catch { /* server already stopped */ }
     }
     if (previousPrivate === undefined) delete process.env.ASTRO_ALLOW_PRIVATE_URLS;
     else process.env.ASTRO_ALLOW_PRIVATE_URLS = previousPrivate;

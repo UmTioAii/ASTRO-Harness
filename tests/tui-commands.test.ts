@@ -65,10 +65,10 @@ describe("comandos da TUI (T2, #63)", () => {
     const help = await runCommand({ kind: "help" }, session, {});
     expect(help.entries[0]!.text).toContain("Commands:");
 
-    expect((await runCommand({ kind: "clear" }, session, {})).entries[0]!.text).toBe("contexto limpo");
+    expect((await runCommand({ kind: "clear" }, session, {})).entries[0]!.text).toBe("context cleared");
     expect(session.cleared).toBe(1);
 
-    expect((await runCommand({ kind: "model", model: "p/m2" }, session, {})).entries[0]!.text).toBe("modelo: p/m2");
+    expect((await runCommand({ kind: "model", model: "p/m2" }, session, {})).entries[0]!.text).toBe("model: p/m2");
     const bad = await runCommand({ kind: "model", model: "ghost" }, session, {});
     expect(bad.entries[0]).toMatchObject({ kind: "error" });
     expect(bad.entries[0]!.text).toContain("modelo desconhecido");
@@ -106,7 +106,7 @@ describe("comandos da TUI (T2, #63)", () => {
     expect(withFile.entries[0]!.text).toContain("file: /tmp/s.json");
     expect(withFile.entries[0]!.text).toContain("turns 2");
     const without = await runCommand({ kind: "session" }, session, {});
-    expect(without.entries[0]!.text).toContain("arquivo: sem persistência");
+    expect(without.entries[0]!.text).toContain("file: no persistence");
     sessionApi.close();
   });
 
@@ -115,7 +115,7 @@ describe("comandos da TUI (T2, #63)", () => {
     const dir = mkdtempSync(join(tmpdir(), "astro-tui-save-"));
     const sessionApi = new SessionApi(join(dir, ".astro"));
     const ok = await runCommand({ kind: "save" }, session, {}, { sessionApi });
-    expect(ok.entries[0]!.text).toMatch(/^sessão salva em /);
+    expect(ok.entries[0]!.text).toMatch(/^session saved to /);
     expect(ok.lastFile).toBe(sessionApi.databasePath);
 
     class FailingApi extends SessionApi {
@@ -125,7 +125,7 @@ describe("comandos da TUI (T2, #63)", () => {
     }
     const failed = await runCommand({ kind: "save" }, session, {}, { sessionApi: new FailingApi(join(dir, "blocked")) });
     expect(failed.entries[0]).toMatchObject({ kind: "error" });
-    expect(failed.entries[0]!.text).toMatch(/^erro: /);
+    expect(failed.entries[0]!.text).toMatch(/^error: /);
     expect(failed.lastFile).toBeNull(); // limpa o caminho anterior
     sessionApi.close();
   });
@@ -141,7 +141,7 @@ describe("comandos da TUI (T2, #63)", () => {
       { kind: "save" }, session, {}, { sessionApi: new Leaky(mkdtempSync(join(tmpdir(), "astro-tui-leak-"))) },
     );
     expect(outcome.entries[0]!.text).not.toContain("sk-live-SEGREDO123");
-    expect(outcome.entries[0]!.text).toMatch(/^erro: /);
+    expect(outcome.entries[0]!.text).toMatch(/^error: /);
   });
 
   test("/save grava pela SessionApi e não cria arquivo JSON (#366)", async () => {
@@ -151,7 +151,7 @@ describe("comandos da TUI (T2, #63)", () => {
     try {
       const outcome = await runCommand({ kind: "save" }, new FakeSession(), {}, { sessionApi });
       expect(outcome.entries[0]!.kind).toBe("info");
-      expect(outcome.entries[0]!.text).toContain("sessão salva");
+      expect(outcome.entries[0]!.text).toContain("session saved");
       expect(sessionApi.list()).toHaveLength(1);
       const legacyDir = join(astroDir, "sessions");
       const legacyFiles = existsSync(legacyDir) ? readdirSync(legacyDir).filter((name) => name.endsWith(".json")) : [];
@@ -186,7 +186,7 @@ describe("comandos da TUI (T2, #63)", () => {
       // na TUI o /sessions abre o modal; a lista não vai mais como texto para o histórico
       expect(list).toMatchObject({ entries: [], openSessions: true });
       const resumed = await runCommand({ kind: "resume", ref: "1" }, session, state as never, { sessionApi: api });
-      expect(resumed.entries[0]!.text).toBe("sessão retomada: abc (1 turnos)");
+      expect(resumed.entries[0]!.text).toBe("session resumed: abc (1 turns)");
       expect(resumed.lastFile).toBeNull();
       expect(session.resumed[0]!.id).toBe("abc");
       const sessionInfo = await runCommand({ kind: "session" }, session, state as never, { sessionApi: api });
@@ -210,7 +210,7 @@ describe("comandos da TUI (T2, #63)", () => {
       expect(outcome.openSessions).toBeUndefined();
       expect(outcome.entries[0]!.text).toContain("/sessions");
       expect(outcome.entries[0]!.text).toContain("d");
-      expect(outcome.entries[0]!.text).toContain("excluir");
+      expect(outcome.entries[0]!.text).toContain("delete");
     } finally {
       api.close();
       rmSync(dir, { recursive: true, force: true });
@@ -241,7 +241,7 @@ describe("comandos da TUI (T2, #63)", () => {
         { kind: "resume", ref: "1" }, session, {},
         { sessionApi: api },
       );
-      expect(resumed.entries[0]!.text).toBe("sessão retomada: newer (2 turnos)");
+      expect(resumed.entries[0]!.text).toBe("session resumed: newer (2 turns)");
       expect(resumed.lastFile).toBeNull();
       expect(session.resumed[0]).toMatchObject({
         id: "newer",
@@ -258,7 +258,7 @@ describe("comandos da TUI (T2, #63)", () => {
     session.resumedFrom = { id: "abc", startedAt: "2026-10-01T10:00:00.000Z" };
     const out = await runCommand({ kind: "session" }, session, {});
     expect(out.entries[0]!.text).toContain("resumed from abc");
-    expect(out.entries[0]!.text).toContain("arquivo: sem persistência");
+    expect(out.entries[0]!.text).toContain("file: no persistence");
   });
 
   test("/details partilha o formatter com /session", async () => {
@@ -283,7 +283,7 @@ describe("comandos da TUI (T2, #63)", () => {
     session.resumedFrom = { id: "xyz", startedAt: "2026-10-27T10:00:00.000Z" };
     const out = await runCommand({ kind: "details" }, session, {});
     expect(out.entries[0]!.text).toContain("resumed from xyz");
-    expect(out.entries[0]!.text).toContain("arquivo: sem persistência");
+    expect(out.entries[0]!.text).toContain("file: no persistence");
   });
   test("resume sem /sessions recarrega a lista e valida o índice", async () => {
     const dir = mkdtempSync(join(tmpdir(), "astro-tui-resume2-"));
@@ -295,9 +295,9 @@ describe("comandos da TUI (T2, #63)", () => {
     const api = new SessionApi(astroDir);
     const session = new FakeSession();
     const ok = await runCommand({ kind: "resume", ref: "1" }, session, {}, { sessionApi: api });
-    expect(ok.entries[0]!.text).toBe("sessão retomada: xyz (2 turnos)");
+    expect(ok.entries[0]!.text).toBe("session resumed: xyz (2 turns)");
     const bad = await runCommand({ kind: "resume", ref: "9" }, session, {}, { sessionApi: api });
-    expect(bad.entries[0]!.text).toBe("índice fora da lista; use /sessions");
+    expect(bad.entries[0]!.text).toBe("index out of range; use /sessions");
     expect(session.resumed).toHaveLength(1);
     api.close();
   });
@@ -316,14 +316,14 @@ describe("comandos da TUI (T2, #63)", () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-tui-export-"));
     const session = new FakeSession();
     const exported = await runCommand({ kind: "export" }, session, {}, { cwd });
-    expect(exported.entries[0]!.text).toContain("sessão exportada em");
+    expect(exported.entries[0]!.text).toContain("session exported to");
     expect(existsSync(join(cwd, ".astro", "exports"))).toBe(true);
 
     const escape = await runCommand({ kind: "export", path: "../fora.md" }, session, {}, { cwd });
     expect(escape.entries[0]).toMatchObject({ kind: "error" });
     expect(escape.entries[0]!.text).toContain("outside the cwd");
 
-    expect((await runCommand({ kind: "init" }, session, {}, { cwd })).entries[0]!.text).toContain("AGENTS.md criado");
+    expect((await runCommand({ kind: "init" }, session, {}, { cwd })).entries[0]!.text).toContain("AGENTS.md created");
     expect((await runCommand({ kind: "init" }, session, {}, { cwd })).entries[0]!.text).toContain("already exists");
   });
 });
@@ -350,7 +350,7 @@ describe("/mode na TUI (#271)", () => {
   test("modo válido troca e reflete na sessão", async () => {
     const session = new ModeSession();
     const out = await runCommand({ kind: "mode", mode: "allow-edits" }, session, {});
-    expect(out.entries[0]).toMatchObject({ kind: "info", text: "modo: allow-edits" });
+    expect(out.entries[0]).toMatchObject({ kind: "info", text: "mode: allow-edits" });
     expect(session.mode).toBe("allow-edits");
   });
 
@@ -361,7 +361,7 @@ describe("/mode na TUI (#271)", () => {
     expect(warn.entries[0]!.text).toContain("/mode bypass confirm");
     expect(session.mode).toBe("ask");
     const ok = await runCommand({ kind: "mode", mode: "bypass", confirm: true }, session, {});
-    expect(ok.entries[0]).toMatchObject({ kind: "info", text: "modo: bypass" });
+    expect(ok.entries[0]).toMatchObject({ kind: "info", text: "mode: bypass" });
     expect(session.mode).toBe("bypass");
   });
 
@@ -374,7 +374,7 @@ describe("/mode na TUI (#271)", () => {
     const plain = new FakeSession();
     const nope = await runCommand({ kind: "mode", mode: "ask" }, plain, {});
     expect(nope.entries[0]!.kind).toBe("error");
-    expect(nope.entries[0]!.text).toContain("não aceita trocar");
+    expect(nope.entries[0]!.text).toContain("does not allow changing");
   });
 });
 
@@ -421,29 +421,29 @@ describe("/theme na TUI (#64)", () => {
   test("sem arg lista os três temas com o ativo marcado", async () => {
     const out = await runCommand({ kind: "theme" }, new FakeSession(), state("light"));
     expect(out.entries[0]).toMatchObject({ kind: "info" });
-    expect(out.entries[0]!.text).toBe("  dark\n→ light\n  contrast\nativo: light");
+    expect(out.entries[0]!.text).toBe("  dark\n→ light\n  contrast\nactive: light");
   });
 
   test("tema válido aplica e confirma", async () => {
     const applied: Theme[] = [];
     const out = await runCommand({ kind: "theme", theme: "contrast" }, new FakeSession(), state("dark", (theme) => applied.push(theme)));
     expect(applied).toEqual(["contrast"]);
-    expect(out.entries[0]).toMatchObject({ kind: "info", text: "tema: contrast" });
+    expect(out.entries[0]).toMatchObject({ kind: "info", text: "theme: contrast" });
   });
 
   test("tema inválido lista os válidos e sessão sem setTheme avisa", async () => {
     const bad = await runCommand({ kind: "theme", theme: "neon" }, new FakeSession(), state("dark", () => {}));
     expect(bad.entries[0]!.kind).toBe("error");
-    expect(bad.entries[0]!.text).toBe("tema inválido (use dark, light, contrast)");
+    expect(bad.entries[0]!.text).toBe("invalid theme (use dark, light, contrast)");
     const plain = await runCommand({ kind: "theme", theme: "light" }, new FakeSession(), state("dark"));
     expect(plain.entries[0]!.kind).toBe("error");
-    expect(plain.entries[0]!.text).toContain("tema indisponível");
+    expect(plain.entries[0]!.text).toContain("theme unavailable");
   });
 
   test("argumento inválido com cara de segredo não é ecoado (I-03, #64)", async () => {
     const out = await runCommand({ kind: "theme", theme: "sk-ant-api03-segredo" }, new FakeSession(), state("dark", () => {}));
     expect(out.entries[0]!.kind).toBe("error");
-    expect(out.entries[0]!.text).toBe("tema inválido (use dark, light, contrast)");
+    expect(out.entries[0]!.text).toBe("invalid theme (use dark, light, contrast)");
     expect(out.entries[0]!.text).not.toContain("sk-ant");
   });
 
@@ -452,7 +452,7 @@ describe("/theme na TUI (#64)", () => {
       throw new Error("falha ao gravar .astro/tui.json");
     }));
     expect(out.entries[0]!.kind).toBe("error");
-    expect(out.entries[0]!.text).toBe("erro: falha ao gravar .astro/tui.json");
+    expect(out.entries[0]!.text).toBe("error: falha ao gravar .astro/tui.json");
   });
 });
 
@@ -561,6 +561,6 @@ describe("/shell lista só o que existe e grava após confirmar (#474)", () => {
   test("sessão sem applyConfigEdits não grava", async () => {
     const out = await runCommand({ kind: "shell", shell: "cmd", confirm: true }, new FakeSession(), {}, options);
     expect(out.entries[0]!.kind).toBe("error");
-    expect(out.entries[0]!.text).toContain("não aceita editar a config");
+    expect(out.entries[0]!.text).toContain("does not allow editing the config");
   });
 });

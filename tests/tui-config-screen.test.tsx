@@ -41,7 +41,7 @@ test("shows config, canonical rounds, mode, costs, budget and trusted folders (#
     />,
   );
   try {
-    await waitFor(() => instance.lastFrame()?.includes("Configuração") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Configuration") === true);
     const frame = instance.lastFrame() ?? "";
     expect(frame).toContain("config: /tmp/proj/astro.config.json");
     expect(frame).toContain("run.maxRoundsPerTurn: 12");
@@ -67,7 +67,7 @@ test("enter abre o seletor; up+enter salva allow-edits e o modo exibido muda (#2
     />,
   );
   try {
-    await waitFor(() => instance.lastFrame()?.includes("Configuração") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Configuration") === true);
     instance.stdin.write("\r"); // main -> pick (cursor inicia no ativo: ask)
     await waitFor(() => instance.lastFrame()?.includes("↑/↓") === true);
     instance.stdin.write("\u001b[A"); // up: ask -> allow-edits
@@ -76,7 +76,7 @@ test("enter abre o seletor; up+enter salva allow-edits e o modo exibido muda (#2
     await waitFor(() => saved.length === 1);
     expect(saved).toEqual(["allow-edits"]);
     await waitFor(() => instance.lastFrame()?.includes("permissions.mode: allow-edits") === true);
-    expect(instance.lastFrame()).toContain("modo salvo: allow-edits");
+    expect(instance.lastFrame()).toContain("mode saved: allow-edits");
   } finally {
     instance.unmount();
   }
@@ -84,8 +84,8 @@ test("enter abre o seletor; up+enter salva allow-edits e o modo exibido muda (#2
 
 test("editor warns immediately after entering Control", async () => {
   const saved: [string, string][] = [], instance = render(<ConfigScreen colors={colors} summary={{ ...summary, knobs: [{ key: "preset", value: "default" }] }} trustedFolders={[]} onClose={() => undefined} onSaveMode={() => undefined} onSaveKnob={(key, value) => { saved.push([key, value]); }} />);
-  try { instance.stdin.write("e"); await waitFor(() => instance.lastFrame()?.includes("knob editável") === true);
-    instance.stdin.write("\r"); await waitFor(() => instance.lastFrame()?.includes("atual: default") === true);
+  try { instance.stdin.write("e"); await waitFor(() => instance.lastFrame()?.includes("editable knob") === true);
+    instance.stdin.write("\r"); await waitFor(() => instance.lastFrame()?.includes("current: default") === true);
     for (let index = 0; index < 7; index++) { instance.stdin.write("\u007f"); await new Promise((resolve) => setTimeout(resolve, 10)); }
     instance.stdin.write("control "); await waitFor(() => instance.lastFrame()?.includes("control") === true);
     instance.stdin.write("\r"); await waitFor(() => saved.length === 1);
@@ -105,7 +105,7 @@ test("bypass pede confirmação: x cancela sem salvar, c salva (#273)", async ()
     />,
   );
   try {
-    await waitFor(() => instance.lastFrame()?.includes("Configuração") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Configuration") === true);
     instance.stdin.write("m"); // main -> pick
     await waitFor(() => instance.lastFrame()?.includes("↑/↓") === true);
     instance.stdin.write("\u001b[A"); // ask -> allow-edits
@@ -149,7 +149,7 @@ test("esc no main fecha; esc no seletor volta; ctrl+c fecha; falha de save mostr
     />,
   );
   try {
-    await waitFor(() => instance.lastFrame()?.includes("Configuração") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Configuration") === true);
     instance.stdin.write("m");
     await waitFor(() => instance.lastFrame()?.includes("↑/↓") === true);
     instance.stdin.write("\u001b"); // esc no pick -> main
@@ -160,7 +160,7 @@ test("esc no main fecha; esc no seletor volta; ctrl+c fecha; falha de save mostr
     instance.stdin.write("\u001b[A"); // ask -> allow-edits
     await waitFor(() => instance.lastFrame()?.includes("→ allow-edits") === true);
     instance.stdin.write("\r"); // falha de save
-    await waitFor(() => instance.lastFrame()?.includes("erro: disco cheio") === true);
+    await waitFor(() => instance.lastFrame()?.includes("error: disco cheio") === true);
     expect(instance.lastFrame()).toContain("permissions.mode: ask"); // não mudou
     instance.stdin.write("\u0003"); // ctrl+c -> fecha
     await waitFor(() => closed === 1);
@@ -191,7 +191,7 @@ test("falha de save mostra a mensagem específica uma única vez, sem linha gen�
     />,
   );
   try {
-    await waitFor(() => instance.lastFrame()?.includes("Configuração") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Configuration") === true);
     instance.stdin.write("m");
     await waitFor(() => instance.lastFrame()?.includes("↑/↓") === true);
     instance.stdin.write("\u001b[A"); // ask -> allow-edits
@@ -227,20 +227,20 @@ test("r revoga a pasta selecionada com confirmação, persiste e atualiza a list
     />,
   );
   try {
-    await waitFor(() => instance.lastFrame()?.includes("Configuração") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Configuration") === true);
     instance.stdin.write("r");
-    await waitFor(() => instance.lastFrame()?.includes("pasta confiável a revogar") === true);
+    await waitFor(() => instance.lastFrame()?.includes("trusted folder to revoke") === true);
     expect(instance.lastFrame()).toContain("/tmp/a");
     expect(revoked).toEqual([]); // abrir a lista não revoga nada
     instance.stdin.write("\u001b[B"); // a -> b
     await waitFor(() => instance.lastFrame()?.includes("→ /tmp/b") === true);
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes('revogar trust de "/tmp/b"') === true);
+    await waitFor(() => instance.lastFrame()?.includes('revoke trust for "/tmp/b"') === true);
     expect(revoked).toEqual([]); // confirmação explícita antes de gravar
     instance.stdin.write("c");
     await waitFor(() => revoked.length === 1);
     expect(revoked).toEqual(["/tmp/b"]);
-    await waitFor(() => instance.lastFrame()?.includes("trust revogado: /tmp/b") === true);
+    await waitFor(() => instance.lastFrame()?.includes("trust revoked: /tmp/b") === true);
     const frame = instance.lastFrame() ?? "";
     expect(frame).toContain("  /tmp/a");
     expect(frame).not.toContain("  /tmp/b"); // gone from the trusted folders list
@@ -265,11 +265,11 @@ test("x cancela a revogação e r sem pastas só avisa (#267)", async () => {
     />,
   );
   try {
-    await waitFor(() => first.lastFrame()?.includes("Configuração") === true);
+    await waitFor(() => first.lastFrame()?.includes("Configuration") === true);
     first.stdin.write("r");
-    await waitFor(() => first.lastFrame()?.includes("pasta confiável a revogar") === true);
+    await waitFor(() => first.lastFrame()?.includes("trusted folder to revoke") === true);
     first.stdin.write("\r"); // pede confirmação
-    await waitFor(() => first.lastFrame()?.includes('revogar trust de "/tmp/a"') === true);
+    await waitFor(() => first.lastFrame()?.includes('revoke trust for "/tmp/a"') === true);
     first.stdin.write("x"); // cancela
     await waitFor(() => first.lastFrame()?.includes("trusted folders:") === true);
     expect(revoked).toEqual([]);
@@ -287,9 +287,9 @@ test("x cancela a revogação e r sem pastas só avisa (#267)", async () => {
     />,
   );
   try {
-    await waitFor(() => empty.lastFrame()?.includes("Configuração") === true);
+    await waitFor(() => empty.lastFrame()?.includes("Configuration") === true);
     empty.stdin.write("r");
-    await waitFor(() => empty.lastFrame()?.includes("nenhuma pasta confiável para revogar") === true);
+    await waitFor(() => empty.lastFrame()?.includes("no trusted folder to revoke") === true);
     expect(empty.lastFrame()).toContain("trusted folders: none");
   } finally {
     empty.unmount();

@@ -38,8 +38,8 @@ describe("completions do editor (T2, #63)", () => {
       expect(command.name.startsWith("/")).toBe(true);
       expect(command.description.length).toBeGreaterThan(0);
     }
-    expect(commandDescription("/model")).toContain("modelo");
-    expect(commandDescription("/sessions")).toContain("exclui");
+    expect(commandDescription("/model")).toContain("model");
+    expect(commandDescription("/sessions")).toContain("delete");
     // `/terms` is announced by /help; the TUI suggestion cannot omit it (#591).
     expect(COMMANDS.map((command) => command.name)).toContain("/terms");
     expect(commandDescription("/terms")).toContain("terms");
