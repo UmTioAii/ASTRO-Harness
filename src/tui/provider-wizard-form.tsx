@@ -138,7 +138,7 @@ export function ProviderWizardForm({
 
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1}>
-      <Text bold>{profile === undefined ? "Novo provider" : `Editar ${profile.id}`}</Text>
+      <Text bold>{profile === undefined ? "New provider" : `Edit ${profile.id}`}</Text>
       {lines.map((line, index) => <Text key={index}>{line}</Text>)}
       {prompt?.kind === "select" ? (
         <Box flexDirection="column">
@@ -148,13 +148,13 @@ export function ProviderWizardForm({
               {index === prompt.index ? "> " : "  "}{option}
             </Text>
           ))}
-          <Text dimColor>↑↓ escolher · enter continuar · esc cancelar</Text>
+          <Text dimColor>↑↓ choose · enter continue · esc cancel</Text>
         </Box>
       ) : prompt === undefined ? null : (
         <Box flexDirection="column">
           <Text>{prompt.label}</Text>
           <Text color={colors.accent}>{value} </Text>
-          <Text dimColor>enter continuar · esc cancelar</Text>
+          <Text dimColor>enter continue · esc cancel</Text>
         </Box>
       )}
     </Box>
