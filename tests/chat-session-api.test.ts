@@ -52,7 +52,7 @@ describe("session API JSON migration", () => {
       api = new SessionApi(astroDir);
       expect(api.migrationResult).toMatchObject({ migrated: 1, skipped: 1, existing: 0 });
       expect(api.migrationResult.diagnostics).toEqual([
-        { file: "invalid.json", reason: "registro inválido ou ilegível" },
+        { file: "invalid.json", reason: "invalid or unreadable record" },
       ]);
       expect(api.load("session-1")).toEqual(fixture);
       expect(api.load("session-1").messages).toEqual(messages);
@@ -291,7 +291,7 @@ describe("session API JSON migration", () => {
       legacy.write(makeRecord({ id: "new-json-session", turns: 2 }));
 
       expect(apiInstance.list().map(({ id }) => id)).toEqual(["new-json-session"]);
-      expect(() => apiInstance.load("deleted-session")).toThrow(/não encontrada/);
+      expect(() => apiInstance.load("deleted-session")).toThrow(/not found/);
       apiInstance.close();
       api = undefined;
       rmSync(join(astroDir, "sessions.db"), { force: true });
@@ -299,7 +299,7 @@ describe("session API JSON migration", () => {
       const reopenedApi = new SessionApi(astroDir);
       reopened = reopenedApi;
       expect(reopenedApi.list().map(({ id }) => id)).toEqual(["new-json-session"]);
-      expect(() => reopenedApi.load("deleted-session")).toThrow(/não encontrada/);
+      expect(() => reopenedApi.load("deleted-session")).toThrow(/not found/);
     } finally {
       api?.close();
       reopened?.close();
@@ -317,7 +317,7 @@ describe("session API JSON migration", () => {
       expect(api.delete("deleted-session")).toBe(true);
       legacy.write(makeRecord({ id: "deleted-session", turns: 1 }));
       expect(api.list().map(({ id }) => id)).toEqual([]);
-      expect(() => api.load("deleted-session")).toThrow(/não encontrada/);
+      expect(() => api.load("deleted-session")).toThrow(/not found/);
     } finally {
       api.close();
       rmSync(root, { recursive: true, force: true });
@@ -336,7 +336,7 @@ describe("session API JSON migration", () => {
     try {
       api.create(makeRecord({ id: "stuck", turns: 1 }));
       expect(api.delete("stuck")).toBe(true);
-      expect(warning).toHaveBeenCalledWith(expect.stringContaining("cópia legada"));
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining("legacy session copy"));
       rmSync(blocker, { recursive: true, force: true });
       expect(api.delete("stuck")).toBe(false); // retry purge apesar da linha já removida
       expect(readdirSync(legacyDir).filter((name) => name.endsWith("-stuck.json"))).toEqual([]);
@@ -374,7 +374,7 @@ describe("session API JSON migration", () => {
       const record = makeRecord({ id: "deleted-save", turns: 1 });
       api.create(record);
       expect(api.delete("deleted-save")).toBe(true);
-      expect(() => api.save({ ...record, turns: 2 })).toThrow(/excluída|tombstone/i);
+      expect(() => api.save({ ...record, turns: 2 })).toThrow(/deleted|tombstone/i);
       expect(api.list()).toEqual([]);
       expect(api.create(record)).toMatchObject({ id: "deleted-save" });
       expect(() => api.save({ ...record, turns: 3 })).not.toThrow();
@@ -465,7 +465,7 @@ describe("session API", () => {
     db.close();
 
     try {
-      expect(() => new SessionApi(astroDir)).toThrow(/schema do banco de sessões não suportado: 1/);
+      expect(() => new SessionApi(astroDir)).toThrow(/unsupported session database schema: 1/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -598,7 +598,7 @@ describe("session API", () => {
       expect(reopenedApi.load(record.id)).toMatchObject({ turns: 2, name: "saved" });
       expect(reopenedApi.delete(record.id)).toBe(true);
       expect(reopenedApi.delete(record.id)).toBe(false);
-      expect(() => reopenedApi.load(record.id)).toThrow(/não encontrada/);
+      expect(() => reopenedApi.load(record.id)).toThrow(/not found/);
       reopenedApi.close();
       reopened = undefined;
     } finally {

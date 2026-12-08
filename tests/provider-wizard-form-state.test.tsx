@@ -68,11 +68,11 @@ test("secret input stays out of React state and its ref is cleared on submit", a
     />,
   );
   try {
-    for (const label of ["Nome", "Base URL", "Modelos"]) {
+    for (const label of ["Name", "Base URL", "Models"]) {
       await waitFor(() => (instance.lastFrame() ?? "").includes(label));
       instance.stdin.write("\r");
     }
-    await waitFor(() => (instance.lastFrame() ?? "").includes("Variável da chave"));
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Key variable"));
     stateWrites.length = 0;
     instance.stdin.write("\u007f".repeat("KEY".length));
     instance.stdin.write(secret);
@@ -83,7 +83,7 @@ test("secret input stays out of React state and its ref is cleared on submit", a
     expect(refs.some((ref) => ref.current === secret)).toBe(true);
 
     instance.stdin.write("\r");
-    await waitFor(() => (instance.lastFrame() ?? "").includes("Confirmar"));
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Confirm"));
     instance.stdin.write("\r");
     await waitFor(() => savedId === profile.id);
     expect(savedSecret).toBe(secret);

@@ -147,7 +147,7 @@ test("loginCodex recusa credentialsPath relativo antes de tocar a rede", async (
   }));
   const session = new AgentSession({ configPath, cwd: dir, env: {} });
   try {
-    await expect(session.loginCodex("c")).rejects.toThrow(/absoluto/);
+    await expect(session.loginCodex("c")).rejects.toThrow(/absolute/);
   } finally {
     session.close();
   }

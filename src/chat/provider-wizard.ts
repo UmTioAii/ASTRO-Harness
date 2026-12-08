@@ -14,7 +14,7 @@ export interface WizardIO {
 export interface WizardOptions {
   mode: "add" | "edit";
   profile?: ProviderProfile;
-  /** Nome inicial vindo de `/provider add <nome>`. */
+  /** Initial name coming from `/provider add <name>`. */
   initialName?: string;
   /** Ink edits the existing ref; an explicitly emptied field removes it. */
   clearCredentialOnEmpty?: boolean;
@@ -30,7 +30,7 @@ export interface WizardOptions {
 
 const DEFAULT_CONTEXT = 128_000;
 
-/** Mesmo padrão de `ENV_NAME` em src/providers/profiles.ts: nome de variável de ambiente. */
+/** Same pattern as `ENV_NAME` in src/providers/profiles.ts: environment variable name. */
 const ENV_NAME = /^[A-Z_][A-Z0-9_]*$/;
 
 function messageOf(error: unknown, secret?: string): string {
@@ -91,7 +91,7 @@ export interface SaveProviderOptions {
 
 /** Single persistence path with vault/profile rollback; an edit failure keeps the old ref (#629). */
 export function saveProviderProfile(opts: SaveProviderOptions): { saved?: ProfileView; error?: string } {
-  if (opts.secret !== undefined && (opts.saveSecret === undefined || opts.discardSecret === undefined)) return { error: "cofre de credenciais indisponível nesta tela; use uma variável de ambiente" };
+  if (opts.secret !== undefined && (opts.saveSecret === undefined || opts.discardSecret === undefined)) return { error: "credential vault unavailable on this screen; use an environment variable" };
   const editId = opts.mode === "edit" ? opts.profile?.id : undefined;
   if (opts.mode === "edit" && editId === undefined) return { error: "provider to edit was not provided" };
   let saved: ProfileView | undefined, addedId: string | undefined, createdRef: string | undefined;
@@ -105,7 +105,7 @@ export function saveProviderProfile(opts: SaveProviderOptions): { saved?: Profil
     if (addedId !== undefined) {
       // PL-5 (#668): add compensation is the internal exact-id rollback, never the
       // interactive guarded removal — no confirmation, no removal audit here.
-      try { opts.manager.rollbackAddedProfile(addedId); } catch { /* preserva o erro original */ }
+      try { opts.manager.rollbackAddedProfile(addedId); } catch { /* keeps the original error */ }
     }
     return { error: messageOf(error, opts.secret) };
   }
@@ -123,7 +123,7 @@ export async function runProviderWizard(
 
   if (opts.mode === "add") {
     const options = ["custom", ...PROVIDER_CATALOG.map((item) => item.key)];
-    const index = await choose(io, "De onde partir?", options, 0);
+    const index = await choose(io, "Start from?", options, 0);
     if (index === undefined) return cancel();
     if (index > 0) {
       entry = catalogFor(options[index]!);
@@ -131,9 +131,9 @@ export async function runProviderWizard(
     }
   }
 
-  const name = await ask(io, "Nome", current?.name ?? opts.initialName ?? entry?.name ?? "");
+  const name = await ask(io, "Name", current?.name ?? opts.initialName ?? entry?.name ?? "");
   if (name === undefined || name === "") {
-    io.write("cancelado");
+    io.write("cancelled");
     return cancel();
   }
   const kind = current?.kind ?? entry?.kind ?? "openai-compat";
@@ -145,7 +145,7 @@ export async function runProviderWizard(
   if (kind === "codex-oauth") {
     credentialsPath = await ask(
       io,
-      "Credenciais (arquivo)",
+      "Credentials (file)",
       current?.credentialsPath ?? entry?.credentialsPath ?? "~/.codex/auth.json",
     );
     if (credentialsPath === undefined) return cancel();
@@ -154,7 +154,7 @@ export async function runProviderWizard(
       baseUrl = await ask(io, "Base URL", current?.baseUrl ?? entry?.baseUrl ?? "");
       if (baseUrl === undefined) return cancel();
       if (baseUrl !== "") break;
-      io.write("base url é obrigatória");
+      io.write("base url is required");
     }
   }
 
@@ -162,13 +162,13 @@ export async function runProviderWizard(
   for (;;) {
     const modelsAnswer = await ask(
       io,
-      "Modelos (separe com ;)",
+      "Models (separate with ;)",
       (current?.models ?? entry?.models ?? []).map((model) => model.id).join(";"),
     );
     if (modelsAnswer === undefined) return cancel();
     models = modelsFrom(modelsAnswer, knownModels);
     if (models.length > 0) break;
-    io.write("informe ao menos um modelo");
+    io.write("provide at least one model");
   }
 
   let credentialRef = current?.credentialRef ?? entry?.credentialRef;
@@ -176,7 +176,7 @@ export async function runProviderWizard(
   if (kind !== "codex-oauth") {
     for (;;) {
       const suffix = credentialRef === undefined ? "" : ` [${credentialRef}]`;
-      const answer = await io.read(`Variável da chave (vazio = sem chave)${suffix}: `, {
+      const answer = await io.read(`Key variable (empty = no key)${suffix}: `, {
         secret: true,
         ...(credentialRef === undefined ? {} : { initialValue: credentialRef }),
       });
@@ -188,7 +188,7 @@ export async function runProviderWizard(
       }
       if (looksLikeSecret(value)) {
         if (opts.saveSecret === undefined || opts.discardSecret === undefined) {
-          io.write("cofre de credenciais indisponível nesta tela; use uma variável de ambiente");
+          io.write("credential vault unavailable on this screen; use an environment variable");
           continue;
         }
         secret = value;
@@ -199,7 +199,7 @@ export async function runProviderWizard(
         credentialRef = value;
         break;
       }
-      io.write("use o nome da variável (ex.: OPENAI_API_KEY) ou cole a chave completa");
+      io.write("use the variable name (e.g. OPENAI_API_KEY) or paste the full key");
     }
   }
 
@@ -222,16 +222,16 @@ export async function runProviderWizard(
   }
 
   io.write([
-    `${opts.mode === "edit" ? "editar" : "novo"} provider: ${draft.name}`,
-    `  nome:    ${draft.name}`,
+    `${opts.mode === "edit" ? "edit" : "new"} provider: ${draft.name}`,
+    `  name:    ${draft.name}`,
     ...(draft.baseUrl === undefined ? [] : [`  baseUrl: ${draft.baseUrl}`]),
-    ...(draft.credentialsPath === undefined ? [] : [`  arquivo: ${draft.credentialsPath}`]),
-    `  modelos: ${draft.models.map((model) => model.id).join(", ")}`,
-    `  chave:   ${secret !== undefined ? "vault:<novo>" : draft.credentialRef ?? "-"}`,
+    ...(draft.credentialsPath === undefined ? [] : [`  file:    ${draft.credentialsPath}`]),
+    `  models:  ${draft.models.map((model) => model.id).join(", ")}`,
+    `  key:     ${secret !== undefined ? "vault:<new>" : draft.credentialRef ?? "-"}`,
   ].join("\n"));
-  const confirm = await ask(io, "Confirmar", "S");
+  const confirm = await ask(io, "Confirm", "y");
   if (confirm === undefined || confirm.toLowerCase().startsWith("n")) {
-    io.write("cancelado");
+    io.write("cancelled");
     return cancel();
   }
 
@@ -245,28 +245,28 @@ export async function runProviderWizard(
     ...(opts.discardSecret === undefined ? {} : { discardSecret: opts.discardSecret }),
   });
   if (result.saved === undefined) {
-    io.write(`erro: ${result.error ?? "falha ao salvar"}`);
+    io.write(`error: ${result.error ?? "failed to save"}`);
     return undefined;
   }
   const saved = result.saved;
 
   if (draft.credentialRef !== undefined && !manager.credentialPresent(draft.credentialRef)) {
-    io.write(`! ${draft.credentialRef} não encontrada no ambiente; exporte antes de usar`);
+    io.write(`! ${draft.credentialRef} not found in the environment; export it before use`);
   }
 
   if (opts.mode === "add" && opts.activate !== "never") {
-    const activate = await ask(io, "ativar agora?", "S");
+    const activate = await ask(io, "activate now?", "y");
     if (activate !== undefined && !activate.toLowerCase().startsWith("n")) {
       try {
         manager.use(saved.id);
         opts.onUse?.(saved.id);
-        io.write(`provider ativo: ${saved.id}`);
+        io.write(`active provider: ${saved.id}`);
       } catch (error) {
-        io.write(`erro: ${messageOf(error, secret)}`);
+        io.write(`error: ${messageOf(error, secret)}`);
       }
     }
   }
 
-  io.write(`salvo: ${saved.id}`);
+  io.write(`saved: ${saved.id}`);
   return saved;
 }
