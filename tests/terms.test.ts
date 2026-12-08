@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { render } from "ink-testing-library";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -13,8 +15,10 @@ import {
   saveTermsAcceptance,
   termsChoice,
   termsPrompt,
+  termsReport,
   type TermsAcceptance,
 } from "../src/terms";
+import { ConsentScreen } from "../src/tui/consent-screen";
 import { parseCommand } from "../src/chat/commands";
 import { runRepl, type ChatSession } from "../src/chat/repl";
 import { runCommand } from "../src/tui/commands";
@@ -208,15 +212,26 @@ describe("terms of use (#479)", () => {
     expect(statSync(path).isDirectory()).toBe(true);
   });
 
-  test("/terms: the command is recognized and read in full by the TUI", async () => {
+function reportFrame(path: string): string {
+  const instance = render(createElement(ConsentScreen, { kind: "terms-report", theme: "dark", report: termsReport(path), onDecision: () => undefined }));
+  try {
+    return instance.lastFrame() ?? "";
+  } finally {
+    instance.unmount();
+  }
+}
+
+
+  test("/terms: the command opens the report screen and renders the full text", async () => {
     expect(parseCommand("/terms")).toEqual({ kind: "terms" });
     const path = stateFile();
     const pending = await runCommand({ kind: "terms" }, {} as ChatSession, {}, { termsPath: path });
-    expect(pending.entries).toHaveLength(1);
-    for (const line of TERMS_LINES) expect(pending.entries[0]!.text).toContain(line);
-    expect(pending.entries[0]!.text).toContain("not yet accepted");
+    expect(pending).toEqual({ entries: [], openTerms: true });
+    const frame = reportFrame(path);
+    for (const line of TERMS_LINES) expect(frame).toContain(line);
+    expect(frame).toContain("not yet accepted");
     saveTermsAcceptance({ version: TERMS_VERSION, acceptedAt: ISO }, path);
-    expect((await runCommand({ kind: "terms" }, {} as ChatSession, {}, { termsPath: path })).entries[0]!.text).toContain(ISO);
+    expect(reportFrame(path)).toContain(ISO);
   });
 
   test("/terms reports an unreadable state instead of crashing the TUI and the REPL", async () => {
@@ -224,22 +239,21 @@ describe("terms of use (#479)", () => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, '{"terms":');
 
-    // TUI: a warning entry, not an exception.
+    // TUI: the report screen shows the warning, not an exception.
     const tui = await runCommand({ kind: "terms" }, {} as ChatSession, {}, { termsPath: path });
-    expect(tui.entries).toHaveLength(1);
-    for (const line of TERMS_LINES) expect(tui.entries[0]!.text).toContain(line);
-    expect(tui.entries[0]!.text).toContain("unreadable");
-    expect(tui.entries[0]!.text).toContain(path);
+    expect(tui.openTerms).toBe(true);
+    const frame = reportFrame(path);
+    for (const line of TERMS_LINES) expect(frame).toContain(line);
+    expect(frame).toContain("unreadable");
+    expect(frame).toContain(path);
     // The message cites the path, never the file content (I-03).
     writeFileSync(path, '{"apiKey":"unreadable-value-must-not-leak"');
-    const redacted = await runCommand({ kind: "terms" }, {} as ChatSession, {}, { termsPath: path });
-    expect(redacted.entries[0]!.text).not.toContain("unreadable-value-must-not-leak");
+    expect(reportFrame(path)).not.toContain("unreadable-value-must-not-leak");
 
     // A path that is not a file (home present, unreadable state) also does not crash.
     const notAFile = join(mkdtempSync(join(tmpdir(), "astro-terms-")), "state.json");
     mkdirSync(notAFile);
-    expect((await runCommand({ kind: "terms" }, {} as ChatSession, {}, { termsPath: notAFile })).entries[0]!.text)
-      .toContain(notAFile);
+    expect(reportFrame(notAFile)).toContain(notAFile);
 
     // REPL: prints the warning and stays alive for /exit.
     const previous = process.env.ASTRO_HOME;

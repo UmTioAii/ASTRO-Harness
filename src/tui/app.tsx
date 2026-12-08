@@ -280,7 +280,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const mode = session.permissionMode?.() ?? DEFAULT_PERMISSION_MODE;
 
   useTuiKeys({
-    suspended: screen !== undefined || modelPicker || configOpen || sessionPicker || diffOpen || logScreen !== undefined || pendingQuestion !== undefined,
+    suspended: screen !== undefined || modelPicker || configOpen || sessionPicker || diffOpen || logScreen !== undefined || pendingQuestion !== undefined || consentFolder !== undefined || termsOpen,
     ...(approvals === undefined ? {} : { approvals }),
     ...(question === undefined ? {} : { question }),
     diffOpen: diffOpenRef,

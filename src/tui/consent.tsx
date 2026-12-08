@@ -21,12 +21,15 @@ export async function askConsent(request: ConsentRequest): Promise<boolean> {
   return await new Promise<boolean>((resolve) => {
     let instance: ReturnType<typeof render> | undefined;
     let settled = false;
+    const onEnd = (): void => finish(false);
     const finish = (accept: boolean): void => {
       if (settled) return;
       settled = true;
+      process.stdin.off("end", onEnd);
       instance?.unmount();
       resolve(accept);
     };
+    process.stdin.once("end", onEnd);
     instance = render(
       <ConsentScreen
         kind={request.kind}
@@ -47,8 +50,4 @@ export function inkTermsAsk(cwd?: string): TermsAsk {
 
 export function inkShellConsentAsk(cwd?: string): ShellConsentAsk {
   return async (previous) => askConsent({ kind: "shell", ...(cwd === undefined ? {} : { cwd }), previous });
-}
-
-export function inkTrustAsk(cwd?: string): (folder: string) => Promise<boolean> {
-  return async (folder) => askConsent({ kind: "trust", ...(cwd === undefined ? {} : { cwd }), folder });
 }

@@ -8,7 +8,7 @@
 
 ## F9 — terms, consent and trust in Ink
 
-Symbols: `ttyTermsAsk` in `src/terms.ts`, `ttyShellConsentAsk` in `src/shell-consent.ts`, `trustChoice`/`trustPrompt` use in `src/tui/run.tsx`.
+Symbols: `src/tui/consent-screen.tsx`, `src/tui/consent.tsx`, `src/tui/consent-bridge.ts`; the `chat` path keeps `ttyTermsAsk`/`ttyShellConsentAsk` and the trust gate keeps `trustChoice`/`trustPrompt`.
 
 | Item | Rule |
 |---|---|

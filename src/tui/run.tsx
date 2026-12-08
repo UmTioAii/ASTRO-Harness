@@ -11,7 +11,6 @@ import { ensureShellConsent, SHELL_CONSENT_DECLINED_NOTICE, type ShellConsentAsk
 import { ensureTermsAccepted, type TermsAsk } from "../terms";
 import { TUI_RENDER_OPTIONS } from "./render-options";
 import { setShellConsent } from "../tools/run-command";
-import { trustChoice, trustPrompt } from "../trust";
 import { Vault, vaultPath } from "../vault";
 import { probeActiveCredential, recoverActiveCredential, writeRecoveredCredentialRef } from "./credential-boot";
 import { createSecretHandlers } from "./vault-secret";

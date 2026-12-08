@@ -53,6 +53,12 @@ describe("consent screen (F9, #875)", () => {
     expect(await press("terms-report", "\r", { report: "accepted version 2" })).toBe(true);
   });
 
+  test("trust: modified keys never grant; LF Enter accepts terms", async () => {
+    expect(await press("trust", "\u0013")).toBe(false); // Ctrl-S
+    expect(await press("trust", "\u0019")).toBe(false); // Ctrl-Y
+    expect(await press("terms", "\n")).toBe(true); // a bare LF Enter
+  });
+
   test("the trust bridge queues the folder and resolves once", async () => {
     const bridge = createConsentBridge();
     const seen: Array<string | undefined> = [];

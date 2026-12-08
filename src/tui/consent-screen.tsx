@@ -4,7 +4,7 @@ import type { ReactElement } from "react";
 import type { ConsentRecord } from "../home-state";
 import { shellConsentPrompt } from "../shell-consent";
 import { termsPrompt, type TermsAcceptance } from "../terms";
-import { trustPrompt } from "../trust";
+import { trustChoice, trustPrompt } from "../trust";
 import { Logo } from "./logo";
 import { getThemeColors, type Theme } from "./theme";
 
@@ -44,15 +44,22 @@ export function ConsentScreen(props: ConsentScreenProps): ReactElement {
   const colors = getThemeColors(props.theme);
   const { lines, prompt } = content(props);
   useInput((input, key) => {
-    if (key.return || key.escape || (key.ctrl && input === "d")) {
+    const enter = key.return || input === "\n";
+    const decline = key.escape || (key.ctrl && input === "d");
+    if (enter || decline) {
       if (props.kind === "trust") props.onDecision(false);
-      else if (props.kind === "terms" || props.kind === "shell") props.onDecision(key.escape || (key.ctrl && input === "d") ? false : true);
+      else if (props.kind === "terms" || props.kind === "shell") props.onDecision(enter && !decline);
       else props.onDecision(true);
+      return;
+    }
+    // A modified key is never an unlisted accept (Ctrl-S/Ctrl-Y arrive as `s`/`y`).
+    if (key.ctrl || key.meta) {
+      props.onDecision(false);
       return;
     }
     if (input === "") return;
     if (props.kind === "trust") {
-      props.onDecision(/^(s|sim|y|yes)$/i.test(input));
+      props.onDecision(trustChoice(input));
       return;
     }
     // Terms/shell: space and any other key decline; the report closes on any key.
