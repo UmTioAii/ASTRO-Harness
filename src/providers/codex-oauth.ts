@@ -665,7 +665,7 @@ export class CodexOAuthProvider implements Provider {
     const errClass = classifyStatus(status, text);
     const detail = truncate(this.redact(extractErrorDetail(text), tokens), MAX_ERROR_DETAIL_LENGTH);
     const message =
-      `provider Codex respondeu HTTP ${status} (${errClass})` +
+      `provider Codex responded HTTP ${status} (${errClass})` +
       (detail.length > 0 ? `: ${detail}` : "");
     return new ProviderError(errClass, message, status);
   }

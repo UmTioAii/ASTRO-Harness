@@ -679,7 +679,7 @@ export class OpenAICompatProvider implements Provider {
 
     const detail = truncate(redactSecrets(this.redact(extractErrorDetail(text))), MAX_ERROR_DETAIL_LENGTH);
     const message =
-      `provider respondeu HTTP ${status} (${errClass})` + (detail.length > 0 ? `: ${detail}` : "");
+      `provider responded HTTP ${status} (${errClass})` + (detail.length > 0 ? `: ${detail}` : "");
     const error = new ProviderError(errClass, message, status);
 
     const retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
