@@ -58,6 +58,8 @@ export interface CommandOutcome {
   openSessions?: boolean;
   /** Abre a tela de log (`/log`, #514): `null` = buffer inteiro, número = últimas n linhas. */
   openLog?: number | null;
+  /** F9 (#875): abre a tela de termos com o mesmo consent screen. */
+  openTerms?: boolean;
 }
 
 type SlashCommand = Exclude<ReplCommand, { kind: "prompt" } | { kind: "empty" }>;
@@ -255,8 +257,8 @@ export async function runCommand(
       return { entries: [], openLog: n };
     }
     case "terms":
-      // the full text in the TUI, with the accepted version; unreadable state becomes a warning (#479)
-      return { entries: [{ kind: "info", text: termsReport(options.termsPath) }] };
+      // F9 (#875): the same consent screen, not a timeline dump.
+      return { entries: [], openTerms: true };
     case "providers":
       return { entries: [], openProviders: { mode: "list" } };
     case "provider": {

@@ -10,6 +10,7 @@ import type { CommandState, Entry } from "./commands";
 import { COMMANDS, completionItems, suggestionWindow } from "./editor";
 import type { ApprovalBridge, ApprovalQuestion } from "./approvals";
 import { QUESTION_DISMISSED_RESULT, type PendingQuestion, type QuestionBridge } from "./question-bridge";
+import { ConsentScreen } from "./consent-screen";
 import { QuestionPanel, questionPanelRows } from "./question-panel";
 import type { ShellRunner } from "./shell";
 import { budgetColor, footerBase, footerModel, modeBanner, modeColor, packageVersion } from "./footer";
@@ -40,6 +41,8 @@ export interface TuiAppProps {
   approvals?: ApprovalBridge;
   /** Q4 (#838): the question tool's bridge; when it has a pending question the panel takes over. */
   questionBridge?: QuestionBridge;
+  /** F9 (#875): folder trust is asked on the consent overlay, not a text prompt. */
+  consentBridge?: import("./consent-bridge").ConsentBridge;
   shell?: ShellRunner;
   manager?: import("../providers/profile-manager").ProfileManager;
   onExit?: () => void;
@@ -60,7 +63,7 @@ export interface TuiAppProps {
 /** The identity row. Exported so a width guard can name the one row <Static> prints before a resize. */
 export const WELCOME = "astro · /help for commands · /exit to quit";
 
-export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBridge, shell, manager, onExit, toastTtlMs = TOAST_TTL_MS, streamThrottleMs = STREAM_THROTTLE_MS, historyLimit = HISTORY_LIMIT, saveSecret, discardSecret, onTimelineEntry }: TuiAppProps): ReactElement {
+export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBridge, consentBridge, shell, manager, onExit, toastTtlMs = TOAST_TTL_MS, streamThrottleMs = STREAM_THROTTLE_MS, historyLimit = HISTORY_LIMIT, saveSecret, discardSecret, onTimelineEntry }: TuiAppProps): ReactElement {
   const { columns, rows } = useWindowSize();
   const width = columns !== undefined && columns > 0 ? columns : 80;
   const [entries, setEntries] = useState<Entry[]>([{ kind: "info", text: WELCOME }]);
@@ -127,7 +130,10 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   };
   const [screen, setScreen] = useState<{ mode: "list" | "add" | "edit" | "remove"; target?: string } | undefined>(undefined);
   const [logScreen, setLogScreen] = useState<{ n?: number } | undefined>(undefined); // `/log` screen (#514)
+  const [consentFolder, setConsentFolder] = useState<string | undefined>(consentBridge?.current());
+  useEffect(() => consentBridge?.subscribe(setConsentFolder), [consentBridge]);
   const [configOpen, setConfigOpen] = useState(false); // `/config` screen (#273)
+  const [termsOpen, setTermsOpen] = useState(false); // `/terms` screen (#875)
   const [modelPicker, setModelPicker] = useState(false);
   const [sessionPicker, setSessionPicker] = useState(false); // `/sessions` modal (#64)
   const [diffOpen, setDiffOpen] = useState(false); // approval diff overlay (#64 D2)
@@ -254,6 +260,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
     refreshHealth: () => { void refreshHealth(); },
     logSessionHeader,
     openLog: (n) => setLogScreen(n === undefined ? {} : { n }),
+  openTerms: () => setTermsOpen(true),
     openProviders: (next) => setScreen(next),
     openConfig: () => setConfigOpen(true),
     openSessions: () => {
@@ -273,7 +280,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const mode = session.permissionMode?.() ?? DEFAULT_PERMISSION_MODE;
 
   useTuiKeys({
-    suspended: screen !== undefined || modelPicker || configOpen || sessionPicker || diffOpen || logScreen !== undefined || pendingQuestion !== undefined,
+    suspended: screen !== undefined || modelPicker || configOpen || sessionPicker || diffOpen || logScreen !== undefined || pendingQuestion !== undefined || consentFolder !== undefined || termsOpen,
     ...(approvals === undefined ? {} : { approvals }),
     ...(question === undefined ? {} : { question }),
     diffOpen: diffOpenRef,
@@ -327,6 +334,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       sessions: sessionList,
       modelsOpen: modelPicker,
       configOpen,
+      termsOpen,
       ...(screen === undefined ? {} : { providers: screen }),
     },
     {
@@ -335,6 +343,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       ...(sessionApi === undefined ? {} : { sessionApi }),
       ...(manager === undefined ? {} : { manager }),
       colors,
+      theme,
       statusModel: status.model,
       favorites,
       recents,
@@ -354,6 +363,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       ...(discardSecret === undefined ? {} : { discardSecret }),
       finish: turn.finish,
       closeLog: () => setLogScreen(undefined),
+      closeTerms: () => setTermsOpen(false),
       closeDiff: () => {
         diffOpenRef.current = false;
         setDiffOpen(false);
@@ -364,6 +374,9 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       closeProviders: () => setScreen(undefined),
     },
   );
+  if (consentFolder !== undefined) {
+    return <ConsentScreen kind="trust" theme={theme} cwd={consentFolder} onDecision={(accept) => consentBridge?.answer(accept)} />;
+  }
   if (screenView !== undefined) return screenView;
 
   // Four TUIX zones (#635): the components only render `renderTimelineZones` lines.
