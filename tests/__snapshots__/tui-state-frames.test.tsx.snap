@@ -2,7 +2,7 @@
 
 exports[`empty frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### empty @120
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
                                 ▄    ▄▄▄ ▄▄▄ ▄▄▄ ▄▄  ▄▄▄
                                ▄█▄   █▀█ █▀▀ ▀█▀ █▀█ █ █
                               ▄███▄  █▄█ ▀▀█  █  █▄▀ █ █
@@ -13,11 +13,11 @@ astro · /help para comandos · /exit para sair
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   ❯                                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  enter envia · shift+enter nova linha
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
+  enter sends · shift+enter new line
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · mode: ask
 
 ### empty @80
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
                     ▄    ▄▄▄ ▄▄▄ ▄▄▄ ▄▄  ▄▄▄
                    ▄█▄   █▀█ █▀▀ ▀█▀ █▀█ █ █
                   ▄███▄  █▄█ ▀▀█  █  █▄▀ █ █
@@ -28,11 +28,11 @@ astro · /help para comandos · /exit para sair
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter envia · shift+enter nova linha
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
+  enter sends · shift+enter new line
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · mode: ask
 
 ### empty @60
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
            ▄    ▄▄▄ ▄▄▄ ▄▄▄ ▄▄  ▄▄▄
           ▄█▄   █▀█ █▀▀ ▀█▀ █▀█ █ █
          ▄███▄  █▄█ ▀▀█  █  █▄▀ █ █
@@ -43,14 +43,14 @@ astro · /help para comandos · /exit para sair
 ╭──────────────────────────────────────────────────────────╮
 │   ❯                                                      │
 ╰──────────────────────────────────────────────────────────╯
-  enter envia · shift+enter nova linha
+  enter sends · shift+enter new line
 p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 ·
-modo: ask"
+mode: ask"
 `;
 
 exports[`thinking frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### thinking @120
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
   ▌ oi
   ▸ thinking
 
@@ -58,11 +58,11 @@ astro · /help para comandos · /exit para sair
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   ❯                                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  enter entra na fila · ctrl+t recolhe pensamento · shift+enter nova linha
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
+  enter queues · ctrl+t thinking · shift+enter new line
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · mode: ask
 
 ### thinking @80
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
 ▌ oi
 ▸ thinking
 
@@ -70,11 +70,11 @@ astro · /help para comandos · /exit para sair
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter entra na fila · ctrl+t recolhe pensamento · shift+enter nova linha
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
+  enter queues · ctrl+t thinking · shift+enter new line
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · mode: ask
 
 ### thinking @60
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
   ▌ oi
   ▸ thinking
 
@@ -82,15 +82,14 @@ astro · /help para comandos · /exit para sair
 ╭──────────────────────────────────────────────────────────╮
 │   ❯                                                      │
 ╰──────────────────────────────────────────────────────────╯
-  enter entra na fila · ctrl+t recolhe pensamento ·
-shift+enter nova linha
+  enter queues · ctrl+t thinking · shift+enter new line
 p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 ·
-modo: ask"
+mode: ask"
 `;
 
 exports[`streaming frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### streaming @120
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
   ▌ oi
 The ledger grew because every tool call appends a record.
   ▸ responding
@@ -99,11 +98,11 @@ The ledger grew because every tool call appends a record.
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   ❯                                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  enter entra na fila · ctrl+t recolhe pensamento · shift+enter nova linha
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
+  enter queues · ctrl+t thinking · shift+enter new line
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · mode: ask
 
 ### streaming @80
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
 ▌ oi
 The ledger grew because every tool call appends a record.
 ▸ responding
@@ -112,11 +111,11 @@ The ledger grew because every tool call appends a record.
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter entra na fila · ctrl+t recolhe pensamento · shift+enter nova linha
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
+  enter queues · ctrl+t thinking · shift+enter new line
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · mode: ask
 
 ### streaming @60
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
   ▌ oi
 The ledger grew because every tool call appends a record.
   ▸ responding
@@ -125,15 +124,14 @@ The ledger grew because every tool call appends a record.
 ╭──────────────────────────────────────────────────────────╮
 │   ❯                                                      │
 ╰──────────────────────────────────────────────────────────╯
-  enter entra na fila · ctrl+t recolhe pensamento ·
-shift+enter nova linha
+  enter queues · ctrl+t thinking · shift+enter new line
 p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 ·
-modo: ask"
+mode: ask"
 `;
 
 exports[`done frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### done @120
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
   ▌ oi
 
 eco:oi
@@ -141,11 +139,11 @@ eco:oi
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   ❯                                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  enter envia · shift+enter nova linha
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
+  enter sends · shift+enter new line
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · mode: ask
 
 ### done @80
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
 ▌ oi
 
 eco:oi
@@ -153,11 +151,11 @@ eco:oi
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter envia · shift+enter nova linha
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
+  enter sends · shift+enter new line
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · mode: ask
 
 ### done @60
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
   ▌ oi
 
 eco:oi
@@ -165,14 +163,14 @@ eco:oi
 ╭──────────────────────────────────────────────────────────╮
 │   ❯                                                      │
 ╰──────────────────────────────────────────────────────────╯
-  enter envia · shift+enter nova linha
+  enter sends · shift+enter new line
 p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 ·
-modo: ask"
+mode: ask"
 `;
 
 exports[`error frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### error @120
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
   ▌ oi
 
 error: network timeout
@@ -180,11 +178,11 @@ error: network timeout
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   ❯                                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  enter envia · shift+enter nova linha
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
+  enter sends · shift+enter new line
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · mode: ask
 
 ### error @80
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
 ▌ oi
 
 error: network timeout
@@ -192,11 +190,11 @@ error: network timeout
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter envia · shift+enter nova linha
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
+  enter sends · shift+enter new line
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · mode: ask
 
 ### error @60
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
   ▌ oi
 
 error: network timeout
@@ -204,14 +202,14 @@ error: network timeout
 ╭──────────────────────────────────────────────────────────╮
 │   ❯                                                      │
 ╰──────────────────────────────────────────────────────────╯
-  enter envia · shift+enter nova linha
+  enter sends · shift+enter new line
 p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 ·
-modo: ask"
+mode: ask"
 `;
 
 exports[`approval frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### approval @120
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
   ▌ run tests
   ╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
   │ $ bun test · ▸                                                                                 │
@@ -221,12 +219,12 @@ astro · /help para comandos · /exit para sair
 
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ tool "run_command" (action shell, mode ask). [a] allow once, [d] deny once, [p] always (project):                    │
-│ enter responde · ctrl+c cancela                                                                                      │
+│ enter answers · ctrl+c cancels                                                                                       │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · mode: ask
 
 ### approval @80
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
 ▌ run tests
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ $ bun test · ▸                                                             │
@@ -237,12 +235,12 @@ astro · /help para comandos · /exit para sair
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ tool "run_command" (action shell, mode ask). [a] allow once, [d] deny once,  │
 │ [p] always (project):                                                        │
-│ enter responde · ctrl+c cancela                                              │
+│ enter answers · ctrl+c cancels                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · mode: ask
 
 ### approval @60
-astro · /help para comandos · /exit para sair
+astro · /help for commands · /exit to quit
   ▌ run tests
   ╭────────────────────────────────────────────────────────╮
   │ $ bun test · ▸                                       │
@@ -253,8 +251,8 @@ astro · /help para comandos · /exit para sair
 ╭──────────────────────────────────────────────────────────╮
 │ tool "run_command" (action shell, mode ask). [a] allow   │
 │ once, [d] deny once, [p] always (project):               │
-│ enter responde · ctrl+c cancela                          │
+│ enter answers · ctrl+c cancels                           │
 ╰──────────────────────────────────────────────────────────╯
 p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 ·
-modo: ask"
+mode: ask"
 `;

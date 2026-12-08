@@ -1,7 +1,7 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`empty frame at 80 columns is pinned across the extraction (#595) 1`] = `
-"astro · /help para comandos · /exit para sair
+"astro · /help for commands · /exit to quit
                     ▄    ▄▄▄ ▄▄▄ ▄▄▄ ▄▄  ▄▄▄
                    ▄█▄   █▀█ █▀▀ ▀█▀ █▀█ █ █
                   ▄███▄  █▄█ ▀▀█  █  █▄▀ █ █
@@ -12,12 +12,12 @@ exports[`empty frame at 80 columns is pinned across the extraction (#595) 1`] = 
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter envia · shift+enter nova linha
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask"
+  enter sends · shift+enter new line
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · mode: ask"
 `;
 
 exports[`completed turn frame at 80 columns is pinned across the extraction (#595) 1`] = `
-"astro · /help para comandos · /exit para sair
+"astro · /help for commands · /exit to quit
 ▌ oi
 
 eco:oi
@@ -25,6 +25,6 @@ eco:oi
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter envia · shift+enter nova linha
-p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · modo: ask"
+  enter sends · shift+enter new line
+p/m1 · /tmp/astro (main) · 10/5 tokens · US$ 0.001000 · mode: ask"
 `;

@@ -37,10 +37,10 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 
 | State | Zone 2–3 |
 |---|---|
-| empty | wordmark, `astro · /help para comandos · /exit para sair` |
+| empty | wordmark, `astro · /help for commands · /exit to quit` |
 | thinking | `▸ thinking` (no counter) while the turn has produced nothing |
 | streaming | the live answer growing in the timeline, then one ▸ responding line |
-| approval | question wraps above the timeline; answer line and `enter responde · ctrl+c cancela` |
+| approval | question wraps above the timeline; answer line and `enter answers · ctrl+c cancels` |
 | question | panel above the timeline: arrows/`1`..`N+1` move, enter decides, space toggles, esc dismisses; `/question` opens it manually |
 | question (committed) | header, question and `→ answer` (or `→ Unanswered`); the option list is not repeated |
 | error | `✗ message` plus `→ próximo passo` (live glyph, kept verbatim) |
@@ -61,7 +61,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 
 | Context | Binding | Action |
 |---|---|---|
-| composer | `enter` | Decide once: send, or enqueue during a turn (`fila: N`); with a completion selected, apply it and send in the same press (#741) |
+| composer | `enter` | Decide once: send, or enqueue during a turn (`queue: N`); with a completion selected, apply it and send in the same press (#741) |
 | composer | `shift+enter` | Newline (kitty `CSI 13;2u` or legacy linefeed) |
 | composer | `tab` | Complete command or `@file`; with a completion menu, applies the selection without sending |
 | composer | `↑` / `↓` | Move the completion selection |
@@ -75,10 +75,10 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | leader | `ctrl+x n` | New conversation (clear the context) |
 | leader | `ctrl+x l` | List saved sessions |
 | leader | `ctrl+x t` | Cycle the theme |
-| approval | `enter responde` | Submit the typed answer |
-| approval | `s aprova uma vez`, `a aprova sempre` | Approve this call only, or the tool for the session (shell: prefix rule) |
-| approval | `r recusa`, `n nega` | Reject and cancel pending approvals, or deny this one |
-| approval | `tab ver diff` | Open the diff overlay when the call carries a patch |
+| approval | `enter answers` | Submit the typed answer |
+| approval | `s approves once`, `a always approves` | Approve this call only, or the tool for the session (shell: prefix rule) |
+| approval | `r rejects`, `n denies` | Reject and cancel pending approvals, or deny this one |
+| approval | `tab shows diff` | Open the diff overlay when the call carries a patch |
 | screens | `esc` | Close the screen or overlay |
 | screens | `↑` / `↓` | Move the cursor |
 | screens | `enter` | Confirm the selection |
@@ -100,11 +100,11 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | Goes to `/log` | Stays inline |
 |---|---|
 | Session header: version, provider, model, endpoint | user and assistant messages |
-| `turno concluído` and the per-turn usage line | error with a next step |
+| `turn completed` and the per-turn usage line | error with a next step |
 | Provider health transitions | approval question and diff |
 | Repeated budget, quota and context warnings | the `▸ responding` activity line (no counter) |
 
-- `/log` opens the in-memory buffer; `/log <n>` shows the last `n` lines. Each line carries its lane (`[sessão]`, `[turno]`, `[saúde]`, `[aviso]`) and is sanitized by `appendLog` (I-03). The buffer is memory-only; audit/ledger stay durable.
+- `/log` opens the in-memory buffer; `/log <n>` shows the last `n` lines. Each line carries its lane (`[session]`, `[turn]`, `[health]`, `[warning]`) and is sanitized by `appendLog` (I-03). The buffer is memory-only; audit/ledger stay durable.
 
 ## Removed states
 

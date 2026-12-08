@@ -8,7 +8,7 @@ import { COMPOSER_ROWS, estimateRows } from "./viewport";
 
 /** The hint line under the input box; a busy turn queues instead of sending. */
 export function composerHint(busy: boolean): string {
-  return busy ? "  enter entra na fila · ctrl+t recolhe pensamento · shift+enter nova linha" : "  enter envia · shift+enter nova linha";
+  return busy ? "  enter queues · ctrl+t thinking · shift+enter new line" : "  enter sends · shift+enter new line";
 }
 
 /**
@@ -77,10 +77,10 @@ export function Composer({
               {/* The question wraps in Ink; clipping it could hide the dangerous tail of a command (#635). */}
               <Text color={colors.warning}>
                 {sanitizePromptText(question.text.replace(/\r?\n/g, " "))}
-                {question.diff === undefined ? null : " · tab ver diff"}
+                {question.diff === undefined ? null : " · tab shows diff"}
               </Text>
               {input === ""
-                ? <Text dimColor>{"enter responde · ctrl+c cancela"}</Text>
+                ? <Text dimColor>{"enter answers · ctrl+c cancels"}</Text>
                 : (
                   <Text>
                     <Text color={colors.accent}>{"❯ "}</Text>

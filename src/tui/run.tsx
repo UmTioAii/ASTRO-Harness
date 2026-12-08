@@ -235,7 +235,7 @@ export async function setupProvider(
 
 export async function runTui(opts: RunTuiOptions): Promise<number> {
   if (!interactiveTty(process.stdin.isTTY, process.stdout.isTTY)) {
-    console.error("erro: astro precisa de um terminal interativo; use `astro chat` para stdin em pipe");
+    console.error("error: astro needs an interactive terminal; use `astro chat` for piped stdin");
     return 1;
   }
   try {
@@ -256,9 +256,9 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
         allowMissing: opts.allowMissingConfig === true,
         io: setupChannel.io,
       });
-      if (outcome.notice !== undefined) console.error(`aviso: ${redactSecrets(outcome.notice)}`);
+      if (outcome.notice !== undefined) console.error(`warning: ${redactSecrets(outcome.notice)}`);
     } catch (error) {
-      console.error(`aviso: ${redactSecrets(error instanceof Error ? error.message : String(error))}`);
+      console.error(`warning: ${redactSecrets(error instanceof Error ? error.message : String(error))}`);
     } finally {
       setupChannel.close();
     }
@@ -298,10 +298,10 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
           missing: { ...missing, provider: providerId }, ref, configPath, env: opts.env ?? process.env,
         }),
       }),
-      notify: (message) => console.error(`aviso: ${redactSecrets(message)}`),
+      notify: (message) => console.error(`warning: ${redactSecrets(message)}`),
     });
     if (credential.kind === "declined" || credential.kind === "unresolved") {
-      console.error(`erro: ${redactSecrets(credential.message)}`);
+      console.error(`error: ${redactSecrets(credential.message)}`);
       return 1;
     }
     // Task 10 (#805, spec §7): one subagent runtime per TUI process, no globals.
@@ -362,11 +362,11 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       allowMissingConfig: opts.allowMissingConfig === true,
     });
     if (boot === undefined) {
-      console.error(`erro: ${NO_PROVIDER_MESSAGE}`);
+      console.error(`error: ${NO_PROVIDER_MESSAGE}`);
       return 1;
     }
     const { session, shell } = boot;
-    for (const warning of session.warnings) console.error(`aviso: ${warning}`);
+    for (const warning of session.warnings) console.error(`warning: ${warning}`);
     let sessionApi: ReturnType<typeof openSessionApi>;
     let instance: ReturnType<typeof render> | undefined;
     const branch = gitBranch(cwd);
@@ -403,7 +403,7 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       sessionApi?.close();
     }
   } catch (error) {
-    console.error(`erro: ${redactSecrets(error instanceof Error ? error.message : String(error))}`);
+    console.error(`error: ${redactSecrets(error instanceof Error ? error.message : String(error))}`);
     return 1;
   }
 }

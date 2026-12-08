@@ -65,7 +65,7 @@ test("the streamed answer and the committed answer share one renderer (#807)", a
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-parity-"));
   const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
   try {
-    await waitFor(() => (instance.lastFrame() ?? "").includes("enter envia"), "composer ready");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("enter sends"), "composer ready");
     instance.stdin.write("oi");
     instance.stdin.write("\r");
     await waitFor(() => gate.parked === 1, "turn parked");

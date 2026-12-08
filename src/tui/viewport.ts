@@ -86,11 +86,11 @@ export const COMPOSER_ROWS = 5;
 /**
  * Rows an approval takes over the composer with: the box chrome (margin, two borders), the
  * question and the answer row. The composer collapses the question's line breaks into a space
- * and appends `" · tab ver diff"` when the approval carries a diff (`src/tui/composer.tsx`),
+ * and appends `" · tab shows diff"` when the approval carries a diff (`src/tui/composer.tsx`),
  * and Ink wraps the joined text at `columns - 4`, so the count must wrap the same text.
  */
 export function approvalRows(question: string, columns: number, hasDiff = false): number {
-  const text = `${question.replace(/\r?\n/g, " ")}${hasDiff ? " · tab ver diff" : ""}`;
+  const text = `${question.replace(/\r?\n/g, " ")}${hasDiff ? " · tab shows diff" : ""}`;
   return 4 + wrapToRows(text, Math.max(1, columns - 4)).length;
 }
 
