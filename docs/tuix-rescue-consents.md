@@ -8,7 +8,7 @@
 
 ## F9 — terms, consent and trust in Ink
 
-Symbols: `ttyTermsAsk` in `src/terms.ts`, `ttyShellConsentAsk` in `src/shell-consent.ts`, `trustChoice`/`trustPrompt` use in `src/tui/run.tsx`.
+Symbols: `src/tui/consent-screen.tsx`, `src/tui/consent.tsx`, `src/tui/consent-bridge.ts`; the `chat` path keeps `ttyTermsAsk`/`ttyShellConsentAsk` and the trust gate keeps `trustChoice`/`trustPrompt`.
 
 | Item | Rule |
 |---|---|
@@ -19,7 +19,7 @@ Symbols: `ttyTermsAsk` in `src/terms.ts`, `ttyShellConsentAsk` in `src/shell-con
 | `/terms` | the TUI command uses the same screen |
 | Terms keys | only the empty line (Enter) accepts; space, any other answer and EOF decline and exit without writing config, session or state (`termsChoice`) |
 | Shell consent keys | only the empty line (Enter) accepts; anything else declines, writes nothing and leaves the shell off for the session (`shellConsentChoice`) |
-| Trust keys | unchanged accept set (`s`, `sim`, `y`, `yes`; the prompt now renders `[y/N]`): only those trust the folder; Enter does not trust and deny stays the default (I-11) |
+| Trust keys | unchanged accept set (`s`, `sim`, `y`, `yes`; the prompt now renders `[y/N]`), and a modified key (Ctrl/Meta, including Ctrl-S/Ctrl-Y) never accepts: only those trust the folder; Enter does not trust and deny stays the default (I-11) |
 
 RED:
 

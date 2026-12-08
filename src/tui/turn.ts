@@ -58,6 +58,8 @@ export interface TuiTurnOptions {
   refreshHealth(): void;
   logSessionHeader(): void;
   openLog(n?: number): void;
+  /** F9 (#875): `/terms` opens the same consent screen. */
+  openTerms(): void;
   openProviders(screen: { mode: "list" | "add" | "edit" | "remove"; target?: string }): void;
   openConfig(): void;
   openSessions(): void;
@@ -312,6 +314,10 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       if (outcome.openLog !== undefined) {
         // /log opens the screen with the buffer; null = everything, n = last n lines (#514)
         options.openLog(outcome.openLog === null ? undefined : outcome.openLog);
+        return;
+      }
+      if (outcome.openTerms === true) {
+        options.openTerms();
         return;
       }
       if (outcome.openProviders !== undefined) {

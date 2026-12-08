@@ -6,14 +6,16 @@ import { ProfileManager } from "../providers/profile-manager";
 import { NoProviderError, NO_PROVIDER_MESSAGE, loadEffectiveConfig, loadProjectConfig, projectLayerRefs } from "../providers/profiles";
 import { redactSecrets } from "../sanitize-external";
 import { runSetup, ttySetupIO } from "../chat/setup";
-import { ensureShellConsent, SHELL_CONSENT_DECLINED_NOTICE, ttyShellConsentAsk, type ShellConsentAsk } from "../shell-consent";
-import { ensureTermsAccepted, ttyTermsAsk, type TermsAsk } from "../terms";
+import { inkShellConsentAsk, inkTermsAsk } from "./consent";
+import { ensureShellConsent, SHELL_CONSENT_DECLINED_NOTICE, type ShellConsentAsk } from "../shell-consent";
+import { ensureTermsAccepted, type TermsAsk } from "../terms";
+import { TUI_RENDER_OPTIONS } from "./render-options";
 import { setShellConsent } from "../tools/run-command";
-import { trustChoice, trustPrompt } from "../trust";
 import { Vault, vaultPath } from "../vault";
 import { probeActiveCredential, recoverActiveCredential, writeRecoveredCredentialRef } from "./credential-boot";
 import { createSecretHandlers } from "./vault-secret";
 import { createApprovalBridge } from "./approvals";
+import { createConsentBridge } from "./consent-bridge";
 import { createQuestionBridge } from "./question-bridge";
 import { createShellRunner, type ShellRunner } from "./shell";
 import { getThemeColors, loadTuiConfig } from "./theme";
@@ -34,8 +36,8 @@ export interface RunTuiOptions {
   artifactRoot?: string;
 }
 
-/** Ink desmontaria no ctrl+c antes do handler da app; a app decide a saída. */
-export const TUI_RENDER_OPTIONS = { exitOnCtrlC: false } as const;
+/** Ink render options shared by the standalone screens; the app owns the exit keys. */
+export { TUI_RENDER_OPTIONS };
 
 /**
  * Both streams must be a TTY: a half-TTY (typical of CI and of a piped redirect)
@@ -241,7 +243,7 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
   try {
     // #479: terms of use before any write (config, session, state).
     const terms = await bootTuiTerms({
-      env: opts.env ?? process.env, ask: ttyTermsAsk(), shellAsk: ttyShellConsentAsk(),
+      env: opts.env ?? process.env, ask: inkTermsAsk(opts.cwd), shellAsk: inkShellConsentAsk(opts.cwd),
     });
     if (terms.kind === "declined") {
       console.error("terms of use not accepted — exiting without writing anything");
@@ -271,6 +273,7 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
     ]);
     const cwd = resolve(opts.cwd);
     const approvals = createApprovalBridge();
+    const consentBridge = createConsentBridge();
     // Q4 (#838): the question tool pauses on the panel, which resolves this bridge.
     const questionBridge = createQuestionBridge();
     // Chave digitada no setup vai para o cofre (ADR-0019); o perfil guarda só o ref.
@@ -319,7 +322,7 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       approveSwap: approvals.approveSwap,
       onBudgetExceeded: approvals.onBudgetExceeded,
       approveTool: approvals.approveTool,
-      trustAsk: async (dir) => trustChoice(await approvals.askText(trustPrompt(dir))),
+      trustAsk: async (dir) => consentBridge.ask(dir),
       // Q4 (#838): flatten each panel answer to labels; the free-text slot is the last label.
       questionAsk: async (questions) => (await questionBridge.ask(questions)).map((answer) => {
         const labels = [...answer.choice];
@@ -380,6 +383,7 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
           {...(sessionApi === undefined ? {} : { sessionApi })}
           approvals={approvals}
           questionBridge={questionBridge}
+          consentBridge={consentBridge}
           shell={shell}
           manager={manager}
           saveSecret={saveSecret}
