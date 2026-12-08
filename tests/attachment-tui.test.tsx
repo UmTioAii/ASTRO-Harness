@@ -85,7 +85,7 @@ test("/attach na TUI materializa o texto e envia metadados (#392)", async () => 
     instance.stdin.write("resuma");
     instance.stdin.write("\r");
     await waitFor(() => session.sent.length === 1);
-    expect(session.sent[0]?.prompt).toContain("[anexo: a.txt]");
+    expect(session.sent[0]?.prompt).toContain("[attachment: a.txt]");
     expect(session.sent[0]?.metas?.[0]).toMatchObject({ kind: "text", name: "a.txt" });
   } finally {
     instance.unmount();
@@ -118,7 +118,7 @@ test("imagem na TUI pede aprovação, recusa falha o turno e mantém o anexo (#3
     instance.stdin.write("/attach b.txt");
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("2. b.txt"));
-    expect(frame(instance)).toContain("1. a.png (4 bytes decodificados)");
+    expect(frame(instance)).toContain("1. a.png (4 decoded bytes)");
   } finally {
     instance.unmount();
   }
@@ -140,7 +140,7 @@ test("/attach repetido na TUI é recusado e materializa um bloco só (#392)", as
     instance.stdin.write("resuma");
     instance.stdin.write("\r");
     await waitFor(() => session.sent.length === 1);
-    expect(session.sent[0]?.prompt).toBe("resuma\n\n[anexo: a.txt]\num\ndois\n");
+    expect(session.sent[0]?.prompt).toBe("resuma\n\n[attachment: a.txt]\num\ndois\n");
     expect(session.sent[0]?.metas).toHaveLength(1);
   } finally {
     instance.unmount();

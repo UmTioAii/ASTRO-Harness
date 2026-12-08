@@ -98,7 +98,7 @@ describe("prepareTurnAttachments (ADR-0026, #392)", () => {
     expect(seen[3]).toMatchObject({ name: "t.txt", kind: "text", range: { start: 2, end: 3 } });
     expect(prompt.split("\n")).toHaveLength(5);
     expect(prompt).toContain("t.txt - text - 5 bytes");
-    expect(prompt).toContain("a.png - image not redactable - 70 bytes decodificados");
+    expect(prompt).toContain("a.png - image not redactable - 70 decoded bytes");
     expect(prompt).toContain("t.txt - text - lines 2-3 - 12 bytes");
     expect(prompt).toContain("clipboard - text - 6 bytes");
   });
@@ -126,8 +126,8 @@ describe("prepareTurnAttachments (ADR-0026, #392)", () => {
       { kind: "directory", name: "dir", path: "/x/dir", mediaType: "inode/directory", sizeBytes: 42 },
       { kind: "image", name: "mal\nicioso\u001b[31m.png", mediaType: "image/png", sizeBytes: 70 },
     ]);
-    expect(text).toContain("1. /x/um/a.png - image not redactable - 70 bytes decodificados - 1x1 (0.0 MPx)");
-    expect(text).toContain("2. só-nome.png - image not redactable - 70 bytes decodificados - unknown dimensions");
+    expect(text).toContain("1. /x/um/a.png - image not redactable - 70 decoded bytes - 1x1 (0.0 MPx)");
+    expect(text).toContain("2. só-nome.png - image not redactable - 70 decoded bytes - unknown dimensions");
     expect(text).toContain("3. /x/t.txt - text - lines 2-3 - 12 bytes");
     expect(text).toContain("4. clipboard - text - 7 bytes");
     expect(text).toContain("5. /x/dir - directory - 42 bytes");

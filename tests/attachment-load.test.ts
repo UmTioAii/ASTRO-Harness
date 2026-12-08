@@ -393,7 +393,7 @@ describe("loadAttachment", () => {
     });
   });
 
-  test("imagem usa bytes decodificados (RGBA), não o tamanho comprimido", async () => {
+  test("imagem usa decoded bytes (RGBA), não o tamanho comprimido", async () => {
     const { cwd, astroHome } = sandbox();
     writeFileSync(join(cwd, "i.png"), pngHeader(100, 100));
     const attachment = await loadAttachment({ ...base(cwd, astroHome), path: "i.png" });
