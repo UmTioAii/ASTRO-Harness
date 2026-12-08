@@ -286,8 +286,10 @@ test("installer redacts userinfo in a malformed URL (#886)", async () => {
   const forms = [
     `https//user:${secret}@example.com/SKILL.md`,
     `https:/user:${secret}@example.com/SKILL.md`,
+    `https:///user:${secret}@example.com/SKILL.md`,
     `https:////user:${secret}@example.com/SKILL.md`,
-    String.raw`https:\user:${secret}@example.com/SKILL.md`,
+    String.raw`https:\user:${secret}@example.com\SKILL.md`,
+    String.raw`https:\\user:${secret}@example.com\\x`,
     `https:user:${secret}@example.com/SKILL.md`,
   ];
   for (const source of forms) {
