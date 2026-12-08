@@ -35,7 +35,7 @@ Risk: medium; two Ink instances exist before the session, so the consent screen 
 
 ## F10 — setup in Ink (S1b)
 
-Symbols: `WizardIO` in `src/chat/provider-wizard.ts`, `runSetup` and `ttySetupIO` in `src/chat/setup.ts`, the gate position in `src/tui/run.tsx`.
+Symbols: `WizardIO` in `src/chat/provider-wizard.ts`, `runSetup` in `src/chat/setup.ts`, the Ink setup screen and runner in `src/tui/setup-screen.tsx`/`src/tui/setup-ink.ts`, the gate position in `src/tui/run.tsx`; the CLI keeps `ttySetupIO`.
 
 | Item | Rule |
 |---|---|
