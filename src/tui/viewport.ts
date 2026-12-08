@@ -2,7 +2,7 @@
 
 /** East Asian wide/emoji, and the East-Asian-Ambiguous glyphs this renderer emits, take two columns. */
 const WIDE = /[\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]|[\u{1f300}-\u{1f64f}\u{1f680}-\u{1f6ff}\u{1f900}-\u{1f9ff}]/u;
-const AMBIGUOUS = /[·•…→▸▀▄█✓✔✗❯]/;
+const AMBIGUOUS = /[·•…→▸▀▄█✓✔✗❯▌]/;
 
 /** Columns a character occupies: the row model must measure columns, not UTF-16 units. */
 export function cellWidth(char: string): number {

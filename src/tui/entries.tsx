@@ -76,7 +76,7 @@ export function entryTextOf(
     };
     return renderTimelineZones(view, width).timeline.join("\n");
   }
-  if (entry.kind === "user") return `> ${entry.text}`;
+  if (entry.kind === "user") return `▌ ${entry.text}`;
   if (entry.kind === "assistant") return entry.text;
   if (entry.kind === "error") return entry.text;
   if (entry.kind === "shell") {
@@ -125,9 +125,14 @@ export function EntryLine({
       ...(expanded === undefined ? {} : { expanded }),
       ...(verbosity === undefined ? {} : { verbosity }),
     };
-    return <TimelineZone view={view} width={width} zone="timeline" />;
+    return <TimelineZone view={view} width={width} zone="timeline" colors={colors} />;
   }
-  if (entry.kind === "user") return <Text color={colors.accent}>{"> "}{entry.text}</Text>;
+  if (entry.kind === "user") return (
+    <Text>
+      <Text color={colors.userBar}>{"▌ "}</Text>
+      <Text bold>{entry.text}</Text>
+    </Text>
+  );
   if (entry.kind === "assistant") return <Markdown text={entry.text} colors={colors} />;
   if (entry.kind === "error") return <Text color={colors.error}>{entry.text}</Text>;
   if (entry.kind === "shell") {
