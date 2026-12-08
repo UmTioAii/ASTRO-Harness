@@ -67,7 +67,7 @@ async function waitFor(check: () => boolean): Promise<void> {
 async function openPicker(instance: ReturnType<typeof render>): Promise<void> {
   instance.stdin.write("/model");
   instance.stdin.write("\r");
-  await waitFor(() => instance.lastFrame()?.includes("Modelos") === true);
+  await waitFor(() => instance.lastFrame()?.includes("Models") === true);
 }
 
 test("helpers do seletor: filtro, ordem, recente, favorito e detalhe", () => {
@@ -99,16 +99,16 @@ test("/model abre o seletor, filtra e troca o modelo persistindo o recente", asy
   try {
     await openPicker(instance);
     expect(instance.lastFrame()).toContain("p/m1");
-    expect(instance.lastFrame()).toContain("contexto 8192");
+    expect(instance.lastFrame()).toContain("context 8192");
     expect(instance.lastFrame()).toContain("in 1/M");
-    // #511: linha da lista mostra o estado do preço (free para FREE, n/d para desconhecido)
+    // #511: the list line shows the price state (free for FREE, n/d for unknown)
     expect(instance.lastFrame()).toContain("free");
-    expect(instance.lastFrame()).toContain("p/g:free active contexto 4096 · free");
+    expect(instance.lastFrame()).toContain("p/g:free active context 4096 · free");
 
     instance.stdin.write("m2");
     await waitFor(() => instance.lastFrame()?.includes("p/m2") === true && instance.lastFrame()?.includes("p/m1") === false);
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("Modelos") === false);
+    await waitFor(() => instance.lastFrame()?.includes("Models") === false);
 
     expect(session.model).toBe("p/m2");
     expect(loadTuiConfig(cwd)).toMatchObject({ lastModel: "p/m2", recentModels: ["p/m2"] });
@@ -126,7 +126,7 @@ test("esc fecha o seletor sem trocar o modelo e ctrl+f persiste o favorito", asy
     instance.stdin.write("\u0006");
     await waitFor(() => loadTuiConfig(cwd).favoriteModels?.includes("p/m1") === true);
     instance.stdin.write("\u001b");
-    await waitFor(() => instance.lastFrame()?.includes("Modelos") === false);
+    await waitFor(() => instance.lastFrame()?.includes("Models") === false);
     expect(session.model).toBe("p/m1");
     expect(loadTuiConfig(cwd).favoriteModels).toEqual(["p/m1"]);
   } finally {
@@ -142,7 +142,7 @@ test("busca aceita f no termo", async () => {
     await openPicker(instance);
     instance.stdin.write("fast");
     await waitFor(() => instance.lastFrame()?.includes("p/fast") === true && instance.lastFrame()?.includes("p/m1") === false);
-    expect(instance.lastFrame()).toContain("buscar: fast");
+    expect(instance.lastFrame()).toContain("search: fast");
     expect(loadTuiConfig(cwd).favoriteModels).toBeUndefined();
   } finally {
     instance.unmount();
@@ -160,21 +160,21 @@ test("tab move e favoritar não troca a seleção", async () => {
     instance.stdin.write("\u0006");
     await waitFor(() => loadTuiConfig(cwd).favoriteModels?.includes("p/m2") === true);
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("Modelos") === false);
+    await waitFor(() => instance.lastFrame()?.includes("Models") === false);
     expect(session.model).toBe("p/m2");
   } finally {
     instance.unmount();
   }
 });
 
-test("modelo sem metadados mostra contexto n/d em vez de zero", async () => {
+test("model without metadata shows context n/d instead of zero", async () => {
   const session = new FakeSession();
   Object.defineProperty(session, "listModelInfo", { value: undefined });
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-picker-bare-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await openPicker(instance);
-    expect(instance.lastFrame()).toContain("contexto n/d");
+    expect(instance.lastFrame()).toContain("context n/d");
     expect(instance.lastFrame()).toContain("unknown");
   } finally {
     instance.unmount();
