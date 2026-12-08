@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
+import { throwIfAborted } from "../src/abort";
 import { CompletionCache, cachedProvider } from "../src/cache";
 import { Ledger } from "../src/ledger";
 import { FallbackProvider } from "../src/providers/fallback-provider";
@@ -337,5 +338,18 @@ describe("AbortController por tool call (#260)", () => {
     expect(killed).toBe(true);
     expect(result.isError).toBe(true);
     expect(result.output).toContain("timeout");
+  });
+});
+
+describe("abort helpers (F-06, I-19)", () => {
+  test("throwIfAborted without an Error reason throws the English AbortError", () => {
+    const signal = { aborted: true } as AbortSignal;
+    try {
+      throwIfAborted(signal);
+      throw new Error("throwIfAborted did not throw");
+    } catch (error) {
+      expect((error as Error).name).toBe("AbortError");
+      expect((error as Error).message).toBe("Aborted");
+    }
   });
 });

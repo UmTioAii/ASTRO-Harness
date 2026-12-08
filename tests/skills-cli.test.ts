@@ -229,3 +229,13 @@ test("installer recusa skill com link simbólico em vez de seguir o alvo", async
     .rejects.toThrow(/link/);
   expect(existsSync(join(target, "commit", "linked"))).toBe(false);
 });
+
+test("skills CLI help and unknown subcommand are English", async () => {
+  const lines: string[] = [];
+  const opts = { out: (line: string) => lines.push(line) };
+  expect(await runSkillsCommand([], opts)).toBe(1);
+  expect(lines.join("\n")).toContain("usage: skills");
+  lines.length = 0;
+  expect(await runSkillsCommand(["nope"], opts)).toBe(1);
+  expect(lines.join("\n")).toContain("unknown subcommand");
+});

@@ -33,10 +33,10 @@ describe("limite de saída no executor e na sessão (CMP-10)", () => {
       { id: "call-9", name: "fake", arguments: "{}" },
     );
 
-    expect(result.output).toContain("saída truncada");
+    expect(result.output).toContain("output truncated");
     expect(result.output).toContain("tool_call=call-9");
     expect(result.output).not.toContain("sk-live-0123456789abcdef");
-    const artifact = /arquivo=([^\]]+)\]/.exec(result.output)?.[1];
+    const artifact = /file=([^\]]+)\]/.exec(result.output)?.[1];
     expect(artifact).toBeDefined();
     expect(existsSync(join(cwd, artifact!))).toBe(true);
   });
@@ -144,9 +144,9 @@ describe("limite de saída no executor e na sessão (CMP-10)", () => {
       expect(report.final).toBe("ok");
 
       const toolMessage = bodies[1]!.messages?.find((message) => message.role === "tool")?.content ?? "";
-      expect(toolMessage).toContain("saída truncada");
-      expect(toolMessage).toContain("limite 5000");
-      const artifact = /arquivo=([^\]]+)\]/.exec(toolMessage)?.[1];
+      expect(toolMessage).toContain("output truncated");
+      expect(toolMessage).toContain("limit 5000");
+      const artifact = /file=([^\]]+)\]/.exec(toolMessage)?.[1];
       expect(artifact).toBeDefined();
       expect(existsSync(join(cwd, artifact!))).toBe(true);
     } finally {

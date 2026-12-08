@@ -173,11 +173,11 @@ test("formatação não ecoa valor de ambiente", () => {
   expect(out).not.toContain(SENTINEL);
 });
 
-test("catálogo vazio formata como nenhum modelo", () => {
-  expect(formatModelCatalog([])).toBe("nenhum modelo");
+test("catálogo vazio formata como no models", () => {
+  expect(formatModelCatalog([])).toBe("no models");
 });
 
-test("#511 formatModelCatalog: grátis para FREE, preço para curado, n/d só para desconhecido", () => {
+test("#511 formatModelCatalog: free for FREE, price for curated, n/d only for unknown", () => {
   const card = (id: string, price?: CatalogModel["price"]): CatalogModel => ({
     ref: `p/${id}`, provider: "p", id, tags: [], context: 4096, status: "active", source: "project",
     ...(price === undefined ? {} : { price }),
@@ -190,13 +190,13 @@ test("#511 formatModelCatalog: grátis para FREE, preço para curado, n/d só pa
   ];
   const out = formatModelCatalog(models);
   const lineOf = (id: string): string => out.split("\n").find((line) => line.startsWith(`p/${id} `))!;
-  expect(lineOf("gratis:free")).toContain("grátis");
+  expect(lineOf("gratis:free")).toContain("free");
   expect(lineOf("gratis:free")).not.toContain("n/d");
-  expect(lineOf("zero")).toContain("grátis");
+  expect(lineOf("zero")).toContain("free");
   expect(lineOf("zero")).not.toContain("n/d");
   expect(lineOf("paid")).toContain("in 1/M out 2/M");
   expect(lineOf("paid")).not.toContain("n/d");
   expect(lineOf("unknown")).toContain("n/d");
-  expect(lineOf("unknown")).not.toContain("grátis");
-  expect(out.match(/grátis/g)).toHaveLength(2);
+  expect(lineOf("unknown")).not.toContain("free");
+  expect(out.match(/ · free$/gm)).toHaveLength(2);
 });
