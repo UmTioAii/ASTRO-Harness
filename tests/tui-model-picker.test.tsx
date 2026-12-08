@@ -85,11 +85,11 @@ test("helpers do seletor: filtro, ordem, recente, favorito e detalhe", () => {
   expect(modelDetail({ ...a, price: { inputPerM: 1, outputPerM: 2, fonte: "t", verificado: false } }))
     .toContain("in 1/M");
   expect(modelDetail(b)).toContain("n/d");
-  // #511: FREE shows as grátis, never as n/d (pricing labels are translated by the root-tail PR)
-  expect(modelDetail({ ...b, id: "b:free", ref: "p/b:free" })).toContain("price: grátis");
+  // #511: FREE appears as free, never as n/d
+  expect(modelDetail({ ...b, id: "b:free", ref: "p/b:free" })).toContain("price: free");
   expect(modelDetail({ ...b, id: "b:free", ref: "p/b:free" })).not.toContain("n/d");
   expect(modelDetail({ ...b, price: { inputPerM: 0, outputPerM: 0, fonte: "t", verificado: true } }))
-    .toContain("price: grátis");
+    .toContain("price: free");
 });
 
 test("/model abre o seletor, filtra e troca o modelo persistindo o recente", async () => {
@@ -101,9 +101,9 @@ test("/model abre o seletor, filtra e troca o modelo persistindo o recente", asy
     expect(instance.lastFrame()).toContain("p/m1");
     expect(instance.lastFrame()).toContain("context 8192");
     expect(instance.lastFrame()).toContain("in 1/M");
-    // #511: the list line shows the price state (grátis for FREE, n/d for unknown)
-    expect(instance.lastFrame()).toContain("grátis");
-    expect(instance.lastFrame()).toContain("p/g:free active context 4096 · grátis");
+    // #511: the list line shows the price state (free for FREE, n/d for unknown)
+    expect(instance.lastFrame()).toContain("free");
+    expect(instance.lastFrame()).toContain("p/g:free active context 4096 · free");
 
     instance.stdin.write("m2");
     await waitFor(() => instance.lastFrame()?.includes("p/m2") === true && instance.lastFrame()?.includes("p/m1") === false);

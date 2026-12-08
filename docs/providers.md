@@ -76,7 +76,7 @@ Migration: `astro providers vault-import <provider>` (`src/providers/vault-impor
 
 | Field | Type | Behavior |
 |---|---|---|
-| `price` | optional per model | Without a curated price, the ledger records `costUsd: null` and cards/lists show `n/d` — a FREE model (`:free` slug or 0/0 price, ADR-0025) shows `grátis` (#511 — live UI label, kept verbatim) |
+| `price` | optional per model | Without a curated price, the ledger records `costUsd: null` and cards/lists show `n/d` — a FREE model (`:free` slug or 0/0 price, ADR-0025) shows `free` (#511 — live UI label) |
 | `price.fonte` / `price.verificado` | string / boolean | Curation: keep `verificado: false` until checked at the source (live field names, kept verbatim) |
 | `pricing` (global) | `Record<"provider/model-id", PriceConfig>` | Overrides the declared models' `model.price` for every cost calculation; same curation as `price` |
 
@@ -230,6 +230,6 @@ Automated tests never call real providers. To validate real credentials, once pe
 | OpenRouter | export `OPENROUTER_API_KEY` | same | `openrouter/openai/gpt-4o-mini` |
 | Codex OAuth | authenticated session in `~/.codex/auth.json` | same (no key export) | `codex/gpt-5.5` |
 
-Missing variable: fails before any call, with typed error `credential_missing` (#510) - `erro: credential_missing: set <VARIABLE_NAME> in the environment (provider "<id>") · export the variable in the shell or save the credential in the vault (astro providers vault-import; /provider in the TUI)` (live error message). The message cites the name, never the value. A missing vault id follows the same rule: the message cites only `vault:<credentialId>` and the next step is saving to the vault.
+Missing variable: fails before any call, with typed error `credential_missing` (#510) - `error: credential_missing: set <VARIABLE_NAME> in the environment (provider "<id>") · export the variable in the shell or save the credential in the vault (astro providers vault-import; /provider in the TUI)` (live error message). The message cites the name, never the value. A missing vault id follows the same rule: the message cites only `vault:<credentialId>` and the next step is saving to the vault.
 
 In the TUI, an active provider/model credential that does not resolve is detected locally before the first prompt (#616), with no network call: boot names only the ref and opens the saved provider's credential step, keeping provider and model. The pasted key goes to the vault and only `credentialRef` changes in the layer that declared the provider (project or `$ASTRO_HOME/config.json`); an env var name remains accepted and its value is never stored. Cancelling, or saving a reference that still does not resolve, exits with an actionable message and without switching identity (I-08); `--provider`/`ASTRO_PROVIDER` follow the documented precedence and non-interactive commands neither ask nor write.

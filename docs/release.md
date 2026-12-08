@@ -103,7 +103,7 @@ ASTRO_ALLOW_PRIVATE_URLS=1 ./node_modules/.bin/astro    # opt-in of this process
 |---|---|
 | add (`a`) | `custom`, name `mock`, base URL `http://127.0.0.1:8787/v1` |
 | models / credential / save | `mock-model` / empty (local provider, no key); saving activates and opens the TUI |
-| in the TUI | `/model` (#511): model card with a price label (`grátis`/`preço`/`n/d` — live labels, kept verbatim) |
+| in the TUI | `/model` (#511): model card with a price label (`free`/`price`/`n/d` — live labels) |
 
 - `ASTRO_ALLOW_PRIVATE_URLS` applies to the process and its children and only affects `outboundUrlProblem` URLs (provider, `web_fetch`, webhook, MCP, telemetry, skill); contract in `docs/web-tools.md`. Outside the TUI, `astro providers test mock` requires `astro.config.json`; `401/403` is credential, timeout or refusal becomes `outage`; the screen and `providers.json` never show a secret (`I-03`). Real provider: `docs/providers.md`.
 

@@ -66,7 +66,7 @@ describe("doctor de anexos (#392)", () => {
     const report = runChecks(collectFacts(process.cwd(), { projectCwd, env, checkPrivate: () => true }));
     const check = report.checks.find((item) => item.label === "attachments");
     expect(check?.level).toBe("fail");
-    expect(check?.detail).toContain("fora do cwd");
+    expect(check?.detail).toContain("outside the cwd");
     expect(check?.detail).not.toContain(secret);
   });
 
@@ -146,7 +146,7 @@ describe("doctor de anexos (#392)", () => {
       env: envFor(astroHome, root), checkPrivate: () => true, artifactRoot: join("rel", "artifacts"),
     });
     expect(facts.attachments.root).toBe(join("rel", "artifacts"));
-    expect(facts.attachments.invalidReason).toContain("absoluta");
+    expect(facts.attachments.invalidReason).toContain("absolute");
     const check = runChecks(facts).checks.find((item) => item.label === "attachments");
     expect(check?.level).toBe("fail");
   });

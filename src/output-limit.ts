@@ -183,10 +183,10 @@ export function limitToolOutput(output: string, opts: OutputLimitOptions): Limit
 
   const display = written ? (opts.displayPath?.(artifactPath) ?? artifactPath) : undefined;
   const lines = [
-    `[saída truncada: ${tokens} tokens > limite ${opts.capTokens}; ${totalBytes} bytes; ${totalLines} linhas]`,
-    `[origem: tool_call=${label}${display === undefined ? "; truncated_unrecoverable" : `; arquivo=${display}`}]`,
+    `[output truncated: ${tokens} tokens > limit ${opts.capTokens}; ${totalBytes} bytes; ${totalLines} lines]`,
+    `[source: tool_call=${label}${display === undefined ? "; truncated_unrecoverable" : `; file=${display}`}]`,
     head,
-    `[... ${omittedLines} linhas omitidas (${omittedBytes} bytes) ...]`,
+    `[... ${omittedLines} lines omitted (${omittedBytes} bytes) ...]`,
     tail,
   ];
 
