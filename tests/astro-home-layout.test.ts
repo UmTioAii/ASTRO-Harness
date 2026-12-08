@@ -261,7 +261,7 @@ describe("loaders leem a raiz nova (#468)", () => {
     const base = { cwd, allow: ["read_file"], audit, run: "r1", agent: "main", env };
 
     expect(resolveTaskSkill("/deploy", base)).toContain("Prompt de deploy.");
-    expect(() => resolveTaskSkill("/legado", base)).toThrow(/não encontrada/);
+    expect(() => resolveTaskSkill("/legado", base)).toThrow(/not found/);
   });
 
   test("install grava na raiz de skills do projeto sob $ASTRO_HOME", async () => {

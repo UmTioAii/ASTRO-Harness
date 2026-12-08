@@ -5,8 +5,8 @@ function keyOf(skill: Skill): string {
 }
 
 /**
- * Registro em memória por `fonte/nome` (C1). A fonte separa `project/commit`
- * de `user/commit`; o nome puro só resolve quando é único.
+ * In-memory registry by `source/name` (C1). The source separates `project/commit`
+ * from `user/commit`; a bare name only resolves when it is unique.
  */
 export class SkillRegistry {
   readonly #skills = new Map<string, Skill>();
@@ -17,24 +17,24 @@ export class SkillRegistry {
     if (existing !== undefined) {
       if (existing.manifest.version === skill.manifest.version && existing.manifest.sha256 === skill.manifest.sha256) return;
       throw new SkillError(
-        `skill "${key}": conflito com a versão ${existing.manifest.version} já registrada`,
+        `skill "${key}": conflicts with the already registered version ${existing.manifest.version}`,
       );
     }
     this.#skills.set(key, skill);
   }
 
-  /** Aceita `fonte/nome`; nome puro exige que exista em apenas uma fonte. */
+  /** Accepts `source/name`; a bare name must exist in only one source. */
   get(name: string): Skill | undefined {
     const exact = this.#skills.get(name);
     if (exact !== undefined) return exact;
     const matches = this.list().filter((skill) => skill.manifest.name === name);
-    if (matches.length > 1) throw new SkillError(`skill "${name}": nome ambíguo; use uma fonte (project/${name} ou user/${name})`);
+    if (matches.length > 1) throw new SkillError(`skill "${name}": ambiguous name; use a source (project/${name} or user/${name})`);
     return matches[0];
   }
 
   require(name: string): Skill {
     const skill = this.get(name);
-    if (skill === undefined) throw new SkillError(`skill "${name}" não encontrada`);
+    if (skill === undefined) throw new SkillError(`skill "${name}" not found`);
     return skill;
   }
 

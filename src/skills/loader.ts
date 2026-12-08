@@ -9,7 +9,7 @@ function isRecord(value: unknown): value is YamlMap {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Remove comentário inline (`#` no início ou após espaço em branco), preservando aspas. */
+/** Removes an inline comment (`#` at the start or after whitespace), preserving quotes. */
 function stripComment(value: string): string {
   const quote = value.charAt(0);
   if (quote === '"' || quote === "'") {
@@ -40,10 +40,10 @@ function parseScalar(raw: string): unknown {
 
 interface YamlFrame {
   indent: number;
-  /** Indent da chave que abriu a lista (igual a `indent` em mapas). */
+  /** Indent of the key that opened the list (same as `indent` in maps). */
   keyIndent: number;
   value: YamlMap | unknown[];
-  /** Indent do primeiro filho válido neste frame; depois, só esse indent é aceito (#112). */
+  /** Indent of the first valid child in this frame; afterwards, only this indent is accepted (#112). */
   childIndent?: number;
 }
 
@@ -57,7 +57,7 @@ function nextContentLine(lines: readonly string[], start: number): { indent: num
   return undefined;
 }
 
-/** Parser YAML mínimo do frontmatter: mapas, listas, escalares e arrays inline. */
+/** Minimal frontmatter YAML parser: maps, lists, scalars and inline arrays. */
 function parseYaml(text: string): YamlMap {
   const root: YamlMap = {};
   const stack: YamlFrame[] = [{ indent: -1, keyIndent: -1, value: root }];
@@ -69,13 +69,13 @@ function parseYaml(text: string): YamlMap {
     if (trimmed === "" || trimmed.startsWith("#")) continue;
     const indent = raw.length - raw.trimStart().length;
 
-    // Item pertence ao array cujos itens têm o mesmo indent; chave só fecha a lista no indent da chave dela (ou menor).
+    // An item belongs to the array whose items share this indent; a key only closes the list at its own key indent (or less).
     const item = trimmed.startsWith("- ");
     const sibling = (f: YamlFrame) => item && Array.isArray(f.value) && indent === f.indent;
     while (stack.length > 1 && indent <= stack.at(-1)!.indent && !sibling(stack.at(-1)!)) {
       const top = stack.at(-1)!;
       if (Array.isArray(top.value) && indent > top.keyIndent) {
-        throw new SkillError(`frontmatter inválido: indentação inconsistente em "${trimmed}"`);
+        throw new SkillError(`invalid frontmatter: inconsistent indentation at "${trimmed}"`);
       }
       stack.pop();
     }
@@ -84,13 +84,13 @@ function parseYaml(text: string): YamlMap {
     if (item) {
       if (!Array.isArray(frame.value)) {
         if (indent > frame.indent) {
-          throw new SkillError(`frontmatter inválido: indentação inconsistente em "${trimmed}"`);
+          throw new SkillError(`invalid frontmatter: inconsistent indentation at "${trimmed}"`);
         }
-        throw new SkillError("frontmatter inválido: lista sem chave");
+        throw new SkillError("invalid frontmatter: list without a key");
       }
-      // Item mais fundo que o 1º item da lista: fundir em silêncio corromperia o array (#112).
+      // Item deeper than the list's first item: merging silently would corrupt the array (#112).
       if (indent > frame.indent) {
-        throw new SkillError(`frontmatter inválido: indentação inconsistente em "${trimmed}"`);
+        throw new SkillError(`invalid frontmatter: inconsistent indentation at "${trimmed}"`);
       }
       const text = trimmed.slice(2).trim();
       const colon = text.indexOf(":");
@@ -106,18 +106,18 @@ function parseYaml(text: string): YamlMap {
     }
 
     const colon = trimmed.indexOf(":");
-    if (colon < 0) throw new SkillError(`frontmatter inválido: esperado "chave: valor" em "${trimmed}"`);
+    if (colon < 0) throw new SkillError(`invalid frontmatter: expected "key: value" at "${trimmed}"`);
     const key = trimmed.slice(0, colon).trim();
-    if (key === "") throw new SkillError("frontmatter inválido: chave vazia");
-    if (key === "__proto__") throw new SkillError('frontmatter inválido: chave "__proto__" não permitida');
-    if (!isRecord(frame.value)) throw new SkillError(`frontmatter inválido: "${key}" dentro de lista`);
+    if (key === "") throw new SkillError("invalid frontmatter: empty key");
+    if (key === "__proto__") throw new SkillError('invalid frontmatter: key "__proto__" is not allowed');
+    if (!isRecord(frame.value)) throw new SkillError(`invalid frontmatter: "${key}" inside a list`);
 
-    // Chave com indent maior que o frame só é válida se for o primeiro filho
-    // (define childIndent) ou se bater com o childIndent já definido (#112).
+    // A key indented deeper than the frame is valid only if it is the first child
+    // (defining childIndent) or matches the already-defined childIndent (#112).
     if (indent > frame.indent) {
       if (frame.childIndent === undefined) frame.childIndent = indent;
       else if (indent !== frame.childIndent) {
-        throw new SkillError(`frontmatter inválido: indentação inconsistente em "${trimmed}"`);
+        throw new SkillError(`invalid frontmatter: inconsistent indentation at "${trimmed}"`);
       }
     }
 
@@ -136,49 +136,49 @@ function parseYaml(text: string): YamlMap {
 
 function requiredString(data: YamlMap, key: string, label: string): string {
   const value = data[key];
-  if (typeof value !== "string" || value.trim() === "") throw new SkillError(`skill "${label}": "${key}" obrigatório`);
+  if (typeof value !== "string" || value.trim() === "") throw new SkillError(`skill "${label}": "${key}" is required`);
   return value.trim();
 }
 
 function parsePermissions(raw: unknown, label: string): Skill["manifest"]["permissions"] {
   if (raw === undefined) return { tools: [], network: false, filesystem: "none" };
-  if (!isRecord(raw)) throw new SkillError(`skill "${label}": "permissions" deve ser um objeto`);
+  if (!isRecord(raw)) throw new SkillError(`skill "${label}": "permissions" must be an object`);
 
   const rawTools = raw.tools ?? [];
-  if (!Array.isArray(rawTools) || rawTools.some((tool) => typeof tool !== "string" || tool.trim() === "")) throw new SkillError(`skill "${label}": "permissions.tools" deve ser uma lista de nomes`);
+  if (!Array.isArray(rawTools) || rawTools.some((tool) => typeof tool !== "string" || tool.trim() === "")) throw new SkillError(`skill "${label}": "permissions.tools" must be a list of names`);
   const network = raw.network ?? false;
-  if (typeof network !== "boolean") throw new SkillError(`skill "${label}": "permissions.network" deve ser booleano`);
+  if (typeof network !== "boolean") throw new SkillError(`skill "${label}": "permissions.network" must be a boolean`);
   const filesystem = raw.filesystem ?? "none";
-  if (filesystem !== "none" && filesystem !== "read" && filesystem !== "write") throw new SkillError(`skill "${label}": "permissions.filesystem" deve ser none, read ou write`);
+  if (filesystem !== "none" && filesystem !== "read" && filesystem !== "write") throw new SkillError(`skill "${label}": "permissions.filesystem" must be none, read or write`);
   return { tools: rawTools.map((tool) => (tool as string).trim()), network, filesystem: filesystem as SkillFilesystem };
 }
 
 function parseScripts(raw: unknown, label: string): SkillScript[] {
   if (raw === undefined) return [];
-  if (!Array.isArray(raw)) throw new SkillError(`skill "${label}": "scripts" deve ser uma lista`);
+  if (!Array.isArray(raw)) throw new SkillError(`skill "${label}": "scripts" must be a list`);
   return raw.map((item, index) => {
     const script = `${label}/script ${index + 1}`;
-    if (!isRecord(item)) throw new SkillError(`skill "${label}": script ${index + 1} deve ser um objeto`);
+    if (!isRecord(item)) throw new SkillError(`skill "${label}": script ${index + 1} must be an object`);
     return { name: requiredString(item, "name", script), command: requiredString(item, "command", script) };
   });
 }
 
-/** Parseia o conteúdo de um SKILL.md; `path` é o caminho absoluto do arquivo. */
+/** Parses the content of a SKILL.md; `path` is the absolute path of the file. */
 export function parseSkill(content: string, source: SkillSource, path: string): Skill {
   const text = content.replace(/^\uFEFF/, "");
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/.exec(text);
-  if (match === null) throw new SkillError(`skill "${path}": frontmatter YAML ausente ou não fechado`);
+  if (match === null) throw new SkillError(`skill "${path}": missing or unterminated YAML frontmatter`);
 
   const data = parseYaml(match[1]!);
   const label = typeof data.name === "string" ? data.name : path;
   const name = requiredString(data, "name", label);
   if (!SKILL_NAME_RE.test(name)) {
-    throw new SkillError(`skill "${label}": "name" inválido; use letras minúsculas, números, "-" ou "_"`);
+    throw new SkillError(`skill "${label}": invalid "name"; use lowercase letters, digits, "-" or "_"`);
   }
   const description = requiredString(data, "description", name);
   const version = requiredString(data, "version", name);
   const prompt = match[2]!.trim();
-  if (prompt === "") throw new SkillError(`skill "${name}": prompt vazio`);
+  if (prompt === "") throw new SkillError(`skill "${name}": empty prompt`);
 
   return {
     manifest: {
@@ -194,15 +194,15 @@ export function parseSkill(content: string, source: SkillSource, path: string): 
 
 export function loadSkillFile(path: string, source: SkillSource): Skill {
   const absolute = resolve(path);
-  if (!existsSync(absolute)) throw new SkillError(`skill "${absolute}": arquivo não encontrado`);
+  if (!existsSync(absolute)) throw new SkillError(`skill "${absolute}": file not found`);
   const content = readFileSync(absolute, "utf8");
-  if (Buffer.byteLength(content) > SKILL_MAX_BYTES) throw new SkillError(`skill "${absolute}": maior que ${SKILL_MAX_BYTES} bytes`);
+  if (Buffer.byteLength(content) > SKILL_MAX_BYTES) throw new SkillError(`skill "${absolute}": larger than ${SKILL_MAX_BYTES} bytes`);
   return parseSkill(content, source, absolute);
 }
 
 /**
- * Carrega `<root>/<nome>/SKILL.md`. Skill inválida vira warn e não derruba as
- * demais; `root` ausente é uma lista vazia (fonte opcional).
+ * Loads `<root>/<name>/SKILL.md`. An invalid skill becomes a warning and does not
+ * take down the others; a missing `root` is an empty list (optional source).
  */
 export function loadSkillsFromRoot(
   root: string,
@@ -217,31 +217,31 @@ export function loadSkillsFromRoot(
     .filter((entry) => !entry.name.startsWith(".")).sort((a, b) => a.name.localeCompare(b.name));
 
   for (const entry of entries) {
-    // Links (symlink/junction) não são seguidos: skill fora da raiz não entra no contexto (I-03).
+    // Links (symlink/junction) are not followed: a skill outside the root does not enter the context (I-03).
     if (entry.isSymbolicLink()) {
-      warn(`skill "${entry.name}" ignorada: link não seguido`);
+      warn(`skill "${entry.name}" skipped: link not followed`);
       continue;
     }
     if (!entry.isDirectory()) continue;
     const file = join(absolute, entry.name, "SKILL.md");
     if (!existsSync(file)) continue;
     if (lstatSync(file).isSymbolicLink()) {
-      warn(`skill "${entry.name}" ignorada: SKILL.md é link`);
+      warn(`skill "${entry.name}" skipped: SKILL.md is a link`);
       continue;
     }
     const sidecar = join(absolute, entry.name, ".sha256");
     const expected = existsSync(sidecar) ? readFileSync(sidecar, "utf8").trim() : undefined;
     try {
       const skill = loadSkillFile(file, source);
-      // skill instalada carrega o sidecar: conteúdo alterado não entra no contexto (I-03)
+      // an installed skill carries the sidecar: changed content does not enter the context (I-03)
       if (expected !== undefined && expected !== skill.manifest.sha256) {
-        warn(`skill "${entry.name}" ignorada: sha256 não confere com o sidecar`);
+        warn(`skill "${entry.name}" skipped: sha256 mismatch with the sidecar`);
         continue;
       }
       skills.push(skill);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      warn(`skill "${entry.name}" ignorada: ${detail}`);
+      warn(`skill "${entry.name}" skipped: ${detail}`);
     }
   }
   return skills;
