@@ -119,6 +119,16 @@ test("tint contrast meets 3:1 on dark, light and contrast", () => {
   }
 });
 
+test("a hex override is adjusted to meet the theme contrast", () => {
+  const overrides = { openai: "#0C0C0C", nvidia: "#FFFFFF" };
+  for (const theme of THEMES) {
+    for (const key of ["openai/gpt-5", "nvidia/nemotron"]) {
+      const tint = providerTint(key, theme, { overrides });
+      expect(ratio(tint, BACKGROUND[theme]), `${theme} ${key} ${tint}`).toBeGreaterThanOrEqual(3);
+    }
+  }
+});
+
 test("without truecolor the tint is an ANSI name, never a hex literal", () => {
   const allowed = ["green", "greenBright", "cyan", "cyanBright", "magenta", "magentaBright", "blue", "blueBright"];
   for (const key of ALL_KEYS) {
