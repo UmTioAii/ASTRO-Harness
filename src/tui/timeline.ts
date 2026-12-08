@@ -456,6 +456,9 @@ export function renderTimelineZones(view: TimelineView, width: number, maxLiveRo
         else break;
       }
     }
+    const reasoning = cappedMain.length === mainBody.length
+      ? rendered.reasoningRows.filter((index) => index < mainBody.length)
+      : [];
     return {
       identity: [],
       timeline: [...cappedMain, ...tail],
@@ -463,7 +466,7 @@ export function renderTimelineZones(view: TimelineView, width: number, maxLiveRo
       status: rendered.lines.slice(boundary + composerLength),
       liveAnswer: { markdown: answerText, rows: liveAnswer.rows, hiddenRows },
       fixedTailRows: tail.length,
-      reasoning: [],
+      reasoning,
     };
   }
   // Only the live timeline is clipped: the empty-state identity keeps its full wordmark.

@@ -47,6 +47,20 @@ describe("user bar and reasoning shape (F8, #870)", () => {
     expect(absent.timeline.join("\n")).not.toContain("reasoning");
   });
 
+  test("the streaming answer keeps the reasoning rows for the tint", () => {
+    const view: TimelineView = {
+      state: { kind: "streaming", partial: "" },
+      status,
+      expanded: { reasoning: true },
+      turn: turn([
+        { kind: "reasoning", text: "step one\nstep two", durationMs: 3200 },
+        { kind: "answer", markdown: "the answer" },
+      ]),
+    };
+    const zones = renderTimelineZones(view, 80, undefined, true);
+    expect(zones.reasoning).toHaveLength(2);
+  });
+
   test("the bar keeps every rendered line within the terminal", () => {
     for (const width of [60, 80, 120]) {
       for (const line of renderTimeline(view([{ kind: "reasoning", text: "x", durationMs: 10 }], { reasoning: true }), width)) {
