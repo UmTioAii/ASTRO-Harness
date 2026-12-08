@@ -265,3 +265,31 @@ test("installer never echoes URL credentials in errors (#886)", async () => {
   expect(message).toContain("credential");
   expect(message).not.toContain(secret);
 });
+
+test("installer redacts a credential in the query (#886)", async () => {
+  const target = mkdtempSync(join(tmpdir(), "astro-skquery-"));
+  const secret = "sk-live-QUERY123";
+  const source = `https://example.com/SKILL.md?token=${secret}`;
+  let message = "";
+  try {
+    await installSkill({ source, root: target, sourceKind: "user", fetchFn: async () => { throw new Error("must not fetch"); } });
+  } catch (error) {
+    message = error instanceof Error ? error.message : String(error);
+  }
+  expect(message).toContain("credential");
+  expect(message).not.toContain(secret);
+});
+
+test("installer redacts userinfo in a malformed URL (#886)", async () => {
+  const target = mkdtempSync(join(tmpdir(), "astro-skmal-"));
+  const secret = "tok-malformed";
+  const source = `https//user:${secret}@example.com/SKILL.md`;
+  let message = "";
+  try {
+    await installSkill({ source, root: target, sourceKind: "user" });
+  } catch (error) {
+    message = error instanceof Error ? error.message : String(error);
+  }
+  expect(message).toContain("path not found");
+  expect(message).not.toContain(secret);
+});
