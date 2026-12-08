@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { PassThrough } from "node:stream";
+import { isAbortError } from "../src/abort";
 import { nodeReplIO } from "../src/chat/node-io";
 import { ttySetupIO } from "../src/chat/setup";
 
@@ -83,5 +84,14 @@ test("SIGINT aborts with the English reason", async () => {
   input.write("\x03");
   await new Promise((resolve) => setImmediate(resolve));
   expect((io.signal.reason as Error).message).toBe("canceled");
+  io.close();
+});
+
+test("SIGINT aborts with an AbortError so the turn is cancelled (#885)", async () => {
+  const input = Object.assign(new PassThrough(), { isTTY: true });
+  const io = nodeReplIO(input, new PassThrough());
+  input.write("\x03");
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(isAbortError(io.signal.reason)).toBe(true);
   io.close();
 });
