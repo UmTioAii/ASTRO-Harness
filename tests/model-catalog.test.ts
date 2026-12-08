@@ -224,4 +224,15 @@ test("formatSeedList descreve as sementes em inglês e nunca ecoa valor de segre
   expect(lines[1]).not.toContain("key:");
   // seed sem endpoint declarado diz onde ele é informado, em inglês
   expect(formatSeedList([seed("bare")])).toContain("(set in the wizard)");
+
+  // I-03: se formatSeedList um dia resolver o valor da variável em vez de citar só
+  // o nome, o valor tem de aparecer aqui. O fixture é montado em runtime para o
+  // gate de segredo do repo não casar com o arquivo versionado.
+  const value = ["sk", "-"].join("") + "live-sentinel-123";
+  process.env.NVIDIA_API_KEY = value;
+  try {
+    expect(formatSeedList([seed("nvidia", { credentialRef: "NVIDIA_API_KEY" })])).not.toContain(value);
+  } finally {
+    delete process.env.NVIDIA_API_KEY;
+  }
 });

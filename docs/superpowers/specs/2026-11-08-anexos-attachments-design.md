@@ -55,7 +55,7 @@ interface ChatMessage {
 }
 ```
 
-- Text and directory are materialized into `content` with the header `[attachment: <path> (lines a-b)]`.
+- Text and directory are materialized into `content` with the header `[attachment: <name> (lines a-b)]` (`name` is the basename, not the full path).
 - Image goes into `images[]` + `attachments[]`; never into `content`.
 - `openai-compat.ts`: `content: [{type:"text",text},{type:"image_url",image_url:{url:"data:<mt>;base64,<b64>"}}]`.
 - `codex-oauth.ts`: `content: [{type:"input_text",text},{type:"input_image",image_url:"data:..."}]`.
