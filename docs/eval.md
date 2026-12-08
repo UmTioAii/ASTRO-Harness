@@ -33,7 +33,7 @@ Goal: how `astro eval` and `astro bench` measure quality and performance, with f
 - One prompt failing does not interrupt the suite: it enters `successRate` and stays out of latency and tokens.
 - The error text does not enter the JSON/Markdown report (I-03).
 - If no prompt completes, `benchModel` propagates the provider error and no report is written.
-- The Markdown brings `Sucesso` per model (`80% (4/5)` — live label, kept verbatim) and `Sucesso agregado: N% (completed/total)` (live format, kept verbatim).
+- The Markdown brings `Success` per model (`80% (4/5)`) and `Aggregated success: N% (completed/total)`.
 - The report's `summary` brings `fastest` (lowest p50), `cheapest` (lowest cost/1k out; ignores `null`) and `highestSuccessRate`; a tie stays with the first result and an empty list returns `null` for all three.
 - The report JSON uses `schema: 2`; v1 had no `successRate`, `completed`, `total` or `summary`.
 - A v1 report (without `successRate`/`completed`/`total`/`summary`) renders `n/d` in those fields; no success rate winner is inferred.

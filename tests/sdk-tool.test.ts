@@ -28,16 +28,16 @@ describe("tool SDK (F7-3)", () => {
 
   test("validateManifest rejeita cada campo inválido com mensagem clara", () => {
     const cases: Array<[Record<string, unknown>, RegExp]> = [
-      [{ name: "" }, /name/],
-      [{ description: "" }, /description/],
-      [{ parameters: null }, /parameters/],
-      [{ risk: "extreme" }, /risk/],
-      [{ permission: " " }, /permission/],
-      [{ timeoutMs: -1 }, /timeoutMs/],
-      [{ timeoutMs: 1.5 }, /timeoutMs/],
-      [{ retryable: "yes" }, /retryable/],
-      [{ idempotent: "sim" }, /idempotent/],
-      [{ sideEffects: "database" }, /sideEffects/],
+      [{ name: "" }, /manifest\.name/],
+      [{ description: "" }, /manifest\.description/],
+      [{ parameters: null }, /manifest\.parameters/],
+      [{ risk: "extreme" }, /manifest\.risk/],
+      [{ permission: " " }, /manifest\.permission/],
+      [{ timeoutMs: -1 }, /manifest\.timeoutMs/],
+      [{ timeoutMs: 1.5 }, /manifest\.timeoutMs/],
+      [{ retryable: "yes" }, /manifest\.retryable/],
+      [{ idempotent: "sim" }, /manifest\.idempotent/],
+      [{ sideEffects: "database" }, /manifest\.sideEffects/],
     ];
     for (const [override, pattern] of cases) {
       const bad: unknown = { ...validManifest, ...override };
