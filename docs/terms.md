@@ -22,14 +22,14 @@ No network: the text lives in the repository and is never fetched. `TERMS_VERSIO
 
 | Surface | Behaviour |
 |---|---|
-| `astro` (TUI) | first run: shows the five lines and **only Enter (empty line) accepts**; any other answer — including a space and EOF — declines, prints the reason and exits 1 without writing config, session or state |
+| `astro` (TUI) | first run: the consent screen (F9) shows the five lines with the logo and **only Enter (empty line) accepts**; any other answer — including a space and EOF — declines, prints the reason and exits 1 without writing config, session or state |
 | `astro chat` with a TTY | the same question, before any write and before the REPL readline (`bootChat` in `src/chat/boot.ts`); declining exits 1 without opening a session |
 | `astro chat` without a TTY (piped stdin, CI) | it does not ask: one warning on stderr and the session continues, without recording acceptance; the REPL readline is born after the gate |
 | `astro run`, `eval`, `bench`, `serve` | they never consult the terms: a non-interactive run is never blocked |
 | `astro setup` | it does not ask the terms: an explicit configuration command (like `config migrate`); it writes the missing layer and, without a TTY, neither asks nor writes |
-| `/terms` (TUI and REPL) | full text, current version and the acceptance date, or "not yet accepted"; an unreadable `state.json` becomes a warning that cites only the path and the session continues |
+| `/terms` (TUI and REPL) | opens the consent screen with the full text, current version and the acceptance date, or "not yet accepted"; an unreadable `state.json` becomes a warning that cites only the path and the session continues |
 
-One readline at a time on `process.stdin`: the terms gate asks before the REPL/TUI creates its own, because two terminal `Interface`s on the same stream fight over the same chunk and the gate's `close()` pauses stdin.
+The TUI gate uses one Ink consent screen (F9) before the app mounts; the `chat` path keeps one readline at a time on `process.stdin`, because two terminal `Interface`s on the same stream fight over the same chunk and the gate's `close()` pauses stdin.
 
 Without an interactive channel the choice is **continue with a warning**, not to decline: the terms are a reading record, and declining would break every `run`/CI without offering a way to accept. The acceptance stays pending until the first interactive session; meanwhile `/terms` shows the state and the TUI asks.
 

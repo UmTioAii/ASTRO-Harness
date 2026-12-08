@@ -14,6 +14,9 @@ import type { ProfileManager } from "../providers/profile-manager";
 import { recordRecent, type ModelOption } from "./models";
 import { saveTuiConfig, type ThemeColors } from "./theme";
 import { ConfigScreen } from "./config-screen";
+import { ConsentScreen } from "./consent-screen";
+import { termsReport } from "../terms";
+import type { Theme } from "./theme";
 import { DiffViewer } from "./diff-viewer";
 import { LogScreen } from "./log-screen";
 import { ModelPicker } from "./model-picker";
@@ -35,6 +38,7 @@ export interface ScreenState {
   sessions: readonly SessionSummary[];
   modelsOpen: boolean;
   configOpen: boolean;
+  termsOpen?: boolean;
   providers?: { mode: ProviderMode; target?: string };
 }
 
@@ -44,6 +48,7 @@ export interface ScreenRuntime {
   sessionApi?: SessionApi;
   manager?: ProfileManager;
   colors: ThemeColors;
+  theme: Theme;
   statusModel: string;
   favorites: readonly string[];
   recents: readonly string[];
@@ -65,6 +70,7 @@ export interface ScreenRuntime {
   discardSecret?: (ref: string) => void;
   finish(): void;
   closeLog(): void;
+  closeTerms(): void;
   closeDiff(): void;
   closeSessions(): void;
   closeModels(): void;
@@ -156,6 +162,10 @@ function resume(runtime: ScreenRuntime, chosen: SessionSummary): void {
  */
 export function renderScreen(state: ScreenState, runtime: ScreenRuntime): ReactElement | undefined {
   const { colors, session } = runtime;
+
+  if (state.termsOpen === true) {
+    return <ConsentScreen kind="terms-report" theme={runtime.theme} report={termsReport()} onDecision={runtime.closeTerms} />;
+  }
 
   if (state.log !== undefined) {
     return (
