@@ -256,8 +256,8 @@ test("turnLogged e providerOk ancoram a linha inteira", () => {
   expect(providerOk("mock: ok · 12ms e mais algo")).toBe(false);
   expect(providerOk("outro: ok · 12ms")).toBe(false);
 
-  expect(providerTestPrompt("│ Testar mock?                     │")).toBe(true);
-  expect(providerTestPrompt("Testar outro?")).toBe(false);
+  expect(providerTestPrompt("│ Test mock?                       │")).toBe(true);
+  expect(providerTestPrompt("Test outro?")).toBe(false);
 });
 
 function step(overrides: Partial<PlanStep> & Pick<PlanStep, "id">): PlanStep {
