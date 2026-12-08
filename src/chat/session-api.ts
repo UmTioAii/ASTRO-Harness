@@ -59,20 +59,20 @@ export interface SessionApiOptions {
   home?: string;
 }
 
-/** Abre a persistência SQLite sem impedir o chat quando o banco está indisponível. */
+/** Opens the SQLite persistence without blocking the chat when the database is unavailable. */
 export function openSessionApi(astroDir: string, options: SessionApiOptions = {}): SessionApi | undefined {
   try {
     return new SessionApi(astroDir, options);
   } catch (error) {
     const message = redactSecrets(error instanceof Error ? error.message : String(error));
     console.error(
-      `aviso: sessões SQLite indisponíveis (${message}); /sessions, /resume, auto-save e /save desativados; use /export para salvar o transcript`,
+      `warning: SQLite sessions unavailable (${message}); /sessions, /resume, auto-save and /save disabled; use /export to save the transcript`,
     );
     return undefined;
   }
 }
 
-/** CRUD e migração do store de sessões sanitizado; a raiz padrão vem de `$ASTRO_HOME` (#468). */
+/** CRUD and migration of the sanitized session store; the default root comes from `$ASTRO_HOME` (#468). */
 export class SessionApi {
   readonly databasePath: string;
   readonly migrationResult: SessionMigrationResult;
@@ -130,20 +130,20 @@ export class SessionApi {
     }));
   }
 
-  /** Carrega uma sessão pelo id. */
+  /** Loads a session by id. */
   load(id: string): SessionRecord {
     this.#migrateJsonSessions();
     const row = this.#db.query(
       "SELECT record_json FROM sessions WHERE id = ?",
     ).get(id) as SessionRow | null;
-    if (row === null) throw new Error(`sessão "${id}" não encontrada`);
+    if (row === null) throw new Error(`session "${id}" not found`);
     return this.#decode(row.record_json);
   }
 
-  /** Cria ou substitui uma sessão com a mesma sanitização de escrita do JSON v1. */
+  /** Creates or replaces a session with the same write sanitization as JSON v1. */
   save(value: SessionRecord): SessionRecord {
-    // exclusão explícita é definitiva para autosave; `create` é a recriação explícita (#428)
-    if (this.#isTombstoned(value.id)) throw new Error(`sessão excluída: ${value.id}`);
+    // explicit deletion is final for autosave; `create` is the explicit recreation (#428)
+    if (this.#isTombstoned(value.id)) throw new Error(`session deleted: ${value.id}`);
     // o snapshot do runtime não carrega `name`: o nome dado no rename sobrevive ao auto-save
     const name = value.name ?? this.#storedName(value.id);
     return this.#writeRecord(this.#prepare(name === undefined ? value : { ...value, name }), true);
@@ -190,7 +190,7 @@ export class SessionApi {
     );
   }
 
-  /** Remove uma sessão; retorna false quando o id não existe. */
+  /** Removes a session; returns false when the id does not exist. */
   delete(id: string): boolean {
     this.#migrateJsonSessions();
     const transaction = this.#db.transaction(() => {
@@ -203,11 +203,11 @@ export class SessionApi {
       return deleted;
     });
     const deleted = transaction();
-    // Retry a purga mesmo quando a linha já não existe: um delete anterior pode ter deixado a cópia.
+    // Retry the purge even when the row no longer exists: a previous delete may have left the copy.
     if (deleted || this.#isTombstoned(id)) {
       if (!this.#purgeLegacy(id)) {
-        // sem caminho absoluto nem conteúdo; o tombstone ainda segura enquanto o banco existir
-        console.warn("aviso: cópia legada da sessão não removida; a sessão não volta enquanto o banco existir");
+        // no absolute path and no content; the tombstone still holds while the database exists
+        console.warn("warning: legacy session copy not removed; the session will not come back while the database exists");
       }
     }
     return deleted;
@@ -282,7 +282,7 @@ export class SessionApi {
     }
     if (row.user_version !== DATABASE_SCHEMA_VERSION) {
       throw new Error(
-        `schema do banco de sessões não suportado: ${row.user_version} (esperado ${DATABASE_SCHEMA_VERSION})`,
+        `unsupported session database schema: ${row.user_version} (expected ${DATABASE_SCHEMA_VERSION})`,
       );
     }
   }
@@ -331,13 +331,13 @@ export class SessionApi {
 
     for (const entry of candidates) {
       const signature = signatures.get(entry.name);
-      if (signature === undefined) throw new Error("assinatura do arquivo de sessão ausente");
+      if (signature === undefined) throw new Error("session file signature missing");
       const previous = nextJsonFiles.get(entry.name);
       if (previous?.signature === signature) continue;
       if (previous?.id !== undefined) changedIds.add(previous.id);
       if (!entry.isFile()) {
         skipped++;
-        diagnostics.push({ file: entry.name, reason: "não é um arquivo regular" });
+        diagnostics.push({ file: entry.name, reason: "not a regular file" });
         nextJsonFiles.set(entry.name, { signature });
         continue;
       }
@@ -348,7 +348,7 @@ export class SessionApi {
         changedIds.add(record.id);
       } catch {
         skipped++;
-        diagnostics.push({ file: entry.name, reason: "registro inválido ou ilegível" });
+        diagnostics.push({ file: entry.name, reason: "invalid or unreadable record" });
         nextJsonFiles.set(entry.name, { signature });
       }
     }
@@ -376,7 +376,7 @@ export class SessionApi {
       if (cached.id === undefined || !changedIds.has(cached.id)) continue;
       if (canonicalFiles.get(cached.id)?.file !== file) {
         skipped++;
-        diagnostics.push({ file, reason: "id de sessão duplicado" });
+        diagnostics.push({ file, reason: "duplicate session id" });
       }
     }
 
@@ -384,7 +384,7 @@ export class SessionApi {
     const transaction = this.#db.transaction(() => {
       for (const [id, { file }] of canonicalFiles) {
         const record = changedRecords.get(file) ?? store.readByPath(file);
-        if (record.id !== id) throw new Error("id da sessão mudou durante a reconciliação");
+        if (record.id !== id) throw new Error("session id changed during reconciliation");
         const found = this.#db.query("SELECT id FROM sessions WHERE id = ?").get(record.id);
         if (found !== null) existing++;
         if (this.#db.query("SELECT id FROM session_tombstones WHERE id = ?").get(record.id) !== null) continue;
@@ -421,7 +421,7 @@ export class SessionApi {
   #prepare(value: SessionRecord): SessionRecord {
     const record = sanitizeSessionRecord(value);
     if (Buffer.byteLength(JSON.stringify(record), "utf8") > MAX_SESSION_BYTES) {
-      throw new Error("sessão grande demais para gravar (máx 5 MB)");
+      throw new Error("session too large to save (max 5 MB)");
     }
     return record;
   }

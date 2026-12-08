@@ -346,7 +346,7 @@ describe("REPL do chat (T1, #62)", () => {
       await expect(runRepl(session, io, { sessionApi }))
         .resolves.toBeUndefined();
       expect(session.closed).toBe(1);
-      expect(warning).toHaveBeenCalledWith(expect.stringContaining("/sessions, /resume, auto-save e /save desativados"));
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining("/sessions, /resume, auto-save and /save disabled"));
       expect(warning).toHaveBeenCalledWith(expect.stringContaining("/export"));
     } finally {
       warning.mockRestore();
@@ -407,7 +407,7 @@ describe("REPL do chat (T1, #62)", () => {
     expect(io.outputs.some((line) => line.includes("session exported to") && line.includes(".astro"))).toBe(true);
     expect(existsSync(join(cwd, "notas", "s.md"))).toBe(true);
     expect(io.outputs.some((line) => line.includes("AGENTS.md created at"))).toBe(true);
-    expect(io.outputs.some((line) => line.startsWith("error:") && line.includes("já existe"))).toBe(true);
+    expect(io.outputs.some((line) => line.startsWith("error:") && line.includes("already exists"))).toBe(true);
     expect(existsSync(join(cwd, "AGENTS.md"))).toBe(true);
   });
 

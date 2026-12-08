@@ -216,11 +216,11 @@ describe("imagem no turno do REPL (ADR-0026, #392)", () => {
       await runRepl(session, io, { cwd, interactive: true });
       expect(bodies).toHaveLength(0);
       const text = io.outputs.join("\n");
-      expect(text).toContain("janela de contexto");
-      expect(text).toMatch(/~\d+ tokens \+ \d+ de saída > 16/);
+      expect(text).toContain("context window");
+      expect(text).toMatch(/~\d+ tokens \+ \d+ output > 16/);
       expect(text).not.toContain(pngData); // I-03: erro cita contagens, nunca conteúdo
       // Falha não consome o anexo: continua pendente para /detach ou novo turno.
-      expect(text.slice(text.indexOf("janela de contexto"))).toContain("1. a.png");
+      expect(text.slice(text.indexOf("context window"))).toContain("1. a.png");
     } finally { stop(); }
   });
 
@@ -251,7 +251,7 @@ describe("turno acima da janela no REPL (ADR-0026, #392)", () => {
     try {
       await runRepl(session, io, { cwd });
       expect(bodies).toHaveLength(0);
-      expect(io.outputs.join("\n")).toContain("janela de contexto");
+      expect(io.outputs.join("\n")).toContain("context window");
       expect(session.snapshot().messages.map((message) => message.role)).toEqual(["system"]);
       const audit = join(cwd, ".astro", "audit.jsonl");
       expect(existsSync(audit) ? readFileSync(audit, "utf8") : "").not.toContain("chat.compact");
