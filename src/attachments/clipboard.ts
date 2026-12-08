@@ -19,7 +19,7 @@ export function clipboardCommand(platform: NodeJS.Platform = process.platform): 
   return undefined;
 }
 
-/** Executa o comando e devolve o texto; vazio/indisponível vira erro tipado. */
+/** Runs the command and returns the text; empty/unavailable becomes a typed error. */
 export function readClipboardText(
   platform: NodeJS.Platform = process.platform,
   run: (command: ClipboardCommand) => string | undefined = (command) =>
@@ -27,16 +27,16 @@ export function readClipboardText(
 ): string {
   const command = clipboardCommand(platform);
   if (command === undefined) {
-    throw new Error(`clipboard indisponível nesta plataforma (${platform})`);
+    throw new Error(`clipboard unavailable on this platform (${platform})`);
   }
   let output: string | undefined;
   try {
     output = run(command);
   } catch {
-    throw new Error("clipboard indisponível: não foi possível ler o texto");
+    throw new Error("clipboard unavailable: could not read the text");
   }
   if (output === undefined || output.trim() === "") {
-    throw new Error("clipboard vazio: copie um texto antes de /paste");
+    throw new Error("empty clipboard: copy some text before /paste");
   }
   return output;
 }

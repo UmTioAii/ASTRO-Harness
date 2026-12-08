@@ -393,7 +393,7 @@ describe("loadAttachment", () => {
     });
   });
 
-  test("imagem usa bytes decodificados (RGBA), não o tamanho comprimido", async () => {
+  test("imagem usa decoded bytes (RGBA), não o tamanho comprimido", async () => {
     const { cwd, astroHome } = sandbox();
     writeFileSync(join(cwd, "i.png"), pngHeader(100, 100));
     const attachment = await loadAttachment({ ...base(cwd, astroHome), path: "i.png" });
@@ -435,7 +435,7 @@ describe("loadAttachment", () => {
     writeFileSync(join(cwd, "linhas.txt"), "a\n".repeat(100));
     await expect(
       loadAttachment({ ...base(cwd, astroHome), path: "linhas.txt", range: "100:100", maxBytes: 16 }),
-    ).rejects.toThrow(/faixa.*teto de leitura/);
+    ).rejects.toThrow(/range.*read limit/);
   });
 
   test("última linha da faixa exatamente no teto não cobra o newline final", async () => {
@@ -473,7 +473,7 @@ describe("loadAttachment", () => {
     writeFileSync(join(cwd, "longo.txt"), "a\n".repeat(50));
     await expect(
       loadAttachment({ ...base(cwd, astroHome), path: "longo.txt", range: "999:999", maxBytes: 50 }),
-    ).rejects.toThrow(/faixa fora do arquivo.*51 linha/i);
+    ).rejects.toThrow(/range outside the file.*51 line/i);
   });
 
   test("start existente com offset acima do teto continua sendo erro de teto", async () => {
@@ -481,7 +481,7 @@ describe("loadAttachment", () => {
     writeFileSync(join(cwd, "longo.txt"), "a\n".repeat(50));
     await expect(
       loadAttachment({ ...base(cwd, astroHome), path: "longo.txt", range: "30:30", maxBytes: 50 }),
-    ).rejects.toThrow(/teto de leitura/);
+    ).rejects.toThrow(/read limit/);
   });
 
   test("end além do EOF no streaming clampa na última linha", async () => {

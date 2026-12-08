@@ -114,18 +114,18 @@ export function detectKind(header: Uint8Array): DetectedKind | null {
   }
 }
 
-/** Converte `a:b`/`a` em faixa 1-based; `end` além do EOF clampa (ADR-0026). */
+/** Converts `a:b`/`a` into a 1-based range; `end` past EOF is clamped (ADR-0026). */
 export function parseRange(spec: string, totalLines: number): AttachmentRange {
   const match = /^(\d+)(?::(\d+))?$/.exec(spec.trim());
   if (!match) {
-    throw new AttachmentError("attachment_range_invalid", `faixa inválida: "${spec}" (use início:fim, 1-based)`);
+    throw new AttachmentError("attachment_range_invalid", `invalid range: "${spec}" (use start:end, 1-based)`);
   }
   const start = Number(match[1]);
   const end = match[2] === undefined ? start : Number(match[2]);
   if (start < 1 || end < start || start > totalLines) {
     throw new AttachmentError(
       "attachment_range_invalid",
-      `faixa fora do arquivo: "${spec}" (o arquivo tem ${totalLines} linha(s))`,
+      `range outside the file: "${spec}" (the file has ${totalLines} line(s))`,
     );
   }
   return { start, end: Math.min(end, totalLines) };
@@ -228,51 +228,51 @@ export function decodedImageBytes(dimensions: { width: number; height: number })
   return dimensions.width * dimensions.height * 4;
 }
 
-/** Valida MPx, lado maior e bytes decodificados antes de qualquer decodificação; devolve os bytes decodificados. */
+/** Validates MPx, longest side and decoded bytes before any decoding; returns the decoded bytes. */
 export function assertImageLimits(header: Uint8Array, mediaType: string): number {
   const dimensions = imageDimensions(header, mediaType);
   if (dimensions === null || dimensions.width <= 0 || dimensions.height <= 0) {
-    throw new AttachmentError("attachment_image_invalid", `header de imagem ilegível (${mediaType})`);
+    throw new AttachmentError("attachment_image_invalid", `unreadable image header (${mediaType})`);
   }
   if (dimensions.width * dimensions.height > MAX_IMAGE_PIXELS) {
     throw new AttachmentError(
       "attachment_image_invalid",
-      `imagem excede ${MAX_IMAGE_PIXELS} pixels (${dimensions.width}x${dimensions.height})`,
+      `image exceeds ${MAX_IMAGE_PIXELS} pixels (${dimensions.width}x${dimensions.height})`,
     );
   }
   if (dimensions.width > MAX_IMAGE_SIDE || dimensions.height > MAX_IMAGE_SIDE) {
     throw new AttachmentError(
       "attachment_image_invalid",
-      `imagem excede ${MAX_IMAGE_SIDE} px no lado maior (${dimensions.width}x${dimensions.height})`,
+      `image exceeds ${MAX_IMAGE_SIDE} px on the longest side (${dimensions.width}x${dimensions.height})`,
     );
   }
   const decodedBytes = decodedImageBytes(dimensions);
   if (decodedBytes > MAX_IMAGE_BYTES) {
     throw new AttachmentError(
       "attachment_image_invalid",
-      `imagem excede ${MAX_IMAGE_BYTES} bytes decodificados (${decodedBytes})`,
+      `image exceeds ${MAX_IMAGE_BYTES} decoded bytes (${decodedBytes})`,
     );
   }
   return decodedBytes;
 }
 
-/** Garante o teto de 20 MiB por anexo. */
+/** Enforces the 20 MiB ceiling per attachment. */
 export function assertAttachmentSize(sizeBytes: number, name: string): void {
   if (sizeBytes > MAX_ATTACHMENT_BYTES) {
     throw new AttachmentError(
       "attachment_too_large",
-      `anexo "${name}" excede ${MAX_ATTACHMENT_BYTES} bytes (${sizeBytes})`,
+      `attachment "${name}" exceeds ${MAX_ATTACHMENT_BYTES} bytes (${sizeBytes})`,
     );
   }
 }
 
-/** Garante o teto de 40 MiB somados no turno. */
+/** Enforces the 40 MiB ceiling summed across the turn. */
 export function assertTurnSize(attachments: readonly Pick<Attachment, "sizeBytes">[]): void {
   const total = attachments.reduce((sum, attachment) => sum + attachment.sizeBytes, 0);
   if (total > MAX_TURN_BYTES) {
     throw new AttachmentError(
       "attachment_turn_too_large",
-      `anexos do turno excedem ${MAX_TURN_BYTES} bytes (${total})`,
+      `turn attachments exceed ${MAX_TURN_BYTES} bytes (${total})`,
     );
   }
 }
