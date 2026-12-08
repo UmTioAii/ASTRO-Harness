@@ -112,7 +112,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     const sibling = artifact({ sessionId: "b", runId: "r1", lineage: ["a"] });
     const chat = session();
     try {
-      await expect(chat.resume(snapshot("c", meta(sibling), ["a", "c"]))).rejects.toThrow(/attachment_image_invalid|outra sessão|sess/i);
+      await expect(chat.resume(snapshot("c", meta(sibling), ["a", "c"]))).rejects.toThrow(/attachment_image_invalid|another session/i);
       expect(chat.messages.map((message) => message.role)).toEqual(["system"]);
     } finally {
       chat.close();
@@ -241,7 +241,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
       }));
       const user = chat.messages.find((message) => message.role === "user");
       expect(user?.images).toBeUndefined();
-      expect(warnings.join("\n")).toMatch(/indisponível|ignorada/i);
+      expect(warnings.join("\n")).toMatch(/unavailable|ignored/i);
     } finally {
       warning.mockRestore();
       chat.close();
@@ -265,7 +265,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
       const user = chat.messages.find((message) => message.role === "user");
       expect(user?.images).toBeUndefined();
       expect(user?.attachments).toBeUndefined();
-      expect(warnings.join("\n")).toMatch(/indisponível|ignorada|ausente/i);
+      expect(warnings.join("\n")).toMatch(/unavailable|ignored|missing/i);
     } finally {
       warning.mockRestore();
       chat.close();
@@ -328,7 +328,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
       expect(user?.images).toHaveLength(1);
       expect(user?.attachments).toHaveLength(1);
       expect(user?.attachments?.[0]?.ref).toBe(good.ref);
-      expect(warnings.join("\n")).toMatch(/indisponível|ignorada/i);
+      expect(warnings.join("\n")).toMatch(/unavailable|ignored/i);
 
       api.save({ schemaVersion: 1, ...chat.snapshot() });
       const loaded = api.load(chat.id);

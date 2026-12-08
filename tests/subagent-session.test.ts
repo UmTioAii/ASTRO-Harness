@@ -487,7 +487,7 @@ describe("Task 10 composition (#805): async close, driver seam, registration gua
     await chat.close();
     expect(runtime.handles).toHaveLength(1);
     expect(runtime.handles[0]!.closed).toBe(1);
-    await expect(chat.send("depois")).rejects.toThrow(/encerrada/);
+    await expect(chat.send("depois")).rejects.toThrow(/session closed/);
     const events = new Auditor(join(cwd, ".astro", "audit.jsonl")).readAll();
     expect(events.filter((e) => e.tipo === "run.completed")).toHaveLength(1);
   });

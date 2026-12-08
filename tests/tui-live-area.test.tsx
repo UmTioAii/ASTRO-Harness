@@ -119,7 +119,7 @@ test("a body already inside the budget is rendered whole, without a marker (#726
   const zones = renderTimelineZones(reasoningView(5), WIDTH, ROWS - COMPOSER_ROWS - 1);
   expect(zones.timeline.some((line) => /^… \d+ lines above$/.test(line.trim()))).toBe(false);
   expect(zones.timeline.filter((line) => line.trim() !== "")).toEqual([
-    "  > why is the frame redrawing",
+    "  ▌ why is the frame redrawing",
     "  ▸ reasoning",
     "    reasoning line 0",
     "    reasoning line 1",
@@ -365,13 +365,13 @@ test("the busy frame the app really draws fits the terminal, reasoning stream in
  * The dynamic frame of a debug render: ink-testing-library concatenates the
  * accumulated <Static> output and the dynamic frame, and only the dynamic part is
  * what Ink bounds by the viewport. The live zone starts at its `… N lines above`
- * marker when capped (the `> prompt` line is the first line the cap drops), or at
- * the `> prompt` line when the body fits; when the zone is dropped (#784) the
+ * marker when capped (the `▌ prompt` row is the first line the cap drops), or at
+ * the `▌ prompt` row when the body fits; when the zone is dropped (#784) the
  * dynamic frame starts at the banner or the composer border.
  */
 function dynamicLinesOf(frame: string, prompt: string): string[] {
   const lines = frame.replace(/\n$/, "").split("\n");
-  const live = lines.findIndex((line) => line.includes(`> ${prompt}`) || /^… \d+ lines above/.test(line.trim()));
+  const live = lines.findIndex((line) => line.includes(`▌ ${prompt}`) || /^… \d+ lines above/.test(line.trim()));
   if (live !== -1) return lines.slice(live);
   const chrome = lines.findIndex((line) => line.includes("bypass active") || line.startsWith("╭"));
   return chrome === -1 ? lines : lines.slice(chrome);
@@ -538,3 +538,4 @@ test("composerChromeRows prices the cursor, the suggestion prefix and the wrappe
   // The busy hint is longer than the idle one and wraps at 40 columns.
   expect(estimateRows(composerHint(true), width)).toBeGreaterThan(estimateRows(composerHint(false), width));
 });
+
