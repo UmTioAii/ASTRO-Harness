@@ -179,15 +179,15 @@ test("connect com handshake travado não vaza o processo filho", async () => {
 test("client stdio aplica timeout por requisição e fecha limpo", async () => {
   const script = mockServerPath();
   const silent = await MCPClient.connect(stdioServer(script, { env: { MOCK_SILENT: "1" }, timeoutMs: 3000 }));
-  await expect(silent.callTool("echo", { text: "x" })).rejects.toThrow(/timeout de 3000ms no MCP tools\/call/);
+  await expect(silent.callTool("echo", { text: "x" })).rejects.toThrow(/timeout after 3000ms in MCP tools\/call/);
   silent.close();
 
   const client = await MCPClient.connect(stdioServer(script));
   client.close();
-  await expect(client.listTools()).rejects.toThrow(/fechado/);
+  await expect(client.listTools()).rejects.toThrow(/closed/);
 
   const httpish = stdioServer(script, { transport: "http", url: "http://mcp" });
-  await expect(MCPClient.connect(httpish)).rejects.toThrow(/falha|timeout/);
+  await expect(MCPClient.connect(httpish)).rejects.toThrow(/failure|timeout/);
 }, 15_000);
 
 test("stream error fails every pending call with MCPError without an uncaught throw", async () => {
@@ -240,7 +240,7 @@ test("close is idempotent, fails the pending call and leaves no listeners on the
   expect(scripted.kills()).toBe(1); // the second close does not repeat end/kill
   const failure = await pending;
   expect(failure).toBeInstanceOf(MCPError);
-  expect(failure instanceof Error ? failure.message : "").toMatch(/fechado/);
+  expect(failure instanceof Error ? failure.message : "").toMatch(/closed/);
   expect(transport.closed).toBe(true);
 
   scripted.events.emit("close"); // Node emits 'close' after the child stdio closes
@@ -273,7 +273,7 @@ test("child close without exit fails the pending call instead of waiting for the
   scripted.events.emit("close"); // stdio closed with no exit/error (reachable through the fromChild seam)
   const failure = await pending;
   expect(failure).toBeInstanceOf(MCPError);
-  expect(failure instanceof Error ? failure.message : "").toMatch(/encerrou/); // not the 2000ms timeout
+  expect(failure instanceof Error ? failure.message : "").toMatch(/exited/); // not the 2000ms timeout
   expect(transport.closed).toBe(true);
   expect(scripted.stdin.listenerCount("error")).toBe(0);
   expect(scripted.stdout.listenerCount("data")).toBe(0);

@@ -182,7 +182,7 @@ test("argumentos não-objeto não chegam ao servidor MCP", async () => {
       { id: `c-${args}`, name: "mcp__fs__read_file", arguments: args },
     );
     expect(result.isError).toBe(true);
-    expect(result.output).toContain("objeto");
+    expect(result.output).toContain("object");
   }
   expect(calls).toEqual([]);
 });
@@ -246,7 +246,7 @@ test("inputSchema inválido cai no schema vazio e description vazia usa o defaul
   });
 
   expect(tool!.manifest.parameters).toEqual({ type: "object", properties: {} });
-  expect(tool!.manifest.description).toBe("tool MCP fs/x");
+  expect(tool!.manifest.description).toBe("MCP tool fs/x");
 });
 
 test("saída de tool MCP é sanitizada antes de voltar ao contexto", async () => {
