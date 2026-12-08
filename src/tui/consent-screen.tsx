@@ -44,17 +44,16 @@ export function ConsentScreen(props: ConsentScreenProps): ReactElement {
   const colors = getThemeColors(props.theme);
   const { lines, prompt } = content(props);
   useInput((input, key) => {
-    const enter = key.return || input === "\n";
-    const decline = key.escape || (key.ctrl && input === "d");
-    if (enter || decline) {
-      if (props.kind === "trust") props.onDecision(false);
-      else if (props.kind === "terms" || props.kind === "shell") props.onDecision(enter && !decline);
-      else props.onDecision(true);
-      return;
-    }
-    // A modified key is never an unlisted accept (Ctrl-S/Ctrl-Y arrive as `s`/`y`).
+    // A modified key is never an accept, including Option/Ctrl+Enter.
     if (key.ctrl || key.meta) {
       props.onDecision(false);
+      return;
+    }
+    const enter = key.return || input === "\n";
+    if (enter || key.escape) {
+      if (props.kind === "trust") props.onDecision(false);
+      else if (props.kind === "terms" || props.kind === "shell") props.onDecision(enter);
+      else props.onDecision(true);
       return;
     }
     if (input === "") return;

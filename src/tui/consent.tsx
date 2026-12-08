@@ -11,8 +11,6 @@ export interface ConsentRequest {
   cwd?: string;
   previous?: TermsAcceptance | ConsentRecord;
   report?: string;
-  /** Trust folder. */
-  folder?: string;
 }
 
 export async function askConsent(request: ConsentRequest): Promise<boolean> {
@@ -34,7 +32,7 @@ export async function askConsent(request: ConsentRequest): Promise<boolean> {
       <ConsentScreen
         kind={request.kind}
         theme={theme}
-        {...(request.cwd === undefined ? {} : { cwd: request.folder ?? request.cwd })}
+        {...(request.cwd === undefined ? {} : { cwd: request.cwd })}
         {...(request.previous === undefined ? {} : { previous: request.previous })}
         {...(request.report === undefined ? {} : { report: request.report })}
         onDecision={finish}
