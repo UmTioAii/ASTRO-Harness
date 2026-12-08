@@ -82,16 +82,18 @@ export function SetupScreen({ bridge, colors }: SetupScreenProps): ReactElement 
   const [cursor, setCursor] = useState(0);
   const inputRef = useRef("");
   const cursorRef = useRef(0);
+  const lastRequestRef = useRef<SetupRequest | undefined>(undefined);
   useEffect(() => bridge.subscribe(() => setTick((value) => value + 1)), [bridge]);
   const request = bridge.current();
-  useEffect(() => {
-    const initial = request?.initial ?? "";
-    inputRef.current = initial;
+  // Reset the buffer in the same render that sees a new request. An effect would run
+  // after the first keystroke and wipe it (a slow CI hit exactly that race).
+  if (request !== lastRequestRef.current) {
+    lastRequestRef.current = request;
+    inputRef.current = request?.initial ?? "";
     cursorRef.current = request?.initialIndex ?? 0;
-    setInput(initial);
+    setInput(inputRef.current);
     setCursor(cursorRef.current);
-    // The request object is replaced on every ask and cleared on submit.
-  }, [request]);
+  }
   void tick;
 
   useInput((value, key) => {
