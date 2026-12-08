@@ -145,6 +145,6 @@ exit · `!cmd` shell · `/` commands. No new binding outside this list; all of t
 
 ## 11. Out of scope
 
-Subagent tree in the timeline (P4 adds a single `⤷ 2 subagents` line with `ctrl+o`), themes
-beyond the existing tokens, mouse support, image rendering, i18n of the UI (it is written in
-English, not translated at runtime).
+Subagent tree in the timeline (P4 adds one `⤷ 2 subagents` line with `ctrl+o`), themes beyond
+the existing tokens, mouse support, image rendering and runtime i18n (the UI is English). The
+provider palette (D5) is owned by `docs/tui-identity.md`.

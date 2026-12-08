@@ -1,6 +1,6 @@
 # TUI identity
 
-Theme tokens, their per-theme values, the contrast contract (F5, #808) and the 5-row logo lockup grid (F6, #846).
+Theme tokens, their per-theme values, the contrast contract (F5, #808), the 5-row logo lockup grid (F6, #846) and the provider palette (D5, #866).
 
 Owner: `src/tui/theme.ts` (`ThemeColors`, `getThemeColors`). Only this file may name a raw color — every other `src/tui/` file consumes tokens, and `tests/tui-theme-tokens.test.ts` enforces both the ban and the contrast below.
 
@@ -27,6 +27,23 @@ Pinned by `tests/tui-theme-tokens.test.ts` with the Windows Terminal Campbell AN
 
 - Primary text tokens (`text`, `accent`, `success`, `warning`, `error`, `bypass`): WCAG ratio >= 4.5:1 against the assumed background (`dark` #0C0C0C, `light` #FFFFFF, `contrast` #000000).
 - Secondary tokens (`muted`, `border`, `userBar`, `toolBar`, `reasoning`): >= 3:1.
+
+## Provider palette (D5)
+
+The model picker and the footer tint a model by its vendor prefix (`anthropic/...`); the provider screen tints by the provider id. A missing key falls back to a hue derived from the key (SHA-256, fixed saturation/lightness). `tui.json` overrides any key through `providerTint`; precedence is override, curated vendor, curated provider, fallback.
+
+| Key | Color | Applies to |
+|---|---|---|
+| `openai` | `#10A37F` | provider id and `openai/` models |
+| `nvidia` | `#76B900` | provider id |
+| `openrouter` | `#8B5CF6` | provider id |
+| `codex` | `#38BDF8` | provider id |
+| `anthropic` | `#D97757` | `anthropic/` models and a custom provider id |
+| `deepseek` | `#4D6BFE` | `deepseek/` models and a custom provider id |
+| `minimax` | `#D946EF` | `minimax/` models and a custom provider id |
+| `opencode` | `#94A3B8` | a custom provider id |
+
+`google`, `mistral` and `xai` use the fallback until a later palette change. No provider color may equal `error`, `warning` or `bypass`; F11 asserts the collisions and the contrast on dark, light and contrast. Override values are `#RRGGBB` or an ANSI color name; hex is the truecolor path, ANSI the old-conhost fallback. `providerTint` values are validated against both formats and the reserved tokens; a rejected value falls back to the curated color.
 
 ## Logo lockup
 
