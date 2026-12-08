@@ -52,7 +52,7 @@ const RESUME_RAN = "no persist";
 async function open(session: RecordingSession): Promise<ReturnType<typeof render>> {
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-enter-"));
   const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
-  await waitFor(() => (instance.lastFrame() ?? "").includes("enter envia"), "composer ready");
+  await waitFor(() => (instance.lastFrame() ?? "").includes("enter sends"), "composer ready");
   return instance;
 }
 
@@ -125,7 +125,7 @@ test("Enter during a turn queues the applied completion and drains after it (#74
   session.park = park;
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-enter-queue-"));
   const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
-  await waitFor(() => (instance.lastFrame() ?? "").includes("enter envia"), "composer ready");
+  await waitFor(() => (instance.lastFrame() ?? "").includes("enter sends"), "composer ready");
   try {
     instance.stdin.write("primeiro");
     instance.stdin.write("\r");
@@ -134,7 +134,7 @@ test("Enter during a turn queues the applied completion and drains after it (#74
     instance.stdin.write("/re");
     await waitFor(() => (instance.lastFrame() ?? "").includes("/resume"), "panel shows the completion");
     instance.stdin.write("\r");
-    await waitFor(() => (instance.lastFrame() ?? "").includes("fila: 1"), "the applied completion is queued");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("queue: 1"), "the applied completion is queued");
     expect(instance.lastFrame()).not.toContain(RESUME_RAN); // queued, not run yet
     park.release();
     await waitFor(() => (instance.lastFrame() ?? "").includes(RESUME_RAN), "the queue drained and ran");

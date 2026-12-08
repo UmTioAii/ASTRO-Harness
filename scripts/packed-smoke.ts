@@ -60,7 +60,7 @@ const KILL_GRACE_MS = 2_000;
 /** Prefixo próprio: o temporário não se confunde com o do `release:check`. */
 const TEMP_PREFIX = "astro-packed-smoke-";
 /** Mensagem do `runTui` quando o processo não tem terminal. */
-const NEEDS_TTY = /precisa de um terminal interativo/i;
+const NEEDS_TTY = /needs an interactive terminal/i;
 
 export class SmokeError extends Error {
   override name = "SmokeError";
@@ -298,12 +298,12 @@ export function prepareHome(home: string, projectDir: string, port: number): voi
   saveHomeState(trustState(canonicalFolder(projectDir)), join(home, "state.json"));
 }
 
-/** First status line (zone 4) after the TUI mounts: `<provider>/<model> · … · modo: …`. */
+/** First status line (zone 4) after the TUI mounts: `<provider>/<model> · … · mode: …`. */
 export function firstFrame(output: string): string | undefined {
   return plainOutput(output)
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .find((line) => line.includes(`${SMOKE_PROVIDER}/${SMOKE_MODEL}`) && line.includes("modo:"));
+    .find((line) => line.includes(`${SMOKE_PROVIDER}/${SMOKE_MODEL}`) && line.includes("mode:"));
 }
 
 /**
@@ -362,7 +362,7 @@ export function doctorClean(output: string): boolean {
 
 /**
  * Header da tela `/log` (#514): linha própria com versão, provider/modelo e
- * endpoint. A linha da lane no buffer (`[sessão] …`) não serve: só a tela prova
+ * endpoint. A linha da lane no buffer (`[session] …`) não serve: só a tela prova
  * que o `/log` abriu com o endpoint certo.
  */
 export function logHeaderShown(output: string, version: string, port: number): boolean {
@@ -373,9 +373,9 @@ export function logHeaderShown(output: string, version: string, port: number): b
   ).test(plainOutput(output));
 }
 
-/** Linha de turno do `/log` (lane `[turno]`), na linha inteira. */
+/** Linha de turno do `/log` (lane `[turn]`), na linha inteira. */
 export function turnLogged(output: string): boolean {
-  return /^\[turno\] turno concluído\r?$/m.test(plainOutput(output));
+  return /^\[turn\] turn completed\r?$/m.test(plainOutput(output));
 }
 
 /** Linha `ok` do health na tela de providers, quando existir. */
@@ -564,7 +564,7 @@ export interface TuiBoot {
 
 /**
  * Erro do boot da TUI: `SmokeError` sempre — não existe resultado "pulado".
- * Sem frame e com "precisa de um terminal", o preload não rodou: falha fechada.
+ * Sem frame e com "needs an interactive terminal", o preload não rodou: falha fechada.
  */
 export function tuiBootError(output: string, exitCode: number | null): SmokeError {
   if (NEEDS_TTY.test(output)) {

@@ -39,5 +39,5 @@ test("flags sem comando abrem a TUI em vez de 'comando desconhecido'", async () 
   const err = await new Response(proc.stderr).text();
   expect(await proc.exited).toBe(1);
   expect(err).not.toContain("unknown command");
-  expect(err).toContain("terminal interativo");
+  expect(err).toContain("interactive terminal");
 });

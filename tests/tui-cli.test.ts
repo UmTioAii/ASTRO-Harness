@@ -46,7 +46,7 @@ test("tui recusa stdin em pipe sem carregar a interface", async () => {
     restoreTty();
     spy.mockRestore();
   }
-  expect(lines.join("\n")).toContain("terminal interativo");
+  expect(lines.join("\n")).toContain("interactive terminal");
 });
 
 test("só flags chegam à TUI: sem TTY o erro é do terminal, não do argv (#543)", async () => {
@@ -58,7 +58,7 @@ test("só flags chegam à TUI: sem TTY o erro é do terminal, não do argv (#543
   const stderr = await new Response(proc.stderr).text();
   // Texto do gate da TUI, não do USAGE (que também cita "terminal interativo"):
   // qualquer recusa de argv cairia no help e passaria por engano.
-  expect(stderr).toContain("precisa de um terminal interativo");
+  expect(stderr).toContain("needs an interactive terminal");
   expect(stderr).not.toContain("Usage:");
 });
 
@@ -70,7 +70,7 @@ test("flag única removida deixa argv vazio e ainda abre a TUI (#543)", async ()
   expect(await proc.exited).toBe(1);
   const stderr = await new Response(proc.stderr).text();
   // `main` tira a flag e chama o parser com argv vazio: é o ramo sem flags da TUI.
-  expect(stderr).toContain("precisa de um terminal interativo");
+  expect(stderr).toContain("needs an interactive terminal");
   expect(stderr).not.toContain("Usage:");
 });
 
