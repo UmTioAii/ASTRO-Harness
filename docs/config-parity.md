@@ -89,7 +89,7 @@ The TUI and the REPL **do not** create their own configuration store. The contra
 
 - TUI state is UI state, not config: absent or invalid falls back to defaults, the CLI/REPL never read it and it never beats explicit config. `lastModel` at TUI boot is only applied when the config does not declare `agent.model` and without `--provider` (#497): the declared model is never silently swapped (I-08).
 - #468 moved the root of that state to `$ASTRO_HOME`: global theme with per-project override, and the legacy `.astro/tui.json` is neither read nor deleted (`docs/astro-home-layout.md`); the authority stays TUI-only.
-- `activeProfileId` lives beside the providers (legacy store; `config.json` after #459/#492); `lastModel` is a UI hint. After `/model`, `●` (saved/active) and `em uso` (session) may diverge — that is expected.
+- `activeProfileId` lives beside the providers (legacy store; `config.json` after #459/#492); `lastModel` is a UI hint. After `/model`, `●` (saved/active) and `in use` (session) may diverge — that is expected.
 - The provider's display label lives in `providers.<id>.name` in `config.json` and round-trips through CRUD/dump (#492); in the project, the same field wins over the id in the list. A write to `config.json`/`astro.config.json` that is a symlink is refused with `config_write_denied` (#495). An invalid `config.json` makes the CRUD fail closed (nothing is written) until the layer is fixed.
 - In the profile list (`/provider list` in the REPL, TUI screen), the project and the environment's ephemeral profile appear with `[source]`, but are read-only; activating is runtime-only. Only a global profile writes `activeProfileId`.
 

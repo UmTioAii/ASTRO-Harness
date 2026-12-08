@@ -59,10 +59,10 @@ test("lista providers com marcador e origem", async () => {
   );
   await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
   const frame = instance.lastFrame() ?? "";
-  expect(frame).toContain("em uso: p/m1");
+  expect(frame).toContain("in use: p/m1");
   expect(frame).toContain("p (p)");
   expect(frame).toContain("[project]");
-  expect(frame).toContain("a adicionar");
+  expect(frame).toContain("a add");
   instance.unmount();
 });
 
@@ -99,13 +99,13 @@ test("t pede confirmação, cancela sem chamada e executa com enter", async () =
   try {
     await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
     instance.stdin.write("t");
-    await waitFor(() => instance.lastFrame()?.includes("Testar p?") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Test p?") === true);
     expect(calls).toBe(0);
     instance.stdin.write("\u001b");
     await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
     expect(calls).toBe(0);
     instance.stdin.write("t");
-    await waitFor(() => instance.lastFrame()?.includes("Testar p?") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Test p?") === true);
     instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("ok · 12ms") === true);
     expect(calls).toBe(1);
@@ -127,7 +127,7 @@ test("resultado down mostra classe de erro e latência", async () => {
   try {
     await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
     instance.stdin.write("t");
-    await waitFor(() => instance.lastFrame()?.includes("Testar p?") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Test p?") === true);
     instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("down (auth) · 7ms") === true);
   } finally {
@@ -155,12 +155,12 @@ test("l inicia o login Codex, mostra o código e ativa ao concluir", async () =>
   try {
     await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
     instance.stdin.write("l");
-    await waitFor(() => instance.lastFrame()?.includes("grava em") === true);
+    await waitFor(() => instance.lastFrame()?.includes("writes to") === true);
     instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("ABCD-1234") === true);
     expect(instance.lastFrame()).toContain("https://auth.openai.com/codex/device");
     finish!({});
-    await waitFor(() => instance.lastFrame()?.includes("login concluído") === true);
+    await waitFor(() => instance.lastFrame()?.includes("login complete") === true);
     expect(activated).toBe("c");
   } finally {
     instance.unmount();
@@ -189,11 +189,11 @@ test("esc durante o login Codex aborta a espera", async () => {
   try {
     await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
     instance.stdin.write("l");
-    await waitFor(() => instance.lastFrame()?.includes("grava em") === true);
+    await waitFor(() => instance.lastFrame()?.includes("writes to") === true);
     instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("WXYZ-9999") === true);
     instance.stdin.write("\u001b");
-    await waitFor(() => instance.lastFrame()?.includes("login cancelado") === true);
+    await waitFor(() => instance.lastFrame()?.includes("login cancelled") === true);
     expect(signal?.aborted).toBe(true);
     finish!({});
   } finally {
@@ -232,7 +232,7 @@ test("a abre o formulário e salva um provider custom", async () => {
   instance.stdin.write("\r");
   await waitFor(() => instance.lastFrame()?.includes("Confirm") === true);
   instance.stdin.write("\r");
-  await waitFor(() => instance.lastFrame()?.includes("salvo: local") === true);
+  await waitFor(() => instance.lastFrame()?.includes("saved: local") === true);
   expect(m.list().map((item) => item.id)).toContain("local");
   expect(activated).toContain("local");
   expect(order).toEqual(["changed", "activate"]);
@@ -276,7 +276,7 @@ test("initial add name does not leak into a second add", async () => {
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("Confirm"));
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("salvo: work"));
+    await waitFor(() => frame(instance).includes("saved: work"));
 
     instance.stdin.write("a");
     await waitFor(() => frame(instance).includes("Start from?"));
@@ -296,7 +296,7 @@ test("initial add name does not leak into a second add", async () => {
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("Confirm"));
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("salvo: second"));
+    await waitFor(() => frame(instance).includes("saved: second"));
     expect(m.list().map((item) => item.id)).toContain("work");
     expect(m.list().map((item) => item.id)).toContain("second");
   } finally {
@@ -322,7 +322,7 @@ test("negative confirmation returns to the provider list without saving", async 
     instance.stdin.write("n");
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("Providers"));
-    expect(frame(instance)).not.toContain("Novo provider");
+    expect(frame(instance)).not.toContain("New provider");
     expect(m.list().some((item) => item.id === "local")).toBe(false);
   } finally {
     instance.unmount();
@@ -378,7 +378,7 @@ test("chave colada vai para o cofre e o perfil usa vault:<id> (#350)", async () 
     expect(frame(instance)).toContain("vault:<new>");
     expect(frame(instance)).not.toContain(fakeSecret);
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("salvo: local"));
+    await waitFor(() => frame(instance).includes("saved: local"));
     expect(savedProvider).toBe("local");
     expect(savedSecret).toBe(fakeSecret);
     const stored = m.list().find((item) => item.id === "local");
@@ -459,13 +459,13 @@ test("edit preserva headers e remove confirma", async () => {
       onActivate={() => undefined}
     />,
   );
-  await waitFor(() => edit.lastFrame()?.includes("Editar casa") === true);
+  await waitFor(() => edit.lastFrame()?.includes("Edit casa") === true);
   for (const label of ["Base URL", "Models", "Key variable", "Confirm"]) {
     edit.stdin.write("\r");
     await waitFor(() => edit.lastFrame()?.includes(label) === true);
   }
   edit.stdin.write("\r");
-  await waitFor(() => edit.lastFrame()?.includes("salvo: casa") === true);
+  await waitFor(() => edit.lastFrame()?.includes("saved: casa") === true);
   expect(m.list().find((item) => item.id === "casa")?.headers).toEqual({ "X-Title": "ASTRO" });
   expect(m.list().find((item) => item.id === "casa")?.credentialRef).toBe("KEY");
   edit.unmount();
@@ -479,9 +479,9 @@ test("edit preserva headers e remove confirma", async () => {
       onActivate={() => undefined}
     />,
   );
-  await waitFor(() => remove.lastFrame()?.includes("Remover Casa?") === true);
+  await waitFor(() => remove.lastFrame()?.includes("Remove Casa?") === true);
   remove.stdin.write("s");
-  await waitFor(() => remove.lastFrame()?.includes("removido: casa") === true);
+  await waitFor(() => remove.lastFrame()?.includes("removed: casa") === true);
   expect(m.list().some((item) => item.id === "casa")).toBe(false);
   remove.unmount();
 });
@@ -501,7 +501,7 @@ test("add pelo catálogo na TUI persiste quotaDomain", async () => {
     await waitFor(() => instance.lastFrame()?.includes(label) === true);
   }
   instance.stdin.write("\r");
-  await waitFor(() => instance.lastFrame()?.includes("salvo: nvidia") === true);
+  await waitFor(() => instance.lastFrame()?.includes("saved: nvidia") === true);
   expect(m.list().find((item) => item.id === "nvidia")?.quotaDomain).toBe("nvidia");
   expect(m.list().find((item) => item.id === "nvidia")?.credentialRef).toBe("NVIDIA_API_KEY");
   instance.unmount();
@@ -534,7 +534,7 @@ test("falha de ativação aparece na tela", async () => {
   instance.stdin.write("\r");
   await waitFor(() => instance.lastFrame()?.includes("Confirm") === true);
   instance.stdin.write("\r");
-  await waitFor(() => instance.lastFrame()?.includes("não ativado") === true);
+  await waitFor(() => instance.lastFrame()?.includes("not activated") === true);
   expect(instance.lastFrame()).toContain("boom ativação");
   instance.unmount();
 });
@@ -550,8 +550,8 @@ test("remove com alvo desconhecido abre a lista, não a confirmação", async ()
     />,
   );
   await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
-  expect(instance.lastFrame()).toContain("não encontrado");
-  expect(instance.lastFrame()).not.toContain("Remover");
+  expect(instance.lastFrame()).toContain("not found");
+  expect(instance.lastFrame()).not.toContain("Remove ");
   instance.unmount();
 });
 
@@ -562,7 +562,7 @@ test("provider do projeto não é removível pela tela", async () => {
   await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
   instance.stdin.write("d");
   await waitFor(() => instance.lastFrame()?.includes("astro.config.json") === true);
-  expect(instance.lastFrame()).toContain("definido no astro.config.json");
+  expect(instance.lastFrame()).toContain("defined in astro.config.json");
   instance.unmount();
 });
 
@@ -585,7 +585,7 @@ test("listActions monta menu numerado conforme disponibilidade (#272)", () => {
     remove: mk("remove"), test: mk("test"), login: mk("login"), close: mk("close"),
   });
   expect(full.map((a) => a.label)).toEqual([
-    "Adicionar provider", "Definir como ativo", "Editar", "Remover", "Testar conexão", "Login Codex", "Fechar",
+    "Add provider", "Set active", "Edit", "Remove", "Test connection", "Codex login", "Close",
   ]);
   expect(full.map((a) => a.key)).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
   full[1]!.run();
@@ -596,7 +596,7 @@ test("listActions monta menu numerado conforme disponibilidade (#272)", () => {
     add: mk("add"), activate: mk("activate"), edit: mk("edit"),
     remove: mk("remove"), test: mk("test"), login: mk("login"), close: mk("close"),
   });
-  expect(minimal.map((a) => a.label)).toEqual(["Adicionar provider", "Fechar"]);
+  expect(minimal.map((a) => a.label)).toEqual(["Add provider", "Close"]);
 });
 
 test("menu de ações abre com m, navega por setas e despacha com enter (#272)", async () => {
@@ -607,16 +607,16 @@ test("menu de ações abre com m, navega por setas e despacha com enter (#272)",
   try {
     await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
     instance.stdin.write("m");
-    await waitFor(() => instance.lastFrame()?.includes("Ações") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Actions") === true);
     const frame = instance.lastFrame() ?? "";
-    expect(frame).toContain("1 Adicionar provider");
-    expect(frame).toContain("2 Definir como ativo");
-    expect(frame).toContain("5 Fechar");
-    instance.stdin.write("\u001b[B"); // ↓ -> "Definir como ativo"
-    await waitFor(() => instance.lastFrame()?.includes("> 2 Definir como ativo") === true);
+    expect(frame).toContain("1 Add provider");
+    expect(frame).toContain("2 Set active");
+    expect(frame).toContain("5 Close");
+    instance.stdin.write("\u001b[B"); // ↓ -> "Set active"
+    await waitFor(() => instance.lastFrame()?.includes("> 2 Set active") === true);
     instance.stdin.write("\r");
     await waitFor(() => activated === "p");
-    expect(instance.lastFrame()).toContain("ativo: p");
+    expect(instance.lastFrame()).toContain("active: p");
   } finally {
     instance.unmount();
   }
@@ -629,11 +629,11 @@ test("menu de ações aceita número direto e m fecha o menu (#272)", async () =
   try {
     await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
     instance.stdin.write("m");
-    await waitFor(() => instance.lastFrame()?.includes("Ações") === true);
-    instance.stdin.write("3"); // Editar -> provider de projeto não é editável pela tela
+    await waitFor(() => instance.lastFrame()?.includes("Actions") === true);
+    instance.stdin.write("3"); // Edit -> a project provider is not editable from the screen
     await waitFor(() => instance.lastFrame()?.includes("astro.config.json") === true);
     instance.stdin.write("m");
-    await waitFor(() => (instance.lastFrame()?.includes("Ações") ?? false) === false);
+    await waitFor(() => (instance.lastFrame()?.includes("Actions") ?? false) === false);
   } finally {
     instance.unmount();
   }
@@ -665,7 +665,7 @@ test("chave no formato AWS (uppercase) vai para o cofre, não para credentialRef
     await waitFor(() => frame(instance).includes("Confirm"));
     expect(frame(instance)).toContain("vault:<new>");
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("salvo: local"));
+    await waitFor(() => frame(instance).includes("saved: local"));
     expect(savedSecret).toBe(awsKey);
     expect(m.list().find((item) => item.id === "local")?.credentialRef).toBe("vault:cred-12345678");
     expect(JSON.stringify(m.list())).not.toContain(awsKey);
@@ -695,7 +695,7 @@ test("nome de variável continua indo para credentialRef (#350)", async () => {
     await waitFor(() => frame(instance).includes("Confirm"));
     expect(frame(instance)).toContain("OPENAI_API_KEY");
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("salvo: local"));
+    await waitFor(() => frame(instance).includes("saved: local"));
     expect(vaultCalls).toBe(0);
     expect(m.list().find((item) => item.id === "local")?.credentialRef).toBe("OPENAI_API_KEY");
   } finally {
@@ -721,14 +721,14 @@ test("editar perfil com vault:<id> preserva a ref ao passar pelo passo (#351)", 
     />,
   );
   try {
-    await waitFor(() => frame(instance).includes("Editar casa"));
+    await waitFor(() => frame(instance).includes("Edit casa"));
     for (const label of ["Base URL", "Models", "Key variable", "Confirm"]) {
       instance.stdin.write("\r");
       await waitFor(() => frame(instance).includes(label));
     }
     expect(frame(instance)).toContain("vault:cred-12345678");
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("salvo: casa"));
+    await waitFor(() => frame(instance).includes("saved: casa"));
     expect(m.list().find((item) => item.id === "casa")?.credentialRef).toBe("vault:cred-12345678");
   } finally {
     instance.unmount();
@@ -751,7 +751,7 @@ test("edit allows clearing an existing credential", async () => {
     />,
   );
   try {
-    await waitFor(() => frame(instance).includes("Editar casa"));
+    await waitFor(() => frame(instance).includes("Edit casa"));
     for (const label of ["Base URL", "Models", "Key variable"]) {
       instance.stdin.write("\r");
       await waitFor(() => frame(instance).includes(label));
@@ -760,7 +760,7 @@ test("edit allows clearing an existing credential", async () => {
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("Confirm"));
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("salvo: casa"));
+    await waitFor(() => frame(instance).includes("saved: casa"));
     expect(m.list().find((item) => item.id === "casa")?.credentialRef).toBeUndefined();
   } finally {
     instance.unmount();
@@ -785,7 +785,7 @@ test("falha do cofre em edição preserva a credencial antiga (#351)", async () 
     />,
   );
   try {
-    await waitFor(() => frame(instance).includes("Editar casa"));
+    await waitFor(() => frame(instance).includes("Edit casa"));
     for (const label of ["Base URL", "Models", "Key variable"]) {
       instance.stdin.write("\r");
       await waitFor(() => frame(instance).includes(label));
@@ -829,7 +829,7 @@ test("editar com chave colada grava no cofre pelo caminho compartilhado (#629)",
     />,
   );
   try {
-    await waitFor(() => frame(instance).includes("Editar casa"));
+    await waitFor(() => frame(instance).includes("Edit casa"));
     for (const label of ["Base URL", "Models", "Key variable"]) {
       instance.stdin.write("\r");
       await waitFor(() => frame(instance).includes(label));
@@ -840,7 +840,7 @@ test("editar com chave colada grava no cofre pelo caminho compartilhado (#629)",
     instance.stdin.write("\r");
     await waitFor(() => frame(instance).includes("Confirm"));
     instance.stdin.write("\r");
-    await waitFor(() => frame(instance).includes("salvo: casa"));
+    await waitFor(() => frame(instance).includes("saved: casa"));
     expect(savedProvider).toBe("casa");
     expect(savedSecret).toBe(fakeSecret);
     expect(m.list().find((item) => item.id === "casa")?.credentialRef).toBe("vault:cred-87654321");
@@ -940,11 +940,11 @@ test("seta direita abre a view de modelos com status, contexto e pre�o (#555)"
   try {
     await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
     instance.stdin.write("\u001B[C");
-    await waitFor(() => instance.lastFrame()?.includes("Modelos de") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Models for") === true);
     const opened = instance.lastFrame() ?? "";
-    expect(opened).toContain("p/m1 active contexto 8192");
+    expect(opened).toContain("p/m1 active context 8192");
     expect(opened).toContain("in 0.15/M out 0.6/M");
-    expect(opened).toContain("p/m2 deprecated contexto 32000");
+    expect(opened).toContain("p/m2 deprecated context 32000");
     expect(opened).toContain("n/d");
     instance.stdin.write("\r");
     await waitFor(() => selected.length === 1);
@@ -970,7 +970,7 @@ test("? navega nos modelos e enter seleciona o segundo (#555)", async () => {
   try {
     await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
     instance.stdin.write("\u001B[C");
-    await waitFor(() => instance.lastFrame()?.includes("Modelos de") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Models for") === true);
     instance.stdin.write("\u001B[B");
     await waitFor(() => instance.lastFrame()?.includes("> p/m2") === true);
     instance.stdin.write("\r");
@@ -996,7 +996,7 @@ test("esc na view de modelos volta � lista sem selecionar (#555)", async () =>
   try {
     await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
     instance.stdin.write("\u001B[C");
-    await waitFor(() => instance.lastFrame()?.includes("Modelos de") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Models for") === true);
     instance.stdin.write("\u001b");
     await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
     expect(selected).toHaveLength(0);
@@ -1019,9 +1019,9 @@ test("sem modelInfo cai no fallback dos modelos do perfil como active (#555)", a
   try {
     await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
     instance.stdin.write("\u001B[C");
-    await waitFor(() => instance.lastFrame()?.includes("Modelos de") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Models for") === true);
     const opened = instance.lastFrame() ?? "";
-    expect(opened).toContain("p/m1 active contexto 8192");
+    expect(opened).toContain("p/m1 active context 8192");
     instance.stdin.write("\r");
     await waitFor(() => selected.length === 1);
     expect(selected[0]).toBe("p/m1");
@@ -1044,7 +1044,7 @@ test("sem onSelectModel a seta direita n�o abre a view de modelos (#555)", asy
     await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
     instance.stdin.write("\u001B[C");
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(instance.lastFrame() ?? "").not.toContain("Modelos de");
+    expect(instance.lastFrame() ?? "").not.toContain("Models for");
   } finally {
     instance.unmount();
   }
@@ -1064,7 +1064,7 @@ test("recuperação abre no passo de credencial do provider ativo (#616)", async
     />,
   );
   try {
-    await waitFor(() => frame(instance).includes("Chave colada (cofre)"));
+    await waitFor(() => frame(instance).includes("Pasted key (vault)"));
     instance.stdin.write(fakeSecret);
     await waitFor(() => frame(instance).includes("*".repeat(fakeSecret.length)));
     instance.stdin.write("\r");
@@ -1096,10 +1096,10 @@ test("remover com bloqueio de projeto mostra bloqueios e não pede confirmação
     instance.stdin.write("\u001B[B"); // desce de p (project) para g (global)
     await waitFor(() => (instance.lastFrame() ?? "").includes("> ○ g (g)"));
     instance.stdin.write("d");
-    await waitFor(() => (instance.lastFrame() ?? "").includes("Remover") === true);
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Remove ") === true);
     const modal = instance.lastFrame() ?? "";
-    // RED on HEAD: the unguarded modal offers "s remover" even when preflight denies
-    expect(modal).not.toContain("s remover");
+    // RED on HEAD: the unguarded modal offers "s remove" even when preflight denies
+    expect(modal).not.toContain("s remove");
     instance.stdin.write("s");
     await waitFor(() => (instance.lastFrame() ?? "").includes("Providers") === true);
     expect(m.list().some((item) => item.id === "g")).toBe(true); // bloqueado: nada é removido
@@ -1127,7 +1127,7 @@ test("cancelar a confirmação de remoção não apaga o provider (#668)", async
     />,
   );
   try {
-    await waitFor(() => (instance.lastFrame() ?? "").includes("Remover") === true);
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Remove ") === true);
     instance.stdin.write("n");
     await waitFor(() => (instance.lastFrame() ?? "").includes("Providers") === true);
     expect(m.list().some((item) => item.id === added.id)).toBe(true);
@@ -1167,7 +1167,7 @@ test("fluxo de remoção não exibe canário, revisão ou valores crus na UI (#6
     />,
   );
   try {
-    await waitFor(() => (instance.lastFrame() ?? "").includes("Remover") === true);
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Remove ") === true);
     frames.push(instance.lastFrame() ?? "");
     instance.stdin.write("n");
     await waitFor(() => (instance.lastFrame() ?? "").includes("Providers") === true);
