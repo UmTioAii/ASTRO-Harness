@@ -21,7 +21,7 @@
   },
   "turns": [],
   "expect": {
-    "error": "skill \"deploy\" pede tools fora da allowlist do agent: run_command",
+    "error": "skill \"deploy\" requests tools outside the agent allowlist: run_command",
     "audit": [
       "run.stopped"
     ],
