@@ -9,11 +9,12 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | Zone | Contents | When |
 |---|---|---|
 | 1 identity | 5-row lockup (`ASTRO` word below 60 columns) | Empty state only: no live turn and every entry is `info` |
-| 2 timeline | prompt, reasoning, tools, answer, errors, notices | Append-only history plus the live turn |
+| 2 timeline | user bar, reasoning, tools, answer, errors, notices | Append-only history plus the live turn |
 | 3 composer | input box with `❯`, approval takeover, hint, completions | Always the line above the footer |
 | 4 status | `model · folder · tokens · cost · budget · mode` (descriptive field list) | Always last |
 
 - Zone 2 never shows a step, round or tool counter (#594). Durations (`420ms`, `4s`) and a curated cost are allowed.
+- The timeline draws `<indent>▌ <prompt>`; the committed user entry uses `▌ ` at column 0 in `userBar`, bold, with one blank line before the turn and no box (D1). Reasoning keeps `▸ reasoning · 3.2s`, the body in `reasoning` when expanded, and emits no line when the provider has none (F8).
 - **Live-area cap (#726, #784).** The live body is clipped to the rows left after the chrome this screen draws in the **dynamic frame**, priced in wrapped rows: the composer box (`COMPOSER_ROWS`, plus the input and completion rows, or the wrapped approval question), the status line, the toasts, the queue notice, the hidden-history marker, the wrapped mode banner and the question panel (`questionPanelRows`, including its free-text editor row). The committed `<Static>` scrollback is terminal scrollback and is never priced: Ink bounds only the dynamic frame by the viewport, so a long session never shrinks the live zone. The last lines stay and one `… N lines above` marker reports the hidden ones, but a failed tool, its result body, an error, its hint and a notice are never clipped. Contract, marker and pin priority live in ADR-0035; the committed `<Static>` scrollback is never clipped and the empty-state wordmark keeps its full height. When the dynamic chrome alone fills the viewport the live zone is dropped. A dynamic frame taller than the viewport is a bug: Ink clears the screen on every frame, and `tests/tui-live-area.test.tsx` asserts it at 120x24, 80x24, 120x40 and 80x40.
 - The tool glyph is `▸` running, `✓` ok, `✗` failed, and changes in place; lines above never reflow.
 - Executing tools (`run_command`, `write_file`, `edit`) draw a rounded container (F7, #849): the full command or label wraps in the header with status and duration at the end, and the body keeps the last `TOOL_BODY_ROWS` (6) rows behind one `… N lines above` marker. Read tools stay one line.
@@ -43,7 +44,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | question | panel above the timeline: arrows/`1`..`N+1` move, enter decides, space toggles, esc dismisses; `/question` opens it manually |
 | question (committed) | header, question and `→ answer` (or `→ Unanswered`); the option list is not repeated |
 | error | `✗ message` plus `→ próximo passo` (live glyph, kept verbatim) |
-| done | committed prompt, entries, answer and the composer |
+| done | committed user bar, entries, answer and the composer |
 
 ## Expansions and `<Static>` (#635, #595)
 
@@ -113,7 +114,7 @@ Endpoint and health in the main screen; provider/model/mode repeated across zone
 
 - Zones: `tests/tui-frame.test.tsx` pins the empty and completed frames at 80 columns; `tests/tui-timeline.test.ts` covers the six states at 120, 80 and 60, pins the per-band `contentWidth`, and owns the conservative `displayWidth <= width` guarantee for the pure renderer at every width in 40–200; `tests/tui-state-frames.test.tsx` pins the six states as real Ink frames at the same three widths; `tests/tui-composer-width.test.tsx` prices every rendered row at each width in 40–200 (the one exclusion is the `<Static>` welcome row, printed before the test resize), and at the band edges (40, 59, 60, 79, 80, 119, 120, 199, 200) also asserts the approval takeover — question and hint inside the composer box, every live agent row above it, the status line below — and a typed input row inside the box.
 - Bindings: `tests/tui-help.test.ts` requires every token above in `/help` and in this file.
-- Expansions: `tests/tui-timeline-wiring.test.tsx` covers live expansion, redaction and the append-only history; `tests/tui-tool-container.test.ts` pins the container, the full wrapped header, the six-row cap and the failed-tool pin.
+- Expansions: `tests/tui-timeline-wiring.test.tsx` covers live expansion, redaction and the append-only history; `tests/tui-tool-container.test.ts` pins the container, the full wrapped header, the six-row cap and the failed-tool pin; `tests/tui-user-bar.test.tsx` pins the user bar and the reasoning row range.
 
 ## Out of scope
 

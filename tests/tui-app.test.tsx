@@ -1717,7 +1717,7 @@ test("blocos visuais distintos: user, shell (comando/cwd/exit) e resposta (#560)
     instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("saida:echo oi") === true);
     const frame = (instance.lastFrame() ?? "").replace(/\s+/g, " ");
-    expect(frame).toContain("> !echo oi"); // bloco do usuário
+    expect(frame).toContain("▌ !echo oi"); // bloco do usuário
     expect(frame).toContain("$ echo oi"); // RED: bloco shell com comando não existe hoje
     expect(frame).toContain(`cwd: ${cwd}`);
     expect(frame).toContain("exit: 0");
