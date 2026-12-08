@@ -1660,17 +1660,17 @@ test("/provider abre a tela, seta direita lista modelos e enter troca o modelo d
   try {
     instance.stdin.write("/provider");
     instance.stdin.write("\r");
-    await waitFor(() => frameHas(instance, "enter ativar"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "enter activate"), "footer frame", 15_000, () => lastFrameOf(instance));
     // a tela monta após o comando; espera o useInput registrar antes de enviar teclas
     await new Promise((r) => setTimeout(r, 150));
     instance.stdin.write("\u001B[C");
-    await waitFor(() => frameHas(instance, "Modelos de"), "footer frame", 15_000, () => lastFrameOf(instance));
-    await waitFor(() => frameHas(instance, "p/m2 active contexto 4096"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "Models for"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "p/m2 active context 4096"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("\u001B[B");
     await waitFor(() => frameHas(instance, "> p/m2"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("\r");
     await waitFor(() => session.model === "p/m2");
-    await waitFor(() => frameHas(instance, "enter ativar")); // voltou à lista de providers
+    await waitFor(() => frameHas(instance, "enter activate")); // voltou à lista de providers
     instance.stdin.write("\u001b"); // esc fecha a tela
     await waitFor(() => frameHas(instance, "modelo: p/m2"), "footer frame", 15_000, () => lastFrameOf(instance));
     const config = JSON.parse(readFileSync(projectTuiConfigPath(cwd), "utf8")) as { lastModel?: string };

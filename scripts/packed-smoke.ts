@@ -403,7 +403,7 @@ export function requiredProviderOkLine(output: string, provider = SMOKE_PROVIDER
 
 /** Confirmação do `t` na tela de providers (`Testar mock?`). */
 export function providerTestPrompt(output: string): boolean {
-  return tuiLines(output).includes(`Testar ${SMOKE_PROVIDER}?`);
+  return tuiLines(output).includes(`Test ${SMOKE_PROVIDER}?`);
 }
 
 export function parseArgs(argv: readonly string[]): CliOptions {
@@ -660,7 +660,7 @@ async function runTui(ctx: TuiContext, registry: CleanupRegistry): Promise<StepO
     await write("/providers");
     await Bun.sleep(100);
     await write("\r");
-    if (!await waitUntil(() => /t testar/.test(plainOutput(out)), SCREEN_MS)) {
+    if (!await waitUntil(() => /t test/.test(plainOutput(out)), SCREEN_MS)) {
       throw new SmokeError(`/providers não abriu em ${SCREEN_MS / 1000}s:\n${tail()}`);
     }
     await write("t");

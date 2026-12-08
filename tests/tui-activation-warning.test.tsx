@@ -80,7 +80,7 @@ test("falha ao persistir na ativação vira aviso e não desfaz a troca", async 
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("ativo: p") === true);
+    await waitFor(() => instance.lastFrame()?.includes("active: p") === true);
     expect(session.activated).toEqual(["p"]);
     expect(session.model).toBe("p/m1");
 
