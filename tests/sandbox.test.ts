@@ -108,6 +108,7 @@ describe("erros e aviso do sandbox (ADR-0027, #391 slice 5b)", () => {
       console.warn = original;
     }
     expect(warnings.some((message) => message.includes("sandbox:false"))).toBe(true);
+    expect(warnings.some((message) => message.startsWith("warning: "))).toBe(true);
   });
 });
 
