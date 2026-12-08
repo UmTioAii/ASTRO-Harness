@@ -56,7 +56,8 @@ describe("configuração da TUI (T2, #197)", () => {
     expect(loadTuiConfig(broken.cwd, broken.env).providerTint).toEqual({ nvidia: "#ABCDEF" });
   });
 
-  test("recusa estado do projeto que escapa do $ASTRO_HOME (I-11)", () => {    const { cwd, env } = envs();
+  test("recusa estado do projeto que escapa do $ASTRO_HOME (I-11)", () => {
+    const { cwd, env } = envs();
     const outside = mkdtempSync(join(tmpdir(), "astro-tui-theme-outside-"));
     mkdirSync(join(env.ASTRO_HOME!, "projects"), { recursive: true });
     symlinkSync(outside, projectDataDir(cwd, env), process.platform === "win32" ? "junction" : "dir");

@@ -74,9 +74,9 @@ test("the vendor prefix is case-insensitive", () => {
 });
 
 test("override precedence: key beats vendor, override beats curated", () => {
-  const overrides = { "openai/gpt-5": "#654321", openai: "#123456" };
-  expect(providerTint("openai/gpt-5", "dark", { overrides })).toBe("#654321");
-  expect(providerTint("openai/other", "dark", { overrides })).toBe("#123456");
+  const overrides = { "openai/gpt-5": "#FFAA00", openai: "#00FF88" };
+  expect(providerTint("openai/gpt-5", "dark", { overrides })).toBe("#FFAA00");
+  expect(providerTint("openai/other", "dark", { overrides })).toBe("#00FF88");
   expect(providerTint("anthropic/claude", "dark", { overrides })).toBe("#D97757");
 });
 

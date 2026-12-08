@@ -47,7 +47,7 @@ The model picker and the footer tint a model by its vendor prefix (`anthropic/..
 
 On the light theme a curated color below 3:1 against white is darkened until it passes, keeping the hue; `nvidia`, `codex` and `opencode` are darker there than the table value. The contrast test asserts at least 3:1 on the three themes.
 
-Without truecolor (`COLORTERM` not `truecolor`/`24bit` and no Windows Terminal, VS Code or iTerm marker) the resolver returns an ANSI name from the eight colors no token reserves: `green`, `greenBright`, `cyan`, `cyanBright`, `magenta`, `magentaBright`, `blue`, `blueBright`. `tui.json` `providerTint` is validated on load and save; malformed or reserved values are dropped.
+Without truecolor (`COLORTERM` not `truecolor`/`24bit` and no Windows Terminal, VS Code, iTerm or Apple Terminal marker) the resolver returns an ANSI name from the eight colors no token reserves: `green`, `greenBright`, `cyan`, `cyanBright`, `magenta`, `magentaBright`, `blue`, `blueBright`. `tui.json` `providerTint` is validated on load and save; malformed or reserved values are dropped, and a hex override is adjusted like the curated colors so it stays above 3:1.
 
 ## Logo lockup
 

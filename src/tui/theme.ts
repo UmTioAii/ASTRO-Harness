@@ -389,10 +389,12 @@ export function providerTint(key: string, theme: Theme, options: ProviderTintOpt
   const overrides = options.overrides ?? {};
   const override = validOverride(overrides[normalized] ?? (vendor === undefined ? undefined : overrides[vendor]), theme);
   const truecolor = options.truecolor ?? true;
-  if (override !== undefined && (truecolor || !override.startsWith("#"))) return override;
-  const curatedAnsi = vendor === undefined ? PROVIDER_TINT_ANSI[normalized] : PROVIDER_TINT_ANSI[vendor];
-  if (!truecolor) return curatedAnsi ?? fallbackAnsi(normalized);
-  if (override !== undefined) return readableTint(override, theme);
+  if (!truecolor) {
+    if (override !== undefined && !override.startsWith("#")) return override;
+    const curatedAnsi = vendor === undefined ? PROVIDER_TINT_ANSI[normalized] : PROVIDER_TINT_ANSI[vendor];
+    return curatedAnsi ?? fallbackAnsi(normalized);
+  }
+  if (override !== undefined) return override.startsWith("#") ? readableTint(override, theme) : override;
   const curated = (vendor === undefined ? undefined : PROVIDER_TINT_HEX[vendor]) ?? PROVIDER_TINT_HEX[normalized];
   return curated === undefined ? fallbackTint(normalized, theme) : readableTint(curated, theme);
 }
