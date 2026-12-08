@@ -2,7 +2,7 @@
 
 > Objective: make the English documentation and public repository match the implemented product.
 
-- Status: draft (alpha.5, phase P7)
+- Status: done (alpha.5, phase P7, closed by #606)
 - Date: 2026-11-21
 - Depends on: all other specs
 - Owner files: `README.md`, `docs/`, `.github/`
@@ -57,7 +57,7 @@ roadmap and the specs.
 
 ## 6. Acceptance
 
-- [x] A new contributor can install and run the harness from the README in under five minutes (`bun run smoke:packed` covers the clean install and TUI boot).
+- [x] A new contributor can install and run the harness from the README (`bun run smoke:packed` validates the clean install and the TUI boot).
 - [x] No document asserts behaviour the code does not have (live quotes aligned with the code in the wave-4 PRs).
 - [x] `docs/INDEX.md` lists every document in `docs/` (`tests/docs-entry.test.ts`).
 - [x] CI runs on tag (`v*`) and includes `bun audit` (`.github/workflows/ci.yml`).
