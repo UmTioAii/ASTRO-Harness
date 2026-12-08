@@ -134,7 +134,7 @@ function stripUserinfo(raw: string): string {
 /** Display form of a URL-ish string: removes userinfo and sensitive query values (I-03). */
 export function redactUrlCredentials(raw: string): string {
   const withoutUserinfo = stripUserinfo(raw);
-  return withoutUserinfo.replace(/([?&])([^=&#]*)(=)([^&#]*)/g, (match, sep: string, key: string, eq: string) => {
+  return withoutUserinfo.replace(/([?&#])([^=&#]*)(=)([^&#]*)/g, (match, sep: string, key: string, eq: string) => {
     let decoded = key;
     try { decoded = decodeURIComponent(key); } catch { /* keep the raw key */ }
     return SENSITIVE_QUERY.test(decoded) ? `${sep}${key}${eq}[REDACTED]` : match;
