@@ -10,6 +10,8 @@ export interface ModelPickerProps {
   favorites: readonly string[];
   recents: readonly string[];
   colors: ThemeColors;
+  /** F11 (#892): identity color for a model ref; selected rows keep `accent`. */
+  tint?: (key: string) => string;
   onClose: () => void;
   onExit?: () => void;
   onSelect: (ref: string) => void;
@@ -17,7 +19,7 @@ export interface ModelPickerProps {
 }
 
 export function ModelPicker({
-  models, favorites, recents, colors, onClose, onExit, onSelect, onFavorite,
+  models, favorites, recents, colors, tint, onClose, onExit, onSelect, onFavorite,
 }: ModelPickerProps): ReactElement {
   const [query, setQuery] = useState("");
   const [selectedRef, setSelectedRef] = useState<string | undefined>(undefined);
@@ -80,8 +82,9 @@ export function ModelPicker({
           <Text bold>{group.provider} · {group.models.length}</Text>
           {group.models.map((model) => {
             const index = indexOfRef.get(model.ref) ?? -1;
+            const identity = tint?.(model.ref);
             return (
-              <Text key={model.ref} color={index === selected ? colors.accent : undefined}>
+              <Text key={model.ref} color={index === selected ? colors.accent : identity}>
                 {index === selected ? "> " : "  "}
                 {favorites.includes(model.ref) ? "* " : "  "}
                 {model.ref} {model.status} context {model.context ?? "n/d"} · {priceLabel(model.ref, model.price)}
