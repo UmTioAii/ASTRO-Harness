@@ -5,7 +5,8 @@ import { ConfigError } from "../core/config";
 import { ProfileManager } from "../providers/profile-manager";
 import { NoProviderError, NO_PROVIDER_MESSAGE, loadEffectiveConfig, loadProjectConfig, projectLayerRefs } from "../providers/profiles";
 import { redactSecrets } from "../sanitize-external";
-import { runSetup, ttySetupIO } from "../chat/setup";
+import { runSetup } from "../chat/setup";
+import { runSetupInk } from "./setup-ink";
 import { inkShellConsentAsk, inkTermsAsk } from "./consent";
 import { ensureShellConsent, SHELL_CONSENT_DECLINED_NOTICE, type ShellConsentAsk } from "../shell-consent";
 import { ensureTermsAccepted, type TermsAsk } from "../terms";
@@ -251,19 +252,13 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
     }
     const configPath = resolve(opts.configPath);
     // #611: the wizard owns first-run and runs at the terms gate, before any read of the config.
-    const setupChannel = ttySetupIO();
-    try {
-      const outcome = await runSetup(configPath, {
-        env: opts.env ?? process.env,
-        allowMissing: opts.allowMissingConfig === true,
-        io: setupChannel.io,
-      });
-      if (outcome.notice !== undefined) console.error(`warning: ${redactSecrets(outcome.notice)}`);
-    } catch (error) {
-      console.error(`warning: ${redactSecrets(error instanceof Error ? error.message : String(error))}`);
-    } finally {
-      setupChannel.close();
-    }
+    // F10 (#888): the TUI runs the same S1b flow with the Ink `WizardIO`.
+    const outcome = await runSetupInk(configPath, {
+      env: opts.env ?? process.env,
+      allowMissing: opts.allowMissingConfig === true,
+      cwd: opts.cwd,
+    });
+    if (outcome.notice !== undefined) console.error(`warning: ${redactSecrets(outcome.notice)}`);
     const [{ render }, { AgentSession }, { openSessionApi }, { TuiApp }, { createSubagentProcessRuntime }] = await Promise.all([
       import("ink"),
       import("../chat/agent-session"),
