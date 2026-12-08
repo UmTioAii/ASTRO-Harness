@@ -136,22 +136,22 @@ export function hardenWindowsAcl(path: string): WindowsAcl {
 }
 
 /**
- * Mesma garantia para um arquivo regular (ex.: config temporário, ADR-0028), mas
- * pelo `icacls` nativo: o temporário é criado por nós, então a DACL só tem ACEs
- * herdadas e `/inheritance:r` + `/grant:r` fixa owner/SY/BA sem herança. O
- * PowerShell 5.1 custava 20–40 s por spawn no runner do CI e o `Set-Acl` com
- * `FileSecurity` falhava lá; aqui a gravação de config não depende dele (#589).
- * Qualquer saída não-zero lança (falha fechado).
+ * Same guarantee for a regular file (e.g. temporary config, ADR-0028), but through
+ * native `icacls`: the temporary is created by us, so the DACL only has inherited
+ * ACEs and `/inheritance:r` + `/grant:r` fixes owner/SY/BA without inheritance.
+ * PowerShell 5.1 cost 20–40 s per spawn on the CI runner and `Set-Acl` with
+ * `FileSecurity` failed there; config writes no longer depend on it (#589).
+ * Any non-zero output throws (fail closed).
  */
 export function hardenWindowsAclFile(path: string): void {
   const root = windowsRoot();
   const exe = join(root, "System32", "icacls.exe");
-  if (!existsSync(exe)) throw new Error("icacls.exe não encontrado");
+  if (!existsSync(exe)) throw new Error("icacls.exe not found");
   const account =
     process.env.USERDOMAIN !== undefined && process.env.USERNAME !== undefined
       ? `${process.env.USERDOMAIN}\\${process.env.USERNAME}`
       : (process.env.USERNAME ?? "");
-  if (account === "") throw new Error("usuário atual desconhecido");
+  if (account === "") throw new Error("current user unknown");
   execFileSync(
     exe,
     [path, "/inheritance:r", "/grant:r", `${account}:(F)`, "/grant:r", "*S-1-5-18:(F)", "/grant:r", "*S-1-5-32-544:(F)"],
@@ -162,7 +162,7 @@ export function hardenWindowsAclFile(path: string): void {
 function runHardenScript(script: string, path: string): WindowsAcl {
   const root = windowsRoot();
   const exe = join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-  if (!existsSync(exe)) throw new Error("powershell.exe não encontrado");
+  if (!existsSync(exe)) throw new Error("powershell.exe not found");
   const output = execFileSync(exe, ["-NoProfile", "-NonInteractive", "-Command", script], {
     encoding: "utf8",
     timeout: 60_000, // runner windows-latest: o cold start do PowerShell passa de 15 s
@@ -174,9 +174,9 @@ function runHardenScript(script: string, path: string): WindowsAcl {
   });
   const lines = output.split(/\r?\n/);
   const userSid = lines[0]?.trim() ?? "";
-  if (!/^S-1-[0-9-]+$/.test(userSid)) throw new Error("SID do usuário atual inválido após o endurecimento");
+  if (!/^S-1-[0-9-]+$/.test(userSid)) throw new Error("invalid current-user SID after hardening");
   const sddl = lines.slice(1).join("").trim();
-  if (sddl === "") throw new Error("SDDL vazio após o endurecimento");
+  if (sddl === "") throw new Error("empty SDDL after hardening");
   return { userSid, sddl };
 }
 
