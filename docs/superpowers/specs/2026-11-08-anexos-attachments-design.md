@@ -16,17 +16,17 @@ type AttachmentKind = "text" | "image" | "directory";
 
 interface Attachment {
   kind: AttachmentKind;
-  path?: string;      // realpath canônico; ausente só p/ imagem reidratada por ref
+  path?: string;      // canonical realpath; absent only for an image rehydrated by ref
   name: string;
-  sizeBytes: number;  // payload que entra no prompt
+  sizeBytes: number;  // payload that enters the prompt
   mediaType: string;  // text/*, image/png|jpeg|webp|gif, inode/directory
-  range?: { start: number; end: number };  // 1-based, só texto
-  ref?: string;       // opaco, só imagem persistida
-  hash?: string;      // SHA-256 dos bytes gravados, só imagem com ref
+  range?: { start: number; end: number };  // 1-based, text only
+  ref?: string;       // opaque, persisted images only
+  hash?: string;      // SHA-256 of the stored bytes, images with a ref only
 }
 
 interface LoadedAttachment extends Attachment {
-  data: string;       // texto redigido | base64 | listagem; nunca persistido
+  data: string;       // redacted text | base64 | listing; never persisted
 }
 
 type AttachmentMeta = Pick<Attachment, "kind" | "name" | "sizeBytes" | "mediaType" | "range" | "ref" | "hash">;
@@ -50,12 +50,12 @@ type AttachmentMeta = Pick<Attachment, "kind" | "name" | "sizeBytes" | "mediaTyp
 ```ts
 interface ChatMessage {
   content: string;
-  attachments?: AttachmentMeta[];  // metadado persistível
-  images?: ImagePart[];            // só runtime: { mediaType, dataBase64 }
+  attachments?: AttachmentMeta[];  // persistable metadata
+  images?: ImagePart[];            // runtime only: { mediaType, dataBase64 }
 }
 ```
 
-- Text and directory are materialized into `content` with the header `[anexo: <path> (linhas a-b)]`.
+- Text and directory are materialized into `content` with the header `[attachment: <name> (lines a-b)]` (`name` is the basename, not the full path).
 - Image goes into `images[]` + `attachments[]`; never into `content`.
 - `openai-compat.ts`: `content: [{type:"text",text},{type:"image_url",image_url:{url:"data:<mt>;base64,<b64>"}}]`.
 - `codex-oauth.ts`: `content: [{type:"input_text",text},{type:"input_image",image_url:"data:..."}]`.

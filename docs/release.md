@@ -34,7 +34,7 @@ At the head of the release branch, in Git Bash/WSL (the loop is bash), with a fr
 ```bash
 bun install --frozen-lockfile
 bun run typecheck
-for i in $(seq 1 10); do bun test || { echo "falhou na execução $i"; exit 1; }; done
+for i in $(seq 1 10); do bun test || { echo "run $i failed"; exit 1; }; done
 bun run build
 bun run smoke
 ```
@@ -51,11 +51,11 @@ MERGE=$(gh pr view "<pr-do-bump>" --json state,mergeCommit -q 'select(.state=="M
 git fetch origin main --force && git switch --detach "$MERGE" && [ "$(git rev-parse HEAD)" = "$MERGE" ] && [ -z "$(git status --porcelain)" ] || exit 1
 TAG="v$(npm pkg get version | tr -d '"')" && [ "${#TAG}" -gt 1 ] || exit 1
 REMOTE_TAG=$(git ls-remote --tags origin "refs/tags/$TAG") || exit 1
-[ -z "$REMOTE_TAG" ] || { echo "tag $TAG já existe"; exit 1; }
+[ -z "$REMOTE_TAG" ] || { echo "tag $TAG already exists"; exit 1; }
 gh release create "$TAG" --target "$MERGE" --prerelease --notes-file "<notas.md>" || exit 1
 bun install --frozen-lockfile
 PACKDIR=$(mktemp -d) && npm pack --pack-destination "$PACKDIR"
-TARBALL=$(ls "$PACKDIR"/*.tgz 2>/dev/null) && [ -n "$TARBALL" ] && [ "$(printf '%s\n' "$TARBALL" | wc -l)" -eq 1 ] || { echo "pack: esperava 1 .tgz"; exit 1; }
+TARBALL=$(ls "$PACKDIR"/*.tgz 2>/dev/null) && [ -n "$TARBALL" ] && [ "$(printf '%s\n' "$TARBALL" | wc -l)" -eq 1 ] || { echo "pack: expected 1 .tgz"; exit 1; }
 ```
 
 - `prepack` runs the build and `prepublishOnly` the typecheck; do not use `--ignore-scripts`. The clean install downloads the pinned `bun` (`ADR-0017`, `ADR-0018`): ~100 MB and network.
@@ -83,7 +83,7 @@ bun run smoke:packed          # --json: machine summary
 |---|---|
 | build + `npm pack` + install | 1 `.tgz` with the `package.json` version; `npm i --no-audit --no-fund <tgz>` in a temp dir with the identity checked |
 | `--version` / `--help` / `doctor` | `astro <version>`; `astro run` and `astro chat`; `0 fail` with a temporary `ASTRO_HOME` |
-| TUI | first frame `ASTRO v<version> · mock/mock-model`; `/providers` → `t` → enter shows `mock: ok · <latência>`; 1 turn; `/log` opens with a header (endpoint `http://127.0.0.1:<port>/v1`) and a `[turn] turn completed` line (live lane, kept verbatim); mock with exactly 1 `POST /chat/completions` (model, prompt, `Authorization`); ctrl+c (keypress) at exit 0 |
+| TUI | first frame `ASTRO v<version> · mock/mock-model`; `/providers` → `t` → enter shows `mock: ok · <latency>`; 1 turn; `/log` opens with a header (endpoint `http://127.0.0.1:<port>/v1`) and a `[turn] turn completed` line (live lane, kept verbatim); mock with exactly 1 `POST /chat/completions` (model, prompt, `Authorization`); ctrl+c (keypress) at exit 0 |
 
 - The TUI runs the installed `dist/cli.js` with the package's Bun (the same order as `dist/launcher.js`: platform package, then `bun/bin` without the ~450-byte placeholder; never the host's PATH) plus `--preload scripts/packed-smoke-tty.ts`, which makes the pipe pass through a TTY (Ink and `runTui` only look at `isTTY`). The step is mandatory on every platform and has no tolerance flag: the preload falsifies `isTTY`, so the message "needs an interactive terminal" means the preload did not run and the run fails. No frame in 30 s also fails (with the child dead, it fails immediately). The `--json` summary brings `tuiBooted` and `ok` is only `true` with the TUI step `passed`; any other combination exits `ok: false` and exit 1.
 - The fake TTY proves neither signals nor termios: `\u0003` on the pipe is an Ink keypress (not SIGINT) and that is what the table above exercises; the size is fixed at 100x40 and `setRawMode` is a no-op; real ctrl+c stays in the manual smoke.
@@ -123,7 +123,7 @@ npm publish "$TARBALL" --tag alpha "--@umtioai:registry=https://registry.npmjs.o
 ```bash
 npm view "$PKG" version dist-tags --json "--@umtioai:registry=https://registry.npmjs.org/"
 TB=$(npm view "$PKG@alpha" dist.tarball "--@umtioai:registry=https://registry.npmjs.org/")
-printf '%s\n' "$TB" | grep -q '^https://registry.npmjs.org/' || { echo "registry errado: $TB"; exit 1; }
+printf '%s\n' "$TB" | grep -q '^https://registry.npmjs.org/' || { echo "wrong registry: $TB"; exit 1; }
 TMP2=$(mktemp -d) && cd "$TMP2" && npm init -y >/dev/null
 npm install "$PKG@alpha" "--@umtioai:registry=https://registry.npmjs.org/"
 ./node_modules/.bin/astro --help | grep -q "astro run" && echo "publish ok"

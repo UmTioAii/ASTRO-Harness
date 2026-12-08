@@ -4,11 +4,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acquireAgentLock, releaseAgentLock } from "../src/agent-lock";
 import { Auditor } from "../src/audit";
-import { runFanOut, type FanOutJob } from "../src/fan-out";
+import { assertFanOutBound, runFanOut, type FanOutJob } from "../src/fan-out";
 import { Ledger } from "../src/ledger";
 import { planResume } from "../src/resume";
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test("teto inválido falha antes de qualquer job com mensagem em inglês", () => {
+  for (const bad of [0, -1, 1.5, Number.NaN]) {
+    expect(() => assertFanOutBound(bad)).toThrow(
+      `fan-out: maxActive must be a positive integer (received ${String(bad)})`,
+    );
+  }
+  expect(assertFanOutBound(1)).toBeUndefined();
+});
 
 function setup(): { ledger: Ledger; audit: Auditor } {
   const dir = mkdtempSync(join(tmpdir(), "astro-fan-out-"));

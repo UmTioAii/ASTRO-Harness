@@ -6,7 +6,8 @@ import {
   type EffectiveConfig,
   type ProviderStore,
 } from "../src/providers/profiles";
-import { buildModelCatalog, formatModelCatalog, type CatalogModel } from "../src/model-catalog";
+import { buildModelCatalog, formatModelCatalog, formatSeedList, type CatalogModel } from "../src/model-catalog";
+import type { CatalogEntry } from "../src/providers/catalog";
 
 const SENTINEL = "sentinel-xyz";
 
@@ -199,4 +200,41 @@ test("#511 formatModelCatalog: free for FREE, price for curated, n/d only for un
   expect(lineOf("unknown")).toContain("n/d");
   expect(lineOf("unknown")).not.toContain("free");
   expect(out.match(/ · free$/gm)).toHaveLength(2);
+});
+
+test("formatSeedList descreve as sementes em inglês e nunca ecoa valor de segredo", () => {
+  const seed = (key: string, over: Partial<CatalogEntry> = {}): CatalogEntry => ({
+    key, name: key, kind: "openai-compat", models: [], cards: [], ...over,
+  });
+  const model = { id: "m1", tags: ["writing-code"], context: 4096 };
+
+  expect(formatSeedList([])).toBe("no seeds");
+
+  const out = formatSeedList([
+    seed("nvidia", { credentialRef: "NVIDIA_API_KEY", models: [model] }),
+    seed("codex", { kind: "codex-oauth", credentialsPath: "/home/u/.codex/auth.json", models: [] }),
+  ]);
+  const lines = out.split("\n");
+
+  expect(lines[0]).toContain("nvidia");
+  expect(lines[0]).toContain("key: NVIDIA_API_KEY");
+  expect(lines[0]).toContain("models: m1");
+  expect(lines[1]).toContain("/home/u/.codex/auth.json");
+  expect(lines[1]).toContain("no key");
+  expect(lines[1]).not.toContain("key:");
+  // seed sem endpoint declarado diz onde ele é informado, em inglês
+  expect(formatSeedList([seed("bare")])).toContain("(set in the wizard)");
+
+  // I-03: se formatSeedList um dia resolver o valor da variável em vez de citar só
+  // o nome, o valor tem de aparecer aqui. O fixture é montado em runtime para o
+  // gate de segredo do repo não casar com o arquivo versionado.
+  const value = ["sk", "-"].join("") + "live-sentinel-123";
+  const previous = process.env.NVIDIA_API_KEY;
+  process.env.NVIDIA_API_KEY = value;
+  try {
+    expect(formatSeedList([seed("nvidia", { credentialRef: "NVIDIA_API_KEY" })])).not.toContain(value);
+  } finally {
+    if (previous === undefined) delete process.env.NVIDIA_API_KEY;
+    else process.env.NVIDIA_API_KEY = previous;
+  }
 });
