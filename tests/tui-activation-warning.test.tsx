@@ -85,7 +85,7 @@ test("falha ao persistir na ativação vira aviso e não desfaz a troca", async 
     expect(session.model).toBe("p/m1");
 
     instance.stdin.write("\u001B");
-    await waitFor(() => instance.lastFrame()?.includes("aviso:") === true);
+    await waitFor(() => instance.lastFrame()?.includes("warning:") === true);
     expect(instance.lastFrame()).toContain("provider: p/m1");
   } finally {
     instance.unmount();

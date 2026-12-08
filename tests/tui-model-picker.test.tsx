@@ -85,11 +85,11 @@ test("helpers do seletor: filtro, ordem, recente, favorito e detalhe", () => {
   expect(modelDetail({ ...a, price: { inputPerM: 1, outputPerM: 2, fonte: "t", verificado: false } }))
     .toContain("in 1/M");
   expect(modelDetail(b)).toContain("n/d");
-  // #511: FREE aparece como free, nunca como n/d
-  expect(modelDetail({ ...b, id: "b:free", ref: "p/b:free" })).toContain("preço: free");
+  // #511: FREE appears as free, never as n/d
+  expect(modelDetail({ ...b, id: "b:free", ref: "p/b:free" })).toContain("price: free");
   expect(modelDetail({ ...b, id: "b:free", ref: "p/b:free" })).not.toContain("n/d");
   expect(modelDetail({ ...b, price: { inputPerM: 0, outputPerM: 0, fonte: "t", verificado: true } }))
-    .toContain("preço: free");
+    .toContain("price: free");
 });
 
 test("/model abre o seletor, filtra e troca o modelo persistindo o recente", async () => {

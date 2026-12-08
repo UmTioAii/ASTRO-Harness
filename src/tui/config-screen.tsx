@@ -36,35 +36,35 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
     try {
       onSaveMode(next);
       setMode(next);
-      setMessage({ text: `modo salvo: ${next} (gravado na config)`, ok: true });
+      setMessage({ text: `mode saved: ${next} (written to config)`, ok: true });
     } catch (error) {
-      setMessage({ text: `erro: ${redactSecrets(error instanceof Error ? error.message : String(error))}`, ok: false });
+      setMessage({ text: `error: ${redactSecrets(error instanceof Error ? error.message : String(error))}`, ok: false });
     }
     setView("main");
   };
 
   const saveKnob = (key: EditableConfigKey, rawValue: string): void => {
     try {
-      if (onSaveKnob === undefined) throw new Error("esta tela não aceita editar knobs");
+      if (onSaveKnob === undefined) throw new Error("this screen does not allow editing knobs");
       onSaveKnob(key, rawValue);
-      setMessage({ text: `salvo: ${key} = ${rawValue} (gravado na config)${key === "preset" && rawValue.trim() === "control" ? `\n${CONTROL_ENTRY_WARNING}` : ""}`, ok: true });
+      setMessage({ text: `saved: ${key} = ${rawValue} (written to config)${key === "preset" && rawValue.trim() === "control" ? `\n${CONTROL_ENTRY_WARNING}` : ""}`, ok: true });
     } catch (error) {
-      setMessage({ text: `erro: ${redactSecrets(error instanceof Error ? error.message : String(error))}`, ok: false });
+      setMessage({ text: `error: ${redactSecrets(error instanceof Error ? error.message : String(error))}`, ok: false });
     }
     setView("main");
   };
 
   const revoke = (folder: string): void => {
     try {
-      if (onRevokeTrust === undefined) throw new Error("esta tela não aceita revogar trust");
+      if (onRevokeTrust === undefined) throw new Error("this screen does not allow revoking trust");
       if (onRevokeTrust(folder)) {
         setFolders((current) => current.filter((entry) => entry !== folder));
-        setMessage({ text: `trust revogado: ${folder}`, ok: true });
+        setMessage({ text: `trust revoked: ${folder}`, ok: true });
       } else {
-        setMessage({ text: `pasta não estava na lista: ${folder}`, ok: false });
+        setMessage({ text: `folder was not in the list: ${folder}`, ok: false });
       }
     } catch (error) {
-      setMessage({ text: `erro: ${redactSecrets(error instanceof Error ? error.message : String(error))}`, ok: false });
+      setMessage({ text: `error: ${redactSecrets(error instanceof Error ? error.message : String(error))}`, ok: false });
     }
     setView("main");
   };
@@ -86,14 +86,14 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
         setView("pick");
       } else if (value === "r") {
         setMessage(undefined);
-        if (folders.length === 0) setMessage({ text: "nenhuma pasta confiável para revogar", ok: false });
+        if (folders.length === 0) setMessage({ text: "no trusted folder to revoke", ok: false });
         else {
           setRevokeCursor(0);
           setView("revoke");
         }
       } else if (value === "e") {
         setMessage(undefined);
-        if (onSaveKnob === undefined || summary.knobs.length === 0) setMessage({ text: "nenhum knob editável nesta sessão", ok: false });
+        if (onSaveKnob === undefined || summary.knobs.length === 0) setMessage({ text: "no editable knob in this session", ok: false });
         else {
           setKnobCursor(0);
           setView("edit");
@@ -123,7 +123,7 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
       else if (key.downArrow) setCursor((current) => Math.min(PERMISSION_MODES.length - 1, current + 1));
       else if (key.return) {
         const next = PERMISSION_MODES[cursor]!;
-        if (next === "bypass") setView("confirm"); // bypass é perigoso: exige confirmação explícita
+        if (next === "bypass") setView("confirm"); // bypass is dangerous: it requires explicit confirmation
         else save(next);
       }
       return;
@@ -155,14 +155,14 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
   const shown: ConfigSummary = { ...summary, permissionMode: mode };
   return (
     <Box flexDirection="column" borderStyle="round" borderColor={colors.accent} paddingX={1}>
-      <Text bold color={colors.accent}>Configuração</Text>
+      <Text bold color={colors.accent}>Configuration</Text>
       {view === "main" ? (
         <>
           {configLines(shown, folders).map((line) => <Text key={line}>{line}</Text>)}
           {message === undefined ? null : (
             <Text color={message.ok ? colors.accent : colors.error}>{message.text}</Text>
           )}
-          <Text dimColor>enter/m: trocar permissions.mode · e: editar knob · r: revogar trust · esc: fechar</Text>
+          <Text dimColor>enter/m: change permissions.mode · e: edit knob · r: revoke trust · esc: close</Text>
         </>
       ) : null}
       {view === "pick" ? (
@@ -170,51 +170,51 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
           <Text>permissions.mode:</Text>
           {PERMISSION_MODES.map((option, index) => (
             <Text key={option} color={index === cursor ? colors.accent : undefined}>
-              {index === cursor ? "→" : " "} {option}{option === mode ? " (ativo)" : ""}
+              {index === cursor ? "→" : " "} {option}{option === mode ? " (active)" : ""}
             </Text>
           ))}
-          <Text dimColor>↑/↓: escolher · enter: aplicar (bypass pede confirmação) · esc: voltar</Text>
+          <Text dimColor>↑/↓: choose · enter: apply (bypass asks for confirmation) · esc: back</Text>
         </>
       ) : null}
       {view === "confirm" ? (
         <>
           <Text color={colors.error}>bypass: every command runs on the host with your authority, no per-command review. Confirm?</Text>
-          <Text dimColor>c: confirmar e salvar · x/esc: cancelar</Text>
+          <Text dimColor>c: confirm and save · x/esc: cancel</Text>
         </>
       ) : null}
       {view === "revoke" ? (
         <>
-          <Text>pasta confiável a revogar:</Text>
+          <Text>trusted folder to revoke:</Text>
           {folders.map((folder, index) => (
             <Text key={folder} color={index === revokeCursor ? colors.accent : undefined}>
               {index === revokeCursor ? "→" : " "} {folder}
             </Text>
           ))}
-          <Text dimColor>↑/↓: escolher · enter: pedir confirmação · esc: voltar</Text>
+          <Text dimColor>↑/↓: choose · enter: ask for confirmation · esc: back</Text>
         </>
       ) : null}
       {view === "edit" ? (
         <>
-          <Text>knob editável (valor atual):</Text>
+          <Text>editable knob (current value):</Text>
           {summary.knobs.map((knob, index) => (
             <Text key={knob.key} color={index === knobCursor ? colors.accent : undefined}>
               {index === knobCursor ? "→" : " "} {knob.key}: {knob.value}
             </Text>
           ))}
-          <Text dimColor>↑/↓: escolher · enter: editar valor · esc: voltar</Text>
+          <Text dimColor>↑/↓: choose · enter: edit value · esc: back</Text>
         </>
       ) : null}
       {view === "edit-value" ? (
         <>
-          <Text>{summary.knobs[knobCursor]?.key} (atual: {summary.knobs[knobCursor]?.value}):</Text>
+          <Text>{summary.knobs[knobCursor]?.key} (current: {summary.knobs[knobCursor]?.value}):</Text>
           <Text color={colors.accent}>{knobDraft}</Text>
-          <Text dimColor>digite o valor · enter: salvar e gravar · esc: voltar</Text>
+          <Text dimColor>type the value · enter: save and write · esc: back</Text>
         </>
       ) : null}
       {view === "revoke-confirm" ? (
         <>
-          <Text color={colors.error}>revogar trust de "{folders[revokeCursor]}"? o próximo open/run desta pasta pergunta de novo, se nenhuma ancestral continuar confiável.</Text>
-          <Text dimColor>c: confirmar · x/esc: cancelar</Text>
+          <Text color={colors.error}>revoke trust for "{folders[revokeCursor]}"? the next open/run in this folder asks again if no ancestor stays trusted.</Text>
+          <Text dimColor>c: confirm · x/esc: cancel</Text>
         </>
       ) : null}
     </Box>
