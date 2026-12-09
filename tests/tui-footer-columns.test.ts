@@ -2,6 +2,7 @@
 import { expect, test } from "bun:test";
 import { footerColumns } from "../src/tui/footer";
 import { suggestionStyle } from "../src/tui/composer";
+import { displayWidth } from "../src/tui/viewport";
 import { getThemeColors } from "../src/tui/theme";
 
 const colors = getThemeColors("dark");
@@ -55,6 +56,30 @@ test("drops cost and then budget before losing the mode at a narrow width", () =
   expect(columns.cost).toBeUndefined();
   const line = `${columns.model} · ${columns.place} ${[columns.budget, columns.mode].filter(Boolean).join(" · ")}`;
   expect(line.length).toBeLessThanOrEqual(40);
+});
+
+test("measures wide glyphs in terminal columns at 60", () => {
+  const columns = footerColumns(
+    {
+      model: "p/m1",
+      place: "C:\\Users\\日本語\\プロジェクト\\長いフォルダ",
+      costUsd: 0.001234,
+      budget: "12k/20k",
+      mode: "standard",
+    },
+    60,
+  );
+  const right = [columns.cost, columns.budget, columns.mode].filter((part) => part !== undefined).join(" · ");
+  const line = `${columns.model} · ${columns.place} ${right}`;
+  expect(displayWidth(line), line).toBeLessThanOrEqual(60);
+  expect(columns.place.endsWith("…")).toBe(true);
+});
+
+test("clips a mode wider than the terminal", () => {
+  const columns = footerColumns({ model: "p/m1", place: "~", costUsd: null, mode: "allow-edits" }, 10);
+  const line = `${columns.model}${columns.model === "" ? "" : " · "}${columns.place}${columns.place === "" ? "" : " "}${columns.mode}`;
+  expect(displayWidth(line), line).toBeLessThanOrEqual(10);
+  expect(columns.mode.endsWith("…")).toBe(true);
 });
 
 test("the selected suggestion carries the surface background, unselected stays dim", () => {
