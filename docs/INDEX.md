@@ -30,6 +30,7 @@ Purpose: point to the right document for each task.
 | `docs/adr/0035-tui-timeline.md` | Timeline contract shared by the pure renderer and turn events: entries, ordering, labels, redaction, width bands (#595) | ~45 |
 | `docs/adr/0036-agents-handoff-and-resume-levels.md` | Agents, child handoff and the L1/L2/L3 resume levels (#602) | ~45 |
 | `docs/adr/0037-per-account-concurrency-and-bounded-agents.md` | Per-account concurrency, bounded spawn and shared-account budget (#602) | ~45 |
+| `docs/adr-audit-alpha5.md` | Before alpha.6: honest status of every ADR against the code, verified findings and fix waves (#775) | ~110 |
 | `docs/superpowers/plans/` | When executing a planning front; roadmap of open issues in `2026-11-01-roadmap-execucao-issues-abertas.md` | 1 per front |
 | `docs/superpowers/plans/2026-11-26-subagents.md` | Background subagents implementation: two phases, twelve TDD tasks and real dev-path acceptance (#680) | ~150 |
 | `docs/superpowers/plans/2026-11-30-shell-blocked-commands-ask.md` | #714 implementation plan: Tasks 1-9, TDD RED/GREEN per task | ~136 |
