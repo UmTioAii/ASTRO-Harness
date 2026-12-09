@@ -70,7 +70,7 @@ Divergence found: `docs/alpha.5-roadmap.md` §6 lists #611, #629, #635, #650 and
 | ID | Decision | State |
 |---|---|---|
 | D1 | execution blocks (`run_command`, `write_file`, `edit`, user `!cmd`) may use a bordered container; the user message gets an accent bar and no box | accepted |
-| D2 | rename the alpha.5 milestone to "alpha.5 — realignment (governance + TUIX)" | **pending maintainer**, not applied |
+| D2 | rename the alpha.5 milestone to "alpha.5 - realignment (governance + TUIX)" | accepted; applied (#899) |
 | D3 | do not reopen or close #595, #635, #512, #611, #650, #661; new issues link the originals | accepted |
 | D4 | 5-row lockup for logo and wordmark | accepted |
 | D5 | hybrid provider palette: the vendor prefix in the picker/footer, the provider id in the provider screen, `tui.json` override and a hash fallback | accepted; palette in `docs/tui-identity.md` |
