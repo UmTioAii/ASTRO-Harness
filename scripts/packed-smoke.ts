@@ -29,6 +29,7 @@ import { resolveBun } from "../src/launcher";
 import { redactSecrets } from "../src/sanitize-external";
 import { canonicalFolder } from "../src/trust";
 import { TERMS_VERSION } from "../src/terms";
+import { SHELL_CONSENT_VERSION } from "../src/shell-consent";
 import {
   installedAstroBin,
   readPackageMeta,
@@ -260,6 +261,7 @@ export function requirePort(port: number): number {
 export function smokeConfig(input: number): Record<string, unknown> {
   const port = requirePort(input);
   return {
+    version: "2.0.0",
     providers: {
       [SMOKE_PROVIDER]: {
         kind: "openai-compat",
@@ -268,14 +270,16 @@ export function smokeConfig(input: number): Record<string, unknown> {
       },
     },
     models: [{ provider: SMOKE_PROVIDER, id: SMOKE_MODEL, tags: ["writing-code"], context: 8192 }],
-    agent: { model: `${SMOKE_PROVIDER}/${SMOKE_MODEL}`, maxSteps: 4, tools: [] },
+    agent: { model: `${SMOKE_PROVIDER}/${SMOKE_MODEL}`, tools: [] },
+    run: { maxRoundsPerTurn: 4 },
   };
 }
 
 /**
- * `$ASTRO_HOME/state.json`: diretório do smoke já confiável (sem prompt) e
- * termos já aceitos na versão corrente. Sem o aceite, o portão de #479 mostra
- * a tela dos termos antes do primeiro frame e o smoke para ali.
+ * `$ASTRO_HOME/state.json`: diretório do smoke já confiável (sem prompt), termos
+ * já aceitos e o shell risk consent já aceito na versão corrente. Sem os aceites,
+ * os portões de #479 e #876 (#599) mostram a tela de consentimento antes do
+ * primeiro frame e o smoke para ali.
  */
 export function trustState(folder: string): AstroHomeState {
   return {
@@ -283,6 +287,7 @@ export function trustState(folder: string): AstroHomeState {
     trust: { folders: [folder] },
     migrations: { providers: true, trust: true },
     terms: { version: TERMS_VERSION, acceptedAt: new Date().toISOString() },
+    shell: { version: SHELL_CONSENT_VERSION, acceptedAt: new Date().toISOString() },
   };
 }
 
@@ -303,7 +308,7 @@ export function firstFrame(output: string): string | undefined {
   return plainOutput(output)
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .find((line) => line.includes(`${SMOKE_PROVIDER}/${SMOKE_MODEL}`) && line.includes("mode:"));
+    .find((line) => line.includes(`${SMOKE_PROVIDER}/${SMOKE_MODEL}`) && /\b(ask|allow-edits|bypass)\b/.test(line));
 }
 
 /**
@@ -350,9 +355,14 @@ export function completionProblem(
   return undefined;
 }
 
-/** Footer shows usage after a closed turn (#594): tokens prove the turn finished. */
+/**
+ * Footer shows usage after a closed turn (#594): tokens prove the turn finished.
+ * F12 (#895/#896) moved tokens out of the footer, so the proof is the composer
+ * hint flipping back to idle after the answer rendered.
+ */
 export function hasClosedTurn(output: string): boolean {
-  return /\d+\/\d+ tokens/.test(plainOutput(output));
+  const text = plainOutput(output);
+  return /^ok$/m.test(text) && text.lastIndexOf("enter sends") > text.lastIndexOf("enter queues");
 }
 
 /** `Resumo: … 0 fail` do doctor, sem aceitar `10 fail` como vizinho. */
