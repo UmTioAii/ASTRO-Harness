@@ -59,3 +59,59 @@ export function budgetColor(
   if (budget.exhausted || budget.ceilingHit) return colors.error;
   return budget.warning ? colors.warning : undefined;
 }
+
+/** F12 (#895, #512): two-sided footer data. Left: model+folder; right: cost, budget, mode. */
+export interface FooterColumnsData {
+  model: string;
+  place: string;
+  costUsd: number | null;
+  budget?: string;
+  mode: string;
+}
+
+export interface FooterColumns {
+  model: string;
+  place: string;
+  cost?: string;
+  budget?: string;
+  mode: string;
+}
+
+const FOOTER_SEPARATOR = " · ";
+/** Keep at least this many columns of the folder before dropping an optional right field. */
+const MIN_PLACE = 8;
+
+function truncateLine(text: string, max: number): string {
+  if (max <= 0) return "";
+  if (text.length <= max) return text;
+  if (max === 1) return "…";
+  return `${text.slice(0, max - 1)}…`;
+}
+
+/**
+ * F12 (#895): fits the footer in one line. Labels are gone; the folder is truncated
+ * with `…` and, when the width cannot hold the right side, cost then budget are
+ * dropped before the mode. Returns the parts; the caller keeps the token colors.
+ */
+export function footerColumns(data: FooterColumnsData, width: number): FooterColumns {
+  const cost = data.costUsd === null ? undefined : `US$ ${data.costUsd.toFixed(6)}`;
+  const candidates: Array<Pick<FooterColumns, "cost" | "budget">> = [
+    { ...(cost === undefined ? {} : { cost }), ...(data.budget === undefined ? {} : { budget: data.budget }) },
+    { ...(data.budget === undefined ? {} : { budget: data.budget }) },
+    {},
+  ];
+  for (const candidate of candidates) {
+    const right = [candidate.cost, candidate.budget, data.mode]
+      .filter((part): part is string => part !== undefined)
+      .join(FOOTER_SEPARATOR);
+    const available = width - right.length - 1 - data.model.length - FOOTER_SEPARATOR.length;
+    if (available >= MIN_PLACE) {
+      return { model: data.model, place: truncateLine(data.place, available), ...candidate, mode: data.mode };
+    }
+  }
+  return {
+    model: truncateLine(data.model, Math.max(1, width - data.mode.length - 1)),
+    place: "",
+    mode: data.mode,
+  };
+}
