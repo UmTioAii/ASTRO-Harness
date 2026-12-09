@@ -49,6 +49,8 @@ export interface ScreenRuntime {
   manager?: ProfileManager;
   colors: ThemeColors;
   theme: Theme;
+  /** F11 (#892): provider identity color for a model ref or provider id. */
+  tint?: (key: string) => string;
   statusModel: string;
   favorites: readonly string[];
   recents: readonly string[];
@@ -231,6 +233,7 @@ export function renderScreen(state: ScreenState, runtime: ScreenRuntime): ReactE
         favorites={[...runtime.favorites]}
         recents={[...runtime.recents]}
         colors={colors}
+        {...(runtime.tint === undefined ? {} : { tint: runtime.tint })}
         onClose={runtime.closeModels}
         onExit={runtime.finish}
         onSelect={(ref) => {
@@ -294,6 +297,7 @@ export function renderScreen(state: ScreenState, runtime: ScreenRuntime): ReactE
       <ProviderScreen
         manager={runtime.manager}
         colors={colors}
+        {...(runtime.tint === undefined ? {} : { tint: runtime.tint })}
         currentModel={session.model}
         initial={state.providers}
         modelInfo={pickerModels(session)}

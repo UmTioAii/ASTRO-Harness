@@ -16,6 +16,8 @@ import { ProviderWizardForm } from "./provider-wizard-form";
 export interface ProviderScreenProps {
   manager: ProfileManager;
   colors: ThemeColors;
+  /** F11 (#892): identity color for a provider id; selected rows keep `accent`. */
+  tint?: (key: string) => string;
   /** `provider/id` model in use by the session, to tell it apart from the saved active one. */
   currentModel?: string;
   /** `credential` (#616): recovery starts at the credential step, keeping the rest of the profile. */
@@ -75,7 +77,7 @@ export function listActions(opts: {
 }
 
 export function ProviderScreen({
-  manager, colors, currentModel, initial, onClose, onActivate, onChanged, modelInfo, onSelectModel, onTest, onLogin, onSaveSecret, onDiscardSecret, onCredentialRef,
+  manager, colors, tint, currentModel, initial, onClose, onActivate, onChanged, modelInfo, onSelectModel, onTest, onLogin, onSaveSecret, onDiscardSecret, onCredentialRef,
 }: ProviderScreenProps): ReactElement {
   const initialList = manager.list();
   const initialTarget = initial?.target === undefined
@@ -627,14 +629,17 @@ export function ProviderScreen({
       <Text bold>Providers</Text>
       {currentModel === undefined ? null : <Text dimColor>in use: {currentModel}</Text>}
       {list.length === 0 ? <Text dimColor>no providers</Text> : null}
-      {list.map((profile, index) => (
-        <Text key={profile.id} color={index === selected ? colors.accent : undefined}>
+      {list.map((profile, index) => {
+        const identity = tint?.(profile.id);
+        return (
+        <Text key={profile.id} color={index === selected ? colors.accent : identity}>
           {index === selected ? "> " : "  "}
           {profile.source === "env" ? "◐" : profile.active ? "●" : "○"} {profile.name} ({profile.id}){" "}
           {profile.kind} {profile.baseUrl ?? profile.credentialsPath ?? "-"}{" "}
           cred={profile.credentialRef ?? "no key"} [{profile.source}]
         </Text>
-      ))}
+        );
+      })}
       {menuOpen ? (
         <Box flexDirection="column">
           <Text bold>Actions</Text>

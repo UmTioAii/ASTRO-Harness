@@ -14,11 +14,12 @@ import { ConsentScreen } from "./consent-screen";
 import { QuestionPanel, questionPanelRows } from "./question-panel";
 import type { ShellRunner } from "./shell";
 import { budgetColor, footerBase, footerModel, modeBanner, modeColor, packageVersion } from "./footer";
+import { FooterModel } from "./footer-model";
 import { appendLog, laneLine, sessionHeaderLine, tailLog } from "./log";
 import { errorLine } from "./error-hint";
 import { indexFiles } from "./files";
 import { providerHealth } from "./health";
-import { loadTuiConfig, saveTuiConfig, getThemeColors, type Theme, type TimelineVerbosity } from "./theme";
+import { loadTuiConfig, saveTuiConfig, getThemeColors, providerTint, supportsTruecolor, type Theme, type TimelineVerbosity } from "./theme";
 import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, toastLine, type Toast } from "./toasts";
 import { STREAM_THROTTLE_MS } from "./stream";
 import { budgetSegment } from "../chat/usage";
@@ -91,6 +92,9 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   };
   const [initialConfig] = useState(() => loadTuiConfig(cwd));
   const [theme, setTheme] = useState<Theme>(initialConfig.theme);
+  /** F11 (#892): identity color resolved once per render from the active theme and `tui.json`. */
+  const tint = (key: string): string =>
+    providerTint(key, theme, { overrides: initialConfig.providerTint, truecolor: supportsTruecolor() });
   /** Runtime timeline verbosity (#679); `/timeline` switches and persists it. */
   const [verbosity, setVerbosity] = useState<TimelineVerbosity>(initialConfig.verbosity ?? "standard");
   const colors = getThemeColors(theme);
@@ -344,6 +348,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       ...(manager === undefined ? {} : { manager }),
       colors,
       theme,
+      tint,
       statusModel: status.model,
       favorites,
       recents,
@@ -468,7 +473,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
         win={win}
       />
       <Text dimColor>
-        {footerModel(status.model)}
+        <FooterModel model={status.model} tint={tint} />
         {" · "}
         {footerBase({
           place,

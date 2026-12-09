@@ -45,6 +45,10 @@ The model picker and the footer tint a model by its vendor prefix (`anthropic/..
 
 `google`, `mistral` and `xai` use the fallback until a later palette change. No provider color may equal `error`, `warning` or `bypass`; F11 asserts the collisions and the contrast on dark, light and contrast. Override values are `#RRGGBB` or an ANSI color name; hex is the truecolor path, ANSI the old-conhost fallback. `providerTint` values are validated against both formats and the reserved tokens; a rejected value falls back to the curated color.
 
+On the light theme a curated color below 3:1 against white is darkened until it passes, keeping the hue; `nvidia`, `codex` and `opencode` are darker there than the table value. The contrast test asserts at least 3:1 on the three themes.
+
+Without truecolor (`COLORTERM` not `truecolor`/`24bit` and no Windows Terminal, VS Code, iTerm or Apple Terminal marker) the resolver returns an ANSI name from the eight colors no token reserves: `green`, `greenBright`, `cyan`, `cyanBright`, `magenta`, `magentaBright`, `blue`, `blueBright`. `tui.json` `providerTint` is validated on load and save; malformed or reserved values are dropped, and a hex override is adjusted like the curated colors so it stays above 3:1.
+
 ## Logo lockup
 
 Five rows shared by the star emblem and the `ASTRO` wordmark (D4, #846), drawn on the pixel grid with `▀ ▄ █` and spaces:
