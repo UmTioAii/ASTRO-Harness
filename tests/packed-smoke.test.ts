@@ -47,6 +47,7 @@ import {
 import { loadHomeState, saveHomeState } from "../src/home-state";
 import { TrustedFolders, canonicalFolder } from "../src/trust";
 import { TERMS_VERSION } from "../src/terms";
+import { SHELL_CONSENT_VERSION } from "../src/shell-consent";
 
 const version = "0.1.0-alpha.4";
 
@@ -128,13 +129,16 @@ test("smokeConfig aponta para loopback com credentialRef e sem o valor da chave"
 
 test("trustState grava a pasta do projeto no estado global isolado", () => {
   const state = trustState("C:\\tmp\\astro-packed-smoke");
+  const stamp = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
   expect(state).toEqual({
     version: 1,
     trust: { folders: ["C:\\tmp\\astro-packed-smoke"] },
     migrations: { providers: true, trust: true },
-    // O portão dos termos (#479) roda antes do primeiro frame: sem semear o
-    // aceite, a TUI para na tela dos termos e o smoke nunca desenha o header.
-    terms: { version: TERMS_VERSION, acceptedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/) },
+    // Os portões dos termos (#479) e do shell risk consent (#599/#876) rodam
+    // antes do primeiro frame: sem semear os aceites, a TUI para na tela de
+    // consentimento e o smoke nunca desenha o header.
+    terms: { version: TERMS_VERSION, acceptedAt: stamp },
+    shell: { version: SHELL_CONSENT_VERSION, acceptedAt: stamp },
   });
 });
 
@@ -225,10 +229,12 @@ test("tuiBootError falha fechado quando o pacote reporta falta de terminal", () 
   expect(semFrame.message).not.toContain("preload");
 });
 
-test("hasClosedTurn exige o rodapé com tokens do turno, e doctorClean não aceita vizinho numérico", () => {
-  expect(hasClosedTurn("home · 8/1 tokens")).toBe(true);
-  expect(hasClosedTurn("home · 8/1 tokens · US$ 0.000001")).toBe(true);
-  expect(hasClosedTurn("home")).toBe(false);
+test("hasClosedTurn exige a resposta e o hint idle depois do turno, e doctorClean não aceita vizinho numérico", () => {
+  expect(hasClosedTurn("▌ smoke: responda ok\nok\n  enter queues · ctrl+t thinking\n  enter sends · shift+enter new line")).toBe(true);
+  // Ainda no turno: o hint continua `enter queues` depois da resposta parcial.
+  expect(hasClosedTurn("ok\n  enter queues · ctrl+t thinking")).toBe(false);
+  // Sem resposta: só o hint idle não prova nada.
+  expect(hasClosedTurn("  enter sends · shift+enter new line")).toBe(false);
 
   expect(doctorClean("Resumo: 8 ok, 0 warn, 0 fail")).toBe(true);
   expect(doctorClean("Resumo: 0 fail")).toBe(true);
