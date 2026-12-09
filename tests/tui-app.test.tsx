@@ -129,7 +129,7 @@ test("o banner saiu: a identidade vem da zona vazia da timeline (#595)", async (
     expect(frame).toContain("astro · /help");
     // Zone 4 keeps the model and the mode.
     expect(frame).toContain("p/m1");
-    expect(frame).toContain("mode: ask");
+    expect(frame).toMatch(/\bask$/m);
   } finally {
     instance.unmount();
   }
@@ -148,12 +148,12 @@ test("footer mostra o modo de permissão ativo; bypass aparece só no footer (#2
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-mode-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
-    await waitFor(() => frameHas(instance, "mode: bypass"), "mode: bypass", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "bypass"), "bypass", 15_000, () => lastFrameOf(instance));
     const frame = (instance.lastFrame() ?? "").replace(/\s+/g, " ");
-    expect(frame).toContain("mode: bypass");
+    expect(frame).toMatch(/\bbypass$/m);
     // o header não repete o modo (#480)
     const topo = (instance.lastFrame() ?? "").split("\n").slice(0, 3).join(" ");
-    expect(topo).not.toContain("mode:");
+    expect(topo).not.toContain("bypass");
   } finally {
     instance.unmount();
   }
@@ -164,8 +164,8 @@ test("sessão sem permissionMode cai no default ask no footer (#270)", async () 
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-mode-"));
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
-    await waitFor(() => frameHas(instance, "mode: ask"), "footer frame", 15_000, () => lastFrameOf(instance));
-    expect((instance.lastFrame() ?? "").replace(/\s+/g, " ")).toContain("mode: ask");
+    await waitFor(() => frameHas(instance, "ask"), "footer frame", 15_000, () => lastFrameOf(instance));
+    expect((instance.lastFrame() ?? "").replace(/\s+/g, " ")).toMatch(/\bask$/m);
   } finally {
     instance.unmount();
   }
@@ -184,7 +184,7 @@ test("mostra boas-vindas, status e responde um turno", async () => {
     await waitFor(() => instance.lastFrame()?.includes("eco:olá") === true);
     expect(session.sent).toEqual(["olá"]);
     expect(instance.lastFrame()).not.toMatch(/turno\(s\)/);
-    expect(instance.lastFrame()).toContain("tokens");
+    expect(instance.lastFrame()).toContain("US$");
   } finally {
     instance.unmount();
   }
@@ -343,7 +343,7 @@ test("enfileira Enter durante o turno (#560) e atualiza o status após /model", 
     await waitFor(() => frameHas(instance, "model: p/m2"), "status refreshed after /model");
     // #594: no turn counter in the conversation; the footer still refreshes with usage.
     expect(instance.lastFrame()).not.toMatch(/turno\(s\)/);
-    expect(instance.lastFrame()).toContain("tokens");
+    expect(instance.lastFrame()).toContain("US$");
     // The old model disappears from the header/footer: the status really refreshed.
     expect(instance.lastFrame()).toContain("p/m2");
     expect(instance.lastFrame()).not.toContain("p/m1");
@@ -855,7 +855,7 @@ test("/config abre a tela de configuração e trocar o modo atualiza o footer (#
   const session = new ConfigSession();
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
-    await waitFor(() => frameHas(instance, "mode: ask"), "footer frame", 15_000, () => lastFrameOf(instance));
+    await waitFor(() => frameHas(instance, "ask"), "footer frame", 15_000, () => lastFrameOf(instance));
     instance.stdin.write("/config");
     instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("Configuration") === true);
@@ -874,7 +874,7 @@ test("/config abre a tela de configuração e trocar o modo atualiza o footer (#
     await waitFor(() => instance.lastFrame()?.includes("permissions.mode: allow-edits") === true);
     instance.stdin.write("\u001b"); // esc fecha a tela
     await waitFor(() => (instance.lastFrame() ?? "").includes("Configuration") === false);
-    await waitFor(() => frameHas(instance, "mode: allow-edits")); // footer reflete o modo novo
+    await waitFor(() => frameHas(instance, "allow-edits")); // footer reflete o modo novo
   } finally {
     instance.unmount();
   }
@@ -919,7 +919,7 @@ test("/config revoga trust com store real, preserva o resto do state e esc não 
   const session = new TrustScreenSession(new TrustedFolders(path));
   const instance = render(<TuiApp session={session} cwd={first} />);
   try {
-    await waitFor(() => frameHas(instance, "mode: ask"));
+    await waitFor(() => frameHas(instance, "ask"));
     instance.stdin.write("/config");
     instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("Configuration") === true);
@@ -1114,7 +1114,9 @@ test("completed turn does not toast and the footer does not repeat counters (#48
     await waitFor(() => frameHas(instance, "eco:oi"), "footer frame", 15_000, () => lastFrameOf(instance));
     expect(frameHas(instance, "turn completed")).toBe(false);
     expect(frameHas(instance, "turn(s)")).toBe(false);
-    expect(frameHas(instance, "tokens")).toBe(true);
+    expect(frameHas(instance, "tokens")).toBe(false);
+    // F12: tokens left the footer; the cost stays as evidence the status refreshed.
+    expect(frameHas(instance, "US$")).toBe(true);
   } finally {
     instance.unmount();
   }
@@ -1439,7 +1441,7 @@ test("footer shows neither zero nor cost n/a before the first turn (#480)", asyn
     const frame = instance.lastFrame() ?? "";
     const footer = frame.trimEnd().split("\n").at(-1) ?? "";
     expect(frame).toContain("/tmp/astro (main)");
-    expect(frame).toContain("mode: ask");
+    expect(frame).toMatch(/\bask$/m);
     expect(footer).not.toContain("turn(s)");
     expect(footer).not.toContain("tokens");
     expect(footer).not.toContain("n/a");
@@ -1616,7 +1618,7 @@ test("/log abre a tela com o cabeçalho da sessão (endpoint incluso) e o buffer
     await waitFor(() => frameHas(instance, "enter sends"), "footer frame", 15_000, () => lastFrameOf(instance));
     const back = instance.lastFrame() ?? "";
     expect(back.split("\n")[0] ?? "").not.toContain("endpoint");
-    expect(frameHas(instance, "mode:")).toBe(true);
+    expect(((instance.lastFrame() ?? "").trimEnd().split("\n").at(-1) ?? "").endsWith("ask")).toBe(true);
   } finally {
     instance.unmount();
   }

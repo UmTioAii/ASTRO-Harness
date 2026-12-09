@@ -6,6 +6,17 @@ import { commandDescription } from "./editor";
 import type { ThemeColors } from "./theme";
 import { COMPOSER_ROWS, estimateRows } from "./viewport";
 
+export interface SuggestionStyle {
+  color?: string;
+  backgroundColor?: string;
+  dimColor?: boolean;
+}
+
+/** F12 (#895): the selected completion is marked by the surface background, not by color alone. */
+export function suggestionStyle(isSelected: boolean, colors: ThemeColors): SuggestionStyle {
+  return isSelected ? { color: colors.accent, backgroundColor: colors.surface } : { dimColor: true };
+}
+
 /** The hint line under the input box; a busy turn queues instead of sending. */
 export function composerHint(busy: boolean): string {
   return busy ? "  enter queues · ctrl+t thinking · shift+enter new line" : "  enter sends · shift+enter new line";
@@ -97,7 +108,7 @@ export function Composer({
         const isSelected = index === selectedIndex;
         const description = commandDescription(item);
         return (
-          <Text key={item} {...(isSelected ? { color: colors.accent } : { dimColor: true })}>
+          <Text key={item} {...suggestionStyle(isSelected, colors)}>
             {isSelected ? "> " : "  "}{item}
             {description === undefined ? null : <Text dimColor>{`  ${description}`}</Text>}
           </Text>

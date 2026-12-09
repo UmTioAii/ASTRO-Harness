@@ -342,7 +342,7 @@ test("the busy frame the app really draws fits the terminal, reasoning stream in
     // The composer and the status line are still below the timeline, and the whole
     // frame — thinking box included — fits the terminal.
     expect(frame).toContain("ctrl+t thinking");
-    expect(frame).toContain("mode: ask");
+    expect(frame).toMatch(/\bask$/m);
     // #784: the viewport bounds the dynamic frame, not the <Static> scrollback the debug frame also carries.
     const dynamic = dynamicLinesOf(frame, "por que o frame pisca");
     expect(dynamic.length).toBeLessThanOrEqual(ROWS);

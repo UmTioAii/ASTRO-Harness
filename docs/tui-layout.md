@@ -11,7 +11,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | 1 identity | 5-row lockup (`ASTRO` word below 60 columns) | Empty state only: no live turn and every entry is `info` |
 | 2 timeline | user bar, reasoning, tools, answer, errors, notices | Append-only history plus the live turn |
 | 3 composer | input box with `❯`, approval takeover, hint, completions | Always the line above the footer |
-| 4 status | `model · folder · tokens · cost · budget · mode` (descriptive field list) | Always last |
+| 4 status | left `model · folder`; right `cost · budget · mode` (values only, one line) | Always last |
 
 - Zone 2 never shows a step, round or tool counter (#594). Durations (`420ms`, `4s`) and a curated cost are allowed.
 - The timeline draws `<indent>▌ <prompt>`; the committed user entry uses `▌ ` at column 0 in `userBar`, bold, with one blank line before the turn and no box (D1). Reasoning keeps `▸ reasoning · 3.2s`, the body in `reasoning` when expanded, and emits no line when the provider has none (F8).
@@ -22,7 +22,8 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 - Executing tools (`run_command`, `write_file`, `edit`) draw a rounded container (F7, #849): the full command or label wraps in the header with status and duration at the end, and the body keeps the last `TOOL_BODY_ROWS` (6) rows behind one `… N lines above` marker. Read tools stay one line.
 - Approval replaces the composer contents while the timeline stays visible.
 - The model appears once, in zone 4. Version, provider, endpoint and health left the main screen; version/endpoint live in `/log`, health only as a `/log` transition.
-- Footer order is `model · folder · in/out tokens · cost · budget · mode`; only fields with a value appear, except `model` and `mode`. `bypass` is red and also paints the input border.
+- Footer (F12, #512) is two sides of values: left `model · folder`, right `cost · budget · mode`; the `mode:` and `budget:` labels are gone and the token counts left the footer (`footerBase` still feeds the window title and `/log`). At 60 columns the line never wraps: `footerColumns` truncates the folder with `…` and drops cost, then budget, before the mode. Only fields with a value appear, except `model` and `mode`. `bypass` is red and also paints the input border.
+- The selected completion carries the `surface` background in addition to its accent color; unselected ones stay dim (`suggestionStyle`, F12).
 
 ## Widths
 

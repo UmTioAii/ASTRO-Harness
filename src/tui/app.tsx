@@ -13,7 +13,7 @@ import { QUESTION_DISMISSED_RESULT, type PendingQuestion, type QuestionBridge } 
 import { ConsentScreen } from "./consent-screen";
 import { QuestionPanel, questionPanelRows } from "./question-panel";
 import type { ShellRunner } from "./shell";
-import { budgetColor, footerBase, footerModel, modeBanner, modeColor, packageVersion } from "./footer";
+import { budgetColor, footerBase, footerColumns, footerModel, modeBanner, modeColor, packageVersion } from "./footer";
 import { FooterModel } from "./footer-model";
 import { appendLog, laneLine, sessionHeaderLine, tailLog } from "./log";
 import { errorLine } from "./error-hint";
@@ -413,6 +413,22 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
     `mode: ${mode}`,
   ].join(" · ");
   const banner = modeBanner(mode);
+  // F12 (#895, #512): two sides of values, fitted to the terminal width.
+  const footer = footerColumns({
+    model: footerModel(status.model),
+    place,
+    costUsd: status.costUsd,
+    ...(budget === undefined ? {} : { budget: budgetSegment(budget) }),
+    mode,
+  }, width);
+  const footerRight: Array<{ key: string; text: string; style: { color?: string; dimColor?: boolean } }> = [];
+  if (footer.cost !== undefined) footerRight.push({ key: "cost", text: footer.cost, style: { dimColor: true } });
+  if (footer.budget !== undefined) {
+    const tone = budget === undefined ? undefined : budgetColor(budget, colors);
+    footerRight.push({ key: "budget", text: footer.budget, style: tone === undefined ? { dimColor: true } : { color: tone } });
+  }
+  const modeTone = modeColor(mode, colors);
+  footerRight.push({ key: "mode", text: footer.mode, style: modeTone === undefined ? {} : { color: modeTone } });
   const liveRows = liveAreaBudget(rows, {
     composerLines: question === undefined
       ? composerChromeRows(input, turn.busy, suggestions, win, width)
@@ -472,27 +488,17 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
         selectedIndex={selectedIndex}
         win={win}
       />
-      <Text dimColor>
-        <FooterModel model={status.model} tint={tint} />
-        {" · "}
-        {footerBase({
-          place,
-          tokensIn: status.tokensIn,
-          tokensOut: status.tokensOut,
-          costUsd: status.costUsd,
-        })}
-        {budget === undefined ? null : (
-          <Text
-            {...(budgetColor(budget, colors) === undefined
-              ? { dimColor: true }
-              : { color: budgetColor(budget, colors) })}
-          >
-            {` · ${budgetSegment(budget)}`}
-          </Text>
-        )}
-        {" · mode: "}
-        <Text color={modeColor(mode, colors)}>{mode}</Text>
-      </Text>
+      <Box flexDirection="row" justifyContent="space-between">
+        <Text dimColor>
+          <FooterModel model={footer.model} tint={tint} />
+          {footer.place === "" ? null : ` · ${footer.place}`}
+        </Text>
+        <Text>
+          {footerRight.map((part, index) => (
+            <Text key={part.key} {...part.style}>{index === 0 ? part.text : ` · ${part.text}`}</Text>
+          ))}
+        </Text>
+      </Box>
     </Box>
   );
 }
