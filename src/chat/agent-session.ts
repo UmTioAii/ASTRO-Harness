@@ -271,6 +271,8 @@ export class AgentSession {
   #closed = false;
   #fatal = false;
   #busy = false;
+  /** Signal owner of the turn in flight; `close()` aborts it so the drain settles (#859). */
+  #turnAbort: AbortController | undefined;
   #resumedFrom: { id: string; startedAt: string } | undefined;
   #lineage: string[] = [];
   readonly #subagents: SubagentRuntime | undefined;
@@ -1070,6 +1072,11 @@ export class AgentSession {
     const maxTurns = snapshot.config.run?.maxTurns ?? 500;
     if (maxTurns !== "unlimited" && this.#turns >= maxTurns) throw new MaxTurnsError(maxTurns, this.#turns);
     this.#busy = true;
+    // #859: the session owns the turn signal so `close()` can abort a turn the TUI
+    // does not track (an automatic wake turn never sets the TUI's busyRef).
+    const turnAbort = new AbortController();
+    this.#turnAbort = turnAbort;
+    const turnSignal = signal === undefined ? turnAbort.signal : AbortSignal.any([signal, turnAbort.signal]);
     try {
       const turnId = randomUUID();
       const before = this.#messages;
@@ -1116,7 +1123,7 @@ export class AgentSession {
           task: prompt,
           cwd: this.#cwd,
           ...(this.#env === undefined ? {} : { env: this.#env }),
-          ...(signal === undefined ? {} : { signal }),
+          signal: turnSignal,
           runId: this.id,
           model: snapshot.modelRef,
           warnedNoPrice: this.#warnedNoPrice,
@@ -1189,6 +1196,7 @@ export class AgentSession {
       };
     } finally {
       this.#busy = false;
+      this.#turnAbort = undefined;
       // Task 10 (#805, spec §5): pump the parent driver after every turn outcome.
       if (this.#subagentEpoch !== undefined) void this.#subagentEpoch.driver.pump();
     }
@@ -1258,11 +1266,10 @@ export class AgentSession {
   }
 
   /**
-   * Waits for an in-flight turn, bounded by `timeoutMs`, so a caller that closes
-   * while a turn is still settling (TUI Ctrl+C aborts it first) can still audit.
-   * Returns `false` when the bound expires with the turn still running (#859).
+   * Waits for an in-flight turn, bounded by `timeoutMs`. Private: `close()` is
+   * the single public boundary for exit semantics (#859).
    */
-  async waitForTurn(timeoutMs: number = TURN_CLOSE_DRAIN_MS): Promise<boolean> {
+  async #waitForTurn(timeoutMs: number): Promise<boolean> {
     const deadline = Date.now() + timeoutMs;
     while (this.#busy) {
       if (Date.now() >= deadline) return false;
@@ -1277,27 +1284,47 @@ export class AgentSession {
    * audited exactly once and the parent epoch closes before the caller closes
    * the process runtime (ordered epoch → runtime).
    *
-   * #859: a busy turn is drained (bounded by `TURN_CLOSE_DRAIN_MS`) instead of
-   * rejected, so the TUI exit during a turn keeps `run.completed` exactly once.
-   * If the bound expires the close still audits, with the counters as they are.
+   * #859: a turn in flight is aborted — the session owns the turn signal, so an
+   * automatic wake turn the TUI does not track is covered — and drained instead
+   * of rejecting the close. A drained run is audited `run.completed`. A turn
+   * that still runs when the bound expires gets **no** terminal event: the run
+   * did not end, the process is exiting, and the ledger keeps the spend, so
+   * writing `run.completed` would report a finished run with no usage.
+   *
+   * `drainMs` is a test seam; production never sets it.
    */
   close(opts: { drainMs?: number } = {}): Promise<void> {
     if (this.#closePromise !== undefined) return this.#closePromise;
     this.#closed = true;
+    const requested = opts.drainMs;
+    const drainMs = requested !== undefined && Number.isFinite(requested) && requested >= 0
+      ? requested
+      : TURN_CLOSE_DRAIN_MS;
     const epoch = this.#subagentEpoch;
     this.#subagentEpoch = undefined;
-    // Fast path unchanged: without a turn in flight the audit stays synchronous.
+    // Fast path unchanged: without a turn in flight the audit stays synchronous
+    // (the async method body runs up to the first `await` when it is called).
     if (!this.#busy) {
-      this.#appendRunCompleted();
-      this.#closePromise = this.#closeEpoch(epoch);
+      this.#closePromise = this.#finishClose(epoch);
       return this.#closePromise;
     }
+    this.#turnAbort?.abort();
     this.#closePromise = (async () => {
-      await this.waitForTurn(opts.drainMs ?? TURN_CLOSE_DRAIN_MS);
-      this.#appendRunCompleted();
-      await this.#closeEpoch(epoch);
+      const drained = await this.#waitForTurn(drainMs);
+      // No terminal event when the run did not end; the epoch still closes.
+      if (drained) await this.#finishClose(epoch);
+      else await this.#closeEpoch(epoch);
     })();
     return this.#closePromise;
+  }
+
+  /** Terminal audit plus the ordered epoch close; the epoch closes even if the append throws. */
+  async #finishClose(epoch: SubagentEpoch | undefined): Promise<void> {
+    try {
+      this.#appendRunCompleted();
+    } finally {
+      await this.#closeEpoch(epoch);
+    }
   }
 
   /** Terminal `run.completed` of the session, audited exactly once by `close()`. */
