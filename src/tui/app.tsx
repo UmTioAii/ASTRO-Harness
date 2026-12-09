@@ -1,5 +1,5 @@
 /** TUI composition (#595): session state, effects and the four TUIX zones; handlers live in modules. */
-import { Box, Static, Text, useWindowSize } from "ink";
+import { useWindowSize } from "ink";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { ChatSession } from "../chat/repl";
 import { toSessionRecord } from "../chat/store";
@@ -9,30 +9,28 @@ import { sanitizeBlockText } from "../sanitize-external";
 import type { CommandState, Entry } from "./commands";
 import { COMMANDS, completionItems, suggestionWindow } from "./editor";
 import type { ApprovalBridge, ApprovalQuestion } from "./approvals";
-import { QUESTION_DISMISSED_RESULT, type PendingQuestion, type QuestionBridge } from "./question-bridge";
+import type { PendingQuestion, QuestionBridge } from "./question-bridge";
 import { ConsentScreen } from "./consent-screen";
-import { QuestionPanel, questionPanelRows } from "./question-panel";
 import type { ShellRunner } from "./shell";
-import { budgetColor, footerBase, footerColumns, footerModel, modeBanner, modeColor, packageVersion } from "./footer";
-import { FooterModel } from "./footer-model";
-import { appendLog, laneLine, sessionHeaderLine, tailLog } from "./log";
+import { budgetColor, footerModel, modeBanner, modeColor } from "./footer";
+import { tailLog } from "./log";
 import { errorLine } from "./error-hint";
 import { indexFiles } from "./files";
-import { providerHealth } from "./health";
 import { loadTuiConfig, saveTuiConfig, getThemeColors, providerTint, supportsTruecolor, type Theme, type TimelineVerbosity } from "./theme";
-import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, toastLine, type Toast } from "./toasts";
+import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, type Toast } from "./toasts";
 import { STREAM_THROTTLE_MS } from "./stream";
 import { budgetSegment } from "../chat/usage";
 import { HISTORY_LIMIT, visibleWindow } from "./history";
-import { approvalRows, estimateRows, liveAreaBudget } from "./viewport";
 import { renderTimelineZones, type TimelineState, type TimelineView } from "./timeline";
-import { TimelineZone } from "./timeline-zones";
-import { EntryLine, messageOf, statusOf, type Status } from "./entries";
+import { messageOf } from "./entries";
 import { renderScreen } from "./screens";
 import { useTurn } from "./turn";
 import { useTuiKeys } from "./keys";
 import { useAlarms } from "./alarms";
-import { Composer, composerChromeRows } from "./composer";
+import { AppFrame } from "./app-frame";
+import { frameBudget } from "./frame-budget";
+import { useStatusLog } from "./use-status-log";
+import { useTurnClock } from "./use-turn-clock";
 
 export interface TuiAppProps {
   session: ChatSession;
@@ -108,30 +106,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
     saveTuiConfig(cwd, { verbosity: next });
     setVerbosity(next);
   };
-  const [status, setStatus] = useState<Status>(() => statusOf(session.snapshot()));
-  const syncStatus = (): void => setStatus(statusOf(session.snapshot()));
-  const healthToken = useRef(0);
-  const activeProvider = (): string => session.providerName?.() ?? session.snapshot().model.split("/")[0]!;
-  const refreshHealth = async (): Promise<void> => {
-    if (session.health === undefined) return;
-    const token = ++healthToken.current;
-    const provider = activeProvider();
-    try {
-      const report = await session.health();
-      if (token !== healthToken.current) return;
-      const state = providerHealth(report, provider);
-      // Only health transitions go to /log (#514, docs/tui-layout.md §/log)
-      if (state !== undefined) {
-        const line = laneLine("health", `health: ${provider} ${state}`); // separate lane (#560)
-        if (lastHealthLogRef.current !== line) {
-          lastHealthLogRef.current = line;
-          logLine(line);
-        }
-      }
-    } catch {
-      // check failed: nothing to log, and no stale health survives (the banner that showed it is gone, #595)
-    }
-  };
+  const { status, syncStatus, refreshHealth, logLine, logSessionHeader, logHeader, invalidateHealth, logRef } = useStatusLog(session, manager);
   const [screen, setScreen] = useState<{ mode: "list" | "add" | "edit" | "remove"; target?: string } | undefined>(undefined);
   const [logScreen, setLogScreen] = useState<{ n?: number } | undefined>(undefined); // `/log` screen (#514)
   const [consentFolder, setConsentFolder] = useState<string | undefined>(consentBridge?.current());
@@ -146,22 +121,6 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const [favorites, setFavorites] = useState<string[]>(initialConfig.favoriteModels ?? []);
   const [recents, setRecents] = useState<string[]>(initialConfig.recentModels ?? []);
   const commandState = useRef<CommandState>({});
-  // In-memory session log (#514): ring in a ref, never persisted (audit/ledger are the durable source)
-  const logRef = useRef<string[]>([]);
-  const lastLogHeaderRef = useRef<string | undefined>(undefined);
-  const lastHealthLogRef = useRef<string | undefined>(undefined); // only health transitions go to /log (#514)
-  const logLine = (line: string): void => {
-    logRef.current = appendLog(logRef.current, line);
-  };
-  const endpointOf = (): string =>
-    manager?.list().find((item) => item.id === activeProvider())?.baseUrl ?? "-";
-  /** Session header goes to /log (version, provider/model, endpoint); only writes when it changes. */
-  const logSessionHeader = (): void => {
-    const header = sessionHeaderLine({ version: packageVersion(), model: session.snapshot().model, endpoint: endpointOf() });
-    if (lastLogHeaderRef.current === header) return;
-    lastLogHeaderRef.current = header;
-    logLine(laneLine("session", header)); // separate lane in /log (#560)
-  };
   const [toasts, setToasts] = useState<Toast[]>([]);
   const addToast = (toast: { kind: Toast["kind"]; text: string }): void => {
     setToasts((current) => pushToast(current, toast, Date.now()));
@@ -310,24 +269,9 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
     setFiles,
   });
 
-  // The activity line prices the pre-answer phase (#729): the renderer holds no clock, so
-  // the app ticks once a second while a turn is live. Resolution is one second. These hooks
-  // sit below `const turn` and above the `screenView` return: above it, `turn` does not exist
-  // yet, and below it the hook order breaks whenever a modal renders first.
-  const [clockTick, setClockTick] = useState(0);
-  const [pricedTurn, setPricedTurn] = useState<typeof turn.liveTimeline>(undefined);
-  // A new turn is a new price. Adjusting the state during render, not inside an effect, is
-  // what keeps the *first* frame of the turn correct: an effect runs after that frame has
-  // already committed, so the user would see one flash of the previous turn's seconds.
-  if (turn.busy && turn.liveTimeline !== undefined && pricedTurn !== turn.liveTimeline) {
-    setPricedTurn(turn.liveTimeline);
-    setClockTick(0);
-  }
-  useEffect(() => {
-    if (!turn.busy) return;
-    const id = setInterval(() => setClockTick((tick) => tick + 1), 1000);
-    return () => clearInterval(id);
-  }, [turn.busy]);
+  // The clock hook sits below `const turn` and above the `screenView` return: above it,
+  // `turn` does not exist yet; below it the hook order breaks whenever a modal renders first.
+  const clockTick = useTurnClock(turn.busy, turn.liveTimeline);
 
   const screenView = renderScreen(
     {
@@ -357,10 +301,10 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       push: pushEntries,
       syncStatus,
       logSessionHeader,
-      logHeader: () => sessionHeaderLine({ version: packageVersion(), model: status.model, endpoint: endpointOf() }),
+      logHeader,
       logLines: (n) => tailLog(logRef.current, n),
       refreshHealth: () => { void refreshHealth(); },
-      invalidateHealth: () => { healthToken.current++; },
+      invalidateHealth,
       setSessions: setSessionList,
       setFavorites,
       setRecents,
@@ -398,107 +342,54 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const liveViewWithVerbosity = liveView === undefined ? undefined : { ...liveView, verbosity };
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";
   const inputLines = input.split("\n");
-  // Live-area cap (#726, #784): the body never grows past the rows left after the chrome this
-  // component draws in the dynamic frame. Ink bounds only the dynamic frame against the
-  // viewport (`staticOutput` is separate), so the committed `<Static>` scrollback is terminal
-  // scrollback and is never priced here. Each term is priced in wrapped rows, not in entries:
-  // the composer grows with the input, the completions, an approval and the hint wrap at the
-  // terminal width (`composerChromeRows`), the status line wraps on a long path, and the queue
-  // notice, the hidden-history marker and the mode banner are occasional lines of the same
-  // dynamic frame.
-  const statusText = [
-    footerModel(status.model),
-    footerBase({ place, tokensIn: status.tokensIn, tokensOut: status.tokensOut, costUsd: status.costUsd }),
-    ...(budget === undefined ? [] : [budgetSegment(budget)]),
-    `mode: ${mode}`,
-  ].join(" · ");
   const banner = modeBanner(mode);
-  // F12 (#895, #512): two sides of values, fitted to the terminal width.
-  const footer = footerColumns({
-    model: footerModel(status.model),
-    place,
-    costUsd: status.costUsd,
-    ...(budget === undefined ? {} : { budget: budgetSegment(budget) }),
-    mode,
-  }, width);
-  const footerRight: Array<{ key: string; text: string; style: { color?: string; dimColor?: boolean } }> = [];
-  if (footer.cost !== undefined) footerRight.push({ key: "cost", text: footer.cost, style: { dimColor: true } });
-  if (footer.budget !== undefined) {
-    const tone = budget === undefined ? undefined : budgetColor(budget, colors);
-    footerRight.push({ key: "budget", text: footer.budget, style: tone === undefined ? { dimColor: true } : { color: tone } });
-  }
-  const modeTone = modeColor(mode, colors);
-  footerRight.push({ key: "mode", text: footer.mode, style: modeTone === undefined ? {} : { color: modeTone } });
-  const liveRows = liveAreaBudget(rows, {
-    composerLines: question === undefined
-      ? composerChromeRows(input, turn.busy, suggestions, win, width)
-      : approvalRows(question.text, width, question.diff !== undefined),
-    statusLines: estimateRows(statusText, width),
-    toastLines: toasts.reduce((total, toast) => total + estimateRows(toastLine(toast), width), 0),
-    extraLines: (turn.queued > 0 ? estimateRows(`queue: ${turn.queued} queued (sent at the end of the turn)`, width) : 0)
-      + (hiddenEntries > 0 ? estimateRows(`… ${hiddenEntries} earlier messages`, width) : 0)
-      // Q4 (#838): the panel is chrome, not live timeline; price the editor row too so typing
-      // "other…" never grows the frame past the viewport.
-      + (pendingQuestion === undefined ? 0 : questionPanelRows(pendingQuestion.question, width, true))
-      + (banner === undefined ? 0 : estimateRows(banner, width)),
+  // Live-area cap (#726, #784): the dynamic chrome is priced in wrapped rows by `frameBudget`;
+  // the committed `<Static>` scrollback is terminal scrollback and is never priced here.
+  const liveRows = frameBudget({
+    rows,
+    width,
+    input,
+    busy: turn.busy,
+    suggestions,
+    win,
+    ...(question === undefined ? {} : { question }),
+    toasts,
+    queued: turn.queued,
+    hiddenEntries,
+    ...(pendingQuestion === undefined ? {} : { pendingQuestion }),
+    ...(banner === undefined ? {} : { banner }),
   });
   return (
-    <Box flexDirection="column">
-      {turn.liveTimeline === undefined && entries.every((entry) => entry.kind === "info")
-        ? <TimelineZone view={{ state: { kind: "empty" }, status: timelineStatus }} width={width} zone="identity" />
-        : null}
-      {hiddenEntries > 0 ? <Text dimColor>{`… ${hiddenEntries} earlier messages`}</Text> : null}
-      <Static items={entries}>
-        {(entry, index) => <EntryLine key={index} entry={entry} colors={colors} expanded={timelineExpanded} verbosity={verbosity} />}
-      </Static>
-      {/* Q4 (#838): the pending question is the first dynamic block, above the live timeline. */}
-      {pendingQuestion === undefined ? null : (
-        <QuestionPanel
-          key={pendingQuestion.question.id}
-          question={pendingQuestion.question}
-          width={width}
-          colors={colors}
-          onAnswer={(answer) => pendingQuestion.resolve(answer)}
-          onDismiss={() => pendingQuestion.resolve(QUESTION_DISMISSED_RESULT)}
-        />
-      )}
-      {/* #784: when the dynamic chrome alone fills the viewport the live zone is dropped (contract in viewport.ts). */}
-      {liveViewWithVerbosity !== undefined && liveRows > 0
-        ? <TimelineZone view={liveViewWithVerbosity} width={width} zone="timeline" maxLiveRows={liveRows} colors={colors} answerAsComponent />
-        : null}
-      {toasts.map((toast) => (
-        <Text key={toast.id} color={toast.kind === "error" ? colors.error : toast.kind === "warning" ? colors.warning : colors.accent}>
-          {toastLine(toast)}
-        </Text>
-      ))}
-      {turn.queued > 0 ? <Text color={colors.warning}>{`queue: ${turn.queued} queued (sent at the end of the turn)`}</Text> : null}
-      {banner === undefined ? null : (
-        // Persistent alert banner (#270, #714): the risk stays visible while bypass is on.
-        <Text color={modeColor(mode, colors)}>{banner}</Text>
-      )}
-      <Composer
-        colors={colors}
-        mode={mode}
-        {...(question === undefined ? {} : { question })}
-        input={input}
-        inputLines={inputLines}
-        composerMark={composerMark}
-        busy={turn.busy}
-        suggestions={suggestions}
-        selectedIndex={selectedIndex}
-        win={win}
-      />
-      <Box flexDirection="row" justifyContent="space-between">
-        <Text dimColor>
-          <FooterModel model={footer.model} tint={tint} />
-          {footer.place === "" ? null : ` · ${footer.place}`}
-        </Text>
-        <Text>
-          {footerRight.map((part, index) => (
-            <Text key={part.key} {...part.style}>{index === 0 ? part.text : ` · ${part.text}`}</Text>
-          ))}
-        </Text>
-      </Box>
-    </Box>
+    <AppFrame
+      width={width}
+      entries={entries}
+      showIdentity={turn.liveTimeline === undefined && entries.every((entry) => entry.kind === "info")}
+      identityView={{ state: { kind: "empty" }, status: timelineStatus }}
+      hiddenEntries={hiddenEntries}
+      {...(pendingQuestion === undefined ? {} : { pendingQuestion })}
+      {...(liveViewWithVerbosity === undefined ? {} : { liveView: liveViewWithVerbosity })}
+      liveRows={liveRows}
+      timelineExpanded={timelineExpanded}
+      verbosity={verbosity}
+      colors={colors}
+      toasts={toasts}
+      queued={turn.queued}
+      {...(banner === undefined ? {} : { banner })}
+      mode={mode}
+      {...(question === undefined ? {} : { question })}
+      input={input}
+      inputLines={inputLines}
+      composerMark={composerMark}
+      busy={turn.busy}
+      suggestions={suggestions}
+      selectedIndex={selectedIndex}
+      win={win}
+      footerModel={footerModel(status.model)}
+      footerPlace={place}
+      costUsd={status.costUsd}
+      {...(budget === undefined ? {} : { budgetText: budgetSegment(budget) })}
+      {...(budget === undefined || budgetColor(budget, colors) === undefined ? {} : { budgetTone: budgetColor(budget, colors) })}
+      tint={tint}
+    />
   );
 }

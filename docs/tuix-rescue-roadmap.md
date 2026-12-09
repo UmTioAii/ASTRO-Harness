@@ -31,14 +31,14 @@ Verified state at `fbed3ab0`. `docs/alpha.5-roadmap.md` §6 is not edited (D6); 
 |---|---|---|---|
 | #595 | closed | partial: data layer ready, zone 2 off spec, duplicates, snapshots only at 80 columns | new issue per phase; body links #595 |
 | #635 | closed | partial: zones used, old box remains and duplicates | F3 |
-| #512 | closed | partial: header gone, footer still carries labels | F12 |
+| #512 | closed | done: two-sided footer, labels and tokens gone | F12 (#896) |
 | #611 | closed | implemented in `src/chat/setup.ts` as plain text | F10; #611 untouched |
 | #629 | closed | done: `src/tui/provider-screen.tsx` uses `ProviderWizardForm` | none |
 | #679 | closed | store done; UI duplicates | F3 |
 | #514 `/log`, #513 error hint, #543 default TUI | closed | implemented | none |
 | #650, #661 | closed | out of TUIX scope | owner of the alpha.5 roadmap decides |
 | #697 | closed | Windows-only flaky shell abort test | F1 |
-| #480 | closed | verify at F13 | F13 |
+| #480 | closed | verified by the closing checklist | F13 (#897) |
 
 Divergence found: `docs/alpha.5-roadmap.md` §6 lists #611, #629, #635, #650 and #661 as open corrections; all five are closed on GitHub. Recorded here, not fixed there (D6).
 
