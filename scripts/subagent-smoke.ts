@@ -22,7 +22,6 @@ import { Ledger } from "../src/ledger";
 import { SHELL_CONSENT_VERSION } from "../src/shell-consent";
 import { TERMS_VERSION } from "../src/terms";
 import { canonicalFolder } from "../src/trust";
-import { composerHint } from "../src/tui/composer";
 import { removeWorkspace, writeConfig } from "../tests/integration/helpers";
 import { stepEnv } from "./release-check";
 
@@ -62,6 +61,8 @@ async function main(): Promise<void> {
   const sentTools: string[][] = [];
   const wakePrompts: string[] = [];
   let wakeCount = 0;
+  /** #859: the turn held open so Ctrl+C lands while the session is busy. */
+  let slowStarted = false;
   const usage = { prompt_tokens: 10, completion_tokens: 5 };
   const final = (content: string): Response => Response.json({ choices: [{ message: { content } }], usage });
   const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
@@ -86,6 +87,12 @@ async function main(): Promise<void> {
       gate.maxInFlight = Math.max(gate.maxInFlight, gate.inFlight);
       try { await hold(); } finally { gate.inFlight -= 1; }
       return final("child-done");
+    }
+    // #859: a turn the smoke holds open, so Ctrl+C is pressed while #busy is true.
+    if (last?.role === "user" && content.includes("SLOW-HOLD")) {
+      slowStarted = true;
+      await hold();
+      return final("SLOW-OK");
     }
     // Parent turn after tool results.
     if (last?.role === "tool") return final("PARENT-FINAL");
@@ -181,25 +188,17 @@ async function main(): Promise<void> {
     // TUI rendering: parent final answer and the automatic wake turn are on screen.
     check("parent-final-rendered", await waitFor(() => plain().includes("PARENT-FINAL"), waitMs));
     check("wake-rendered", await waitFor(() => plain().includes("WAKE-OK"), waitMs));
-    // Wait for the turn to go idle before Ctrl+C: closing while `#busy` throws
-    // "turno em andamento" and `run.tsx` swallows it, so the close event is never
-    // audited (the flake). The composer only renders the idle hint outside a
-    // turn; stdout accumulates frames, so look after the LAST WAKE-OK frame and
-    // require the wake count to stay stable for 1s (a coalesced second wake may
-    // start right after the first settles).
-    const idleAfterLastWake = (): boolean => {
-      const text = plain();
-      const index = text.lastIndexOf("WAKE-OK");
-      return index >= 0 && text.slice(index).includes(composerHint(false).trim());
-    };
-    let lastWakes = -1;
-    let stableSince = 0;
-    const quiescentIdle = (): boolean => {
-      if (wakeCount !== lastWakes) { lastWakes = wakeCount; stableSince = Date.now(); return false; }
-      return idleAfterLastWake() && Date.now() - stableSince >= 1_000;
-    };
-    check("turn-idle", await waitFor(quiescentIdle, waitMs));
-    // Clean shutdown: ctrl+c exits 0 (ordered close, no hang).
+    // #859: Ctrl+C must land while a turn is in flight, not after an idle wait.
+    // The next turn is held by the provider, so `slowStarted` proves the session
+    // was busy when the signal was written; the old quiescent-idle dance hid the
+    // exact flake this check exists for.
+    await proc.stdin.write("turno lento SLOW-HOLD");
+    await proc.stdin.flush();
+    await Bun.sleep(150);
+    await proc.stdin.write("\r");
+    await proc.stdin.flush();
+    check("turn-in-flight", await waitFor(() => slowStarted, waitMs));
+    // Clean shutdown during the turn: ctrl+c exits 0 (ordered close, no hang).
     await proc.stdin.write("\u0003");
     await proc.stdin.flush();
     const exit = await Promise.race([proc.exited, Bun.sleep(waitMs).then(() => undefined)]);

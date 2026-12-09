@@ -5,11 +5,18 @@ import { join } from "node:path";
 import { AgentSession } from "../src/chat/agent-session";
 import { testEnv } from "./setup";
 
+interface Env {
+  completed: () => Array<{ tipo: string; payload: Record<string, unknown> }>;
+  events: () => Array<{ tipo: string; payload: Record<string, unknown> }>;
+  session: () => AgentSession;
+}
+
 /** Provider stub: the reply delay keeps a turn in flight while `close()` is called. */
-function setup(opts: { delayMs?: number; ignoreAbort?: boolean } = {}) {
+function setup(opts: { delayMs?: number; status?: number } = {}): Env & { stop(): void } {
   const cwd = mkdtempSync(join(tmpdir(), "astro-chat-close-"));
   const server = Bun.serve({ port: 0, async fetch() {
     await new Promise((resolve) => setTimeout(resolve, opts.delayMs ?? 200));
+    if (opts.status !== undefined && opts.status >= 400) return new Response("boom", { status: opts.status });
     return Response.json({ choices: [{ message: { content: "ok" } }],
       usage: { prompt_tokens: 10, completion_tokens: 5 } });
   } });
@@ -22,85 +29,154 @@ function setup(opts: { delayMs?: number; ignoreAbort?: boolean } = {}) {
     paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
   }));
   const auditPath = join(cwd, ".astro", "audit.jsonl");
-  const completed = (): number => {
+  const events = (): Array<{ tipo: string; payload: Record<string, unknown> }> => {
     try {
-      return readFileSync(auditPath, "utf-8").split("\n")
-        .filter((line) => line.includes("run.completed")).length;
+      return readFileSync(auditPath, "utf-8").split("\n").filter((line) => line !== "")
+        .map((line) => JSON.parse(line) as { tipo: string; payload: Record<string, unknown> });
     } catch {
-      return 0;
+      return [];
     }
   };
+  const completed = (): Array<{ tipo: string; payload: Record<string, unknown> }> =>
+    events().filter((event) => event.tipo === "run.completed");
   return {
-    cwd, completed,
+    completed, events,
     session: () => new AgentSession({ configPath, cwd, env: testEnv({ KEY: "k" }), systemPrompt: "sys" }),
     stop: () => server.stop(true),
   };
 }
 
-const startTurn = (chat: AgentSession): Promise<unknown> =>
-  chat.send("hello").catch(() => undefined);
+/** Runs one case and always stops the stub server, so a failing assertion cannot leak it. */
+async function withEnv(
+  opts: { delayMs?: number; status?: number },
+  run: (env: Env) => Promise<void>,
+): Promise<void> {
+  const env = setup(opts);
+  try {
+    await run(env);
+  } finally {
+    env.stop();
+  }
+}
+
+const startTurn = (chat: AgentSession): Promise<unknown> => chat.send("hello").catch(() => undefined);
 
 describe("close() during a turn (#859)", () => {
   // RED before the fix: close() threw "turn already in progress" while the turn
   // was in flight, the TUI swallowed it and `run.completed` was never audited.
   test("audits run.completed exactly once when closed during a turn", async () => {
-    const { completed, session, stop } = setup();
-    const chat = session();
-    const turn = startTurn(chat);
-    await Bun.sleep(25);
-    await chat.close();
-    await turn;
-    expect(completed()).toBe(1);
-    stop();
+    await withEnv({}, async ({ completed, session }) => {
+      const chat = session();
+      const turn = startTurn(chat);
+      await Bun.sleep(25);
+      await chat.close();
+      await turn;
+      expect(completed()).toHaveLength(1);
+      // The turn was aborted before the provider answered: it contributes no
+      // usage, and the audit is still the single terminal event for the run.
+      expect(completed()[0]?.payload).toMatchObject({ session: true, turns: 0, tokensIn: 0 });
+    });
   });
 
-  test("an aborted turn still produces the terminal audit", async () => {
-    const { completed, session, stop } = setup({ delayMs: 400 });
-    const chat = session();
-    const controller = new AbortController();
-    const turn = chat.send("hello", controller.signal).catch(() => undefined);
-    await Bun.sleep(25);
-    controller.abort();
-    await chat.close();
-    await turn;
-    expect(completed()).toBe(1);
-    stop();
+  test("a completed turn's usage reaches the terminal audit", async () => {
+    await withEnv({ delayMs: 0 }, async ({ completed, session }) => {
+      const chat = session();
+      await chat.send("hello");
+      await chat.close();
+      expect(completed()).toHaveLength(1);
+      expect(completed()[0]?.payload.turns).toBe(1);
+      expect(completed()[0]?.payload.tokensIn).toBeGreaterThan(0);
+      expect(completed()[0]?.payload.tokensOut).toBeGreaterThan(0);
+    });
   });
 
-  test("the drain is bounded when the provider ignores the signal", async () => {
-    const { completed, session, stop } = setup({ delayMs: 800 });
-    const chat = session();
-    const turn = startTurn(chat);
-    await Bun.sleep(25);
-    const started = Date.now();
-    await chat.close({ drainMs: 100 });
-    expect(Date.now() - started).toBeLessThan(600);
-    expect(completed()).toBe(1);
-    await turn;
-    await chat.close();
-    expect(completed()).toBe(1); // memoized: still one terminal event
-    stop();
+  test("aborts the turn itself, without relying on the caller's signal", async () => {
+    // No signal is passed: an automatic wake turn looks exactly like this, and the
+    // session must still settle the turn instead of draining until the bound.
+    await withEnv({ delayMs: 30_000 }, async ({ completed, session }) => {
+      const chat = session();
+      const turn = startTurn(chat);
+      await Bun.sleep(25);
+      const started = Date.now();
+      await chat.close();
+      expect(Date.now() - started).toBeLessThan(2_000);
+      expect(completed()).toHaveLength(1);
+      await turn;
+    });
+  });
+
+  test("a turn that outlives the bound gets no terminal event", async () => {
+    await withEnv({ delayMs: 800 }, async ({ completed, session }) => {
+      const chat = session();
+      const turn = startTurn(chat);
+      await Bun.sleep(25);
+      // The bound wins while the turn is still running: the run did not end, so a
+      // terminal `run.completed` here would report a finished run with no usage.
+      const started = Date.now();
+      await chat.close({ drainMs: 0 });
+      expect(Date.now() - started).toBeLessThan(600);
+      expect(completed()).toHaveLength(0);
+      await turn;
+      expect(completed()).toHaveLength(0);
+      await chat.close();
+      expect(completed()).toHaveLength(0); // memoized: the decision is final
+    });
+  });
+
+  test("an invalid drain bound falls back to the default instead of hanging", async () => {
+    await withEnv({ delayMs: 100 }, async ({ completed, session }) => {
+      const chat = session();
+      const turn = startTurn(chat);
+      await Bun.sleep(25);
+      await chat.close({ drainMs: Number.NaN });
+      expect(completed()).toHaveLength(1);
+      await turn;
+    });
+  });
+
+  test("a turn that throws still yields exactly one terminal audit", async () => {
+    await withEnv({ delayMs: 100, status: 500 }, async ({ completed, session }) => {
+      const chat = session();
+      const turn = chat.send("hello").catch(() => undefined);
+      await Bun.sleep(25);
+      await chat.close();
+      await turn;
+      expect(completed()).toHaveLength(1);
+    });
   });
 
   test("concurrent close calls share one terminal audit", async () => {
-    const { completed, session, stop } = setup();
-    const chat = session();
-    const turn = startTurn(chat);
-    await Bun.sleep(25);
-    const first = chat.close();
-    const second = chat.close();
-    expect(second).toBe(first);
-    await Promise.all([first, second]);
-    await turn;
-    expect(completed()).toBe(1);
-    stop();
+    await withEnv({}, async ({ completed, session }) => {
+      const chat = session();
+      const turn = startTurn(chat);
+      await Bun.sleep(25);
+      const first = chat.close();
+      const second = chat.close();
+      expect(second).toBe(first);
+      await Promise.all([first, second]);
+      await turn;
+      expect(completed()).toHaveLength(1);
+    });
+  });
+
+  test("send after close starts rejects as closed, not as busy", async () => {
+    await withEnv({}, async ({ completed, session }) => {
+      const chat = session();
+      const turn = startTurn(chat);
+      await Bun.sleep(25);
+      const closing = chat.close();
+      await expect(chat.send("again")).rejects.toThrow("chat session closed");
+      await closing;
+      await turn;
+      expect(completed()).toHaveLength(1);
+    });
   });
 
   test("a close without a turn stays synchronous on the audit", async () => {
-    const { completed, session, stop } = setup();
-    const chat = session();
-    await chat.close();
-    expect(completed()).toBe(1);
-    stop();
+    await withEnv({}, async ({ completed, session }) => {
+      const chat = session();
+      await chat.close();
+      expect(completed()).toHaveLength(1);
+    });
   });
 });
