@@ -393,10 +393,12 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
     } finally {
       try {
         // Task 10 (#805): ordered close — the session closes its parent epoch
-        // first, then the one process runtime.
+        // first, then the one process runtime. #859: a turn still in flight is
+        // aborted and drained inside close(), so Ctrl+C during a turn keeps
+        // `run.completed`; the catch is for audit-write or epoch close failures.
         await session.close();
       } catch {
-        // turno abortado ainda em curso: o sinal já foi enviado
+        // Best-effort: the exit path must not mask the original failure.
       }
       await subagentRuntime.close();
       sessionApi?.close();

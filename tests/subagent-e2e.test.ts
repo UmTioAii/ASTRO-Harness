@@ -21,7 +21,6 @@ import { saveHomeState } from "../src/home-state";
 import { TERMS_VERSION } from "../src/terms";
 import { SHELL_CONSENT_VERSION } from "../src/shell-consent";
 import { canonicalFolder } from "../src/trust";
-import { composerHint } from "../src/tui/composer";
 import { stepEnv } from "../scripts/release-check";
 import { testEnv } from "./setup";
 
@@ -46,6 +45,8 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
   const sentTools: string[][] = [];
   const wakePrompts: string[] = [];
   let wakeCount = 0;
+  /** #859: the turn held open so Ctrl+C lands while the session is busy. */
+  let slowStarted = false;
   const usage = { prompt_tokens: 10, completion_tokens: 5 };
   const final = (content: string): Response => Response.json({ choices: [{ message: { content } }], usage });
   const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
@@ -70,6 +71,12 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
       gate.maxInFlight = Math.max(gate.maxInFlight, gate.inFlight);
       try { await hold(); } finally { gate.inFlight -= 1; }
       return final("child-done");
+    }
+    // #859: a turn the test holds open, so Ctrl+C is pressed while #busy is true.
+    if (last?.role === "user" && content.includes("SLOW-HOLD")) {
+      slowStarted = true;
+      await hold();
+      return final("SLOW-OK");
     }
     // Parent turn after tool results.
     if (last?.role === "tool") return final("PARENT-FINAL");
@@ -159,25 +166,17 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
     // TUI rendering: parent final answer and the automatic wake turn are on screen.
     expect(await waitFor(() => plain().includes("PARENT-FINAL"), 90_000)).toBe(true);
     expect(await waitFor(() => plain().includes("WAKE-OK"), 90_000)).toBe(true);
-    // Wait for the turn to go idle before Ctrl+C: closing while `#busy` throws
-    // "turno em andamento" and `run.tsx` swallows it, so the close event is never
-    // audited (the flake). The composer only renders the idle hint outside a
-    // turn; stdout accumulates frames, so look after the LAST WAKE-OK frame and
-    // require the wake count to stay stable for 1s (a coalesced second wake may
-    // start right after the first settles).
-    const idleAfterLastWake = (): boolean => {
-      const text = plain();
-      const index = text.lastIndexOf("WAKE-OK");
-      return index >= 0 && text.slice(index).includes(composerHint(false).trim());
-    };
-    let lastWakes = -1;
-    let stableSince = 0;
-    const quiescentIdle = (): boolean => {
-      if (wakeCount !== lastWakes) { lastWakes = wakeCount; stableSince = Date.now(); return false; }
-      return idleAfterLastWake() && Date.now() - stableSince >= 1_000;
-    };
-    expect(await waitFor(quiescentIdle, 90_000)).toBe(true);
-    // Clean shutdown: ctrl+c exits 0 (ordered close, no hang).
+    // #859: Ctrl+C must land while a turn is in flight, not after an idle wait.
+    // The next turn is held by the provider, so `slowStarted` proves the session
+    // was busy when the signal was written; the old quiescent-idle dance hid the
+    // exact flake this test exists for.
+    await proc.stdin.write("turno lento SLOW-HOLD");
+    await proc.stdin.flush();
+    await Bun.sleep(150);
+    await proc.stdin.write("\r");
+    await proc.stdin.flush();
+    expect(await waitFor(() => slowStarted, 90_000)).toBe(true);
+    // Clean shutdown during the turn: ctrl+c exits 0 (ordered close, no hang).
     await proc.stdin.write("\u0003");
     await proc.stdin.flush();
     const exit = await Promise.race([proc.exited, Bun.sleep(90_000).then(() => undefined)]);
@@ -205,6 +204,102 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
   const ledgerPath = join(cwd, ".astro", "ledger.jsonl");
   if (existsSync(ledgerPath)) expect(readFileSync(ledgerPath, "utf8")).not.toContain("CHILD-GATE");
   void new Ledger(ledgerPath).readAll();
+}, 900_000);
+
+test("bun run dev (fake TTY): ctrl+c during an automatic wake turn still audits run.completed once (#859)", async () => {
+  // RED before #859: a wake turn never sets the TUI's busyRef, so ctrl+c took the
+  // idle path and unmounted while the session was busy; close() rejected with
+  // "turn already in progress", run.tsx swallowed it and no terminal audit was
+  // written. The provider holds the wake reply, so the signal lands mid-turn by
+  // construction instead of racing the frame.
+  const cwd = dir();
+  const home = dir();
+  let wakeStarted = false;
+  let release = (): void => {};
+  const held = new Promise<void>((resolveHold) => { release = resolveHold; });
+  const usage = { prompt_tokens: 10, completion_tokens: 5 };
+  const final = (content: string): Response => Response.json({ choices: [{ message: { content } }], usage });
+  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
+    const url = new URL(req.url);
+    if (req.method === "GET" || url.pathname.endsWith("/models")) return Response.json({ data: [{ id: "m1" }] });
+    const body = (await req.json()) as { messages?: Array<{ role: string; content: unknown }> };
+    const last = body.messages?.at(-1);
+    const content = typeof last?.content === "string" ? last.content : "";
+    if (last?.role === "user" && content.includes("<background-result>")) {
+      wakeStarted = true;
+      await held;
+      return final("WAKE-LATE");
+    }
+    if (last?.role === "user" && content.includes("CHILD-OK")) return final("child-ok");
+    if (last?.role === "tool") return final("PARENT-OK");
+    return Response.json({ choices: [{ message: { content: "", tool_calls: [{
+      id: "c1", type: "function",
+      function: { name: "subagent", arguments: JSON.stringify({ agent: "general", description: "delegate", prompt: "CHILD-OK", background: true }) },
+    }] } }], usage });
+  } });
+  writeFileSync(join(cwd, "astro.config.json"), JSON.stringify({
+    providers: { p: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "KEY" } },
+    models: [{ provider: "p", id: "m1", tags: ["writing-code"], context: 8192,
+      price: { inputPerM: 1, outputPerM: 1, fonte: "t", verificado: false } }],
+    agent: { model: "p/m1", maxSteps: 4 },
+    agents: { maxActive: 3 },
+    permissions: { mode: "bypass" },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+  saveHomeState({
+    version: 1,
+    trust: { folders: [canonicalFolder(cwd)] },
+    migrations: { providers: true, trust: true },
+    terms: { version: TERMS_VERSION, acceptedAt: new Date().toISOString() },
+    shell: { version: SHELL_CONSENT_VERSION, acceptedAt: new Date().toISOString() },
+  }, join(home, "state.json"));
+  writeFileSync(join(cwd, "package.json"), JSON.stringify({
+    name: "astro-wake-close-e2e", private: true,
+    scripts: { dev: `bun --preload=${preload.replaceAll("\\", "/")} ${join(root, "src", "cli.ts").replaceAll("\\", "/")}` },
+  }, null, 2));
+  const proc = Bun.spawn(["bun", "run", "dev", "--no-global-config"], {
+    cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe",
+    env: { ...stepEnv(process.env), KEY: "k", ASTRO_HOME: home, ASTRO_ALLOW_PRIVATE_URLS: "1", NO_COLOR: "1" },
+  });
+  let out = "";
+  let err = "";
+  void (async () => { for await (const chunk of proc.stdout) out += new TextDecoder().decode(chunk); })();
+  void (async () => { for await (const chunk of proc.stderr) err += new TextDecoder().decode(chunk); })();
+  const plain = (): string => stripAnsi(out);
+  const waitFor = async (check: () => boolean, ms: number): Promise<boolean> => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (check()) return true;
+      await Bun.sleep(50);
+    }
+    return check();
+  };
+  try {
+    const booted = await waitFor(() => plain().includes("p/m1") || proc.exitCode !== null, 120_000);
+    expect(booted && proc.exitCode === null,
+      `TUI boot failed; exit=${proc.exitCode}\nSTDOUT tail:\n${out.slice(-2000)}\nSTDERR tail:\n${err.slice(-2000)}`).toBe(true);
+    await proc.stdin.write("delegue");
+    await proc.stdin.flush();
+    await Bun.sleep(150);
+    await proc.stdin.write("\r");
+    await proc.stdin.flush();
+    // The wake request reached the provider and is held there: the session is busy.
+    expect(await waitFor(() => wakeStarted, 120_000)).toBe(true);
+    await proc.stdin.write("\u0003");
+    await proc.stdin.flush();
+    const exit = await Promise.race([proc.exited, Bun.sleep(90_000).then(() => undefined)]);
+    expect(exit).toBe(0);
+  } finally {
+    release();
+    if (proc.exitCode === null) proc.kill();
+    server.stop(true);
+  }
+  const auditPath = join(cwd, ".astro", "audit.jsonl");
+  const readAudit = (): ReturnType<Auditor["readAll"]> => {
+    try { return existsSync(auditPath) ? new Auditor(auditPath).readAll() : []; } catch { return []; }
+  };
+  expect(await waitFor(() => readAudit().some((e) => e.tipo === "run.completed"), 30_000)).toBe(true);
+  expect(readAudit().filter((e) => e.tipo === "run.completed")).toHaveLength(1);
 }, 900_000);
 
 test("default-configuration runTask smoke: no runtime handle -> `subagent` filtered out, run succeeds (I-01)", async () => {

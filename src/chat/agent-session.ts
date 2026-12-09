@@ -111,6 +111,31 @@ interface SubagentEpoch {
   readonly driver: ParentDriver<SubmitTurnOptions>;
 }
 
+/**
+ * #859: `close()` during a turn is bounded. The session aborts its own turn
+ * signal, so the drain normally settles on the next poll (≤ `TURN_CLOSE_POLL_MS`
+ * after the turn's `finally`); the bound only exists so a turn that ignores the
+ * abort — a pending approval, a provider that never reads the signal — cannot
+ * hang the exit.
+ */
+const TURN_CLOSE_DRAIN_MS = 5_000;
+/** Poll interval of the bounded drain; small enough to be invisible to a user. */
+const TURN_CLOSE_POLL_MS = 25;
+
+/**
+ * #859: a cancelled turn is the abort itself, not a provider failure that lands
+ * while the signal is already aborted. Walks the `cause` chain because `runTask`
+ * re-wraps the abort error.
+ */
+function isCancellation(error: unknown, signal: AbortSignal): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current instanceof Error; depth++) {
+    if (current === signal.reason || current.name === "AbortError") return true;
+    current = current.cause;
+  }
+  return false;
+}
+
 /** Options of a driver-serialized user turn (`AgentSession.submit`). */
 interface SubmitTurnOptions {
   signal?: AbortSignal;
@@ -262,6 +287,10 @@ export class AgentSession {
   #closed = false;
   #fatal = false;
   #busy = false;
+  /** Signal owner of the turn in flight; `close()` aborts it so the drain settles (#859). */
+  #turnAbort: AbortController | undefined;
+  /** Turns that ended in a real failure (not a cancellation); drives `run.completed.outcome`. */
+  #failedTurns = 0;
   #resumedFrom: { id: string; startedAt: string } | undefined;
   #lineage: string[] = [];
   readonly #subagents: SubagentRuntime | undefined;
@@ -1056,11 +1085,22 @@ export class AgentSession {
     const snapshot = this.#captureTurn();
     const contextLimit = snapshot.registry.require(snapshot.modelRef).context;
     const permissionMode = this.#permissionMode;
-    // #594: the turn is the session limit; the first turn beyond `run.maxTurns` is refused
-    // before any provider call, with the setting named so the user can raise it.
+    // #594: the turn is the session limit; the first turn beyond `run.maxTurns` is
+    // refused before any provider call, with the setting named so the user can
+    // raise it. #859: the refusal is audited, otherwise `run.completed` would claim
+    // a clean run after a turn the user asked for and never got.
     const maxTurns = snapshot.config.run?.maxTurns ?? 500;
-    if (maxTurns !== "unlimited" && this.#turns >= maxTurns) throw new MaxTurnsError(maxTurns, this.#turns);
+    if (maxTurns !== "unlimited" && this.#turns >= maxTurns) {
+      this.#failedTurns += 1;
+      this.#append("turn.failed", { error: "MaxTurnsError" });
+      throw new MaxTurnsError(maxTurns, this.#turns);
+    }
     this.#busy = true;
+    // #859: the session owns the turn signal so `close()` can abort a turn the TUI
+    // does not track (an automatic wake turn never sets the TUI's busyRef).
+    const turnAbort = new AbortController();
+    this.#turnAbort = turnAbort;
+    const turnSignal = signal === undefined ? turnAbort.signal : AbortSignal.any([signal, turnAbort.signal]);
     try {
       const turnId = randomUUID();
       const before = this.#messages;
@@ -1107,7 +1147,7 @@ export class AgentSession {
           task: prompt,
           cwd: this.#cwd,
           ...(this.#env === undefined ? {} : { env: this.#env }),
-          ...(signal === undefined ? {} : { signal }),
+          signal: turnSignal,
           runId: this.id,
           model: snapshot.modelRef,
           warnedNoPrice: this.#warnedNoPrice,
@@ -1139,6 +1179,19 @@ export class AgentSession {
           this.#tokensOut += entry.tokensOut;
           if (entry.costUsd === null) this.#costKnown = false;
           else this.#costUsd += entry.costUsd;
+        }
+        // #859: `runTask` no longer audits `run.stopped` for a session-owned run
+        // (one terminal event per run), so the failed turn records itself here;
+        // names only, never the message (I-03). A wrapped fatal error keeps its
+        // identity in the cause chain (budget vs swap).
+        if (!isCancellation(error, turnSignal)) {
+          this.#failedTurns += 1;
+          const cause = error instanceof Error && error.cause instanceof Error ? error.cause.name : undefined;
+          this.#append("turn.failed", {
+            error: error instanceof Error ? error.name : "UnknownError",
+            ...(cause === undefined ? {} : { cause }),
+            ...(isFatalSessionError(error) ? { fatal: true } : {}),
+          }, snapshot.auditPath);
         }
         // Budget/swap negados encerram a sessão (checkpoint fica interrupted)
         if (isFatalSessionError(error)) this.#fatal = true;
@@ -1180,6 +1233,7 @@ export class AgentSession {
       };
     } finally {
       this.#busy = false;
+      this.#turnAbort = undefined;
       // Task 10 (#805, spec §5): pump the parent driver after every turn outcome.
       if (this.#subagentEpoch !== undefined) void this.#subagentEpoch.driver.pump();
     }
@@ -1249,15 +1303,77 @@ export class AgentSession {
   }
 
   /**
+   * Waits for an in-flight turn, bounded by `timeoutMs`. Private: `close()` is
+   * the single public boundary for exit semantics (#859).
+   */
+  async #waitForTurn(timeoutMs: number): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs;
+    while (this.#busy) {
+      if (Date.now() >= deadline) return false;
+      await new Promise((resolve) => setTimeout(resolve, TURN_CLOSE_POLL_MS));
+    }
+    return true;
+  }
+
+  /**
    * Task 10 (#805): async idempotent close — the memoized promise is returned on
    * every call, `send` rejects from the first call on, `run.completed` is
    * audited exactly once and the parent epoch closes before the caller closes
    * the process runtime (ordered epoch → runtime).
+   *
+   * #859: a turn in flight is aborted — the session owns the turn signal, so an
+   * automatic wake turn the TUI does not track is covered — and drained instead
+   * of rejecting the close. A drained run is audited exactly once as
+   * `run.completed`. A turn that still runs when the bound expires ends the run
+   * with `run.cancelled {reason: "close_timeout"}` (issue option B): the run did
+   * not complete, so `run.completed` with partial counters would report a
+   * finished run that spent nothing, while no terminal event at all would leave
+   * the audit with an orphan `run.started`.
+   *
+   * `drainMs` is a test seam; production never sets it.
    */
-  close(): Promise<void> {
+  close(opts: { drainMs?: number } = {}): Promise<void> {
     if (this.#closePromise !== undefined) return this.#closePromise;
-    if (this.#busy) throw new Error("turn already in progress");
     this.#closed = true;
+    const requested = opts.drainMs;
+    const drainMs = requested !== undefined && Number.isFinite(requested) && requested >= 0
+      ? requested
+      : TURN_CLOSE_DRAIN_MS;
+    const epoch = this.#subagentEpoch;
+    this.#subagentEpoch = undefined;
+    // Fast path unchanged: without a turn in flight the audit stays synchronous
+    // (the async method body runs up to the first `await` when it is called).
+    if (!this.#busy) {
+      this.#closePromise = this.#finishClose(epoch, false);
+      return this.#closePromise;
+    }
+    this.#turnAbort?.abort();
+    this.#closePromise = (async () => {
+      const drained = await this.#waitForTurn(drainMs);
+      // Re-check right before the append: a turn that settled in the poll gap is
+      // completed, not cancelled.
+      await this.#finishClose(epoch, !drained && this.#busy);
+    })();
+    return this.#closePromise;
+  }
+
+  /** Terminal audit plus the ordered epoch close; the epoch closes even if the append throws. */
+  async #finishClose(epoch: SubagentEpoch | undefined, cancelled: boolean): Promise<void> {
+    try {
+      if (cancelled) {
+        this.#append("run.cancelled", {
+          session: true,
+          reason: "close_timeout",
+          ...(this.#failedTurns === 0 ? {} : { failedTurns: this.#failedTurns }),
+        });
+      } else this.#appendRunCompleted();
+    } finally {
+      await this.#closeEpoch(epoch);
+    }
+  }
+
+  /** Terminal audit of the session, audited exactly once by `close()`. */
+  #appendRunCompleted(): void {
     this.#append("run.completed", {
       session: true,
       steps: this.#steps,
@@ -1265,18 +1381,21 @@ export class AgentSession {
       tokensIn: this.#tokensIn,
       tokensOut: this.#tokensOut,
       costUsd: this.#costKnown ? this.#costUsd : null,
+      // #859: the run outcome stays truthful although `run.stopped` is suppressed
+      // for a session-owned run (one terminal event per run); `turn.failed`
+      // carries the per-turn detail.
+      outcome: this.#failedTurns === 0 ? "ok" : "error",
+      ...(this.#failedTurns === 0 ? {} : { failedTurns: this.#failedTurns }),
     });
-    const epoch = this.#subagentEpoch;
-    this.#subagentEpoch = undefined;
-    this.#closePromise = (async () => {
-      if (epoch !== undefined) {
-        try {
-          await epoch.handle.close();
-        } catch {
-          // Best-effort: the runtime itself audits `close_timeout`.
-        }
-      }
-    })();
-    return this.#closePromise;
+  }
+
+  /** Ordered subagent epoch close, best-effort: the runtime audits `close_timeout`. */
+  async #closeEpoch(epoch: SubagentEpoch | undefined): Promise<void> {
+    if (epoch === undefined) return;
+    try {
+      await epoch.handle.close();
+    } catch {
+      // Best-effort: the runtime itself audits `close_timeout`.
+    }
   }
 }

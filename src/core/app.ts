@@ -186,7 +186,10 @@ export interface RunOptionsCommon {
   questionAsk?: QuestionAsker;
   /** Modelo do turno (`provider/id`); ausente usa `agent.model`. */
   model?: string;
-  /** Não emite run.started/run.completed (a sessão de chat emite por sessão). */
+  /**
+   * The caller owns every run lifecycle event: `run.started`, `run.completed`,
+   * `run.cancelled` and the terminal `run.stopped` reasons (#859).
+   */
   suppressRunEvents?: boolean;
   /** Recebe deltas de texto do provider (T3); ausente = resposta única. */
   onToken?: (text: string) => void;
@@ -1982,13 +1985,14 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
       );
     }
   } catch (error) {
+    // #859: `suppressRunEvents` means the session owns the run lifecycle events;
+    // gating `run.stopped` here keeps `run.completed`/`run.cancelled` the single
+    // terminal event instead of pairing a cancelled turn with two outcomes.
+    const appendStopped = (agent: string, payload: Record<string, unknown>): void => {
+      if (opts.suppressRunEvents !== true) audit.append({ run, agent, tipo: "run.stopped", payload });
+    };
     if (error instanceof MaxRoundsError) {
-      audit.append({
-        run,
-        agent: AGENT_NAME,
-        tipo: "run.stopped",
-        payload: { reason: "max_rounds" },
-      });
+      appendStopped(AGENT_NAME, { reason: "max_rounds" });
       // #473: the message names the limit that fired, the value and the setting.
       // Multi-agent: the named agent ceiling (`agents.<name>.maxSteps`) comes in the error.
       throw new MaxRoundsError(error.limit, error.rounds, error.agentName, error.budgetCut, maxRoundsMessage(config, error));
@@ -1996,37 +2000,25 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
 
     // Cancelamento explícito (F-06): o estado interrupted já foi gravado pela sessão
     if (isAbortError(error, opts.signal)) {
-      audit.append({
-        run,
-        agent: AGENT_NAME,
-        tipo: "run.stopped",
-        payload: { reason: "cancelled" },
-      });
+      appendStopped(AGENT_NAME, { reason: "cancelled" });
       throw new Error("run cancelled by the user", { cause: error });
     }
 
     // Troca não aprovada (F-19): o estado interrupted já foi gravado pela sessão
     if (error instanceof BudgetExceededError) {
-      audit.append({ run, agent: activeAgent.name, tipo: "run.stopped",
-        payload: { reason: "budget_exceeded", budget: error.reason } });
+      appendStopped(activeAgent.name, { reason: "budget_exceeded", budget: error.reason });
       throw new Error(`budget exhausted (${error.reason})${error.raiseReason === undefined ? "" : ` — ${raiseDeniedLabel(error.raiseReason)}`}; run stopped at a safe point`, { cause: error });
     }
     if (error instanceof SwapDeniedError) {
-      audit.append({ run, agent: error.request.agent ?? activeAgent.name, tipo: "run.stopped",
-        payload: { reason: "swap_denied", from: error.request.from, to: error.request.to } });
+      appendStopped(error.request.agent ?? activeAgent.name, { reason: "swap_denied", from: error.request.from, to: error.request.to });
       throw new Error(`swap not approved (${error.decision}); run stopped at a safe point`, { cause: error });
     }
 
     // Falha terminal: auditar reason e classe do erro (I-04), sem segredo (I-03)
-    audit.append({
-      run,
-      agent: AGENT_NAME,
-      tipo: "run.stopped",
-      payload: {
-        reason: "error",
-        error: error instanceof Error ? error.name : "UnknownError",
-        ...(error instanceof ProviderError ? { errorClass: error.errClass } : {}),
-      },
+    appendStopped(AGENT_NAME, {
+      reason: "error",
+      error: error instanceof Error ? error.name : "UnknownError",
+      ...(error instanceof ProviderError ? { errorClass: error.errClass } : {}),
     });
     throw error;
   } finally {

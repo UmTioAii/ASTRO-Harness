@@ -43,8 +43,8 @@ export class Metrics {
     map.set(key, current);
   }
 
-  /** Execuções finalizadas por agent e status (ok | error). */
-  incRun(agent: string, status: "ok" | "error"): void {
+  /** Execuções finalizadas por agent e status (ok | error | cancelled). */
+  incRun(agent: string, status: "ok" | "error" | "cancelled"): void {
     this.inc("astro_runs_total", { agent, status }, 1, "Runs finished by agent and status.");
   }
 
@@ -111,10 +111,16 @@ export class MetricsCollector {
     const agent = event.agent ?? "default";
     switch (event.tipo) {
       case "run.completed":
-        this.#metrics.incRun(agent, "ok");
+        // #859: a session-owned run reports its own outcome; a failed turn inside
+        // it (turn.failed) does not add a second run outcome.
+        this.#metrics.incRun(agent, event.payload.outcome === "error" ? "error" : "ok");
         break;
       case "run.stopped":
         this.#metrics.incRun(agent, "error");
+        break;
+      case "run.cancelled":
+        // #859: a run that outlived the close bound has its own terminal event.
+        this.#metrics.incRun(agent, "cancelled");
         break;
       case "tool.call": {
         // timestamp do início do step, indexado por seq do evento

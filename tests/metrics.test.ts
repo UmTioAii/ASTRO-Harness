@@ -52,6 +52,12 @@ describe("metrics Prometheus (F6-1)", () => {
     expect(metrics.render()).toContain('astro_runs_total{agent="coder",status="error"} 1');
   });
 
+  test("run.cancelled conta como cancelled (#859)", () => {
+    const { metrics, audit } = wiredPair();
+    audit.append({ run: "r1", agent: "coder", tipo: "run.cancelled", payload: { reason: "close_timeout" } });
+    expect(metrics.render()).toContain('astro_runs_total{agent="coder",status="cancelled"} 1');
+  });
+
   test("costUsd null não incrementa custo", () => {
     const { metrics, ledger } = wiredPair();
     ledger.record(
