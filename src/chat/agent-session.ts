@@ -1085,10 +1085,16 @@ export class AgentSession {
     const snapshot = this.#captureTurn();
     const contextLimit = snapshot.registry.require(snapshot.modelRef).context;
     const permissionMode = this.#permissionMode;
-    // #594: the turn is the session limit; the first turn beyond `run.maxTurns` is refused
-    // before any provider call, with the setting named so the user can raise it.
+    // #594: the turn is the session limit; the first turn beyond `run.maxTurns` is
+    // refused before any provider call, with the setting named so the user can
+    // raise it. #859: the refusal is audited, otherwise `run.completed` would claim
+    // a clean run after a turn the user asked for and never got.
     const maxTurns = snapshot.config.run?.maxTurns ?? 500;
-    if (maxTurns !== "unlimited" && this.#turns >= maxTurns) throw new MaxTurnsError(maxTurns, this.#turns);
+    if (maxTurns !== "unlimited" && this.#turns >= maxTurns) {
+      this.#failedTurns += 1;
+      this.#append("turn.failed", { error: "MaxTurnsError" });
+      throw new MaxTurnsError(maxTurns, this.#turns);
+    }
     this.#busy = true;
     // #859: the session owns the turn signal so `close()` can abort a turn the TUI
     // does not track (an automatic wake turn never sets the TUI's busyRef).
@@ -1354,8 +1360,13 @@ export class AgentSession {
   /** Terminal audit plus the ordered epoch close; the epoch closes even if the append throws. */
   async #finishClose(epoch: SubagentEpoch | undefined, cancelled: boolean): Promise<void> {
     try {
-      if (cancelled) this.#append("run.cancelled", { session: true, reason: "close_timeout" });
-      else this.#appendRunCompleted();
+      if (cancelled) {
+        this.#append("run.cancelled", {
+          session: true,
+          reason: "close_timeout",
+          ...(this.#failedTurns === 0 ? {} : { failedTurns: this.#failedTurns }),
+        });
+      } else this.#appendRunCompleted();
     } finally {
       await this.#closeEpoch(epoch);
     }

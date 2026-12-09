@@ -13,7 +13,7 @@ interface Env {
 }
 
 /** Provider stub: the reply delay keeps a turn in flight while `close()` is called. */
-function setup(opts: { delayMs?: number; status?: number } = {}): Env & { stop(): void } {
+function setup(opts: { delayMs?: number; status?: number; maxTurns?: number } = {}): Env & { stop(): void } {
   const cwd = mkdtempSync(join(tmpdir(), "astro-chat-close-"));
   const server = Bun.serve({ port: 0, async fetch() {
     await new Promise((resolve) => setTimeout(resolve, opts.delayMs ?? 200));
@@ -23,10 +23,12 @@ function setup(opts: { delayMs?: number; status?: number } = {}): Env & { stop()
   } });
   const configPath = join(cwd, "astro.config.json");
   writeFileSync(configPath, JSON.stringify({
+    version: "2.0.0",
     providers: { p: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "KEY" } },
     models: [{ provider: "p", id: "m1", tags: ["writing-code"], context: 8192,
       price: { inputPerM: 1, outputPerM: 1, fonte: "t", verificado: false } }],
     agent: { model: "p/m1", maxSteps: 3, tools: [] },
+    ...(opts.maxTurns === undefined ? {} : { run: { maxTurns: opts.maxTurns, maxRoundsPerTurn: 10 } }),
     paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
   }));
   const auditPath = join(cwd, ".astro", "audit.jsonl");
@@ -52,7 +54,7 @@ function setup(opts: { delayMs?: number; status?: number } = {}): Env & { stop()
 
 /** Runs one case and always stops the stub server, so a failing assertion cannot leak it. */
 async function withEnv(
-  opts: { delayMs?: number; status?: number },
+  opts: { delayMs?: number; status?: number; maxTurns?: number },
   run: (env: Env) => Promise<void>,
 ): Promise<void> {
   const env = setup(opts);
@@ -162,6 +164,18 @@ describe("close() during a turn (#859)", () => {
       expect(eventsFor("turn.failed")[0]?.payload).toMatchObject({ error: "ProviderError" });
       expect(completed()).toHaveLength(1);
       expect(completed()[0]?.payload).toMatchObject({ outcome: "error", failedTurns: 1 });
+    });
+  });
+
+  test("a turn refused by the session turn cap is audited", async () => {
+    await withEnv({ delayMs: 0, maxTurns: 1 }, async ({ completed, eventsFor, session }) => {
+      const chat = session();
+      await chat.send("hello"); // the first turn fills run.maxTurns
+      await expect(chat.send("again")).rejects.toThrow("maxTurns");
+      await chat.close();
+      expect(eventsFor("turn.failed")).toHaveLength(1);
+      expect(eventsFor("turn.failed")[0]?.payload).toMatchObject({ error: "MaxTurnsError" });
+      expect(completed()[0]?.payload).toMatchObject({ outcome: "error", failedTurns: 1, turns: 1 });
     });
   });
 
