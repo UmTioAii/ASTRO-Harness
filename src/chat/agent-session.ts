@@ -111,6 +111,15 @@ interface SubagentEpoch {
   readonly driver: ParentDriver<SubmitTurnOptions>;
 }
 
+/**
+ * #859: `close()` during a turn counts as bounded. The TUI sends the abort
+ * before closing, so the drain normally lasts one microtask; the bound only
+ * exists so a provider that ignores the signal cannot hang the exit.
+ */
+const TURN_CLOSE_DRAIN_MS = 5_000;
+/** Poll interval of the bounded drain; small enough to be invisible to a user. */
+const TURN_CLOSE_POLL_MS = 25;
+
 /** Options of a driver-serialized user turn (`AgentSession.submit`). */
 interface SubmitTurnOptions {
   signal?: AbortSignal;
@@ -1249,15 +1258,50 @@ export class AgentSession {
   }
 
   /**
+   * Waits for an in-flight turn, bounded by `timeoutMs`, so a caller that closes
+   * while a turn is still settling (TUI Ctrl+C aborts it first) can still audit.
+   * Returns `false` when the bound expires with the turn still running (#859).
+   */
+  async waitForTurn(timeoutMs: number = TURN_CLOSE_DRAIN_MS): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs;
+    while (this.#busy) {
+      if (Date.now() >= deadline) return false;
+      await new Promise((resolve) => setTimeout(resolve, TURN_CLOSE_POLL_MS));
+    }
+    return true;
+  }
+
+  /**
    * Task 10 (#805): async idempotent close — the memoized promise is returned on
    * every call, `send` rejects from the first call on, `run.completed` is
    * audited exactly once and the parent epoch closes before the caller closes
    * the process runtime (ordered epoch → runtime).
+   *
+   * #859: a busy turn is drained (bounded by `TURN_CLOSE_DRAIN_MS`) instead of
+   * rejected, so the TUI exit during a turn keeps `run.completed` exactly once.
+   * If the bound expires the close still audits, with the counters as they are.
    */
-  close(): Promise<void> {
+  close(opts: { drainMs?: number } = {}): Promise<void> {
     if (this.#closePromise !== undefined) return this.#closePromise;
-    if (this.#busy) throw new Error("turn already in progress");
     this.#closed = true;
+    const epoch = this.#subagentEpoch;
+    this.#subagentEpoch = undefined;
+    // Fast path unchanged: without a turn in flight the audit stays synchronous.
+    if (!this.#busy) {
+      this.#appendRunCompleted();
+      this.#closePromise = this.#closeEpoch(epoch);
+      return this.#closePromise;
+    }
+    this.#closePromise = (async () => {
+      await this.waitForTurn(opts.drainMs ?? TURN_CLOSE_DRAIN_MS);
+      this.#appendRunCompleted();
+      await this.#closeEpoch(epoch);
+    })();
+    return this.#closePromise;
+  }
+
+  /** Terminal `run.completed` of the session, audited exactly once by `close()`. */
+  #appendRunCompleted(): void {
     this.#append("run.completed", {
       session: true,
       steps: this.#steps,
@@ -1266,17 +1310,15 @@ export class AgentSession {
       tokensOut: this.#tokensOut,
       costUsd: this.#costKnown ? this.#costUsd : null,
     });
-    const epoch = this.#subagentEpoch;
-    this.#subagentEpoch = undefined;
-    this.#closePromise = (async () => {
-      if (epoch !== undefined) {
-        try {
-          await epoch.handle.close();
-        } catch {
-          // Best-effort: the runtime itself audits `close_timeout`.
-        }
-      }
-    })();
-    return this.#closePromise;
+  }
+
+  /** Ordered subagent epoch close, best-effort: the runtime audits `close_timeout`. */
+  async #closeEpoch(epoch: SubagentEpoch | undefined): Promise<void> {
+    if (epoch === undefined) return;
+    try {
+      await epoch.handle.close();
+    } catch {
+      // Best-effort: the runtime itself audits `close_timeout`.
+    }
   }
 }
