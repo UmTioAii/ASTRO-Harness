@@ -39,6 +39,7 @@ import { assertWithinQuota, quotaStatus, type QuotaStatus } from "../quota";
 import { DEFAULT_SYSTEM_PROMPT, MaxTurnsError, safePrompt } from "../core/session";
 import { guardContext } from "./context-guard";
 import { isFatalSessionError } from "./session-errors";
+import { isAbortError } from "../abort";
 import { filterSubagentMessages } from "../subagents/persistence";
 import { createParentDriver, type ParentDriver } from "../subagents/delivery";
 import type { ParentSubagentHandle, SubagentRuntime } from "../subagents/runtime";
@@ -275,6 +276,8 @@ export class AgentSession {
   #busy = false;
   /** Signal owner of the turn in flight; `close()` aborts it so the drain settles (#859). */
   #turnAbort: AbortController | undefined;
+  /** Turns that ended in a real failure (not a cancellation); drives `run.completed.outcome`. */
+  #failedTurns = 0;
   #resumedFrom: { id: string; startedAt: string } | undefined;
   #lineage: string[] = [];
   readonly #subagents: SubagentRuntime | undefined;
@@ -1158,6 +1161,16 @@ export class AgentSession {
           if (entry.costUsd === null) this.#costKnown = false;
           else this.#costUsd += entry.costUsd;
         }
+        // #859: `runTask` no longer audits `run.stopped` for a session-owned run
+        // (one terminal event per run), so the failed turn records itself here;
+        // the error name only, never the message (I-03).
+        if (!isAbortError(error, turnSignal)) {
+          this.#failedTurns += 1;
+          this.#append("turn.failed", {
+            error: error instanceof Error ? error.name : "UnknownError",
+            ...(isFatalSessionError(error) ? { fatal: true } : {}),
+          }, snapshot.auditPath);
+        }
         // Budget/swap negados encerram a sessão (checkpoint fica interrupted)
         if (isFatalSessionError(error)) this.#fatal = true;
         throw error;
@@ -1325,14 +1338,14 @@ export class AgentSession {
   /** Terminal audit plus the ordered epoch close; the epoch closes even if the append throws. */
   async #finishClose(epoch: SubagentEpoch | undefined, cancelled: boolean): Promise<void> {
     try {
-      if (cancelled) this.#append("run.cancelled", { reason: "close_timeout" });
+      if (cancelled) this.#append("run.cancelled", { session: true, reason: "close_timeout" });
       else this.#appendRunCompleted();
     } finally {
       await this.#closeEpoch(epoch);
     }
   }
 
-  /** Terminal `run.completed` of the session, audited exactly once by `close()`. */
+  /** Terminal audit of the session, audited exactly once by `close()`. */
   #appendRunCompleted(): void {
     this.#append("run.completed", {
       session: true,
@@ -1341,6 +1354,11 @@ export class AgentSession {
       tokensIn: this.#tokensIn,
       tokensOut: this.#tokensOut,
       costUsd: this.#costKnown ? this.#costUsd : null,
+      // #859: the run outcome stays truthful although `run.stopped` is suppressed
+      // for a session-owned run (one terminal event per run); `turn.failed`
+      // carries the per-turn detail.
+      outcome: this.#failedTurns === 0 ? "ok" : "error",
+      ...(this.#failedTurns === 0 ? {} : { failedTurns: this.#failedTurns }),
     });
   }
 

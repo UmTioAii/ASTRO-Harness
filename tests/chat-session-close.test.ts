@@ -8,6 +8,7 @@ import { testEnv } from "./setup";
 interface Env {
   completed: () => Array<{ tipo: string; payload: Record<string, unknown> }>;
   outcomes: () => Array<{ tipo: string; payload: Record<string, unknown> }>;
+  eventsFor: (tipo: string) => Array<{ tipo: string; payload: Record<string, unknown> }>;
   session: () => AgentSession;
 }
 
@@ -43,6 +44,7 @@ function setup(opts: { delayMs?: number; status?: number } = {}): Env & { stop()
     events().filter((event) => event.tipo === "run.completed" || event.tipo === "run.cancelled" || event.tipo === "run.stopped");
   return {
     completed, outcomes,
+    eventsFor: (tipo: string) => events().filter((event) => event.tipo === tipo),
     session: () => new AgentSession({ configPath, cwd, env: testEnv({ KEY: "k" }), systemPrompt: "sys" }),
     stop: () => server.stop(true),
   };
@@ -78,6 +80,8 @@ describe("close() during a turn (#859)", () => {
       expect(outcomes()).toHaveLength(1);
       expect(outcomes()[0]?.tipo).toBe("run.completed");
       expect(completed()).toHaveLength(1);
+      // A cancelled turn is not a failure: no turn.failed, outcome stays ok.
+      expect(outcomes()[0]?.payload).toMatchObject({ outcome: "ok" });
       // The turn was aborted before the provider answered: it contributes no
       // usage, and the audit is still the single terminal event for the run.
       expect(completed()[0]?.payload).toMatchObject({ session: true, turns: 0, tokensIn: 0 });
@@ -145,14 +149,19 @@ describe("close() during a turn (#859)", () => {
     });
   });
 
-  test("a turn that throws still yields exactly one terminal audit", async () => {
-    await withEnv({ delayMs: 100, status: 500 }, async ({ completed, session }) => {
+  test("a turn that throws records the failure and still yields one terminal audit", async () => {
+    await withEnv({ delayMs: 0, status: 500 }, async ({ completed, outcomes, eventsFor, session }) => {
       const chat = session();
-      const turn = chat.send("hello").catch(() => undefined);
-      await Bun.sleep(25);
+      // The provider fails before close(): a real failure, not a cancellation.
+      await chat.send("hello").catch(() => undefined);
       await chat.close();
-      await turn;
+      expect(outcomes()).toHaveLength(1);
+      // Suppressing run.stopped must not hide the failure: the turn records itself
+      // and the run outcome carries it.
+      expect(eventsFor("turn.failed")).toHaveLength(1);
+      expect(eventsFor("turn.failed")[0]?.payload).toMatchObject({ error: "ProviderError" });
       expect(completed()).toHaveLength(1);
+      expect(completed()[0]?.payload).toMatchObject({ outcome: "error", failedTurns: 1 });
     });
   });
 

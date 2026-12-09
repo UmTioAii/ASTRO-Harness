@@ -111,7 +111,9 @@ export class MetricsCollector {
     const agent = event.agent ?? "default";
     switch (event.tipo) {
       case "run.completed":
-        this.#metrics.incRun(agent, "ok");
+        // #859: a session-owned run reports its own outcome; a failed turn inside
+        // it (turn.failed) does not add a second run outcome.
+        this.#metrics.incRun(agent, event.payload.outcome === "error" ? "error" : "ok");
         break;
       case "run.stopped":
         this.#metrics.incRun(agent, "error");

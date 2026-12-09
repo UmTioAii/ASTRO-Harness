@@ -186,7 +186,10 @@ export interface RunOptionsCommon {
   questionAsk?: QuestionAsker;
   /** Modelo do turno (`provider/id`); ausente usa `agent.model`. */
   model?: string;
-  /** Não emite run.started/run.completed (a sessão de chat emite por sessão). */
+  /**
+   * The caller owns every run lifecycle event: `run.started`, `run.completed`,
+   * `run.cancelled` and the terminal `run.stopped` reasons (#859).
+   */
   suppressRunEvents?: boolean;
   /** Recebe deltas de texto do provider (T3); ausente = resposta única. */
   onToken?: (text: string) => void;

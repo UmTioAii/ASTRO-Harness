@@ -22,10 +22,15 @@ export interface OriginalRunMetrics {
 
 /** Extrai as métricas de um run do log de auditoria; null se o run não existe. */
 export function findRunMetrics(auditPath: string, runId: string): OriginalRunMetrics | null {
-  const audit = new Auditor(auditPath);
-  const completed = audit
-    .readAll()
-    .find((event) => event.run === runId && event.tipo === "run.completed");
+  return findRunMetricsIn(new Auditor(auditPath).readAll(), runId);
+}
+
+/** Same lookup over an already-read audit, so a caller does not read the file twice. */
+function findRunMetricsIn(
+  events: ReturnType<Auditor["readAll"]>,
+  runId: string,
+): OriginalRunMetrics | null {
+  const completed = events.find((event) => event.run === runId && event.tipo === "run.completed");
   if (completed === undefined) return null;
 
   const p = completed.payload as {
@@ -80,13 +85,19 @@ export interface ReplayOptions {
 
 /** Re-executa a tarefa do run e compara com as métricas originais. */
 export async function replayRun(opts: ReplayOptions): Promise<ReplayResult> {
-  const original = findRunMetrics(opts.auditPath, opts.runId);
+  // One snapshot for both lookups: the audit is append-only but the file can grow.
+  const events = new Auditor(opts.auditPath).readAll();
+  const original = findRunMetricsIn(events, opts.runId);
   if (original === null) {
     // #859: a run ended by `run.cancelled` has no completed metrics to compare.
-    const cancelled = new Auditor(opts.auditPath).readAll()
-      .find((event) => event.run === opts.runId && event.tipo === "run.cancelled");
+    const cancelled = events.find((event) => event.run === opts.runId && event.tipo === "run.cancelled");
     if (cancelled !== undefined) {
-      throw new Error(`run "${opts.runId}" ended cancelled (${String(cancelled.payload.reason ?? "cancelled")}); it has no completed metrics to replay`);
+      // The reason is a closed literal today; allowlist it so a future emitter
+      // cannot put a path, prompt or message into the error (I-03/I-11).
+      const reason = typeof cancelled.payload.reason === "string" && /^[a-z_]{1,32}$/.test(cancelled.payload.reason)
+        ? cancelled.payload.reason
+        : "cancelled";
+      throw new Error(`run "${opts.runId}" ended cancelled (${reason}); it has no completed metrics to replay`);
     }
     throw new Error(`run "${opts.runId}" not found in the audit at "${opts.auditPath}"`);
   }
