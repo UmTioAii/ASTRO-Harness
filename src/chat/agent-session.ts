@@ -112,9 +112,11 @@ interface SubagentEpoch {
 }
 
 /**
- * #859: `close()` during a turn counts as bounded. The TUI sends the abort
- * before closing, so the drain normally lasts one microtask; the bound only
- * exists so a provider that ignores the signal cannot hang the exit.
+ * #859: `close()` during a turn is bounded. The session aborts its own turn
+ * signal, so the drain normally settles on the next poll (≤ `TURN_CLOSE_POLL_MS`
+ * after the turn's `finally`); the bound only exists so a turn that ignores the
+ * abort — a pending approval, a provider that never reads the signal — cannot
+ * hang the exit.
  */
 const TURN_CLOSE_DRAIN_MS = 5_000;
 /** Poll interval of the bounded drain; small enough to be invisible to a user. */
@@ -1286,10 +1288,12 @@ export class AgentSession {
    *
    * #859: a turn in flight is aborted — the session owns the turn signal, so an
    * automatic wake turn the TUI does not track is covered — and drained instead
-   * of rejecting the close. A drained run is audited `run.completed`. A turn
-   * that still runs when the bound expires gets **no** terminal event: the run
-   * did not end, the process is exiting, and the ledger keeps the spend, so
-   * writing `run.completed` would report a finished run with no usage.
+   * of rejecting the close. A drained run is audited exactly once as
+   * `run.completed`. A turn that still runs when the bound expires ends the run
+   * with `run.cancelled {reason: "close_timeout"}` (issue option B): the run did
+   * not complete, so `run.completed` with partial counters would report a
+   * finished run that spent nothing, while no terminal event at all would leave
+   * the audit with an orphan `run.started`.
    *
    * `drainMs` is a test seam; production never sets it.
    */
@@ -1305,23 +1309,22 @@ export class AgentSession {
     // Fast path unchanged: without a turn in flight the audit stays synchronous
     // (the async method body runs up to the first `await` when it is called).
     if (!this.#busy) {
-      this.#closePromise = this.#finishClose(epoch);
+      this.#closePromise = this.#finishClose(epoch, false);
       return this.#closePromise;
     }
     this.#turnAbort?.abort();
     this.#closePromise = (async () => {
       const drained = await this.#waitForTurn(drainMs);
-      // No terminal event when the run did not end; the epoch still closes.
-      if (drained) await this.#finishClose(epoch);
-      else await this.#closeEpoch(epoch);
+      await this.#finishClose(epoch, !drained);
     })();
     return this.#closePromise;
   }
 
   /** Terminal audit plus the ordered epoch close; the epoch closes even if the append throws. */
-  async #finishClose(epoch: SubagentEpoch | undefined): Promise<void> {
+  async #finishClose(epoch: SubagentEpoch | undefined, cancelled: boolean): Promise<void> {
     try {
-      this.#appendRunCompleted();
+      if (cancelled) this.#append("run.cancelled", { reason: "close_timeout" });
+      else this.#appendRunCompleted();
     } finally {
       await this.#closeEpoch(epoch);
     }

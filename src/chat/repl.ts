@@ -100,9 +100,10 @@ export interface ChatSession {
   snapshot(): SessionSnapshot;
   /**
    * Task 10 (#805): async idempotent close; the parent epoch closes before the
-   * process runtime. #859: a turn in flight is aborted and drained (bounded)
-   * before the audit, so the caller never has to time Ctrl+C by hand; a turn
-   * that outlives the bound leaves its usage out of `run.completed`.
+   * process runtime. #859: a turn in flight is aborted and drained, so the
+   * caller never has to time Ctrl+C by hand. A drained run audits
+   * `run.completed` once; a turn that outlives the bound ends the run with
+   * `run.cancelled {reason: "close_timeout"}` instead (issue option B).
    */
   close(): Promise<void>;
   /** Task 10 (#805, spec §5): driver-serialized user turn; absent = direct `send`. */

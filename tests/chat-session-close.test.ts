@@ -7,7 +7,7 @@ import { testEnv } from "./setup";
 
 interface Env {
   completed: () => Array<{ tipo: string; payload: Record<string, unknown> }>;
-  events: () => Array<{ tipo: string; payload: Record<string, unknown> }>;
+  terminal: () => Array<{ tipo: string; payload: Record<string, unknown> }>;
   session: () => AgentSession;
 }
 
@@ -39,8 +39,10 @@ function setup(opts: { delayMs?: number; status?: number } = {}): Env & { stop()
   };
   const completed = (): Array<{ tipo: string; payload: Record<string, unknown> }> =>
     events().filter((event) => event.tipo === "run.completed");
+  const terminal = (): Array<{ tipo: string; payload: Record<string, unknown> }> =>
+    events().filter((event) => event.tipo === "run.completed" || event.tipo === "run.cancelled");
   return {
-    completed, events,
+    completed, terminal,
     session: () => new AgentSession({ configPath, cwd, env: testEnv({ KEY: "k" }), systemPrompt: "sys" }),
     stop: () => server.stop(true),
   };
@@ -105,21 +107,25 @@ describe("close() during a turn (#859)", () => {
     });
   });
 
-  test("a turn that outlives the bound gets no terminal event", async () => {
-    await withEnv({ delayMs: 800 }, async ({ completed, session }) => {
+  test("a turn that outlives the bound ends the run as cancelled", async () => {
+    await withEnv({ delayMs: 800 }, async ({ completed, terminal, session }) => {
       const chat = session();
       const turn = startTurn(chat);
       await Bun.sleep(25);
-      // The bound wins while the turn is still running: the run did not end, so a
-      // terminal `run.completed` here would report a finished run with no usage.
+      // The bound wins while the turn is still running: the run did not complete,
+      // so `run.completed` with partial counters would report a finished run that
+      // spent nothing; the terminal event is the cancellation (issue option B).
       const started = Date.now();
       await chat.close({ drainMs: 0 });
       expect(Date.now() - started).toBeLessThan(600);
       expect(completed()).toHaveLength(0);
+      expect(terminal()).toHaveLength(1);
+      expect(terminal()[0]).toMatchObject({ tipo: "run.cancelled", payload: { reason: "close_timeout" } });
       await turn;
       expect(completed()).toHaveLength(0);
+      expect(terminal()).toHaveLength(1); // memoized: exactly one terminal event
       await chat.close();
-      expect(completed()).toHaveLength(0); // memoized: the decision is final
+      expect(terminal()).toHaveLength(1);
     });
   });
 
