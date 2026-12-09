@@ -1315,7 +1315,9 @@ export class AgentSession {
     this.#turnAbort?.abort();
     this.#closePromise = (async () => {
       const drained = await this.#waitForTurn(drainMs);
-      await this.#finishClose(epoch, !drained);
+      // Re-check right before the append: a turn that settled in the poll gap is
+      // completed, not cancelled.
+      await this.#finishClose(epoch, !drained && this.#busy);
     })();
     return this.#closePromise;
   }

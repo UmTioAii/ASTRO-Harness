@@ -7,7 +7,7 @@ import { testEnv } from "./setup";
 
 interface Env {
   completed: () => Array<{ tipo: string; payload: Record<string, unknown> }>;
-  terminal: () => Array<{ tipo: string; payload: Record<string, unknown> }>;
+  outcomes: () => Array<{ tipo: string; payload: Record<string, unknown> }>;
   session: () => AgentSession;
 }
 
@@ -39,10 +39,10 @@ function setup(opts: { delayMs?: number; status?: number } = {}): Env & { stop()
   };
   const completed = (): Array<{ tipo: string; payload: Record<string, unknown> }> =>
     events().filter((event) => event.tipo === "run.completed");
-  const terminal = (): Array<{ tipo: string; payload: Record<string, unknown> }> =>
-    events().filter((event) => event.tipo === "run.completed" || event.tipo === "run.cancelled");
+  const outcomes = (): Array<{ tipo: string; payload: Record<string, unknown> }> =>
+    events().filter((event) => event.tipo === "run.completed" || event.tipo === "run.cancelled" || event.tipo === "run.stopped");
   return {
-    completed, terminal,
+    completed, outcomes,
     session: () => new AgentSession({ configPath, cwd, env: testEnv({ KEY: "k" }), systemPrompt: "sys" }),
     stop: () => server.stop(true),
   };
@@ -67,12 +67,16 @@ describe("close() during a turn (#859)", () => {
   // RED before the fix: close() threw "turn already in progress" while the turn
   // was in flight, the TUI swallowed it and `run.completed` was never audited.
   test("audits run.completed exactly once when closed during a turn", async () => {
-    await withEnv({}, async ({ completed, session }) => {
+    await withEnv({}, async ({ completed, outcomes, session }) => {
       const chat = session();
       const turn = startTurn(chat);
       await Bun.sleep(25);
       await chat.close();
       await turn;
+      // AC1: one run-outcome event in total, not one run.completed plus a
+      // run.stopped from the aborted turn.
+      expect(outcomes()).toHaveLength(1);
+      expect(outcomes()[0]?.tipo).toBe("run.completed");
       expect(completed()).toHaveLength(1);
       // The turn was aborted before the provider answered: it contributes no
       // usage, and the audit is still the single terminal event for the run.
@@ -81,11 +85,12 @@ describe("close() during a turn (#859)", () => {
   });
 
   test("a completed turn's usage reaches the terminal audit", async () => {
-    await withEnv({ delayMs: 0 }, async ({ completed, session }) => {
+    await withEnv({ delayMs: 0 }, async ({ completed, outcomes, session }) => {
       const chat = session();
       await chat.send("hello");
       await chat.close();
       expect(completed()).toHaveLength(1);
+      expect(outcomes()).toHaveLength(1);
       expect(completed()[0]?.payload.turns).toBe(1);
       expect(completed()[0]?.payload.tokensIn).toBeGreaterThan(0);
       expect(completed()[0]?.payload.tokensOut).toBeGreaterThan(0);
@@ -108,7 +113,7 @@ describe("close() during a turn (#859)", () => {
   });
 
   test("a turn that outlives the bound ends the run as cancelled", async () => {
-    await withEnv({ delayMs: 800 }, async ({ completed, terminal, session }) => {
+    await withEnv({ delayMs: 800 }, async ({ completed, outcomes, session }) => {
       const chat = session();
       const turn = startTurn(chat);
       await Bun.sleep(25);
@@ -119,13 +124,13 @@ describe("close() during a turn (#859)", () => {
       await chat.close({ drainMs: 0 });
       expect(Date.now() - started).toBeLessThan(600);
       expect(completed()).toHaveLength(0);
-      expect(terminal()).toHaveLength(1);
-      expect(terminal()[0]).toMatchObject({ tipo: "run.cancelled", payload: { reason: "close_timeout" } });
+      expect(outcomes()).toHaveLength(1);
+      expect(outcomes()[0]).toMatchObject({ tipo: "run.cancelled", payload: { reason: "close_timeout" } });
       await turn;
       expect(completed()).toHaveLength(0);
-      expect(terminal()).toHaveLength(1); // memoized: exactly one terminal event
+      expect(outcomes()).toHaveLength(1); // memoized: exactly one terminal event
       await chat.close();
-      expect(terminal()).toHaveLength(1);
+      expect(outcomes()).toHaveLength(1);
     });
   });
 

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Auditor } from "../src/audit";
 import { runTask } from "../src/core/app";
 import { findRunMetrics, replayRun } from "../src/replay";
 import { testEnv } from "./setup";
@@ -146,5 +147,24 @@ describe("replay (F6-5)", () => {
     expect(err).toBeInstanceOf(Error);
     expect(err!.message).toContain("fantasma");
     expect(err!.message).toContain("not found");
+  });
+
+  test("run cancelado pelo limite de close → erro próprio, não 'not found' (#859)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "astro-replay-"));
+    const auditPath = join(dir, ".astro", "audit.jsonl");
+    new Auditor(auditPath).append({ run: "r-cancel", tipo: "run.started", payload: {} });
+    new Auditor(auditPath).append({ run: "r-cancel", tipo: "run.cancelled", payload: { reason: "close_timeout" } });
+    const err = await replayRun({
+      configPath: writeConfig(dir, "http://127.0.0.1:1/v1"),
+      auditPath,
+      runId: "r-cancel",
+      task: "x",
+      cwd: dir,
+      env: testEnv({ TEST_KEY: "k" }),
+    }).then(() => null, (e) => e as Error);
+    expect(err).toBeInstanceOf(Error);
+    expect(err!.message).toContain("cancelled");
+    expect(err!.message).toContain("close_timeout");
+    expect(err!.message).not.toContain("not found");
   });
 });

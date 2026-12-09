@@ -82,6 +82,12 @@ export interface ReplayOptions {
 export async function replayRun(opts: ReplayOptions): Promise<ReplayResult> {
   const original = findRunMetrics(opts.auditPath, opts.runId);
   if (original === null) {
+    // #859: a run ended by `run.cancelled` has no completed metrics to compare.
+    const cancelled = new Auditor(opts.auditPath).readAll()
+      .find((event) => event.run === opts.runId && event.tipo === "run.cancelled");
+    if (cancelled !== undefined) {
+      throw new Error(`run "${opts.runId}" ended cancelled (${String(cancelled.payload.reason ?? "cancelled")}); it has no completed metrics to replay`);
+    }
     throw new Error(`run "${opts.runId}" not found in the audit at "${opts.auditPath}"`);
   }
 
