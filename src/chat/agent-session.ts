@@ -39,7 +39,6 @@ import { assertWithinQuota, quotaStatus, type QuotaStatus } from "../quota";
 import { DEFAULT_SYSTEM_PROMPT, MaxTurnsError, safePrompt } from "../core/session";
 import { guardContext } from "./context-guard";
 import { isFatalSessionError } from "./session-errors";
-import { isAbortError } from "../abort";
 import { filterSubagentMessages } from "../subagents/persistence";
 import { createParentDriver, type ParentDriver } from "../subagents/delivery";
 import type { ParentSubagentHandle, SubagentRuntime } from "../subagents/runtime";
@@ -122,6 +121,20 @@ interface SubagentEpoch {
 const TURN_CLOSE_DRAIN_MS = 5_000;
 /** Poll interval of the bounded drain; small enough to be invisible to a user. */
 const TURN_CLOSE_POLL_MS = 25;
+
+/**
+ * #859: a cancelled turn is the abort itself, not a provider failure that lands
+ * while the signal is already aborted. Walks the `cause` chain because `runTask`
+ * re-wraps the abort error.
+ */
+function isCancellation(error: unknown, signal: AbortSignal): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current instanceof Error; depth++) {
+    if (current === signal.reason || current.name === "AbortError") return true;
+    current = current.cause;
+  }
+  return false;
+}
 
 /** Options of a driver-serialized user turn (`AgentSession.submit`). */
 interface SubmitTurnOptions {
@@ -1163,11 +1176,14 @@ export class AgentSession {
         }
         // #859: `runTask` no longer audits `run.stopped` for a session-owned run
         // (one terminal event per run), so the failed turn records itself here;
-        // the error name only, never the message (I-03).
-        if (!isAbortError(error, turnSignal)) {
+        // names only, never the message (I-03). A wrapped fatal error keeps its
+        // identity in the cause chain (budget vs swap).
+        if (!isCancellation(error, turnSignal)) {
           this.#failedTurns += 1;
+          const cause = error instanceof Error && error.cause instanceof Error ? error.cause.name : undefined;
           this.#append("turn.failed", {
             error: error instanceof Error ? error.name : "UnknownError",
+            ...(cause === undefined ? {} : { cause }),
             ...(isFatalSessionError(error) ? { fatal: true } : {}),
           }, snapshot.auditPath);
         }
