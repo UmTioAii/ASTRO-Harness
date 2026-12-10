@@ -269,7 +269,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
     setFiles,
   });
 
-  // The clock hook sits below `const turn` and above the `screenView` return: above it,
+  // The clock hook sits below `const turn` and above the consent return: above it,
   // `turn` does not exist yet; below it the hook order breaks whenever a modal renders first.
   const clockTick = useTurnClock(turn.busy, turn.liveTimeline);
 
@@ -326,7 +326,6 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   if (consentFolder !== undefined) {
     return <ConsentScreen kind="trust" theme={theme} cwd={consentFolder} onDecision={(accept) => consentBridge?.answer(accept)} />;
   }
-  if (screenView !== undefined) return screenView;
 
   // Four TUIX zones (#635): the components only render `renderTimelineZones` lines.
   const timelineStatus = { model: status.model, mode, costUsd: status.costUsd };
@@ -390,6 +389,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       {...(budget === undefined ? {} : { budgetText: budgetSegment(budget) })}
       {...(budget === undefined || budgetColor(budget, colors) === undefined ? {} : { budgetTone: budgetColor(budget, colors) })}
       tint={tint}
+      {...(screenView === undefined ? {} : { screen: screenView })}
     />
   );
 }

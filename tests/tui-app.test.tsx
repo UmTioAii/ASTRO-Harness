@@ -1528,7 +1528,12 @@ test("aviso de contexto: 1ª ocorrência só inline, repetições só no /log (#
     instance.stdin.write("\r");
     await waitFor(() => frameHas(instance, "session log"));
     const frame = instance.lastFrame() ?? "";
-    expect(frame.split("context 85%").length - 1).toBe(1);
+    // #907: the transcript stays above the log screen, so one frame carries both surfaces.
+    // The /log copy is the `[warning]` lane line; the inline copy has no lane prefix.
+    // One lane line plus two `context 85%` occurrences proves the transcript copy appears
+    // exactly once: one per surface, never a repeat inside one.
+    expect(frame.split("[warning]").length - 1).toBe(1);
+    expect(frame.split("context 85%").length - 1).toBe(2);
   } finally {
     instance.unmount();
   }

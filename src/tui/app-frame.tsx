@@ -45,69 +45,77 @@ export interface AppFrameProps {
   budgetText?: string;
   budgetTone?: string;
   tint?: (key: string) => string;
+  /** S-1 (#907): the open full screen; it replaces the dynamic chrome below the transcript. */
+  screen?: ReactElement;
 }
 
 export function AppFrame({
   width, entries, showIdentity, identityView, hiddenEntries, pendingQuestion, liveView, liveRows,
   timelineExpanded, verbosity, colors, toasts, queued, banner, mode, question, input, inputLines,
   composerMark, busy, suggestions, selectedIndex, win, footerModel, footerPlace, costUsd,
-  budgetText, budgetTone, tint,
+  budgetText, budgetTone, tint, screen,
 }: AppFrameProps): ReactElement {
   return (
     <Box flexDirection="column">
+      {/* #907: the transcript keeps one `<Static>` for the whole session. The markers above it
+          are plain `null` siblings, so its JSX index never changes. */}
       {showIdentity ? <TimelineZone view={identityView} width={width} zone="identity" /> : null}
       {hiddenEntries > 0 ? <Text dimColor>{`… ${hiddenEntries} earlier messages`}</Text> : null}
       <Static items={entries}>
         {(entry, index) => <EntryLine key={index} entry={entry} colors={colors} expanded={timelineExpanded} verbosity={verbosity} />}
       </Static>
-      {/* Q4 (#838): the pending question is the first dynamic block, above the live timeline. */}
-      {pendingQuestion === undefined ? null : (
-        <QuestionPanel
-          key={pendingQuestion.question.id}
-          question={pendingQuestion.question}
-          width={width}
-          colors={colors}
-          onAnswer={(answer) => pendingQuestion.resolve(answer)}
-          onDismiss={() => pendingQuestion.resolve(QUESTION_DISMISSED_RESULT)}
-        />
-      )}
-      {/* #784: when the dynamic chrome alone fills the viewport the live zone is dropped (contract in viewport.ts). */}
-      {liveView !== undefined && liveRows > 0
-        ? <TimelineZone view={liveView} width={width} zone="timeline" maxLiveRows={liveRows} colors={colors} answerAsComponent />
-        : null}
-      {toasts.map((toast) => (
-        <Text key={toast.id} color={toast.kind === "error" ? colors.error : toast.kind === "warning" ? colors.warning : colors.accent}>
-          {toastLine(toast)}
-        </Text>
-      ))}
-      {queued > 0 ? <Text color={colors.warning}>{`queue: ${queued} queued (sent at the end of the turn)`}</Text> : null}
-      {banner === undefined ? null : (
-        // Persistent alert banner (#270, #714): the risk stays visible while bypass is on.
-        <Text color={modeColor(mode, colors)}>{banner}</Text>
-      )}
-      <Composer
-        colors={colors}
-        mode={mode}
-        {...(question === undefined ? {} : { question })}
-        input={input}
-        inputLines={inputLines}
-        composerMark={composerMark}
-        busy={busy}
-        suggestions={suggestions}
-        selectedIndex={selectedIndex}
-        win={win}
-      />
-      <FooterView
-        model={footerModel}
-        place={footerPlace}
-        costUsd={costUsd}
-        {...(budgetText === undefined ? {} : { budgetText })}
-        {...(budgetTone === undefined ? {} : { budgetTone })}
-        mode={mode}
-        colors={colors}
-        {...(tint === undefined ? {} : { tint })}
-        width={width}
-      />
+      {screen === undefined ? (
+        <>
+          {/* Q4 (#838): the pending question is the first dynamic block, above the live timeline. */}
+          {pendingQuestion === undefined ? null : (
+            <QuestionPanel
+              key={pendingQuestion.question.id}
+              question={pendingQuestion.question}
+              width={width}
+              colors={colors}
+              onAnswer={(answer) => pendingQuestion.resolve(answer)}
+              onDismiss={() => pendingQuestion.resolve(QUESTION_DISMISSED_RESULT)}
+            />
+          )}
+          {/* #784: when the dynamic chrome alone fills the viewport the live zone is dropped (contract in viewport.ts). */}
+          {liveView !== undefined && liveRows > 0
+            ? <TimelineZone view={liveView} width={width} zone="timeline" maxLiveRows={liveRows} colors={colors} answerAsComponent />
+            : null}
+          {toasts.map((toast) => (
+            <Text key={toast.id} color={toast.kind === "error" ? colors.error : toast.kind === "warning" ? colors.warning : colors.accent}>
+              {toastLine(toast)}
+            </Text>
+          ))}
+          {queued > 0 ? <Text color={colors.warning}>{`queue: ${queued} queued (sent at the end of the turn)`}</Text> : null}
+          {banner === undefined ? null : (
+            // Persistent alert banner (#270, #714): the risk stays visible while bypass is on.
+            <Text color={modeColor(mode, colors)}>{banner}</Text>
+          )}
+          <Composer
+            colors={colors}
+            mode={mode}
+            {...(question === undefined ? {} : { question })}
+            input={input}
+            inputLines={inputLines}
+            composerMark={composerMark}
+            busy={busy}
+            suggestions={suggestions}
+            selectedIndex={selectedIndex}
+            win={win}
+          />
+          <FooterView
+            model={footerModel}
+            place={footerPlace}
+            costUsd={costUsd}
+            {...(budgetText === undefined ? {} : { budgetText })}
+            {...(budgetTone === undefined ? {} : { budgetTone })}
+            mode={mode}
+            colors={colors}
+            {...(tint === undefined ? {} : { tint })}
+            width={width}
+          />
+        </>
+      ) : screen}
     </Box>
   );
 }
