@@ -48,7 +48,7 @@ The session adds the curated catalog of every configured provider as transient m
 
 ### Available-model merge (#921)
 
-`src/models/availability.ts` merges `config.models`, the curated catalog of configured providers and discovered ids into one list with `source` (`config`/`catalog`/`discovered`). Config wins on a duplicate ref, then catalog, then discovered; catalog cards are active-only; a discovered id uses the reported context or 8192, tags `[]`, tools false and price `n/d`. The session and TUI consume it in slices 2c-2d.
+`src/models/availability.ts` merges `config.models`, the curated catalog of configured providers and discovered ids into one list with `source` (`config`/`catalog`/`discovered`). The caller passes the catalog-eligible provider set (the same kind/baseUrl gate as the session) and the D-10 pricing table; config wins on a duplicate ref, then catalog, then discovered; config rows and catalog cards are active-only; a discovered id uses the reported context or 8192, tags `[]`, tools false and price `n/d`. The session and TUI consume it in slices 2c-2d.
 
 The shared `/provider add|edit` core (#629) serves the REPL, `astro setup`, and the TUI. The flow is catalog, name, endpoint, models and key; a pasted key is masked, kept out of React state and TTY history, and written through the same save/discard vault handler pair with rollback and redacted errors, while `codex-oauth` asks for the credentials file instead. In the TUI, Enter preserves the existing credential reference and explicitly emptying the field removes it; the REPL keeps its empty-input fallback.
 

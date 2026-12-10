@@ -3,8 +3,9 @@
  * provenance. Config facts win over the curated catalog card, which wins over a
  * discovered id; a discovered id has no card, so its facts stay conservative.
  *
- * Pure: no I/O and no secret (I-03). The caller owns discovery and passes the
- * response in, so this module never talks to a provider.
+ * Pure: no I/O and no secret (I-03). The caller owns discovery and the catalog
+ * eligibility gate (`catalogProviders` mirrors the session kind/baseUrl guard),
+ * and supplies the D-10 pricing table.
  */
 import type { ModelStatus, PriceConfig } from "../core/config";
 import type { CatalogEntry } from "../providers/catalog";
@@ -12,7 +13,7 @@ import type { ModelSource } from "./source";
 
 /** Config facts for a model, as the session already exposes them. */
 export interface ConfigModelFacts {
-  /** `provider/id`; the dedup key shared with the catalog and discovery. */
+  /** `provider/id`; kept for compatibility, but the merge derives the key. */
   ref: string;
   provider: string;
   id: string;
@@ -57,34 +58,47 @@ export const DISCOVERED_CONTEXT_FALLBACK = 8192;
 export function mergeAvailableModels(input: {
   readonly config: readonly ConfigModelFacts[];
   readonly catalog: readonly CatalogEntry[];
+  /**
+   * Providers whose curated catalog is eligible. The caller applies the same
+   * kind/baseUrl gate as the session; a custom gateway passes no provider.
+   */
+  readonly catalogProviders: readonly string[];
+  /** D-10 override, keyed by `provider/id`; wins over the card/config price. */
+  readonly pricing?: Record<string, PriceConfig>;
   readonly discovered: readonly DiscoveredProviderModels[];
 }): AvailableModel[] {
   const merged = new Map<string, AvailableModel>();
+  const priceFor = (ref: string, fallback?: PriceConfig | null): PriceConfig | undefined => {
+    const price = input.pricing?.[ref] ?? fallback ?? undefined;
+    return price === undefined ? undefined : { ...price };
+  };
 
-  // Config first: its facts win over both of the other sources.
+  // Config first: active rows only, and its facts win over the other sources.
   for (const model of input.config) {
-    merged.set(model.ref, {
-      ref: model.ref,
+    if (model.status !== "active") continue;
+    const ref = `${model.provider}/${model.id}`;
+    const price = priceFor(ref, model.price);
+    merged.set(ref, {
+      ref,
       provider: model.provider,
       id: model.id,
       tags: [...model.tags],
       context: model.context,
       status: model.status,
-      ...(model.price === undefined ? {} : { price: model.price }),
+      ...(price === undefined ? {} : { price }),
       source: "config",
     });
   }
 
-  // Catalog cards only describe providers the session actually has.
-  const providers = new Set(input.config.map((model) => model.provider));
-  for (const result of input.discovered) providers.add(result.provider);
-
+  // Only the caller's eligible providers contribute curated cards.
+  const eligible = new Set(input.catalogProviders);
   for (const entry of input.catalog) {
-    if (!providers.has(entry.key)) continue;
+    if (!eligible.has(entry.key)) continue;
     for (const card of entry.cards) {
       if (card.status !== "active") continue;
       const ref = `${entry.key}/${card.id}`;
       if (merged.has(ref)) continue;
+      const price = priceFor(ref, card.price);
       merged.set(ref, {
         ref,
         provider: entry.key,
@@ -92,7 +106,7 @@ export function mergeAvailableModels(input: {
         tags: [...card.tags],
         context: card.context,
         status: card.status,
-        ...(card.price === null ? {} : { price: card.price }),
+        ...(price === undefined ? {} : { price }),
         source: "catalog",
         tools: card.tools,
       });
@@ -103,13 +117,18 @@ export function mergeAvailableModels(input: {
     for (const model of result.models) {
       const ref = `${result.provider}/${model.id}`;
       if (merged.has(ref)) continue;
+      const price = priceFor(ref);
+      const context = model.context !== undefined && Number.isInteger(model.context) && model.context > 0
+        ? model.context
+        : DISCOVERED_CONTEXT_FALLBACK;
       merged.set(ref, {
         ref,
         provider: result.provider,
         id: model.id,
         tags: [],
-        context: model.context ?? DISCOVERED_CONTEXT_FALLBACK,
+        context,
         status: "active",
+        ...(price === undefined ? {} : { price }),
         source: "discovered",
         tools: false,
       });
