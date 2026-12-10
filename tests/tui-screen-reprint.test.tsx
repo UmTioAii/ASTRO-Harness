@@ -99,7 +99,10 @@ function copies(frames: readonly string[], needle: string, from = 0): number[] {
 /** One copy per frame: `0` means the transcript left the screen, `2` that it was printed twice. */
 function expectOncePerFrame(app: App, marker: string, from = 0): void {
   const seen = copies(app.instance.frames, marker, from);
-  expect(seen.join(",")).toBe(seen.map(() => "1").join(","));
+  const scope = `copies of "${marker}" from frame ${from}`;
+  // An empty slice would compare "" to "" and pass silently: no frame is never a pass.
+  if (seen.length === 0) throw new Error(`${scope}: no captured frame to check`);
+  expect(seen, scope).toEqual(seen.map(() => 1));
 }
 
 /** The committed transcript is in every frame exactly once: never unmounted, never reprinted. */
@@ -111,11 +114,6 @@ function expectCommittedOncePerFrame(app: App): void {
 function press(app: App, text: string): void {
   app.instance.stdin.write(text);
   app.instance.stdin.write("\r");
-}
-
-async function settle(): Promise<void> {
-  // A screen subscribes to input in an effect: the first key must land after the frame.
-  await new Promise((resolve) => setTimeout(resolve, 60));
 }
 
 /** Mounts the app, commits one turn (two `<Static>` entries), and returns the frame cursor. */
@@ -139,17 +137,31 @@ async function mountWithTranscript(approvals?: ApprovalBridge): Promise<App> {
   return app;
 }
 
-/** Opens `surface`, checks the marker owns the screen, then closes it with esc. */
+/** Opens `surface`, waits until it renders below the transcript, then closes it with esc. */
 async function openAndClose(
   app: App,
   surface: { name: string; open(): void; marker: string },
 ): Promise<void> {
   surface.open();
-  await waitFor(() => (app.instance.lastFrame() ?? "").includes(surface.marker), `${surface.name} open`);
-  await settle();
+  // The screen renders in the dynamic area below the transcript, so one frame has to carry
+  // both. Waiting for that frame — instead of a fixed sleep — also means the screen's input
+  // effect is subscribed before esc, which is what makes the close deterministic under load.
+  await waitFor(
+    () => {
+      const frame = app.instance.lastFrame() ?? "";
+      return frame.includes(surface.marker) && frame.includes(WELCOME) && frame.includes(ANSWER);
+    },
+    `${surface.name} open above the transcript`,
+    15_000,
+    () => app.instance.lastFrame() ?? "",
+  );
   app.instance.stdin.write("\u001b");
-  await waitFor(() => !(app.instance.lastFrame() ?? "").includes(surface.marker), `${surface.name} close`);
-  await settle();
+  await waitFor(
+    () => !(app.instance.lastFrame() ?? "").includes(surface.marker),
+    `${surface.name} close`,
+    15_000,
+    () => app.instance.lastFrame() ?? "",
+  );
 }
 
 test("/log keeps the committed transcript printed once (#907)", async () => {
@@ -251,7 +263,6 @@ test("the diff overlay keeps the committed transcript printed once (#907)", asyn
       diff: { path: "src/a.ts", content: "@@ -1 +1 @@\n-old\n+new\n" },
     });
     await waitFor(() => (app.instance.lastFrame() ?? "").includes("tab shows"), "diff question");
-    await settle();
     await openAndClose(app, {
       name: "diff",
       open: () => app.instance.stdin.write("\t"),
