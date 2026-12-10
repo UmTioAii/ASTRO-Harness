@@ -1528,7 +1528,9 @@ test("aviso de contexto: 1ª ocorrência só inline, repetições só no /log (#
     instance.stdin.write("\r");
     await waitFor(() => frameHas(instance, "session log"));
     const frame = instance.lastFrame() ?? "";
-    expect(frame.split("context 85%").length - 1).toBe(1);
+    // #907: the transcript stays above the log screen, so the frame shows the inline
+    // warning once and the log line once — one per surface, never a repeat inside one.
+    expect(frame.split("context 85%").length - 1).toBe(2);
   } finally {
     instance.unmount();
   }
