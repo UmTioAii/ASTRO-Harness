@@ -18,18 +18,35 @@ const CONFIG = {
   paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
 };
 
-function setup() {
+function completion(): Response {
+  return Response.json({
+    choices: [{ message: { content: "ok" } }],
+    usage: { prompt_tokens: 1, completion_tokens: 1 },
+  });
+}
+
+function setup(config: Record<string, unknown> = CONFIG) {
   const cwd = mkdtempSync(join(tmpdir(), "astro-session-discovery-"));
   const configPath = join(cwd, "astro.config.json");
-  writeFileSync(configPath, JSON.stringify(CONFIG));
+  writeFileSync(configPath, JSON.stringify(config));
+  const bodies: Array<{ model?: string }> = [];
+  const fetchLike = async (url: string, init?: RequestInit) => {
+    if (String(url).endsWith("/chat/completions")) {
+      bodies.push(JSON.parse(String(init?.body ?? "{}")) as { model?: string });
+      return completion();
+    }
+    throw new Error("network must not be reached");
+  };
   return {
     cwd,
     configPath,
     before: readFileSync(configPath, "utf8"),
+    bodies,
     session: () => new AgentSession({
       configPath,
       cwd,
       env: testEnv({ NVIDIA_API_KEY: "test-key" }),
+      fetchLike,
     }),
   };
 }
@@ -49,6 +66,73 @@ describe("AgentSession available models (#921)", () => {
       expect(chat.setModel("nvidia/moonshotai/kimi-k3.1-pro")).toBe("nvidia/moonshotai/kimi-k3.1-pro");
       expect(chat.modelName()).toBe("nvidia/moonshotai/kimi-k3.1-pro");
       expect(readFileSync(configPath, "utf8")).toBe(before);
+    } finally {
+      await chat.close();
+    }
+  });
+
+  test("a catalog model survives the next turn and is still listed afterwards", async () => {
+    const { session, bodies, configPath, before } = setup();
+    const chat = session();
+    try {
+      chat.setModel("nvidia/moonshotai/kimi-k3.1-pro");
+      const result = await chat.send("hi");
+      expect(result.final).toBe("ok");
+      expect(bodies[0]?.model).toBe("moonshotai/kimi-k3.1-pro");
+      expect(chat.listModelInfo().filter((model) => model.source === "catalog")).toHaveLength(10);
+      expect(readFileSync(configPath, "utf8")).toBe(before);
+    } finally {
+      await chat.close();
+    }
+  });
+
+  test("reload makes a config duplicate win and drops the stale catalog source", async () => {
+    const { session, configPath } = setup();
+    const chat = session();
+    try {
+      writeFileSync(configPath, JSON.stringify({
+        ...CONFIG,
+        models: [
+          ...CONFIG.models,
+          { provider: "nvidia", id: "moonshotai/kimi-k3.1-pro", tags: ["review"], context: 1234 },
+        ],
+      }));
+      chat.reload();
+      expect(chat.listModelInfo().find((model) => model.ref === "nvidia/moonshotai/kimi-k3.1-pro"))
+        .toMatchObject({ source: "config", context: 1234, tags: ["review"] });
+    } finally {
+      await chat.close();
+    }
+  });
+
+  test("a pricing override wins over the catalog price", async () => {
+    const priced = {
+      ...CONFIG,
+      pricing: {
+        "nvidia/nvidia/nemotron-3-ultra-550b-a55b": { inputPerM: 1, outputPerM: 2, fonte: "t", verificado: true },
+      },
+    };
+    const { session } = setup(priced);
+    const chat = session();
+    try {
+      expect(chat.listModelInfo().find((model) => model.ref === "nvidia/nvidia/nemotron-3-ultra-550b-a55b")?.price)
+        .toMatchObject({ inputPerM: 1, outputPerM: 2 });
+    } finally {
+      await chat.close();
+    }
+  });
+
+  test("a custom provider reusing the catalog key does not inherit the cards", async () => {
+    const custom = {
+      ...CONFIG,
+      providers: {
+        nvidia: { kind: "openai-compat", baseUrl: "https://custom.example/v1", credentialRef: "NVIDIA_API_KEY" },
+      },
+    };
+    const { session } = setup(custom);
+    const chat = session();
+    try {
+      expect(chat.listModelInfo().map((model) => model.ref)).toEqual(["nvidia/existing"]);
     } finally {
       await chat.close();
     }
