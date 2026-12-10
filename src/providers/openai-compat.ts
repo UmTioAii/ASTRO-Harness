@@ -1,5 +1,5 @@
 import { isAbortError, throwIfAborted } from "../abort";
-import { applyCallToBody, type AppliedCallProfile, type CallConfig } from "../call-profile";
+import { applyCallToBody, resolveCallProfile, type AppliedCallProfile, type CallConfig } from "../call-profile";
 import { attachCredentialIdentity } from "./attempt";
 import { DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_PROVIDER_TIMEOUT_MS, UNREACHABLE_BACKOFF_MS, networkCall, unreachableCode, type NetworkCall } from "./network";
 import { RETRYABLE_CLASSES } from "./policy";
@@ -40,6 +40,8 @@ interface OpenAICompatProviderOptions {
   call?: CallConfig;
   /** Model card declares a reasoning channel (#600); absent = never expose reasoning_content. */
   reasoning?: boolean;
+  /** Model card allows turning reasoning off (#755); absent = allowed. */
+  reasoningOffAllowed?: boolean;
   /** Injeção de timer para testes; ausente = `setTimeout` real. */
   sleepFn?: (ms: number) => Promise<void>;
   /** Opaque vault revision of the credential when vault-backed (PL-3). */
@@ -282,6 +284,7 @@ export class OpenAICompatProvider implements Provider {
   private readonly fetchFn: FetchLike;
   private readonly call: CallConfig | undefined;
   private readonly reasoningDeclared: boolean;
+  private readonly reasoningOffAllowed: boolean;
   private readonly timeoutMs: number;
   private readonly chunkTimeoutMs: number;
   private readonly streamTimeoutMs: number | undefined;
@@ -295,6 +298,7 @@ export class OpenAICompatProvider implements Provider {
     this.fetchFn = opts.fetchFn ?? fetch;
     this.call = opts.call;
     this.reasoningDeclared = opts.reasoning === true;
+    this.reasoningOffAllowed = opts.reasoningOffAllowed !== false;
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
     this.chunkTimeoutMs = opts.chunkTimeoutMs ?? DEFAULT_CHUNK_TIMEOUT_MS;
     this.streamTimeoutMs = opts.streamTimeoutMs;
@@ -628,7 +632,25 @@ export class OpenAICompatProvider implements Provider {
     };
   }
 
+  /**
+   * A card that never turns reasoning off rejects the resolved off channel
+   * before the wire (#755): the toggle (`thinking: "off"`) and the wire value
+   * `none` (`effort.map` or `thinking.on`/`off`).
+   */
+  private assertReasoningOffAllowed(req: CompletionRequest): void {
+    if (this.reasoningOffAllowed) return;
+    const applied = resolveCallProfile(this.call, req.call);
+    const toggleOff = this.call?.thinking?.mode === "toggle" && req.call?.thinking === "off";
+    const wireNone = applied.effort === "none" || applied.thinking === "none";
+    if (!toggleOff && !wireNone) return;
+    throw new ProviderError(
+      "invalid_request",
+      `model "${req.model}" cannot be used with reasoning disabled (it rejects none)`,
+    );
+  }
+
   private bodyFor(req: CompletionRequest): { body: WireRequestBody; call: AppliedCallProfile } {
+    this.assertReasoningOffAllowed(req);
     const body: WireRequestBody = {
       model: req.model,
       messages: toWireMessages(req.messages),

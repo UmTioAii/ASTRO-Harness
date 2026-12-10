@@ -47,8 +47,8 @@ describe("model catalog facts (#601)", () => {
       expect(facts.modalities.input.length).toBeGreaterThan(0);
       expect(facts.modalities.output).toContain("text");
       for (const tag of facts.tags) expect(isKnownTag(tag)).toBe(true); // I-21
-      if (facts.reasoning) expect(facts.efforts.length).toBeGreaterThan(0);
-      else expect(facts.efforts).toHaveLength(0);
+      // A reasoning model may expose no configurable levels (always-on or toggle-only).
+      if (!facts.reasoning) expect(facts.efforts).toHaveLength(0);
     }
   });
 

@@ -31,7 +31,7 @@ No provider fetch follows redirects: completion, health, refresh and login use `
 
 | Key | Kind | Endpoint / credential | Models |
 |---|---|---|---|
-| `nvidia` | `openai-compat` | `https://integrate.api.nvidia.com/v1` · `NVIDIA_API_KEY` | `meta/llama-3.3-70b-instruct` |
+| `nvidia` | `openai-compat` | `https://integrate.api.nvidia.com/v1` · `NVIDIA_API_KEY` | 10 offers verified on 2026-12-01 (#755); page/schema conflicts are explicit overrides visible in `astro doctor` and `/usage` |
 | `codex` | `codex-oauth` | `~/.codex/auth.json` | `gpt-6.2-astra` (`gpt-5.5` is deprecated: retired from OAuth on 2026-10-14; a live reference fails closed with a typed error naming the date and the substitute `gpt-6.2-astra`) |
 | `openrouter` | `openai-compat` | `https://openrouter.ai/api/v1` · `OPENROUTER_API_KEY` | 11 offers: `openai/gpt-4o-mini` plus the 10 models of the 7-day ranking verified on 2026-12-01 (#753); cards in `docs/provider-cards.md` |
 | `openai-compatible` | `openai-compat` | set in the wizard (no fixed endpoint or key) | empty (custom model) |
@@ -162,7 +162,7 @@ Plugin providers do not receive `models[].call`; the plugin factory must read th
 | Kimi K3 (`kimi-k3.1-pro`) | top-level `reasoning_effort`: `low`, `high`, `max`; default `max` | always on, no toggle | `platform.kimi.ai` (chat completions) |
 | Kimi K2.6 | — | `thinking.type: "enabled" \| "disabled"` | same |
 | Kimi K2.7-code | — | always `enabled`; `disabled` returns an error | same |
-| NVIDIA NIM (openai-compat) | `reasoning.effort` **when the model exposes it**; not verified for `meta/llama-3.3-70b-instruct` | model-dependent | `integrate.api.nvidia.com`; omit `call` if the model does not document the parameter |
+| NVIDIA NIM (openai-compat) | `reasoning_effort` / `chat_template_kwargs` **when the model exposes it** (#755 cards); the `chat_template_kwargs` transport is a separate openai-compat item | model-dependent; `reasoningOffAllowed: false` blocks the off path before the wire | `integrate.api.nvidia.com`; omit `call` if the model does not document the parameter |
 | GLM via NIM | not verified | not verified | requires explicit config; nothing is hardcoded (E9) |
 
 Suggested maps: Anthropic `{0:"low",1:"low",2:"medium",3:"high",4:"max"}`; OpenAI `{0:"minimal",1:"low",2:"medium",3:"high",4:"max"}`; DeepSeek `{0:"low",1:"low",2:"medium",3:"high",4:"high"}`; Kimi K3 `{0:"low",1:"low",2:"high",3:"high",4:"max"}`. The map is config, not a harness constant.

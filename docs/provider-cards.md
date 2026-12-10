@@ -31,9 +31,9 @@ Precedence: provider override > catalog fact > code default. Editing a fact in `
 |---|---|---|
 | `context` | number | Context window in tokens, > 0 |
 | `maxOutput` | number | Output cap in tokens, > 0 and ≤ `context` |
-| `reasoning` | boolean | Exposes configurable reasoning |
-| `reasoningOffAllowed` | boolean | `false` = always-on reasoning; a toggle-off request fails with `invalid_request` before the wire (#754) |
-| `efforts` | `EffortLevel[]` | Empty when `reasoning: false`; otherwise ≥ 1 level |
+| `reasoning` | boolean | The model reasons; it may expose no configurable levels (toggle-only or always-on) |
+| `reasoningOffAllowed` | boolean | `false` = always-on reasoning; a toggle-off request fails with `invalid_request` before the wire (#754, #755) |
+| `efforts` | `EffortLevel[]` | Empty when the model exposes no configurable levels; otherwise the documented levels |
 | `tools` | boolean | Tool calling support |
 | `modalities` | `{ input, output }` | `text`/`image`/`audio`/`video`/`file` (input; output is `text`) |
 | `tags` | `Tag[]` | Closed vocabulary from `src/tags.ts`; a typo in a fact or override does not compile (I-21) |
@@ -42,7 +42,7 @@ Precedence: provider override > catalog fact > code default. Editing a fact in `
 
 ## Overrides in `doctor` and `/usage` (#625)
 
-`effectiveCard` validates the merged facts at resolution: `context` and `maxOutput` are positive integers, a declared `maxOutput` cannot exceed the context, `reasoning: true` requires at least one effort, `reasoning: false` requires an empty list, and `reasoning: false` requires `reasoningOffAllowed: true` (there is no reasoning to disable). A violation throws `ModelOverrideError` naming `ref.field` and whether the catalog fact or the provider override is at fault; `PROVIDER_CATALOG` drops that offer's card and records the error instead of crashing startup, and `astro doctor` reports one `fail` per recorded error, including an offer that is not the active model.
+`effectiveCard` validates the merged facts at resolution: `context` and `maxOutput` are positive integers, a declared `maxOutput` cannot exceed the context, `reasoning: false` requires an empty effort list, and `reasoning: false` requires `reasoningOffAllowed: true` (there is no reasoning to disable). A reasoning model may carry an empty `efforts` list when it exposes no configurable levels. A violation throws `ModelOverrideError` naming `ref.field` and whether the catalog fact or the provider override is at fault; `PROVIDER_CATALOG` drops that offer's card and records the error instead of crashing startup, and `astro doctor` reports one `fail` per recorded error, including an offer that is not the active model.
 
 When an override changes a fact, `astro doctor` and `/usage` show the effective value next to the catalog value for the active model, for example `context 64000 (catalog 400000)`; `reasoningOffAllowed` appears as `reasoningOff` when it changes. Without an override both outputs are unchanged. `price`, `free` and `status` stay offer-owned, so they are not overridable facts; `price: null` on a paid offer stays `n/d`, never zero.
 

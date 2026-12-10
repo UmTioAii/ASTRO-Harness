@@ -81,9 +81,6 @@ export function validateFacts(
       reasoningSource,
     );
   }
-  if (facts.reasoning && facts.efforts.length === 0) {
-    throw new ModelOverrideError(ref, "efforts", "reasoning requires at least one effort level", reasoningSource);
-  }
   if (!facts.reasoning && !facts.reasoningOffAllowed) {
     throw new ModelOverrideError(
       ref,

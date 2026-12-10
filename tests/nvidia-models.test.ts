@@ -26,77 +26,49 @@ interface Row {
   catalogContext: number;
   context: number;
   maxOutput: number;
+  effectiveMaxOutput?: number;
   efforts: readonly EffortLevel[];
   catalogModalities: readonly ModelModality[];
   modalities: readonly ModelModality[];
   catalogTools: boolean;
   tools: boolean;
+  catalogReasoningOffAllowed: boolean;
   reasoningOffAllowed: boolean;
   tags: readonly Tag[];
   conflicts: readonly string[];
 }
 
 const ROWS: readonly Row[] = [
-  {
-    ref: "nvidia/nemotron-3-ultra-550b-a55b", catalogContext: 1_048_576, context: 1_048_576, maxOutput: 32_768,
-    efforts: ["0", "2", "3"], catalogModalities: ["text"], modalities: ["text"],
-    catalogTools: true, tools: false, reasoningOffAllowed: true,
-    tags: ["reasoning", "long-context"], conflicts: ["tools"],
-  },
-  {
-    ref: "nvidia/nemotron-3.5-super-vl-120b-a12b", catalogContext: 1_048_576, context: 262_144, maxOutput: 131_072,
-    efforts: ["0", "1", "3"], catalogModalities: ["text", "image", "video"], modalities: ["text", "image", "video"],
-    catalogTools: true, tools: true, reasoningOffAllowed: true,
-    tags: ["tools", "reasoning", "long-context", "vision"], conflicts: ["context"],
-  },
-  {
-    ref: "nvidia/nemotron-3.5-lightning-30b-a3b", catalogContext: 1_048_576, context: 1_048_576, maxOutput: 32_768,
-    efforts: [], catalogModalities: ["text"], modalities: ["text"],
-    catalogTools: true, tools: false, reasoningOffAllowed: true,
-    tags: ["reasoning", "long-context", "fast"], conflicts: ["tools"],
-  },
-  {
-    ref: "moonshotai/kimi-k3.1-pro", catalogContext: 1_048_576, context: 1_048_576, maxOutput: 65_536,
-    efforts: ["0", "2", "4"], catalogModalities: ["text", "image", "video"], modalities: ["text", "image"],
-    catalogTools: true, tools: true, reasoningOffAllowed: false,
-    tags: ["writing-code", "tools", "reasoning", "long-context", "vision"], conflicts: ["modalities"],
-  },
-  {
-    ref: "mistralai/mistral-large-4-1t-a52b", catalogContext: 1_048_576, context: 262_144, maxOutput: 262_144,
-    efforts: ["0", "3"], catalogModalities: ["text", "image"], modalities: ["text", "image"],
-    catalogTools: true, tools: true, reasoningOffAllowed: true,
-    tags: ["writing-code", "tools", "reasoning", "long-context", "vision"], conflicts: ["context"],
-  },
-  {
-    ref: "minimaxai/minimax-m3.1-flash", catalogContext: 1_048_576, context: 262_144, maxOutput: 65_536,
-    efforts: ["0", "1", "2", "3", "4"], catalogModalities: ["text", "image"], modalities: ["text", "image", "video"],
-    catalogTools: true, tools: true, reasoningOffAllowed: false,
-    tags: ["writing-code", "tools", "reasoning", "long-context", "vision"], conflicts: ["context", "modalities"],
-  },
-  {
-    ref: "stepfun-ai/step-5-preview", catalogContext: 1_048_576, context: 1_048_576, maxOutput: 1_048_576,
-    efforts: [], catalogModalities: ["text", "image"], modalities: ["text", "image"],
-    catalogTools: true, tools: true, reasoningOffAllowed: false,
-    tags: ["writing-code", "tools", "reasoning", "long-context", "vision"], conflicts: [],
-  },
-  {
-    ref: "z-ai/glm-5.3-flash", catalogContext: 1_048_576, context: 1_048_576, maxOutput: 1_024,
-    efforts: ["0", "2", "4"], catalogModalities: ["text", "image"], modalities: ["text", "image"],
-    catalogTools: true, tools: false, reasoningOffAllowed: false,
-    tags: ["writing-code", "reasoning", "long-context", "vision"], conflicts: ["tools"],
-  },
-  {
-    ref: "nvidia/nemotron-3.5-bolt-e4b", catalogContext: 65_536, context: 65_536, maxOutput: 65_536,
-    efforts: [], catalogModalities: ["text"], modalities: ["text"],
-    catalogTools: true, tools: true, reasoningOffAllowed: true,
-    tags: ["tools", "reasoning", "fast"], conflicts: [],
-  },
-  {
-    ref: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", catalogContext: 262_144, context: 262_144, maxOutput: 65_536,
-    efforts: [], catalogModalities: ["text", "image", "video", "audio"], modalities: ["text", "image", "video", "audio"],
-    catalogTools: true, tools: false, reasoningOffAllowed: true,
-    tags: ["reasoning", "long-context", "vision"], conflicts: ["tools"],
-  },
+  { ref: "nvidia/nemotron-3-ultra-550b-a55b", catalogContext: 1_048_576, context: 1_048_576, maxOutput: 32_768,
+    efforts: ["0", "2", "3"], catalogModalities: ["text"], modalities: ["text"], catalogTools: true, tools: false,
+    catalogReasoningOffAllowed: true, reasoningOffAllowed: true, tags: ["reasoning", "long-context"], conflicts: ["tools"] },
+  { ref: "nvidia/nemotron-3.5-super-vl-120b-a12b", catalogContext: 1_048_576, context: 262_144, maxOutput: 131_072,
+    efforts: ["0", "1", "3"], catalogModalities: ["text", "image", "video"], modalities: ["text", "image", "video"], catalogTools: true, tools: true,
+    catalogReasoningOffAllowed: true, reasoningOffAllowed: true, tags: ["tools", "reasoning", "long-context", "vision"], conflicts: ["context"] },
+  { ref: "nvidia/nemotron-3.5-lightning-30b-a3b", catalogContext: 1_048_576, context: 1_048_576, maxOutput: 32_768,
+    efforts: [], catalogModalities: ["text"], modalities: ["text"], catalogTools: true, tools: false,
+    catalogReasoningOffAllowed: true, reasoningOffAllowed: true, tags: ["reasoning", "long-context", "fast"], conflicts: ["tools"] },
+  { ref: "moonshotai/kimi-k3.1-pro", catalogContext: 1_048_576, context: 1_048_576, maxOutput: 65_536,
+    efforts: ["0", "2", "4"], catalogModalities: ["text", "image", "video"], modalities: ["text", "image"], catalogTools: true, tools: true,
+    catalogReasoningOffAllowed: false, reasoningOffAllowed: false, tags: ["writing-code", "tools", "reasoning", "long-context", "vision"], conflicts: ["modalities"] },
+  { ref: "mistralai/mistral-large-4-1t-a52b", catalogContext: 1_048_576, context: 262_144, maxOutput: 262_144,
+    efforts: ["0", "3"], catalogModalities: ["text", "image"], modalities: ["text", "image"], catalogTools: true, tools: true,
+    catalogReasoningOffAllowed: true, reasoningOffAllowed: true, tags: ["writing-code", "tools", "reasoning", "long-context", "vision"], conflicts: ["context"] },
+  { ref: "minimaxai/minimax-m3.1-flash", catalogContext: 1_048_576, context: 262_144, maxOutput: 65_536,
+    efforts: ["0", "1", "2", "3", "4"], catalogModalities: ["text", "image"], modalities: ["text", "image", "video"], catalogTools: true, tools: true,
+    catalogReasoningOffAllowed: false, reasoningOffAllowed: false, tags: ["writing-code", "tools", "reasoning", "long-context", "vision"], conflicts: ["context", "modalities"] },
+  { ref: "stepfun-ai/step-5-preview", catalogContext: 1_048_576, context: 1_048_576, maxOutput: 1_048_576,
+    efforts: [], catalogModalities: ["text", "image"], modalities: ["text", "image"], catalogTools: true, tools: true,
+    catalogReasoningOffAllowed: false, reasoningOffAllowed: false, tags: ["writing-code", "tools", "reasoning", "long-context", "vision"], conflicts: [] },
+  { ref: "z-ai/glm-5.3-flash", catalogContext: 1_048_576, context: 1_048_576, maxOutput: 131_072, effectiveMaxOutput: 1_024,
+    efforts: ["0", "2", "4"], catalogModalities: ["text", "image", "video"], modalities: ["text", "image"], catalogTools: true, tools: false,
+    catalogReasoningOffAllowed: true, reasoningOffAllowed: false, tags: ["tools", "reasoning", "long-context", "vision"], conflicts: ["maxOutput", "reasoningOff", "tools", "modalities"] },
+  { ref: "nvidia/nemotron-3.5-bolt-e4b", catalogContext: 65_536, context: 65_536, maxOutput: 65_536,
+    efforts: [], catalogModalities: ["text"], modalities: ["text"], catalogTools: true, tools: true,
+    catalogReasoningOffAllowed: true, reasoningOffAllowed: true, tags: ["tools", "reasoning", "fast"], conflicts: [] },
+  { ref: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", catalogContext: 262_144, context: 262_144, maxOutput: 65_536,
+    efforts: [], catalogModalities: ["text", "image", "video", "audio"], modalities: ["text", "image", "video", "audio"], catalogTools: true, tools: false,
+    catalogReasoningOffAllowed: true, reasoningOffAllowed: true, tags: ["reasoning", "long-context", "vision"], conflicts: ["tools"] },
 ];
 
 function offer(ref: string): ProviderModel {
@@ -125,7 +97,7 @@ describe("NVIDIA NIM preset cards (#755)", () => {
       expect(facts.context).toBe(row.catalogContext);
       expect(facts.maxOutput).toBe(row.maxOutput);
       expect(facts.reasoning).toBe(true);
-      expect(facts.reasoningOffAllowed).toBe(row.reasoningOffAllowed);
+      expect(facts.reasoningOffAllowed).toBe(row.catalogReasoningOffAllowed);
       expect(facts.efforts).toEqual([...row.efforts]);
       expect(facts.tools).toBe(row.catalogTools);
       expect(facts.modalities.input).toEqual([...row.catalogModalities]);
@@ -136,7 +108,9 @@ describe("NVIDIA NIM preset cards (#755)", () => {
       const card = effectiveCard(offer(row.ref));
       expect(card.context).toBe(row.context);
       expect(card.tools).toBe(row.tools);
+      expect(card.reasoningOffAllowed).toBe(row.reasoningOffAllowed);
       expect(card.modalities.input).toEqual([...row.modalities]);
+      expect(card.maxOutput).toBe(row.effectiveMaxOutput ?? row.maxOutput);
       expect(card.maxOutput).toBeLessThanOrEqual(card.context);
     }
   });
