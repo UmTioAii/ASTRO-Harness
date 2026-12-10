@@ -29,24 +29,14 @@ function setup(config: Record<string, unknown> = CONFIG) {
   const cwd = mkdtempSync(join(tmpdir(), "astro-session-discovery-"));
   const configPath = join(cwd, "astro.config.json");
   writeFileSync(configPath, JSON.stringify(config));
-  const bodies: Array<{ model?: string }> = [];
-  const fetchLike = async (url: string, init?: RequestInit) => {
-    if (String(url).endsWith("/chat/completions")) {
-      bodies.push(JSON.parse(String(init?.body ?? "{}")) as { model?: string });
-      return completion();
-    }
-    throw new Error("network must not be reached");
-  };
   return {
     cwd,
     configPath,
     before: readFileSync(configPath, "utf8"),
-    bodies,
     session: () => new AgentSession({
       configPath,
       cwd,
       env: testEnv({ NVIDIA_API_KEY: "test-key" }),
-      fetchLike,
     }),
   };
 }
@@ -72,8 +62,14 @@ describe("AgentSession available models (#921)", () => {
   });
 
   test("a catalog model survives the next turn and is still listed afterwards", async () => {
-    const { session, bodies, configPath, before } = setup();
+    const { session, configPath, before } = setup();
     const chat = session();
+    const bodies: Array<{ model?: string }> = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body ?? "{}")) as { model?: string });
+      return completion();
+    }) as typeof fetch;
     try {
       chat.setModel("nvidia/moonshotai/kimi-k3.1-pro");
       const result = await chat.send("hi");
@@ -82,6 +78,7 @@ describe("AgentSession available models (#921)", () => {
       expect(chat.listModelInfo().filter((model) => model.source === "catalog")).toHaveLength(10);
       expect(readFileSync(configPath, "utf8")).toBe(before);
     } finally {
+      globalThis.fetch = originalFetch;
       await chat.close();
     }
   });

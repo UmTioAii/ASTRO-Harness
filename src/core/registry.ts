@@ -15,8 +15,10 @@ export class Registry {
   readonly #models = new Map<string, ModelEntry>();
   readonly #agents = new Map<string, AgentEntry>();
   readonly #profiles = new Map<string, ProfileConfig>();
+  readonly #providers = new Set<string>();
 
   constructor(config: AstroConfig) {
+    for (const provider of Object.keys(config.providers)) this.#providers.add(provider);
     for (const model of config.models) {
       const key = `${model.provider}/${model.id}`;
       // C6: a tabela global de preços sobrescreve model.price — uma só fonte para todos os consumidores (D-10)
@@ -46,7 +48,7 @@ export class Registry {
    */
   addModel(model: ModelEntry): boolean {
     const key = `${model.provider}/${model.id}`;
-    if (this.#models.has(key)) return false;
+    if (this.#models.has(key) || !this.#providers.has(model.provider) || model.status !== "active") return false;
     this.#models.set(key, { ...model });
     return true;
   }

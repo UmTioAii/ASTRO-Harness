@@ -47,7 +47,7 @@ import type { ParentSubagentHandle, SubagentRuntime } from "../subagents/runtime
 import { runHealthCheck, testProvider as probeProvider, type HealthCheck, type HealthReport } from "../health";
 import { boundHookToolResult, emitHook, sanitizeHookMessage, sanitizeHookText, type SessionMessageHook, type SessionToolResultHook } from "./hooks";
 import type { TurnObserver } from "./turn-events";
-import { assertExecutableReferences, readReferenceSources } from "../providers/references";
+import { assertExecutableReferences, inventoryReferences, readReferenceSources } from "../providers/references";
 import type { RemovalSupport } from "../providers/removal";
 import { globalConfigPath } from "../astro-home";
 import { activeLocks } from "../agent-lock";
@@ -404,9 +404,24 @@ export class AgentSession {
     });
     const config = effective.config;
     const registry = new Registry(config);
+    this.#hydrateCatalogModels(registry);
     const modelRef = this.#modelRef;
-    assertExecutableReferences(effective.references);
-    const identity = providerIdentityFor(effective, registry.require(modelRef).provider);
+    const sessionModels = [...this.#modelSources.keys()].flatMap((ref) => {
+      const model = registry.get(ref);
+      return model === undefined
+        ? []
+        : [{ provider: model.provider, id: model.id, status: model.status, tags: model.tags, context: model.context }];
+    });
+    const runtime = effective.references.sources.runtime;
+    const references = sessionModels.length === 0
+      ? effective.references
+      : inventoryReferences({
+        ...effective.references.sources,
+        runtime: { providers: runtime?.providers ?? {}, models: [...(runtime?.models ?? []), ...sessionModels] },
+      });
+    assertExecutableReferences(references);
+    const effectiveWithSession = references === effective.references ? effective : { ...effective, references };
+    const identity = providerIdentityFor(effectiveWithSession, registry.require(modelRef).provider);
     const auditPath = resolvePath(this.#cwd, config.paths.audit);
     const ledgerPath = resolvePath(this.#cwd, config.paths.ledger);
     const cachedImageStore = this.#imageStoreInstance;
@@ -415,7 +430,7 @@ export class AgentSession {
       ? cachedImageStore.store
       : undefined;
     const snapshot: TurnSnapshot = {
-      effective,
+      effective: effectiveWithSession,
       registry,
       audit: new Auditor(auditPath),
       ledger: new Ledger(ledgerPath, { warnedNoPrice: this.#warnedNoPrice }),
@@ -786,7 +801,11 @@ export class AgentSession {
   }
 
   /** Adds the curated cards of configured providers as session-only models. */
-  #hydrateCatalogModels(): void {
+  #hydrateCatalogModels(target: Registry = this.#registry): void {
+    // A model that becomes a config entry on reload must stop reporting the old source.
+    for (const [ref, source] of this.#modelSources) {
+      if (source === "catalog") this.#modelSources.delete(ref);
+    }
     for (const provider of Object.keys(this.#config.providers)) {
       const entry = catalogEntry(provider);
       const config = this.#config.providers[provider];
@@ -795,14 +814,16 @@ export class AgentSession {
       for (const card of entry.cards) {
         if (card.status !== "active") continue;
         const ref = `${provider}/${card.id}`;
-        const added = this.#registry.addModel({
+        // D-10: a pricing override wins over the card price, as in the Registry constructor.
+        const price = this.#config.pricing?.[ref] ?? card.price ?? undefined;
+        const added = target.addModel({
           provider,
           id: card.id,
           tags: [...card.tags],
           context: card.context,
           status: card.status,
           capabilities: { tools: card.tools },
-          ...(card.price === null ? {} : { price: card.price }),
+          ...(price === undefined ? {} : { price }),
         });
         if (added) this.#modelSources.set(ref, "catalog");
       }
