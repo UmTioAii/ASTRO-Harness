@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { runTask } from "../src/core/app";
 import { Auditor } from "../src/audit";
 import { Ledger } from "../src/ledger";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const final = (content: string): Response =>
   Response.json({ choices: [{ message: { content } }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
@@ -22,7 +23,7 @@ const toolCall = (name: string, args: unknown): Response =>
   });
 
 test("runTask: plan → task(build) → handoff(reviewer) completa a cadeia (#58)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-task-handoff-"));
+  const cwd = makeTmpDir("astro-task-handoff-");
   const calls = { plan: 0, build: 0, reviewer: 0 };
   const unknown: string[] = [];
   const server = Bun.serve({

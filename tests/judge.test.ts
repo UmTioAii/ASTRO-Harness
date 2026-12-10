@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { Ledger } from "../src/ledger";
@@ -20,6 +20,7 @@ import {
   reasonHash,
   type JudgeVerdictKind,
 } from "../src/judge";
+import { makeTmpDir } from "./tmp";
 
 // Fixture de segredo construído em runtime para não disparar o gate de segredos.
 const FAKE_SECRET = ["s", "k", "-"].join("") + "judge-abcdef12345";
@@ -42,7 +43,7 @@ function setup(
   script: CompletionResponse[],
   judge?: (req: CompletionRequest) => Promise<CompletionResponse>,
 ) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-judge-"));
+  const cwd = makeTmpDir("astro-judge-");
   const requests: CompletionRequest[] = [];
   const judgeRequests: CompletionRequest[] = [];
   const audit = new Auditor(join(cwd, "audit.jsonl"));
@@ -291,7 +292,7 @@ describe("juiz no runSession (#450)", () => {
 
 describe("wiring no app (#450)", () => {
   test("run.judge: on chega ao runSession e audita o veredito, sem o motivo", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-judge-app-"));
+    const cwd = makeTmpDir("astro-judge-app-");
     const bodies: string[] = [];
     const server = Bun.serve({ port: 0, async fetch(req) {
       const body = await req.text();
@@ -324,7 +325,7 @@ describe("wiring no app (#450)", () => {
   });
 
   test("multi-agent: judge não suportado é auditado, sem chamada extra", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-judge-multi-"));
+    const cwd = makeTmpDir("astro-judge-multi-");
     const bodies: string[] = [];
     const server = Bun.serve({ port: 0, async fetch(req) {
       bodies.push(await req.text());

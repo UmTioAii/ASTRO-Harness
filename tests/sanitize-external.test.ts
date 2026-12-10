@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { redactSecrets, sanitizeBlockText, sanitizeDetailLine, sanitizeOneLine, sanitizePromptText } from "../src/sanitize-external";
 import { readFileTool } from "../src/tools/read-file";
+import { makeTmpDir } from "./tmp";
 
 // Montados em runtime para não expor literais no diff (gate G6)
 const JWT = ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "c2lnbmF0dXJlLWRlLXRlc3Rl"].join(".");
@@ -224,7 +225,7 @@ test("redactSecrets não trata author/monkey como rótulo de credencial", () => 
 });
 
 test("read_file sanitiza conteúdo externo antes de devolver à sessão", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-sanitize-"));
+  const dir = makeTmpDir("astro-sanitize-");
   writeFileSync(join(dir, "env.txt"), `TOKEN ${JWT}\n${PEM}\n`, "utf8");
   const result = await readFileTool.execute({ path: "env.txt" }, { cwd: dir, run: "r1", agent: "a" });
 
@@ -234,7 +235,7 @@ test("read_file sanitiza conteúdo externo antes de devolver à sessão", async 
 });
 
 test("read_file redige hex 64+ colado a prefixo (0x, api_key_)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-sanitize-hex-"));
+  const dir = makeTmpDir("astro-sanitize-hex-");
   writeFileSync(join(dir, "hex.txt"), `PRIVATE_KEY=0x${HEX64}\napi_key_${HEX64}\n`, "utf8");
   const result = await readFileTool.execute({ path: "hex.txt" }, { cwd: dir, run: "r1", agent: "a" });
 
@@ -244,7 +245,7 @@ test("read_file redige hex 64+ colado a prefixo (0x, api_key_)", async () => {
 });
 
 test("read_file redige 40 hex em Authorization/AUTHORIZATION", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-sanitize-auth-"));
+  const dir = makeTmpDir("astro-sanitize-auth-");
   const hex40 = "0123456789abcdef0123456789abcdef01234567";
   writeFileSync(join(dir, "auth.txt"), `Authorization: ${hex40}\nAUTHORIZATION=${hex40}\n`, "utf8");
   const result = await readFileTool.execute({ path: "auth.txt" }, { cwd: dir, run: "r1", agent: "a" });

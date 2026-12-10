@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const entry = join(root, "src", "cli.ts");
@@ -17,7 +18,7 @@ const cfg = {
 };
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), "astro-models-cli-"));
+  const dir = makeTmpDir("astro-models-cli-");
   const cfgPath = join(dir, "astro.config.json");
   writeFileSync(cfgPath, JSON.stringify(cfg), "utf8");
   return { dir, cfgPath };

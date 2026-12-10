@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { render } from "ink-testing-library";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+
 import { dirname, join } from "node:path";
 import { HomeStateUnwritableError, loadHomeState, saveHomeState } from "../src/home-state";
 import {
@@ -22,11 +22,12 @@ import { ConsentScreen } from "../src/tui/consent-screen";
 import { parseCommand } from "../src/chat/commands";
 import { runRepl, type ChatSession } from "../src/chat/repl";
 import { runCommand } from "../src/tui/commands";
+import { makeTmpDir } from "./tmp";
 
 const ISO = "2026-11-20T12:00:00.000Z";
 
 function stateFile(): string {
-  return join(mkdtempSync(join(tmpdir(), "astro-terms-")), "home", "state.json");
+  return join(makeTmpDir("astro-terms-"), "home", "state.json");
 }
 
 /** Numbered lines of the owning section of the text in `docs/terms.md`, without the number. */
@@ -166,7 +167,7 @@ describe("terms of use (#479)", () => {
   });
 
   test("unwritable state: typed error citing only the path, no tmp and no blocker touched", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-terms-"));
+    const root = makeTmpDir("astro-terms-");
     const blocker = join(root, "home"); // a file in the place of $ASTRO_HOME
     writeFileSync(blocker, "not a directory\n");
     const path = join(blocker, "state.json");
@@ -188,7 +189,7 @@ describe("terms of use (#479)", () => {
   });
 
   test("existing but unwritable state: typed error citing only the directory, no tmp (#591)", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-terms-"));
+    const root = makeTmpDir("astro-terms-");
     const dir = join(root, "home");
     const path = join(dir, "state.json");
     // The destination exists as a directory: the `.tmp` is written and the rename
@@ -251,7 +252,7 @@ function reportFrame(path: string): string {
     expect(reportFrame(path)).not.toContain("unreadable-value-must-not-leak");
 
     // A path that is not a file (home present, unreadable state) also does not crash.
-    const notAFile = join(mkdtempSync(join(tmpdir(), "astro-terms-")), "state.json");
+    const notAFile = join(makeTmpDir("astro-terms-"), "state.json");
     mkdirSync(notAFile);
     expect(reportFrame(notAFile)).toContain(notAFile);
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { AgentSession, type SendTurnOptions, type TurnResult } from "../src/chat/agent-session";
 import { runRepl, type ChatSession, type ReplIO } from "../src/chat/repl";
@@ -8,6 +8,7 @@ import { loadAttachment } from "../src/attachments/load";
 import type { AttachmentMeta, LoadedAttachment } from "../src/attachments/model";
 import { canonicalize } from "../src/tools/paths";
 import { FAKE_PRIVATE_ACL } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 class ScriptedIO implements ReplIO {
   readonly outputs: string[] = [];
@@ -69,7 +70,7 @@ afterEach(() => {
 });
 
 function sandbox(): string {
-  const dir = mkdtempSync(join(tmpdir(), "astro-att-repl-"));
+  const dir = makeTmpDir("astro-att-repl-");
   dirs.push(dir);
   return dir;
 }

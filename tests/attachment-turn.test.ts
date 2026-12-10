@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { MAX_TURN_BYTES, type LoadedAttachment } from "../src/attachments/model";
 import { loadPastedText } from "../src/attachments/load";
 import { ArtifactStore } from "../src/attachments/store";
 import { formatApprovalPrompt, prepareTurnAttachments, type AttachmentApprovalItem } from "../src/attachments/turn";
+import { makeTmpDir } from "./tmp";
 
 /** PNG 1x1 real (70 bytes): assinatura + IHDR com width=1 e height=1. */
 const pngData =
@@ -19,7 +20,7 @@ let cwd: string;
 let store: ArtifactStore;
 
 beforeEach(() => {
-  base = mkdtempSync(join(tmpdir(), "astro-att-turn-"));
+  base = makeTmpDir("astro-att-turn-");
   cwd = join(base, "work");
   const astroHome = join(base, "home");
   mkdirSync(cwd, { recursive: true });

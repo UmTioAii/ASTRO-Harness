@@ -15,8 +15,8 @@
  * untouched (typed `session_missing` for adapter-born children).
  */
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { activeLocks } from "../src/agent-lock";
 import { Auditor } from "../src/audit";
@@ -38,8 +38,9 @@ import {
 } from "../src/subagents/types";
 import type { TaskToolDeps } from "../src/tools/task";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
-const dir = () => mkdtempSync(join(tmpdir(), "astro-836-"));
+const dir = () => makeTmpDir("astro-836-");
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
 };

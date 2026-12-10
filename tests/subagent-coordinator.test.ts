@@ -4,8 +4,8 @@
  */
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor, type AuditEvent } from "../src/audit";
 import {
@@ -26,6 +26,7 @@ import type { SubagentCallContext, SubagentResult } from "../src/subagents/types
 import { createSubagentTool } from "../src/tools/subagent";
 import { ToolExecutor } from "../src/tools/executor";
 import type { ToolResult } from "../src/tools/types";
+import { makeTmpDir } from "./tmp";
 
 type AnyRecord = Record<string, unknown>;
 type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void; reject: (error: unknown) => void };
@@ -392,7 +393,7 @@ interface RuntimeHarness {
 }
 
 function runtimeHarness(factory: (request: OpenGenerationRequest) => Promise<ChildGeneration>, onEvent?: (event: AuditEvent) => void): RuntimeHarness {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-subagent-coordinator-"));
+  const cwd = makeTmpDir("astro-subagent-coordinator-");
   const auditor = new Auditor(join(cwd, "audit.jsonl"), { onEvent });
   const requests: OpenGenerationRequest[] = [];
   const delivered: SubagentResult[] = [];

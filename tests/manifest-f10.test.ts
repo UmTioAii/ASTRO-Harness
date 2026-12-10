@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { CallJournal, callId } from "../src/call-id";
@@ -19,6 +19,7 @@ import { readFileTool } from "../src/tools/read-file";
 import { runCommandTool } from "../src/tools/run-command";
 import { writeFileTool } from "../src/tools/write-file";
 import type { Tool, ToolManifest, ToolResult } from "../src/tools/types";
+import { makeTmpDir } from "./tmp";
 
 const full: ToolManifest = {
   name: "x", description: "d", parameters: { type: "object" },
@@ -112,7 +113,7 @@ describe("gate do executor: dedup só para idempotentes (F-10)", () => {
         return { output: `exec ${runs}` };
       },
     };
-    const audit = new Auditor(join(mkdtempSync(join(tmpdir(), "astro-f10-")), "audit.jsonl"));
+    const audit = new Auditor(join(makeTmpDir("astro-f10-"), "audit.jsonl"));
     const executor = new ToolExecutor({ approveTool: () => true, tools: [tool], allow: ["deploy"], audit });
     const journal = new CallJournal();
     const call = { id: "c1", name: "deploy", arguments: "{}" };

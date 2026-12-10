@@ -6,8 +6,8 @@
  * already strips it, but the model-facing doors do not.
  */
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { acquireAgentLock } from "../src/agent-lock";
 import { Auditor } from "../src/audit";
@@ -26,6 +26,7 @@ import { ToolExecutor } from "../src/tools/executor";
 import type { CompletionResponse, Provider } from "../src/providers/types";
 import type { Tool, ToolContext, ToolResult } from "../src/tools/types";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = {
   provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 128000, status: "active",
@@ -64,7 +65,7 @@ const handoffArgs = (to: string) => JSON.stringify({
 
 describe("model-facing doors never advertise `subagent` to a child (#805)", () => {
   test("handoff to a named agent: provider tool defs exclude `subagent` (entry agent included)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-strip-handoff-"));
+    const cwd = makeTmpDir("astro-strip-handoff-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const registry = makeRegistry({
@@ -103,7 +104,7 @@ describe("model-facing doors never advertise `subagent` to a child (#805)", () =
   });
 
   test("handoff to a spawned child: provider defs exclude `subagent` even when the registry entry carries it", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-strip-spawned-"));
+    const cwd = makeTmpDir("astro-strip-spawned-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const registry = makeRegistry({
@@ -163,7 +164,7 @@ describe("spawned child allowlist never contains `subagent` (#805)", () => {
   }
 
   function setup() {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-strip-spawn-"));
+    const cwd = makeTmpDir("astro-strip-spawn-");
     const cfg = config();
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const audit = new Auditor(join(cwd, "audit.jsonl"));
@@ -194,7 +195,7 @@ describe("spawned child allowlist never contains `subagent` (#805)", () => {
   });
 
   test("declared-child spawn strips inherited `subagent` (parent allow and request both carry it)", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-strip-declared-"));
+    const cwd = makeTmpDir("astro-strip-declared-");
     const cfg = config();
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const audit = new Auditor(join(cwd, "audit.jsonl"));
@@ -219,7 +220,7 @@ describe("spawned child allowlist never contains `subagent` (#805)", () => {
 
 describe("runTask multi-agent path: named agents and declared children never get `subagent` (#805)", () => {
   test("entry named agent defs and the declared child's defs exclude `subagent` end to end", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-strip-app-"));
+    const cwd = makeTmpDir("astro-strip-app-");
     const configPath = join(cwd, "astro.config.json");
     const advertised: string[][] = [];
     let call = 0;
@@ -271,7 +272,7 @@ describe("runTask multi-agent path: named agents and declared children never get
 
 describe("runtime generations keep their narrowed catalog scope (#805 no-regression)", () => {
   test("a parent snapshot carrying `subagent` still resolves to the trusted BUILTIN-only scope", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-strip-catalog-"));
+    const cwd = makeTmpDir("astro-strip-catalog-");
     const role = ["read_file", "grep", "glob", "list_dir", "git_status", "git_diff", "lsp"];
     const parent = captureParentExecutionSnapshot({
       run: "parent-run", agent: "main", cwd, model: "p/m1",

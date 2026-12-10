@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateConfig } from "../src/core/config";
 import { Registry } from "../src/core/registry";
 import { formatPoolList } from "../src/pool";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -167,7 +168,7 @@ describe("formatPoolList e CLI (F-27)", () => {
   });
 
   test("bun src/cli.ts pool list imprime os profiles do config", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-pool-cli-"));
+    const dir = makeTmpDir("astro-pool-cli-");
     const cfgPath = join(dir, "astro.config.json");
     writeFileSync(cfgPath, JSON.stringify(poolCfg()), "utf8");
     const proc = Bun.spawn(["bun", "src/cli.ts", "pool", "list", "--config", cfgPath], {

@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { runTask } from "../src/core/app";
 import { findRunMetrics, replayRun } from "../src/replay";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 function writeConfig(dir: string, baseUrl: string): string {
   const path = join(dir, "astro.config.json");
@@ -51,7 +52,7 @@ describe("replay (F6-5)", () => {
   test("findRunMetrics extrai métricas do run.completed; run inexistente → null", async () => {
     const mock = mockServer();
     try {
-      const dir = mkdtempSync(join(tmpdir(), "astro-replay-"));
+      const dir = makeTmpDir("astro-replay-");
       const report = await runOnce(dir, mock.baseUrl);
       const auditPath = join(dir, ".astro", "audit.jsonl");
 
@@ -70,7 +71,7 @@ describe("replay (F6-5)", () => {
   test("replay com provider determinístico reproduz métricas idênticas", async () => {
     const mock = mockServer();
     try {
-      const dir = mkdtempSync(join(tmpdir(), "astro-replay-"));
+      const dir = makeTmpDir("astro-replay-");
       const original = await runOnce(dir, mock.baseUrl);
       expect(original.runId).toBeTruthy();
 
@@ -116,7 +117,7 @@ describe("replay (F6-5)", () => {
       },
     });
     try {
-      const dir = mkdtempSync(join(tmpdir(), "astro-replay-"));
+      const dir = makeTmpDir("astro-replay-");
       const baseUrl = `http://127.0.0.1:${server.port}/v1`;
       const original = await runOnce(dir, baseUrl);
       const result = await replayRun({
@@ -135,7 +136,7 @@ describe("replay (F6-5)", () => {
   });
 
   test("run inexistente → erro claro", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-replay-"));
+    const dir = makeTmpDir("astro-replay-");
     const err = await replayRun({
       configPath: writeConfig(dir, "http://127.0.0.1:1/v1"),
       auditPath: join(dir, ".astro", "audit.jsonl"),
@@ -150,7 +151,7 @@ describe("replay (F6-5)", () => {
   });
 
   test("run cancelado pelo limite de close → erro próprio, não 'not found' (#859)", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-replay-"));
+    const dir = makeTmpDir("astro-replay-");
     const auditPath = join(dir, ".astro", "audit.jsonl");
     new Auditor(auditPath).append({ run: "r-cancel", tipo: "run.started", payload: {} });
     new Auditor(auditPath).append({ run: "r-cancel", tipo: "run.cancelled", payload: { reason: "close_timeout" } });

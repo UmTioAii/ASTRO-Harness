@@ -1,6 +1,6 @@
 import { expect, mock, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { AgentSession, type TurnResult } from "../src/chat/agent-session";
@@ -8,10 +8,11 @@ import type { LoadedAttachment } from "../src/attachments/model";
 import { Ledger } from "../src/ledger";
 import { saveProfileStore } from "../src/providers/profiles";
 import { FAKE_PRIVATE_ACL, testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 test("reload preserva a escolha explícita e cai no projeto se o modelo sumir", () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-reload-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-reload-home-"));
+  const cwd = makeTmpDir("astro-reload-");
+  const home = makeTmpDir("astro-reload-home-");
   const configPath = join(cwd, "astro.config.json");
   writeFileSync(configPath, JSON.stringify({
     providers: { p: { kind: "openai-compat", baseUrl: "http://127.0.0.1:1/v1", credentialRef: "KEY" } },
@@ -84,8 +85,8 @@ function snapshotFixture(
   handler?: (call: number, body: RequestBody) => Response,
   attachmentMaxBytes?: { old: number; new: number },
 ) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-turn-snapshot-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-turn-snapshot-home-"));
+  const cwd = makeTmpDir("astro-turn-snapshot-");
+  const home = makeTmpDir("astro-turn-snapshot-home-");
   const configPath = join(cwd, "astro.config.json");
   const requests: RequestBody[] = [];
   const paths: SnapshotPaths = {

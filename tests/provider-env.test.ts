@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import {
   loadEffectiveConfig,
@@ -12,6 +12,7 @@ import {
 import { ProfileManager } from "../src/providers/profile-manager";
 import { testProvider } from "../src/health";
 import { runTask } from "../src/core/app";
+import { makeTmpDir } from "./tmp";
 
 /** Conjuntos de ambiente por provider (S6, #472), como literais: o teste fixa o contrato. */
 const SETS = [
@@ -80,7 +81,7 @@ test("ASTRO_PROVIDER escolhe entre conjuntos completos, sem escolher outro", () 
 });
 
 test("ASTRO_PROVIDER desconhecido é erro tipado com os nomes conhecidos", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-env-unknown-"));
+  const home = makeTmpDir("astro-env-unknown-");
   const env = { ASTRO_HOME: home, ASTRO_PROVIDER: "nao-existe", ...complete("openai") };
   const run = (): unknown => loadEffectiveConfig(join(home, "astro.config.json"), { env, allowMissing: true });
   expect(codeOf(run)).toBe("provider_unknown");
@@ -91,7 +92,7 @@ test("ASTRO_PROVIDER desconhecido é erro tipado com os nomes conhecidos", () =>
 });
 
 test("conjunto incompleto apontado pelo seletor falha citando a variável ausente", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-env-incomplete-"));
+  const home = makeTmpDir("astro-env-incomplete-");
   const load = (extra: Record<string, string>): unknown => loadEffectiveConfig(join(home, "astro.config.json"), {
     env: { ASTRO_HOME: home, ASTRO_PROVIDER: "nvidia", ...complete("openai"), ...extra },
     allowMissing: true,
@@ -110,7 +111,7 @@ test("ASTRO_MODEL e ASTRO_BASE_URL não afetam mais a resolução", () => {
 });
 
 test("nada resolvido do ambiente é gravado em arquivo", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-env-nowrite-"));
+  const dir = makeTmpDir("astro-env-nowrite-");
   const key = "sk-sentinel-nao-gravar";
   const env = { ASTRO_HOME: join(dir, "home"), NVIDIA_API_KEY: key, NVIDIA_MODEL: "nvidia-modelo" };
   const effective = loadEffectiveConfig(join(dir, "astro.config.json"), { env, allowMissing: true });
@@ -129,7 +130,7 @@ test("http:// exige confirmação explícita; https:// não", () => {
 });
 
 test("perfil efêmero responde no providers health", async () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-env-health-"));
+  const home = makeTmpDir("astro-env-health-");
   const env = { ASTRO_HOME: home, ...complete("openrouter") };
   const effective = loadEffectiveConfig(join(home, "astro.config.json"), { env, allowMissing: true });
   const check = await testProvider(effective.config, "openrouter", env, {
@@ -148,7 +149,7 @@ test("valor do ambiente não chega ao audit", async () => {
     }),
   });
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-env-audit-"));
+    const dir = makeTmpDir("astro-env-audit-");
     const key = "sk-audit-sentinel-nao-vaza";
     await runTask({
       configPath: join(dir, "astro.config.json"),
@@ -156,7 +157,7 @@ test("valor do ambiente não chega ao audit", async () => {
       allowMissingConfig: true,
       task: "oi",
       env: {
-        ASTRO_HOME: mkdtempSync(join(tmpdir(), "astro-env-audit-home-")),
+        ASTRO_HOME: makeTmpDir("astro-env-audit-home-"),
         ASTRO_ALLOW_PRIVATE_URLS: "1",
         ASTRO_ALLOW_INSECURE_BASE_URL: "1",
         OPENAI_API_KEY: key,
@@ -192,9 +193,9 @@ function resolvedProject(provider = "p"): Record<string, unknown> {
 }
 
 test("config que resolve provider/modelo ignora os conjuntos do ambiente", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-env-resolved-"));
+  const dir = makeTmpDir("astro-env-resolved-");
   const configPath = writeProject(dir, resolvedProject());
-  const env = { ASTRO_HOME: mkdtempSync(join(tmpdir(), "astro-env-resolved-home-")), ...complete("openai"), ...complete("nvidia") };
+  const env = { ASTRO_HOME: makeTmpDir("astro-env-resolved-home-"), ...complete("openai"), ...complete("nvidia") };
   const effective = loadEffectiveConfig(configPath, { env });
   expect(effective.activeProvider).toBe("p");
   expect(effective.providerSelection).toBe("project");
@@ -205,14 +206,14 @@ test("config que resolve provider/modelo ignora os conjuntos do ambiente", () =>
 });
 
 test("provider declarado vence o conjunto do mesmo id, sem misturar modelo e endpoint", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-env-declared-"));
+  const dir = makeTmpDir("astro-env-declared-");
   const configPath = writeProject(dir, {
     providers: { openai: { kind: "openai-compat", baseUrl: "https://project.example/v1", credentialRef: "PROJECT_KEY" } },
     models: [{ provider: "openai", id: "project-model", tags: [], context: 8192 }],
     paths: PATHS,
   });
   const env = {
-    ASTRO_HOME: mkdtempSync(join(tmpdir(), "astro-env-declared-home-")),
+    ASTRO_HOME: makeTmpDir("astro-env-declared-home-"),
     OPENAI_API_KEY: "env-key",
     OPENAI_MODEL: "env-model",
     OPENAI_BASE_URL: "https://env.example/v1",
@@ -228,14 +229,14 @@ test("provider declarado vence o conjunto do mesmo id, sem misturar modelo e end
 });
 
 test("seletor explícito com id declarado falha com provider_env_collision", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-env-collision-"));
+  const dir = makeTmpDir("astro-env-collision-");
   const configPath = writeProject(dir, {
     providers: { openai: { kind: "openai-compat", baseUrl: "https://project.example/v1", credentialRef: "PROJECT_KEY" } },
     models: [{ provider: "openai", id: "project-model", tags: [], context: 8192 }],
     paths: PATHS,
   });
   const env = {
-    ASTRO_HOME: mkdtempSync(join(tmpdir(), "astro-env-collision-home-")),
+    ASTRO_HOME: makeTmpDir("astro-env-collision-home-"),
     ASTRO_PROVIDER: "openai",
     OPENAI_API_KEY: "env-key",
     OPENAI_MODEL: "env-model",
@@ -246,9 +247,9 @@ test("seletor explícito com id declarado falha com provider_env_collision", () 
 });
 
 test("seletor com conjunto incompleto avisa e usa o provider configurado", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-env-warn-"));
+  const dir = makeTmpDir("astro-env-warn-");
   const configPath = writeProject(dir, resolvedProject("nvidia"));
-  const env = { ASTRO_HOME: mkdtempSync(join(tmpdir(), "astro-env-warn-home-")), ASTRO_PROVIDER: "nvidia", NVIDIA_MODEL: "env-model" };
+  const env = { ASTRO_HOME: makeTmpDir("astro-env-warn-home-"), ASTRO_PROVIDER: "nvidia", NVIDIA_MODEL: "env-model" };
   const effective = loadEffectiveConfig(configPath, { env });
   expect(effective.activeProvider).toBe("nvidia");
   expect(effective.warnings.join(" ")).toContain("incomplete NVIDIA_* set");
@@ -256,14 +257,14 @@ test("seletor com conjunto incompleto avisa e usa o provider configurado", () =>
 });
 
 test("ASTRO_PROVIDER é validado mesmo com --provider", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-env-validate-"));
+  const dir = makeTmpDir("astro-env-validate-");
   const configPath = writeProject(dir, resolvedProject());
-  const env = { ASTRO_HOME: mkdtempSync(join(tmpdir(), "astro-env-validate-home-")), ASTRO_PROVIDER: "nao-existe" };
+  const env = { ASTRO_HOME: makeTmpDir("astro-env-validate-home-"), ASTRO_PROVIDER: "nao-existe" };
   expect(codeOf(() => loadEffectiveConfig(configPath, { env, provider: "p" }))).toBe("provider_unknown");
 });
 
 test("perfil salvo com id de conjunto não é sombreado e continua editável", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-env-stored-"));
+  const home = makeTmpDir("astro-env-stored-");
   const storePath = join(home, "providers.json");
   saveProfileStore({
     version: 1,
@@ -293,7 +294,7 @@ test("perfil salvo com id de conjunto não é sombreado e continua editável", (
 });
 
 test("add e edit reservam os ids dos conjuntos de ambiente", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-env-reserved-"));
+  const home = makeTmpDir("astro-env-reserved-");
   const manager = new ProfileManager({
     env: {
       ASTRO_HOME: home,
@@ -307,7 +308,7 @@ test("add e edit reservam os ids dos conjuntos de ambiente", () => {
     expect(() => manager.add({ name, ...draft })).toThrow(/reserved/);
   }
   // Sem o conjunto no ambiente o id não colide (o preset do catálogo continua salvando).
-  const free = new ProfileManager({ env: { ASTRO_HOME: mkdtempSync(join(tmpdir(), "astro-env-free-")) } });
+  const free = new ProfileManager({ env: { ASTRO_HOME: makeTmpDir("astro-env-free-") } });
   const saved = free.add({ name: "NVIDIA", ...draft });
   expect(saved.id).toBe("nvidia");
   const created = manager.add({ name: "Work", ...draft });

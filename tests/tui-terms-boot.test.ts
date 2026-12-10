@@ -1,17 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { loadHomeState, saveHomeState } from "../src/home-state";
 import { SHELL_CONSENT_VERSION, saveShellConsent } from "../src/shell-consent";
 import { TERMS_VERSION } from "../src/terms";
 import { runCommandTool, setShellConsent } from "../src/tools/run-command";
 import { bootTuiTerms } from "../src/tui/run";
+import { makeTmpDir } from "./tmp";
 
 const ISO = "2026-11-20T12:00:00.000Z";
 
 function workdir(): string {
-  return mkdtempSync(join(tmpdir(), "astro-tui-terms-"));
+  return makeTmpDir("astro-tui-terms-");
 }
 
 describe("boot da TUI: portão dos termos antes de qualquer escrita (#479)", () => {

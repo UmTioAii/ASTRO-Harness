@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import type { AttachmentMeta } from "../src/attachments/model";
@@ -10,6 +10,7 @@ import type { CompletionRequest, CompletionResponse, Provider } from "../src/pro
 import type { ModelEntry } from "../src/core/registry";
 import { runSession, safePrompt, type SessionOptions } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = {
   provider: "openai",
@@ -30,7 +31,7 @@ const attachment: AttachmentMeta = {
 
 describe("mensagem de anexo (ADR-0026, #392)", () => {
   test("runSession põe os metadados na mensagem do usuário", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-att-msg-"));
+    const cwd = makeTmpDir("astro-att-msg-");
     let seen: CompletionRequest | undefined;
     const provider: Provider = {
       complete: async (request: CompletionRequest): Promise<CompletionResponse> => {
@@ -69,7 +70,7 @@ describe("mensagem de anexo (ADR-0026, #392)", () => {
   });
 
   test("store preserva metadados no round-trip", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-att-store-"));
+    const dir = makeTmpDir("astro-att-store-");
     const snapshot: Omit<SessionRecord, "schemaVersion" | "name"> = {
       id: "s1",
       startedAt: "2026-11-08T12:00:00.000Z",
@@ -85,7 +86,7 @@ describe("mensagem de anexo (ADR-0026, #392)", () => {
   });
 
   test("store recusa metadado de anexo malformado", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-att-store-bad-"));
+    const dir = makeTmpDir("astro-att-store-bad-");
     const record = {
       schemaVersion: 1,
       id: "s1",

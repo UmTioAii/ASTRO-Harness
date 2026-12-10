@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { Ledger } from "../src/ledger";
@@ -22,6 +22,7 @@ import { writeFileTool } from "../src/tools/write-file";
 import { handoffTool } from "../src/tools/handoff";
 import type { Tool } from "../src/tools/types";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = {
   provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 128000, status: "active",
@@ -62,7 +63,7 @@ function makeRegistry(agents: Record<string, AgentEntry>) {
 }
 
 function setup(script: CompletionResponse[], agents: Record<string, AgentEntry>, entryAgent: string) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-loop-multi-"));
+  const cwd = makeTmpDir("astro-loop-multi-");
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const ledger = new Ledger(join(cwd, "ledger.jsonl"));
   let i = 0;
@@ -78,7 +79,7 @@ function setup(script: CompletionResponse[], agents: Record<string, AgentEntry>,
 
 describe("checkpoint com nome de agent fora do alfabeto seguro (#135)", () => {
   test("code_reviewer e nomes com ponto gravam/leem o checkpoint (segmento reversível)", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-loop-name-"));
+    const cwd = makeTmpDir("astro-loop-name-");
     const cp: CheckpointV1 = {
       schema: "checkpoint/v1", summary: "s", changedFiles: ["a.txt"], nextStep: "n", createdAt: new Date().toISOString(),
     };
@@ -92,7 +93,7 @@ describe("checkpoint com nome de agent fora do alfabeto seguro (#135)", () => {
   });
 
   test("findCheckpointAgents devolve o nome original e ignora diretório com caractere de formatação", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-loop-list-"));
+    const cwd = makeTmpDir("astro-loop-list-");
     const cp: CheckpointV1 = {
       schema: "checkpoint/v1", summary: "s", changedFiles: [], nextStep: "n", createdAt: new Date().toISOString(),
     };
@@ -238,7 +239,7 @@ describe("runMultiAgentSession: checkpoint e não-progresso (#135)", () => {
 
 describe("runTask: config.run chega ao multi-agent e ao filho da task (#135)", () => {
   test("agent code_reviewer com checkpointAt não morre no caminho e grava o checkpoint", { timeout: 30_000 }, async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-loop-app-"));
+    const cwd = makeTmpDir("astro-loop-app-");
     let calls = 0;
     const server = Bun.serve({
       port: 0,
@@ -282,7 +283,7 @@ describe("runTask: config.run chega ao multi-agent e ao filho da task (#135)", (
   });
 
   test("filho da task herda checkpointAt/noProgressSegments e o decider do pai", { timeout: 30_000 }, async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-loop-task-"));
+    const cwd = makeTmpDir("astro-loop-task-");
     let childCalls = 0;
     const server = Bun.serve({
       port: 0,

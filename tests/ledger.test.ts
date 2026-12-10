@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { appendFileSync, writeFileSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { tmpdir } from "node:os";
+
 import { join } from "node:path";
 import { Ledger, LEDGER_SCHEMA_VERSION, hashToolCalls, type LedgerEntry } from "../src/ledger";
 import { redactSecrets } from "../src/sanitize-external";
+import { makeTmpDir } from "./tmp";
 
-const dir = () => mkdtempSync(join(tmpdir(), "astro-ledger-"));
+const dir = () => makeTmpDir("astro-ledger-");
 const entry = {
   run: "r1", agent: "default", provider: "openai", model: "gpt-4o-mini",
   credentialRef: "OPENAI_API_KEY", quotaDomain: "default",
@@ -227,7 +228,7 @@ describe("hashToolCalls (F-02)", () => {
 });
 
 describe("novos kinds e campos de usage (S-05, #122)", () => {
-  const testDir = () => mkdtempSync(join(tmpdir(), "astro-ledger-kinds-"));
+  const testDir = () => makeTmpDir("astro-ledger-kinds-");
 
   describe("usage gains lvl, effort, thinking, param.stripped (E7)", () => {
     test("usage entry aceita lvl, effort, thinking, param.stripped opcionais", () => {

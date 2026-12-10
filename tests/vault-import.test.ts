@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { loadGlobalProfileStore, loadProfileStore, saveProfileStore } from "../src/providers/profiles";
 import { formatVaultImport, importVaultCredential } from "../src/providers/vault-import";
 import { Vault, type VaultBackend } from "../src/vault";
+import { makeTmpDir } from "./tmp";
 
 // Sentinelas construídos em runtime para não disparar o gate de segredos.
 const SENTINEL = ["sentinel", "-", "xyz"].join("");
@@ -32,7 +33,7 @@ const profile = (id: string, credentialRef = "GLOBAL_KEY") => ({
 });
 
 function setup(opts: { project?: boolean; store?: boolean } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "astro-vault-import-"));
+  const dir = makeTmpDir("astro-vault-import-");
   const configPath = join(dir, "astro.config.json");
   const storePath = join(dir, "providers.json");
   if (opts.project !== false) writeFileSync(configPath, JSON.stringify(projectConfig()));
@@ -91,7 +92,7 @@ describe("vault-import apply (#311 B.3)", () => {
 
   // symlink de arquivo exige privilégio no Windows; a recusa é coberta no POSIX.
   test.skipIf(process.platform === "win32")("falha de escrita no config.json desfaz a credencial nova e reativa a anterior (#491)", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-vault-import-rollback-"));
+    const home = makeTmpDir("astro-vault-import-rollback-");
     const realConfig = join(home, "real-config.json");
     writeFileSync(realConfig, JSON.stringify({
       providers: { g: { kind: "openai-compat", baseUrl: "https://g.example/v1", credentialRef: "GLOBAL_KEY" } },
@@ -113,7 +114,7 @@ describe("vault-import apply (#311 B.3)", () => {
   });
 
   test("pós-migração atualiza config.json, ignora o legado corrompido e preserva outras chaves (#491)", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-vault-import-migrated-"));
+    const home = makeTmpDir("astro-vault-import-migrated-");
     writeFileSync(join(home, "config.json"), JSON.stringify({
       permissions: { mode: "ask" },
       providers: { g: { kind: "openai-compat", baseUrl: "https://g.example/v1", credentialRef: "GLOBAL_KEY", timeoutMs: 5000 } },
@@ -174,7 +175,7 @@ describe("vault-import recusas (#311 B.3)", () => {
   });
 
   test("perfil de ambiente é efêmero e não migra", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-vault-import-env-"));
+    const dir = makeTmpDir("astro-vault-import-env-");
     const env = { ASTRO_HOME: dir, OPENAI_API_KEY: SENTINEL, OPENAI_MODEL: "m1" };
     expect(() => importVaultCredential({
       provider: "openai", env, configPath: join(dir, "astro.config.json"),
@@ -183,7 +184,7 @@ describe("vault-import recusas (#311 B.3)", () => {
   });
 
   test("ref que não é nome de env não é ecoada (I-03)", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-vault-import-ref-"));
+    const dir = makeTmpDir("astro-vault-import-ref-");
     const configPath = join(dir, "astro.config.json");
     writeFileSync(configPath, JSON.stringify(projectConfig(SENTINEL)));
     let message = "";
@@ -199,7 +200,7 @@ describe("vault-import recusas (#311 B.3)", () => {
   });
 
   test("kind que não lê o cofre é recusado", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-vault-import-codex-"));
+    const dir = makeTmpDir("astro-vault-import-codex-");
     const configPath = join(dir, "astro.config.json");
     writeFileSync(configPath, JSON.stringify({
       providers: { c: { kind: "codex-oauth", credentialsPath: "~/.codex/auth.json" } },

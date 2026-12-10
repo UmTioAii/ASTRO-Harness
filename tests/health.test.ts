@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { validateConfig, type AstroConfig } from "../src/core/config";
 import { runHealthCheck, testProvider } from "../src/health";
+import { makeTmpDir } from "./tmp";
 
 const baseConfig = {
   providers: { mock: { kind: "openai-compat" as const, baseUrl: "http://localhost/v1", credentialRef: "TEST_KEY" } },
@@ -235,7 +236,7 @@ describe("health e providers test leem o cofre (#311 B.2/B.3)", () => {
   });
 
   test("sem vault.json nenhum: cofre real vazio → down citando o ref, sem crash", async () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-health-novault-"));
+    const home = makeTmpDir("astro-health-novault-");
     const report = await runHealthCheck(vaultConfig(VAULT_REF), { ASTRO_HOME: home });
     const check = report.checks.find((c) => c.name === "provider:mock")!;
     expect(check.status).toBe("down");

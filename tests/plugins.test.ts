@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { basename, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { validateConfig } from "../src/core/config";
 import { definePlugin, loadPlugins, pluginAllowlistFromEnv } from "../src/plugins";
 import { runTask } from "../src/core/app";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 /** Plugin de teste: tool sql_query + provider factory bigquery. */
 const PLUGIN_SOURCE = `
@@ -134,7 +135,7 @@ describe("plugin system (F7-1)", () => {
   });
 
   test("loadPlugins carrega tool e provider factory de arquivo .ts", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-plugin-"));
+    const dir = makeTmpDir("astro-plugin-");
     const loaded = await loadPlugins([writePlugin(dir)], { localTrusted: true, baseDir: dir });
     expect(loaded.tools).toHaveLength(1);
     expect(loaded.tools[0]!.manifest.name).toBe("sql_query");
@@ -151,7 +152,7 @@ describe("plugin system (F7-1)", () => {
   });
 
   test("módulo sem definePlugin válido: warn e ignorado", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-plugin-"));
+    const dir = makeTmpDir("astro-plugin-");
     const bad = join(dir, "bad-plugin.ts");
     writeFileSync(bad, "export const outra = 1;\n", "utf8");
     const warnings: string[] = [];
@@ -161,7 +162,7 @@ describe("plugin system (F7-1)", () => {
   });
 
   test("runTask ponta a ponta com plugin: tool sql_query e provider bigquery sem tocar o core", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-plugin-"));
+    const dir = makeTmpDir("astro-plugin-");
     const configPath = writeConfig(dir, [writePlugin(dir)], {
       bq: { kind: "bigquery", credentialRef: "BQ_KEY", dataset: "meu" },
     });
@@ -180,7 +181,7 @@ describe("plugin system (F7-1)", () => {
   });
 
   test("kind de plugin sem factory registrada → erro claro", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-plugin-"));
+    const dir = makeTmpDir("astro-plugin-");
     const configPath = writeConfig(dir, [], { bq: { kind: "bigquery" } });
     const err = (await runTask({ configPath, task: "x", cwd: dir, env: testEnv({}) }).then(() => null, (e) => e)) as Error;
     expect(String(err!.message)).toContain("without a factory");
@@ -201,7 +202,7 @@ describe("plugin system (F7-1)", () => {
 
 describe("plugin manifest validation (#264, P0)", () => {
   test("tool de plugin sem class é ignorada no load, com warn", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-plugin-raw-"));
+    const dir = makeTmpDir("astro-plugin-raw-");
     const entry = join(dir, "raw-plugin.ts");
     writeFileSync(entry, RAW_TOOL_PLUGIN, "utf8");
     const warnings: string[] = [];
@@ -227,7 +228,7 @@ describe("plugin trust (I-13, #255)", () => {
   });
 
   test("caminho local não exige allowlist", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-plugin-"));
+    const dir = makeTmpDir("astro-plugin-");
     const warnings: string[] = [];
     const loaded = await loadPlugins([writePlugin(dir)], { warn: (m) => warnings.push(m), localTrusted: true, baseDir: dir });
     expect(loaded.tools).toHaveLength(1);
@@ -265,7 +266,7 @@ describe("plugin trust order (#255, P0)", () => {
   }
 
   test("loadPlugins não importa caminho local sem trust do cwd", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-plugin-untrusted-"));
+    const dir = makeTmpDir("astro-plugin-untrusted-");
     const { entry, marker } = writeMarkerPlugin(dir);
     const warnings: string[] = [];
     const loaded = await loadPlugins([entry], { warn: (m) => warnings.push(m) });
@@ -275,7 +276,7 @@ describe("plugin trust order (#255, P0)", () => {
   });
 
   test("runTask sem trust e sem TTY não executa plugin local absoluto", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-plugin-untrusted-run-"));
+    const dir = makeTmpDir("astro-plugin-untrusted-run-");
     const { entry, marker } = writeMarkerPlugin(dir);
     const { report, warnings } = await runPluginTask(dir, entry);
     expect(report.final).toBe("ok");
@@ -284,7 +285,7 @@ describe("plugin trust order (#255, P0)", () => {
   });
 
   test("config com plugins relativos em pasta não confiável não executa o plugin", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-plugin-untrusted-rel-"));
+    const dir = makeTmpDir("astro-plugin-untrusted-rel-");
     const { entry, marker } = writeMarkerPlugin(dir);
     const { report, warnings } = await runPluginTask(dir, `./${basename(entry)}`);
     expect(report.final).toBe("ok");
@@ -293,7 +294,7 @@ describe("plugin trust order (#255, P0)", () => {
   });
 
   test("runTask com trust aprovado carrega o plugin local relativo", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-plugin-trusted-run-"));
+    const dir = makeTmpDir("astro-plugin-trusted-run-");
     const { entry, marker } = writeMarkerPlugin(dir);
     const { report } = await runPluginTask(dir, `./${basename(entry)}`, () => true);
     expect(report.final).toBe("ok");
@@ -301,8 +302,8 @@ describe("plugin trust order (#255, P0)", () => {
   });
 
   test("trust do cwd não carrega plugin local fora da pasta", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-plugin-inside-"));
-    const outside = mkdtempSync(join(tmpdir(), "astro-plugin-outside-"));
+    const dir = makeTmpDir("astro-plugin-inside-");
+    const outside = makeTmpDir("astro-plugin-outside-");
     const { entry, marker } = writeMarkerPlugin(outside);
     const { report, warnings } = await runPluginTask(dir, entry, () => true);
     expect(report.final).toBe("ok");
@@ -311,8 +312,8 @@ describe("plugin trust order (#255, P0)", () => {
   });
 
   test("trust do cwd não carrega plugin local via ../", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-plugin-rel-inside-"));
-    const outside = mkdtempSync(join(tmpdir(), "astro-plugin-rel-outside-"));
+    const dir = makeTmpDir("astro-plugin-rel-inside-");
+    const outside = makeTmpDir("astro-plugin-rel-outside-");
     const { entry, marker } = writeMarkerPlugin(outside);
     const { report, warnings } = await runPluginTask(dir, relative(dir, entry), () => true);
     expect(report.final).toBe("ok");
@@ -321,8 +322,8 @@ describe("plugin trust order (#255, P0)", () => {
   });
 
   test("trust do cwd não carrega plugin local via junction/symlink para fora", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-plugin-link-inside-"));
-    const outside = mkdtempSync(join(tmpdir(), "astro-plugin-link-outside-"));
+    const dir = makeTmpDir("astro-plugin-link-inside-");
+    const outside = makeTmpDir("astro-plugin-link-outside-");
     const { entry, marker } = writeMarkerPlugin(outside);
     // Junction (Windows) / symlink de diretório (POSIX): não exige Developer Mode.
     symlinkSync(outside, join(dir, "link-dir"), process.platform === "win32" ? "junction" : "dir");
@@ -333,7 +334,7 @@ describe("plugin trust order (#255, P0)", () => {
   });
 
   test("runTask usa ASTRO_PLUGIN_ALLOWLIST do env do run, não do process.env", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-plugin-run-env-"));
+    const dir = makeTmpDir("astro-plugin-run-env-");
     const { entry, marker } = writeMarkerPlugin(dir);
     const fileUrl = pathToFileURL(entry).href;
     const original = process.env.ASTRO_PLUGIN_ALLOWLIST;
@@ -349,8 +350,8 @@ describe("plugin trust order (#255, P0)", () => {
   });
 
   test("file URL fora do cwd é ignorada sem allowlist e carregada com ela", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-plugin-fileurl-inside-"));
-    const outside = mkdtempSync(join(tmpdir(), "astro-plugin-fileurl-outside-"));
+    const dir = makeTmpDir("astro-plugin-fileurl-inside-");
+    const outside = makeTmpDir("astro-plugin-fileurl-outside-");
     const { entry, marker } = writeMarkerPlugin(outside);
     const fileUrl = pathToFileURL(entry).href;
     const original = process.env.ASTRO_PLUGIN_ALLOWLIST;

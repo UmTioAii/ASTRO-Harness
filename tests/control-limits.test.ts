@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { ConfigError, validateConfig } from "../src/core/config";
 import type { AstroConfig } from "../src/core/config";
@@ -17,6 +17,7 @@ import type { ModelEntry } from "../src/core/registry";
 import { runSession, type SessionOptions } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor";
 import type { CompletionResponse, Provider } from "../src/providers/types";
+import { makeTmpDir } from "./tmp";
 
 /** Config mínima válida (mesma base de tests/config-preset.test.ts). */
 function base(): Record<string, unknown> {
@@ -65,7 +66,7 @@ describe("assertBudgetWindows (#552)", () => {
   const price = (cost: number) => ({ inputPerM: cost * 1_000_000, outputPerM: 0, fonte: "t", verificado: true });
 
   function ledgerWith(entries: Array<{ run: string; cost: number; ts?: string }>): Ledger {
-    const dir = mkdtempSync(join(tmpdir(), "astro-ctl-"));
+    const dir = makeTmpDir("astro-ctl-");
     const path = join(dir, "ledger.jsonl");
     const ledger = new Ledger(path, { warn: () => {} });
     for (const e of entries) {
@@ -195,7 +196,7 @@ describe("runSession com budget de sessão (#552)", () => {
   };
 
   test("budget da sessão excedido bloqueia o provider antes da chamada", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-ctl-"));
+    const cwd = makeTmpDir("astro-ctl-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"), { warn: () => {} });
     // run "r1" já gastou US$ 10 (1 token in com inputPerM = 10_000_000)

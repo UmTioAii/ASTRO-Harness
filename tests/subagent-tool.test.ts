@@ -6,8 +6,8 @@
  * minimal output-only fixture for the limiter's own malformed-input contract.
  */
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { SUBAGENT_LIMITS, type SubagentResult } from "../src/subagents/types";
@@ -15,9 +15,10 @@ import { createSubagentTool } from "../src/tools/subagent";
 import { ToolExecutor } from "../src/tools/executor";
 import type { Tool, ToolContext, ToolResult } from "../src/tools/types";
 import { estimateTokens } from "../src/tokens";
+import { makeTmpDir } from "./tmp";
 
 type AnyRecord = Record<string, unknown>;
-const ctx: ToolContext = { cwd: mkdtempSync(join(tmpdir(), "astro-subagent-tool-")), run: "r1", agent: "plan", permission: "execute" };
+const ctx: ToolContext = { cwd: makeTmpDir("astro-subagent-tool-"), run: "r1", agent: "plan", permission: "execute" };
 const CREATE: AnyRecord = { agent: "explore", description: "map src/", prompt: "list the files" };
 const CONTINUE: AnyRecord = { sessionID: "s1", prompt: "continue here" };
 const SECRET = ["s", "k", "-"].join("") + "live-0123456789abcdef";
@@ -67,7 +68,7 @@ function outputTool(output: string, name = "subagent", extra: Partial<ToolResult
 }
 
 async function runExecutor(tool: Tool, outputLimitTokens?: number, args: AnyRecord = CREATE): Promise<{ cwd: string; result: ToolResult; parsed: AnyRecord }> {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-subagent-tool-"));
+  const cwd = makeTmpDir("astro-subagent-tool-");
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const executor = new ToolExecutor({ tools: [tool], allow: [tool.manifest.name], audit, permissionMode: "bypass", permission: "execute" });
   const result = await executor.run({ cwd, run: "r1", agent: "plan", permission: "execute", ...(outputLimitTokens === undefined ? {} : { outputLimitTokens }) }, { id: "call-1", name: tool.manifest.name, arguments: JSON.stringify(args) });
@@ -507,7 +508,7 @@ describe("subagent safe envelope through the real ToolExecutor (#680)", () => {
   });
 
   test("the generic limiter still rewrites tools other than subagent", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-subagent-other-"));
+    const cwd = makeTmpDir("astro-subagent-other-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const result = await new ToolExecutor({ tools: [outputTool("z".repeat(40_000), "other")], allow: ["other"], audit, permissionMode: "bypass", permission: "execute" })
       .run({ cwd, run: "r1", agent: "plan", permission: "execute", outputLimitTokens: 50 }, { id: "c1", name: "other", arguments: "{}" });

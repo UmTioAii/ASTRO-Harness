@@ -1,16 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { acquireAgentLock, activeLocks, releaseAgentLock } from "../src/agent-lock";
 import { Auditor } from "../src/audit";
 import { Ledger, type LedgerAgentEntry } from "../src/ledger";
 import { formatAge, releaseObservedLock, summarizeLocks } from "../src/locks";
+import { makeTmpDir } from "./tmp";
 
 const identity = { provider: "proj", model: "m1", credentialRef: "CRED_KEY" };
 
 function setup(): { ledger: Ledger; audit: Auditor; ledgerPath: string } {
-  const dir = mkdtempSync(join(tmpdir(), "astro-locks-"));
+  const dir = makeTmpDir("astro-locks-");
   const ledgerPath = join(dir, "ledger.jsonl");
   return {
     ledger: new Ledger(ledgerPath),

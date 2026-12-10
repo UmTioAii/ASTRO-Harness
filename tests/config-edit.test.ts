@@ -1,7 +1,7 @@
 /** Testes unitários do /config edit (whitelist, parse e gravação, #558). */
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import {
   EDITABLE_CONFIG_KEYS,
@@ -11,9 +11,10 @@ import {
   updateConfigKnobs,
 } from "../src/core/config-edit";
 import { loadConfig, loadConfigRaw } from "../src/core/config";
+import { makeTmpDir } from "./tmp";
 
 function writeProject(contents: Record<string, unknown>): string {
-  const dir = mkdtempSync(join(tmpdir(), "astro-config-edit-"));
+  const dir = makeTmpDir("astro-config-edit-");
   const path = join(dir, "astro.config.json");
   writeFileSync(path, JSON.stringify(contents, null, 2));
   return path;
@@ -145,7 +146,7 @@ describe("updateConfigKnobs (#558)", () => {
   });
 
   test("inherits global Control without overriding explicit project Default", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-global-control-"));
+    const home = makeTmpDir("astro-global-control-");
     writeFileSync(join(home, "config.json"), JSON.stringify({ version: "2.0.0", preset: "control" }));
     const env = { ASTRO_HOME: home }, inherited = writeProject({ ...BASE, version: "2.0.0" });
     updateConfigKnobs(inherited, { "run.maxRoundsPerTurn": "100" }, { env });
@@ -159,7 +160,7 @@ describe("updateConfigKnobs (#558)", () => {
   });
 
   test("pre-validates global turn and round ceilings without rewriting the file", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-global-edit-"));
+    const home = makeTmpDir("astro-global-edit-");
     writeFileSync(join(home, "config.json"), JSON.stringify({ version: "2.0.0", run: { maxTurns: 250, maxRoundsPerTurn: 200 } }));
     for (const [key, widened, narrowed] of [["run.maxTurns", "1000", "250"], ["run.maxRoundsPerTurn", "500", "100"]] as const) {
       const path = writeProject({ ...BASE, preset: "control" }), before = readFileSync(path, "utf8");
@@ -187,7 +188,7 @@ describe("updateConfigKnobs (#558)", () => {
   });
 
   test("ASTRO_NO_GLOBAL_CONFIG=1 disables global ceiling validation", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-global-edit-off-"));
+    const home = makeTmpDir("astro-global-edit-off-");
     writeFileSync(join(home, "config.json"), JSON.stringify({ run: { maxRoundsPerTurn: 200 } }));
     const path = writeProject({ ...BASE, preset: "control" });
     updateConfigKnobs(path, { "run.maxRoundsPerTurn": "500" }, { env: { ASTRO_HOME: home, ASTRO_NO_GLOBAL_CONFIG: "1" } });

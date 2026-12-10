@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, rmSync } from "node:fs";
+
 import { join } from "node:path";
 import type { ChatSession } from "../src/chat/repl";
 import type { SessionSnapshot } from "../src/chat/agent-session";
@@ -10,6 +10,7 @@ import { SessionStore, type SessionRecord } from "../src/chat/store";
 import { SessionApi } from "../src/chat/session-api";
 import { runCommand, type CommandState } from "../src/tui/commands";
 import type { Theme } from "../src/tui/theme";
+import { makeTmpDir } from "./tmp";
 
 class FakeSession implements ChatSession {
   model = "p/m1";
@@ -101,7 +102,7 @@ describe("comandos da TUI (T2, #63)", () => {
 
   test("session mostra o último arquivo; sem persistência avisa", async () => {
     const session = new FakeSession();
-    const sessionApi = new SessionApi(mkdtempSync(join(tmpdir(), "astro-tui-session-")));
+    const sessionApi = new SessionApi(makeTmpDir("astro-tui-session-"));
     const withFile = await runCommand({ kind: "session" }, session, { lastFile: "/tmp/s.json" }, { sessionApi });
     expect(withFile.entries[0]!.text).toContain("file: /tmp/s.json");
     expect(withFile.entries[0]!.text).toContain("turns 2");
@@ -112,7 +113,7 @@ describe("comandos da TUI (T2, #63)", () => {
 
   test("save grava sanitizado e devolve o caminho; falha vira erro", async () => {
     const session = new FakeSession();
-    const dir = mkdtempSync(join(tmpdir(), "astro-tui-save-"));
+    const dir = makeTmpDir("astro-tui-save-");
     const sessionApi = new SessionApi(join(dir, ".astro"));
     const ok = await runCommand({ kind: "save" }, session, {}, { sessionApi });
     expect(ok.entries[0]!.text).toMatch(/^session saved to /);
@@ -138,14 +139,14 @@ describe("comandos da TUI (T2, #63)", () => {
       }
     }
     const outcome = await runCommand(
-      { kind: "save" }, session, {}, { sessionApi: new Leaky(mkdtempSync(join(tmpdir(), "astro-tui-leak-"))) },
+      { kind: "save" }, session, {}, { sessionApi: new Leaky(makeTmpDir("astro-tui-leak-")) },
     );
     expect(outcome.entries[0]!.text).not.toContain("sk-live-SEGREDO123");
     expect(outcome.entries[0]!.text).toMatch(/^error: /);
   });
 
   test("/save grava pela SessionApi e não cria arquivo JSON (#366)", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-tui-save-cutover-"));
+    const root = makeTmpDir("astro-tui-save-cutover-");
     const astroDir = join(root, ".astro");
     const sessionApi = new SessionApi(astroDir);
     try {
@@ -172,7 +173,7 @@ describe("comandos da TUI (T2, #63)", () => {
   });
 
   test("sessions abre o picker e resume carrega a sessão pelo número (#64)", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-tui-resume-"));
+    const dir = makeTmpDir("astro-tui-resume-");
     const astroDir = join(dir, ".astro");
     new SessionStore(join(astroDir, "sessions")).write({
       id: "abc", startedAt: "2026-10-01T10:00:00.000Z", model: "p/m1",
@@ -201,7 +202,7 @@ describe("comandos da TUI (T2, #63)", () => {
     }
   });
   test("/sessions delete na TUI aponta para o d do picker (#366)", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-tui-delete-command-"));
+    const dir = makeTmpDir("astro-tui-delete-command-");
     const api = new SessionApi(join(dir, ".astro"));
     try {
       const outcome = await runCommand(
@@ -218,7 +219,7 @@ describe("comandos da TUI (T2, #63)", () => {
   });
 
   test("/resume da TUI carrega pelo resumo da SessionApi sem depender do caminho JSON", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-tui-resume-api-"));
+    const root = makeTmpDir("astro-tui-resume-api-");
     const api = new SessionApi(join(root, ".astro"));
     api.create({
       schemaVersion: 1, id: "older", startedAt: "2026-10-01T10:00:00.000Z", model: "p/m1",
@@ -264,7 +265,7 @@ describe("comandos da TUI (T2, #63)", () => {
   test("/details partilha o formatter com /session", async () => {
     const session = new FakeSession();
     const state = { lastFile: "/tmp/s.json" };
-    const sessionApi = new SessionApi(mkdtempSync(join(tmpdir(), "astro-tui-details-")));
+    const sessionApi = new SessionApi(makeTmpDir("astro-tui-details-"));
     const sessionOut = await runCommand({ kind: "session" }, session, state, { sessionApi });
     const detailsOut = await runCommand({ kind: "details" }, session, state, { sessionApi });
     expect(detailsOut.entries[0]!.text).toBe(sessionOut.entries[0]!.text);
@@ -286,7 +287,7 @@ describe("comandos da TUI (T2, #63)", () => {
     expect(out.entries[0]!.text).toContain("file: no persistence");
   });
   test("resume sem /sessions recarrega a lista e valida o índice", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-tui-resume2-"));
+    const dir = makeTmpDir("astro-tui-resume2-");
     const astroDir = join(dir, ".astro");
     new SessionStore(join(astroDir, "sessions")).write({
       id: "xyz", startedAt: "2026-10-02T10:00:00.000Z", model: "p/m1",
@@ -313,7 +314,7 @@ describe("comandos da TUI (T2, #63)", () => {
   });
 
   test("export and init write to the cwd and refuse escape", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-tui-export-"));
+    const cwd = makeTmpDir("astro-tui-export-");
     const session = new FakeSession();
     const exported = await runCommand({ kind: "export" }, session, {}, { cwd });
     expect(exported.entries[0]!.text).toContain("session exported to");

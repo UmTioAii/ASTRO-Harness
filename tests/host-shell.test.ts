@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { hostShellNotice } from "../src/core/app";
@@ -16,6 +16,7 @@ import {
   runCommandTool,
 } from "../src/tools/run-command";
 import { installDockerSpawnMock, installNoDockerSpawnMock, isolatedRunCommand, type DockerMock } from "./helpers/docker-mock";
+import { makeTmpDir } from "./tmp";
 
 let mock: DockerMock | undefined;
 afterEach(() => {
@@ -30,7 +31,7 @@ const baseConfig = {
   paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
 };
 
-const cwd = (): string => mkdtempSync(join(tmpdir(), "astro-host-"));
+const cwd = (): string => makeTmpDir("astro-host-");
 
 function auditEvents(path: string): Record<string, unknown>[] {
   try {
@@ -520,7 +521,7 @@ describe("limites do host (#474)", () => {
     const mod = await isolatedRunCommand("host-run-tests-symlink");
     mod.configureRunCommand({ mode: "host" });
     const dir = cwd();
-    const outside = mkdtempSync(join(tmpdir(), "astro-outside-"));
+    const outside = makeTmpDir("astro-outside-");
     symlinkSync(outside, join(dir, "link"), process.platform === "win32" ? "junction" : "dir");
     const auditPath = join(dir, ".astro", "audit.jsonl");
     const tool = mod.createRunTestsTool({ config: { command: ["echo", "test"] }, audit: new Auditor(auditPath) });

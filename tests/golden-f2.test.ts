@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -65,7 +66,7 @@ test("golden F2: tarefa de código ponta a ponta com custo e auditoria", async (
         : { choices: [{ message: { content: "criei hello.ts" } }], usage: { prompt_tokens: 25, completion_tokens: 10 } });
     },
   });
-  const dir = mkdtempSync(join(tmpdir(), "astro-golden-"));
+  const dir = makeTmpDir("astro-golden-");
   const cfgPath = join(dir, "astro.config.json");
   writeFileSync(cfgPath, JSON.stringify({
     providers: { mock: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "TEST_KEY" } },

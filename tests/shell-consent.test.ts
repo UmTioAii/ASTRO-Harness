@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+
 import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { Auditor } from "../src/audit";
@@ -21,9 +21,10 @@ import { saveTermsAcceptance, TERMS_VERSION } from "../src/terms";
 import { ToolExecutor } from "../src/tools/executor";
 import { installNoDockerSpawnMock, isolatedRunCommand, type DockerMock } from "./helpers/docker-mock";
 import { listShellDecisions, shellHarness } from "./helpers/shell-harness";
+import { makeTmpDir } from "./tmp";
 
 const ISO = "2026-11-20T12:00:00.000Z";
-const stateFile = (): string => join(mkdtempSync(join(tmpdir(), "astro-shell-consent-")), "home", "state.json");
+const stateFile = (): string => join(makeTmpDir("astro-shell-consent-"), "home", "state.json");
 
 let mock: DockerMock | undefined;
 afterEach(() => { mock?.restore(); mock = undefined; });
@@ -167,7 +168,7 @@ describe("declined shell consent disables the shell (#599)", () => {
     const mod = await isolatedRunCommand("consent-declined-tests");
     mod.configureRunCommand({ mode: "host" });
     mod.setShellConsent("declined");
-    const cwd = mkdtempSync(join(tmpdir(), "astro-shell-consent-"));
+    const cwd = makeTmpDir("astro-shell-consent-");
     const auditPath = join(cwd, ".astro", "audit.jsonl");
     const tool = mod.createRunTestsTool({ config: { command: ["echo", "test"] }, audit: new Auditor(auditPath) });
     let prompts = 0;

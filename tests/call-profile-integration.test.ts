@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { runTask } from "../src/core/app";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 /** Servidor que captura o corpo e responde consoante o status. */
 function server(status: number, bodies: Array<Record<string, unknown>>, capture = true) {
@@ -19,7 +20,7 @@ function server(status: number, bodies: Array<Record<string, unknown>>, capture 
 
 describe("call profile na cadeia e no cache (E1/E3)", () => {
   test("fallback não herda o call do primário quando o destino não o declara", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-call-fallback-"));
+    const cwd = makeTmpDir("astro-call-fallback-");
     const primaryBodies: Array<Record<string, unknown>> = [];
     const backupBodies: Array<Record<string, unknown>> = [];
     const primary = server(400, primaryBodies);
@@ -65,7 +66,7 @@ describe("call profile na cadeia e no cache (E1/E3)", () => {
   });
 
   test("mudar o call do profile invalida o cache (escopo por request)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-call-cache-profile-"));
+    const cwd = makeTmpDir("astro-call-cache-profile-");
     const bodies: Array<Record<string, unknown>> = [];
     const mock = server(200, bodies);
     try {
@@ -100,7 +101,7 @@ describe("call profile na cadeia e no cache (E1/E3)", () => {
   });
 
   test("agent nomeado com profile também invalida o cache ao mudar o call", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-call-cache-named-"));
+    const cwd = makeTmpDir("astro-call-cache-named-");
     const bodies: Array<Record<string, unknown>> = [];
     const mock = server(200, bodies);
     try {

@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync, symlinkSync } from "node:fs";
+
 import { join } from "node:path";
 import { grepTool } from "../src/tools/grep";
+import { makeTmpDir } from "./tmp";
 
 function setupWorkspace() {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-grep-"));
+  const cwd = makeTmpDir("astro-grep-");
   mkdirSync(join(cwd, "src"), { recursive: true });
   mkdirSync(join(cwd, "docs"), { recursive: true });
   writeFileSync(join(cwd, "src", "hello.ts"), "export function hello() {\n  return 'hello';\n}\n");
@@ -58,7 +59,7 @@ describe("grep tool (F4-1)", () => {
   });
 
   test("limita a 100 resultados", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-grep-"));
+    const cwd = makeTmpDir("astro-grep-");
     mkdirSync(join(cwd, "many"), { recursive: true });
     for (let i = 0; i < 150; i++) {
       writeFileSync(join(cwd, "many", `f${i}.txt`), `needle in file ${i}\n`);
@@ -93,7 +94,7 @@ describe("grep tool (F4-1)", () => {
   });
 
   test("10k arquivos em < 500ms", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-grep-perf-"));
+    const cwd = makeTmpDir("astro-grep-perf-");
     mkdirSync(join(cwd, "big"), { recursive: true });
     // 1000 arquivos x 10 linhas cada = busca rápida
     for (let i = 0; i < 1000; i++) {

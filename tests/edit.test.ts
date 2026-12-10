@@ -1,13 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { editTool } from "../src/tools/edit";
+import { makeTmpDir } from "./tmp";
 
 const ctx = (cwd: string) => ({ cwd, run: "r1", agent: "coder" });
 
 function setupFile(content: string): string {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-edit-"));
+  const cwd = makeTmpDir("astro-edit-");
   writeFileSync(join(cwd, "target.txt"), content);
   return cwd;
 }
@@ -140,7 +141,7 @@ describe("edit tool (F4-3)", () => {
   });
 
   test("a missing file returns a clear error", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-edit-"));
+    const cwd = makeTmpDir("astro-edit-");
     const diff = `--- a/ghost.txt
 +++ b/ghost.txt
 @@ -1,1 +1,1 @@

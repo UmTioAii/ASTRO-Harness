@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { ProviderError } from "../src/providers/types";
@@ -11,6 +11,7 @@ import { writeFileTool } from "../src/tools/write-file";
 import type { ToolContext } from "../src/tools/types";
 import { dockerSandboxModule, type DockerMock, type RunCommandModule } from "./helpers/docker-mock";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 // F-00: run_command só roda no sandbox (mock de docker, env mínima do container) — slice 4b (I-03).
 let mod: RunCommandModule;
@@ -18,7 +19,7 @@ let mock: DockerMock;
 beforeEach(async () => { ({ mod, mock } = await dockerSandboxModule("f00")); });
 afterEach(() => mock.restore());
 
-const dir = () => mkdtempSync(join(tmpdir(), "astro-sec-"));
+const dir = () => makeTmpDir("astro-sec-");
 
 const ctx = (cwd: string, extra?: Partial<ToolContext>): ToolContext => ({
   cwd,

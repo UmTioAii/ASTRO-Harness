@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { writeFileSync } from "node:fs";  import { join } from "node:path";
 import { Auditor } from "../src/audit"; import { Ledger } from "../src/ledger";
 import { buildHandoffArtifact, HandoffError, type HandoffDraft } from "../src/handoff/types";
 import { formatHandoffShow, readSourceRefs } from "../src/handoff/lifecycle";
@@ -8,12 +8,13 @@ import type { CompletionRequest, CompletionResponse, Provider } from "../src/pro
 import type { AgentEntry, ModelEntry } from "../src/core/registry";
 import { runMultiAgentSession, type MultiAgentSessionOptions } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor"; import { handoffTool } from "../src/tools/handoff";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = { provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 128000, status: "active" };
 const resp = (p: Partial<CompletionResponse>): CompletionResponse => ({ content: "", toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 }, ...p });
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const big = (n: number) => "x".repeat(n);
-const dir = () => mkdtempSync(join(tmpdir(), "astro-f25b-"));
+const dir = () => makeTmpDir("astro-f25b-");
 const agents: Record<string, AgentEntry> = { planner: { model: "openai/gpt-4o-mini", maxSteps: 10, tools: ["handoff"] }, coder: { model: "openai/gpt-4o-mini", maxSteps: 10, tools: [] } };
 function opts(cwd: string, provider: Provider): MultiAgentSessionOptions {
   const audit = new Auditor(join(cwd, "audit.jsonl"));

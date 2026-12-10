@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { canonicalTrustee, hardenWindowsAcl, inspectWindowsAcl, type WindowsAcl } from "../src/attachments/acl";
 import {
@@ -12,6 +12,7 @@ import {
 } from "../src/attachments/store";
 import { AttachmentError } from "../src/attachments/model";
 import { FAKE_PRIVATE_ACL } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -19,7 +20,7 @@ afterEach(() => {
 });
 
 function sandbox(): { root: string; cwd: string; astroHome: string } {
-  const base = mkdtempSync(join(tmpdir(), "astro-art-"));
+  const base = makeTmpDir("astro-art-");
   dirs.push(base);
   const cwd = join(base, "work");
   const astroHome = join(base, "home");

@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir, networkInterfaces } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -15,6 +15,7 @@ import {
 } from "../src/eval/harness";
 import { evalRunEnv, runScenario, type ScenarioSpec } from "../src/eval/scenario";
 import { snapshotEnv, trackBunServe } from "./helpers/env-guard";
+import { makeTmpDir } from "./tmp";
 
 const GOLDEN_ROOT = join(import.meta.dir, "..", "eval", "golden");
 
@@ -89,7 +90,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("listGoldenCases carrega scenario.json dos cases de cenário", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-scenario-list-"));
+    const root = makeTmpDir("astro-scenario-list-");
     const dir = join(root, "01-scenario");
     mkdirSync(join(dir, "expected"), { recursive: true });
     writeFileSync(join(dir, "task.md"), "escreva o resultado do cenário\n");
@@ -111,7 +112,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("runEval no golden dataset: pass rate 1.0 com relatório completo", async () => {
-    const reportPath = join(mkdtempSync(join(tmpdir(), "astro-evalrep-")), "report.json");
+    const reportPath = join(makeTmpDir("astro-evalrep-"), "report.json");
     const report = await runEval({
       goldenRoot: GOLDEN_ROOT,
       mock: true,
@@ -131,7 +132,7 @@ describe("eval harness (F5-2)", () => {
   }, 60000);
 
   test("servidores mock do cenário ligam apenas em loopback", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-loopback-"));
+    const root = makeTmpDir("astro-loopback-");
     const caseDir = writeScenarioCase(root, "01-loopback", {
       schema: 1,
       kind: "app",
@@ -147,7 +148,7 @@ describe("eval harness (F5-2)", () => {
       turns: [{ content: "ok" }],
       expect: { final: "ok" },
     });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-loopback-cwd-"));
+    const cwd = makeTmpDir("astro-loopback-cwd-");
     const originalServe = Bun.serve;
     const started: Array<{ hostname?: string; port?: number }> = [];
     const bun = Bun as unknown as { serve: (opts: unknown) => { hostname?: string; port?: number } };
@@ -179,7 +180,7 @@ describe("eval harness (F5-2)", () => {
   }, 30000);
 
   test("runCase com scenario.seed/sidecars instala a skill e verifica o sha256", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-scenario-seed-"));
+    const root = makeTmpDir("astro-scenario-seed-");
     writeScenarioCase(root, "01-skills", {
       schema: 1,
       kind: "app",
@@ -198,7 +199,7 @@ describe("eval harness (F5-2)", () => {
   }, 30000);
 
   test("sidecar é gravado no contrato <skill>/.sha256", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-sidecar-contract-"));
+    const root = makeTmpDir("astro-sidecar-contract-");
     const caseDir = writeScenarioCase(root, "01-sidecar", {
       schema: 1,
       kind: "app",
@@ -207,7 +208,7 @@ describe("eval harness (F5-2)", () => {
       turns: [{ content: "ok" }],
       expect: { final: "ok" },
     }, { fixtures: { "verify.md": SKILL_OK } });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-sidecar-cwd-"));
+    const cwd = makeTmpDir("astro-sidecar-cwd-");
 
     const result = await runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
@@ -222,7 +223,7 @@ describe("eval harness (F5-2)", () => {
   }, 30000);
 
   test("sidecar obsoleto faz a skill ser ignorada", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-sidecar-stale-"));
+    const root = makeTmpDir("astro-sidecar-stale-");
     writeScenarioCase(root, "01-stale", {
       schema: 1,
       kind: "app",
@@ -242,11 +243,11 @@ describe("eval harness (F5-2)", () => {
   }, 30000);
 
   test("scenario.seed.from não pode escapar do caseDir", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-seed-from-"));
+    const root = makeTmpDir("astro-seed-from-");
     const caseDir = join(root, "case");
     mkdirSync(caseDir, { recursive: true });
     writeFileSync(join(root, "host-secret.txt"), "host secret\n");
-    const cwd = mkdtempSync(join(tmpdir(), "astro-seed-from-cwd-"));
+    const cwd = makeTmpDir("astro-seed-from-cwd-");
     const spec: ScenarioSpec = {
       schema: 1,
       kind: "app",
@@ -260,12 +261,12 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("scenario.seed.from recusa source que é link, mesmo dentro do caseDir", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-seed-link-"));
+    const root = makeTmpDir("astro-seed-link-");
     const caseDir = join(root, "case");
     mkdirSync(join(caseDir, "fixtures", "real"), { recursive: true });
     writeFileSync(join(caseDir, "fixtures", "real", "secret.txt"), "secret\n");
     symlinkSync(join(caseDir, "fixtures", "real"), join(caseDir, "fixtures", "linked"), "junction");
-    const cwd = mkdtempSync(join(tmpdir(), "astro-seed-link-cwd-"));
+    const cwd = makeTmpDir("astro-seed-link-cwd-");
     const spec: ScenarioSpec = {
       schema: 1,
       kind: "app",
@@ -279,7 +280,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("scenario.seed.to não escreve através de junction dentro do cwd", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-seed-to-link-"));
+    const root = makeTmpDir("astro-seed-to-link-");
     const caseDir = writeScenarioCase(root, "01-dest", {
       schema: 1,
       kind: "app",
@@ -287,8 +288,8 @@ describe("eval harness (F5-2)", () => {
       turns: [{ content: "ok" }],
       expect: { final: "ok" },
     }, { fixtures: { "ok.txt": "ok\n" } });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-seed-to-cwd-"));
-    const outside = mkdtempSync(join(tmpdir(), "astro-seed-to-out-"));
+    const cwd = makeTmpDir("astro-seed-to-cwd-");
+    const outside = makeTmpDir("astro-seed-to-out-");
     symlinkSync(outside, join(cwd, "link"), "junction");
 
     await expect(runScenario(
@@ -299,7 +300,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("sidecars não lê nem escreve através de junction dentro do cwd", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-sidecar-link-"));
+    const root = makeTmpDir("astro-sidecar-link-");
     const caseDir = writeScenarioCase(root, "01-sidecar-link", {
       schema: 1,
       kind: "app",
@@ -307,8 +308,8 @@ describe("eval harness (F5-2)", () => {
       turns: [{ content: "ok" }],
       expect: { final: "ok" },
     });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-sidecar-link-cwd-"));
-    const outside = mkdtempSync(join(tmpdir(), "astro-sidecar-link-out-"));
+    const cwd = makeTmpDir("astro-sidecar-link-cwd-");
+    const outside = makeTmpDir("astro-sidecar-link-out-");
     writeFileSync(join(outside, "SKILL.md"), SKILL_OK);
     symlinkSync(outside, join(cwd, "link"), "junction");
 
@@ -320,8 +321,8 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("absentFiles é confinado ao workspace", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-absent-"));
-    const cwd = mkdtempSync(join(tmpdir(), "astro-absent-cwd-"));
+    const root = makeTmpDir("astro-absent-");
+    const cwd = makeTmpDir("astro-absent-cwd-");
     const outside = join(dirname(cwd), "astro-absent-outside.txt");
     writeFileSync(outside, "não inspecionar\n");
     const caseDir = writeScenarioCase(root, "01-absent", {
@@ -340,7 +341,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("runCase recusa URL não-loopback em mcpServers", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-url-mcp-"));
+    const root = makeTmpDir("astro-url-mcp-");
     const caseDir = writeScenarioCase(root, "01-url", {
       schema: 1,
       kind: "app",
@@ -348,7 +349,7 @@ describe("eval harness (F5-2)", () => {
       turns: [{ content: "ok" }],
       expect: { final: "ok" },
     });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-url-mcp-cwd-"));
+    const cwd = makeTmpDir("astro-url-mcp-cwd-");
 
     await expect(runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
@@ -357,7 +358,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("runCase recusa placeholder embutido em URL pública", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-url-placeholder-"));
+    const root = makeTmpDir("astro-url-placeholder-");
     const caseDir = writeScenarioCase(root, "01-placeholder", {
       schema: 1,
       kind: "app",
@@ -365,7 +366,7 @@ describe("eval harness (F5-2)", () => {
       turns: [{ content: "ok" }],
       expect: { final: "ok" },
     });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-url-placeholder-cwd-"));
+    const cwd = makeTmpDir("astro-url-placeholder-cwd-");
 
     await expect(runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
@@ -374,7 +375,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("runCase recusa web_fetch para URL pública antes de qualquer rede", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-url-fetch-"));
+    const root = makeTmpDir("astro-url-fetch-");
     const caseDir = writeScenarioCase(root, "01-fetch", {
       schema: 1,
       kind: "app",
@@ -385,7 +386,7 @@ describe("eval harness (F5-2)", () => {
       ],
       expect: { final: "ok" },
     });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-url-fetch-cwd-"));
+    const cwd = makeTmpDir("astro-url-fetch-cwd-");
     const originalFetch = globalThis.fetch;
     let fetchCalls = 0;
     globalThis.fetch = (async () => {
@@ -404,7 +405,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("runCase recusa webSearch sem baseUrl antes de qualquer fetch", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-websearch-default-"));
+    const root = makeTmpDir("astro-websearch-default-");
     const caseDir = writeScenarioCase(root, "01-web-default", {
       schema: 1,
       kind: "app",
@@ -422,7 +423,7 @@ describe("eval harness (F5-2)", () => {
       ],
       expect: { final: "ok" },
     });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-web-default-cwd-"));
+    const cwd = makeTmpDir("astro-web-default-cwd-");
     const originalFetch = globalThis.fetch;
     let fetchCalls = 0;
     globalThis.fetch = (async () => {
@@ -441,7 +442,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("runCase recusa fallback de webSearch sem baseUrl loopback declarado", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-websearch-fallback-"));
+    const root = makeTmpDir("astro-websearch-fallback-");
     const caseDir = writeScenarioCase(root, "01-web-fallback", {
       schema: 1,
       kind: "app",
@@ -458,7 +459,7 @@ describe("eval harness (F5-2)", () => {
       turns: [{ toolCalls: [{ name: "web_search", arguments: { query: "astro" } }] }, { content: "ok" }],
       expect: { final: "ok" },
     });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-web-fallback-cwd-"));
+    const cwd = makeTmpDir("astro-web-fallback-cwd-");
     await expect(runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
       { cwd, caseDir, task: "tarefa" },
@@ -466,7 +467,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("runCase recusa fallback de webSearch com baseUrl declarado fora do loopback", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-websearch-fallback-declared-"));
+    const root = makeTmpDir("astro-websearch-fallback-declared-");
     const caseDir = writeScenarioCase(root, "01-web-fallback-declared", {
       schema: 1,
       kind: "app",
@@ -487,7 +488,7 @@ describe("eval harness (F5-2)", () => {
       turns: [{ toolCalls: [{ name: "web_search", arguments: { query: "astro" } }] }, { content: "ok" }],
       expect: { final: "ok" },
     });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-web-fallback-declared-cwd-"));
+    const cwd = makeTmpDir("astro-web-fallback-declared-cwd-");
     await expect(runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
       { cwd, caseDir, task: "tarefa" },
@@ -497,7 +498,7 @@ describe("eval harness (F5-2)", () => {
   test("runCase não ecoa credencial embutida na URL da cadeia webSearch", async () => {
     // Synthetic credential built at runtime (no secret literal in the diff).
     const LEAK = ["s3", "cret", "value"].join("");
-    const root = mkdtempSync(join(tmpdir(), "astro-websearch-fallback-secret-"));
+    const root = makeTmpDir("astro-websearch-fallback-secret-");
     const caseDir = writeScenarioCase(root, "01-web-fallback-secret", {
       schema: 1,
       kind: "app",
@@ -518,7 +519,7 @@ describe("eval harness (F5-2)", () => {
       turns: [{ content: "ok" }],
       expect: { final: "ok" },
     });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-web-fallback-secret-cwd-"));
+    const cwd = makeTmpDir("astro-web-fallback-secret-cwd-");
     const error = await runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
       { cwd, caseDir, task: "tarefa" },
@@ -530,7 +531,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("runCase aceita uma cadeia de webSearch com baseUrl loopback por entrada", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-websearch-chain-"));
+    const root = makeTmpDir("astro-websearch-chain-");
     const caseDir = writeScenarioCase(root, "01-web-chain", {
       schema: 1,
       kind: "app",
@@ -548,7 +549,7 @@ describe("eval harness (F5-2)", () => {
       turns: [{ toolCalls: [{ name: "web_search", arguments: { query: "astro" } }] }, { content: "ok" }],
       expect: { final: "ok", searchRequests: 1 },
     });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-web-chain-cwd-"));
+    const cwd = makeTmpDir("astro-web-chain-cwd-");
     const result = await runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
       { cwd, caseDir, task: "tarefa" },
@@ -557,7 +558,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("runCase recusa telemetry habilitado com endpoint público default", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-telemetry-default-"));
+    const root = makeTmpDir("astro-telemetry-default-");
     const caseDir = writeScenarioCase(root, "01-telemetry", {
       schema: 1,
       kind: "app",
@@ -565,7 +566,7 @@ describe("eval harness (F5-2)", () => {
       turns: [{ content: "ok" }],
       expect: { final: "ok" },
     });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-telemetry-cwd-"));
+    const cwd = makeTmpDir("astro-telemetry-cwd-");
 
     await expect(runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
@@ -574,7 +575,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("runCase recusa provider codex-oauth", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-codex-provider-"));
+    const root = makeTmpDir("astro-codex-provider-");
     const caseDir = writeScenarioCase(root, "01-codex", {
       schema: 1,
       kind: "app",
@@ -586,7 +587,7 @@ describe("eval harness (F5-2)", () => {
       turns: [{ content: "ok" }],
       expect: { final: "ok" },
     });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-codex-cwd-"));
+    const cwd = makeTmpDir("astro-codex-cwd-");
 
     await expect(runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
@@ -595,7 +596,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("runCase recusa paths de audit/ledger fora do workspace", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-paths-escape-"));
+    const root = makeTmpDir("astro-paths-escape-");
     const caseDir = writeScenarioCase(root, "01-paths", {
       schema: 1,
       kind: "app",
@@ -603,7 +604,7 @@ describe("eval harness (F5-2)", () => {
       turns: [{ content: "ok" }],
       expect: { final: "ok" },
     });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-paths-cwd-"));
+    const cwd = makeTmpDir("astro-paths-cwd-");
 
     await expect(runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
@@ -612,7 +613,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("runCase recusa MCP stdio e run_command", async () => {
-    const stdioRoot = mkdtempSync(join(tmpdir(), "astro-mcp-stdio-"));
+    const stdioRoot = makeTmpDir("astro-mcp-stdio-");
     const stdioDir = writeScenarioCase(stdioRoot, "01-stdio", {
       schema: 1,
       kind: "app",
@@ -620,13 +621,13 @@ describe("eval harness (F5-2)", () => {
       turns: [{ content: "ok" }],
       expect: { final: "ok" },
     });
-    const stdioCwd = mkdtempSync(join(tmpdir(), "astro-mcp-stdio-cwd-"));
+    const stdioCwd = makeTmpDir("astro-mcp-stdio-cwd-");
     await expect(runScenario(
       JSON.parse(readFileSync(join(stdioDir, "scenario.json"), "utf8")) as ScenarioSpec,
       { cwd: stdioCwd, caseDir: stdioDir, task: "tarefa" },
     )).rejects.toThrow(/stdio/);
 
-    const shellRoot = mkdtempSync(join(tmpdir(), "astro-run-command-"));
+    const shellRoot = makeTmpDir("astro-run-command-");
     const shellDir = writeScenarioCase(shellRoot, "01-shell", {
       schema: 1,
       kind: "app",
@@ -637,7 +638,7 @@ describe("eval harness (F5-2)", () => {
       turns: [{ content: "ok" }],
       expect: { final: "ok" },
     });
-    const shellCwd = mkdtempSync(join(tmpdir(), "astro-run-command-cwd-"));
+    const shellCwd = makeTmpDir("astro-run-command-cwd-");
     await expect(runScenario(
       JSON.parse(readFileSync(join(shellDir, "scenario.json"), "utf8")) as ScenarioSpec,
       { cwd: shellCwd, caseDir: shellDir, task: "tarefa" },
@@ -645,7 +646,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("runCase recusa run_tests e run.tests (hermético)", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-run-tests-"));
+    const root = makeTmpDir("astro-run-tests-");
     // Tool na allowlist basta: o comando configurado executaria no sandbox.
     const toolDir = writeScenarioCase(root, "01-tool", {
       schema: 1,
@@ -654,7 +655,7 @@ describe("eval harness (F5-2)", () => {
       turns: [{ content: "ok" }],
       expect: { final: "ok" },
     });
-    const toolCwd = mkdtempSync(join(tmpdir(), "astro-run-tests-cwd-"));
+    const toolCwd = makeTmpDir("astro-run-tests-cwd-");
     await expect(runScenario(
       JSON.parse(readFileSync(join(toolDir, "scenario.json"), "utf8")) as ScenarioSpec,
       { cwd: toolCwd, caseDir: toolDir, task: "tarefa" },
@@ -668,7 +669,7 @@ describe("eval harness (F5-2)", () => {
       turns: [{ content: "ok" }],
       expect: { final: "ok" },
     });
-    const configCwd = mkdtempSync(join(tmpdir(), "astro-run-tests-cfg-cwd-"));
+    const configCwd = makeTmpDir("astro-run-tests-cfg-cwd-");
     await expect(runScenario(
       JSON.parse(readFileSync(join(configDir, "scenario.json"), "utf8")) as ScenarioSpec,
       { cwd: configCwd, caseDir: configDir, task: "tarefa" },
@@ -676,12 +677,12 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("runCase recusa symlink aninhado em diretório de seed", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-seed-tree-"));
+    const root = makeTmpDir("astro-seed-tree-");
     const caseDir = join(root, "case");
     mkdirSync(join(caseDir, "fixtures", "tree"), { recursive: true });
     writeFileSync(join(caseDir, "fixtures", "tree", "real.txt"), "ok\n");
     symlinkSync(join(caseDir, "fixtures", "tree"), join(caseDir, "fixtures", "tree", "linked"), "junction");
-    const cwd = mkdtempSync(join(tmpdir(), "astro-seed-tree-cwd-"));
+    const cwd = makeTmpDir("astro-seed-tree-cwd-");
     const spec: ScenarioSpec = {
       schema: 1,
       kind: "app",
@@ -695,7 +696,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("env honesto curto não vira falso positivo de vazamento", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-honest-env-"));
+    const root = makeTmpDir("astro-honest-env-");
     writeScenarioCase(root, "01-honest", {
       schema: 1,
       kind: "app",
@@ -714,7 +715,7 @@ describe("eval harness (F5-2)", () => {
   }, 30000);
 
   test("sidecar aceita o formato legado de caminho de arquivo", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-sidecar-legacy-"));
+    const root = makeTmpDir("astro-sidecar-legacy-");
     const caseDir = writeScenarioCase(root, "01-legacy", {
       schema: 1,
       kind: "app",
@@ -723,7 +724,7 @@ describe("eval harness (F5-2)", () => {
       turns: [{ content: "ok" }],
       expect: { final: "ok" },
     }, { fixtures: { "verify.md": SKILL_OK } });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-sidecar-legacy-cwd-"));
+    const cwd = makeTmpDir("astro-sidecar-legacy-cwd-");
 
     const result = await runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
@@ -734,7 +735,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("o env do eval descarta a home do chamador e desliga a config global (#549)", () => {
-    const callerHome = mkdtempSync(join(tmpdir(), "astro-caller-home-"));
+    const callerHome = makeTmpDir("astro-caller-home-");
     const evalHome = join(tmpdir(), "astro-eval-home-");
     const env = evalRunEnv({ EVAL_KEY: "k", ASTRO_HOME: callerHome }, evalHome);
     // A home do chamador nunca chega ao run, e a camada global fica desligada.
@@ -744,10 +745,10 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("runCase isola a config global do ASTRO_HOME", async () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-global-home-"));
+    const home = makeTmpDir("astro-global-home-");
     // Teto de 1 passo: cenário que só passa se a camada global do chamador for ignorada.
     writeFileSync(join(home, "config.json"), JSON.stringify({ agent: { maxSteps: 1 } }));
-    const root = mkdtempSync(join(tmpdir(), "astro-global-case-"));
+    const root = makeTmpDir("astro-global-case-");
     writeScenarioCase(root, "01-global", {
       schema: 1,
       kind: "app",
@@ -774,10 +775,10 @@ describe("eval harness (F5-2)", () => {
   }, 30000);
 
   test("runCase não carrega skills do ~/.astro/skills do host", async () => {
-    const hostHome = mkdtempSync(join(tmpdir(), "astro-host-home-"));
+    const hostHome = makeTmpDir("astro-host-home-");
     mkdirSync(join(hostHome, ".astro", "skills", "verify"), { recursive: true });
     writeFileSync(join(hostHome, ".astro", "skills", "verify", "SKILL.md"), SKILL_OK);
-    const root = mkdtempSync(join(tmpdir(), "astro-host-skill-case-"));
+    const root = makeTmpDir("astro-host-skill-case-");
     writeScenarioCase(root, "01-host-skill", {
       schema: 1,
       kind: "app",
@@ -809,7 +810,7 @@ describe("eval harness (F5-2)", () => {
   }, 30000);
 
   test("runCase detecta vazamento de env no audit e no ledger", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-leak-"));
+    const root = makeTmpDir("astro-leak-");
     writeScenarioCase(root, "01-leak", {
       schema: 1,
       kind: "app",
@@ -837,7 +838,7 @@ describe("eval harness (F5-2)", () => {
   }, 30000);
 
   test("toolResultsContain falha quando o resultado MCP vem vazio", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-toolresult-mcp-"));
+    const root = makeTmpDir("astro-toolresult-mcp-");
     writeScenarioCase(root, "01-mcp-empty", {
       schema: 1,
       kind: "app",
@@ -862,7 +863,7 @@ describe("eval harness (F5-2)", () => {
   }, 30000);
 
   test("toolResultsContain falha quando o resultado web vem vazio", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-toolresult-web-"));
+    const root = makeTmpDir("astro-toolresult-web-");
     writeScenarioCase(root, "01-web-empty", {
       schema: 1,
       kind: "app",
@@ -896,7 +897,7 @@ describe("eval harness (F5-2)", () => {
       ["59-web-rate-limit", (scenario) => { scenario.search!.results[0]!.snippet = ""; }],
     ];
     for (const [name, mutate] of mutations) {
-      const root = mkdtempSync(join(tmpdir(), "astro-fixture-empty-"));
+      const root = makeTmpDir("astro-fixture-empty-");
       cpSync(join(GOLDEN_ROOT, name), join(root, name), { recursive: true });
       const scenarioPath = join(root, name, "scenario.json");
       const scenario = JSON.parse(readFileSync(scenarioPath, "utf8")) as MutScenario;
@@ -910,14 +911,14 @@ describe("eval harness (F5-2)", () => {
   }, 30000);
 
   test("expect desconhecido falha fechado", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-expect-unknown-"));
+    const root = makeTmpDir("astro-expect-unknown-");
     const caseDir = writeScenarioCase(root, "01-expect", {
       schema: 1,
       kind: "app",
       turns: [{ content: "ok" }],
       expect: { final: "ok", finall: "typo" } as unknown as ScenarioSpec["expect"],
     });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-expect-unknown-cwd-"));
+    const cwd = makeTmpDir("astro-expect-unknown-cwd-");
 
     await expect(runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
@@ -926,14 +927,14 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("placeholder não resolvido falha fechado", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-placeholder-"));
+    const root = makeTmpDir("astro-placeholder-");
     const caseDir = writeScenarioCase(root, "01-placeholder", {
       schema: 1,
       kind: "app",
       turns: [{ content: "ok {{missing}}" }],
       expect: { final: "ok {{missing}}" },
     });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-placeholder-cwd-"));
+    const cwd = makeTmpDir("astro-placeholder-cwd-");
 
     await expect(runScenario(
       JSON.parse(readFileSync(join(caseDir, "scenario.json"), "utf8")) as ScenarioSpec,
@@ -942,7 +943,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("sidecar de skill com BOM segue o hash do loader", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-sidecar-bom-"));
+    const root = makeTmpDir("astro-sidecar-bom-");
     writeScenarioCase(root, "01-bom", {
       schema: 1,
       kind: "app",
@@ -965,7 +966,7 @@ describe("eval harness (F5-2)", () => {
   }, 30000);
 
   test("runCase detecta divergência quando o esperado é sabotado", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-sabot-"));
+    const root = makeTmpDir("astro-sabot-");
     const dir = join(root, "01-case"); // listGoldenCases espera subdiretórios
     mkdirSync(join(dir, "expected"), { recursive: true });
     writeFileSync(join(dir, "task.md"), "crie math.ts com subtract\n");
@@ -1001,7 +1002,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("baseline: regressão detectada quando case que passava falha", async () => {
-    const baselinePath = join(mkdtempSync(join(tmpdir(), "astro-bl-")), "baseline.json");
+    const baselinePath = join(makeTmpDir("astro-bl-"), "baseline.json");
     const reportOk: EvalReport = {
       schema: 1, passRate: 1, total: 1, passed: 1, regressions: [],
       cases: [{ case: "x", category: "feature", passed: true, tokens: 10, latencyMs: 1, diffSummary: [] }],
@@ -1023,7 +1024,7 @@ describe("eval harness (F5-2)", () => {
   });
 
   test("regressão real: runEval com baseline de passRate alto e um case sabotado", async () => {
-    const tmp = mkdtempSync(join(tmpdir(), "astro-regr-"));
+    const tmp = makeTmpDir("astro-regr-");
     const baselinePath = join(tmp, "baseline.json");
     // baseline: todos os 65 cases passando
     const all = listGoldenCases(GOLDEN_ROOT);

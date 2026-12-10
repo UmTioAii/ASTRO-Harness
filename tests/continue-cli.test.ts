@@ -1,14 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkpointPath, saveCheckpoint, type CheckpointV1 } from "../src/loop-guard";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 function setup() {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-continue-cli-"));
+  const cwd = makeTmpDir("astro-continue-cli-");
   const requests: string[] = [];
   const server = Bun.serve({
     port: 0,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { ConfigError, loadConfig, providerAccountRefFor, providerCredentialRefFor, updateConfigPermissionsMode, validateConfig, writeConfigFileAtomic } from "../src/core/config";
 import { inspectWindowsAcl, windowsAclIsPrivate } from "../src/attachments/acl";
@@ -9,6 +9,7 @@ import type { ModelConfig, ModelStatus } from "../src/core/config";
 import type { PermissionMode } from "../src/permissions";
 import { isKnownTag } from "../src/tags";
 import { runningAsRoot } from "./helpers/posix";
+import { makeTmpDir } from "./tmp";
 
 const valid = {
   providers: { openai: { kind: "openai-compat", baseUrl: "https://api.openai.com/v1", credentialRef: "OPENAI_API_KEY" } },
@@ -245,7 +246,7 @@ describe("updateConfigPermissionsMode (#273)", () => {
   };
 
   test("grava só permissions.mode, mantém o resto, revalida e não deixa tmp órfão", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-mode-"));
+    const dir = makeTmpDir("astro-config-mode-");
     const path = join(dir, "astro.config.json");
     writeFileSync(path, JSON.stringify(minimal));
     updateConfigPermissionsMode(path, "bypass");
@@ -257,7 +258,7 @@ describe("updateConfigPermissionsMode (#273)", () => {
   });
 
   test("sobrescreve permissions.mode existente", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-mode-"));
+    const dir = makeTmpDir("astro-config-mode-");
     const path = join(dir, "astro.config.json");
     writeFileSync(path, JSON.stringify({ ...minimal, permissions: { mode: "ask" } }));
     updateConfigPermissionsMode(path, "allow-edits");
@@ -265,7 +266,7 @@ describe("updateConfigPermissionsMode (#273)", () => {
   });
 
   test("modo inválido joga ConfigError e deixa o arquivo intacto", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-mode-"));
+    const dir = makeTmpDir("astro-config-mode-");
     const path = join(dir, "astro.config.json");
     const original = JSON.stringify(minimal);
     writeFileSync(path, original);
@@ -275,7 +276,7 @@ describe("updateConfigPermissionsMode (#273)", () => {
   });
 
   test("arquivo que não é JSON válido joga ConfigError e não altera o arquivo", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-mode-"));
+    const dir = makeTmpDir("astro-config-mode-");
     const path = join(dir, "astro.config.json");
     writeFileSync(path, "{ não é json");
     expect(() => updateConfigPermissionsMode(path, "ask")).toThrow(ConfigError);
@@ -305,7 +306,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
   };
 
   test("ENOENT: nomeia o caminho ausente e o próximo passo (--config), sem mensagem genérica", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-470-"));
+    const dir = makeTmpDir("astro-config-470-");
     const path = join(dir, "astro.config.json"); // não existe
     const err = capture(() => updateConfigPermissionsMode(path, "ask"));
     expect(err.code).toBe("config_not_found");
@@ -317,7 +318,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
   });
 
   test("EISDIR (caminho de diretório): leitura falhou, não é 'não encontrado'", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-470-"));
+    const dir = makeTmpDir("astro-config-470-");
     // `dir` é um diretório: readFileSync falha com EISDIR
     const err = capture(() => updateConfigPermissionsMode(dir, "ask"));
     expect(err.code).toBe("config_read_failed");
@@ -329,7 +330,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
   });
 
   test("JSON inválido: a posição reportada fica dentro do arquivo, nunca no frame da pilha", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-470-"));
+    const dir = makeTmpDir("astro-config-470-");
     const path = join(dir, "astro.config.json");
     const content = '{\n  "providers": {},\n  "models": [], "agent": {"model": "x", tokenAqui }\n}';
     writeFileSync(path, content);
@@ -354,7 +355,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
   });
 
   test("posição do JSON vem só da mensagem do parser (V8), com limites do arquivo", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-470-"));
+    const dir = makeTmpDir("astro-config-470-");
     const path = join(dir, "astro.config.json");
     const content = '{\n  "a": 1,\n  "b": foo\n}\n';
     writeFileSync(path, content);
@@ -426,7 +427,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
   });
 
   test("raiz que não é objeto: erro de schema nomeando o problema; arquivo intacto", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-470-"));
+    const dir = makeTmpDir("astro-config-470-");
     const path = join(dir, "astro.config.json");
     writeFileSync(path, "[1, 2]");
     const err = capture(() => updateConfigPermissionsMode(path, "ask"));
@@ -438,7 +439,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
   });
 
   test("schema inválido (validateConfig): nomeia o campo e o esperado; arquivo intacto", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-470-"));
+    const dir = makeTmpDir("astro-config-470-");
     const path = join(dir, "astro.config.json");
     const original = JSON.stringify({ ...minimal, agent: { model: "openai/gpt-4o-mini", maxSteps: -1, tools: [] } });
     writeFileSync(path, original);
@@ -457,7 +458,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
   const itPosix = process.platform === "win32" || runningAsRoot() ? test.skip : test;
 
   itPosix("EACCES na leitura: nomeia caminho e operação negada", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-470-"));
+    const dir = makeTmpDir("astro-config-470-");
     const path = join(dir, "astro.config.json");
     writeFileSync(path, JSON.stringify(minimal));
     chmodSync(path, 0o000);
@@ -474,7 +475,7 @@ describe("erros distintos ao salvar a config via /config (#470)", () => {
   });
 
   itPosix("EACCES na escrita: nomeia caminho e 'gravar'; original intacto e sem tmp", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-470-"));
+    const dir = makeTmpDir("astro-config-470-");
     const path = join(dir, "astro.config.json");
     const original = JSON.stringify(minimal);
     writeFileSync(path, original);
@@ -504,7 +505,7 @@ describe("writeConfigFileAtomic (#495)", () => {
   const ACL_READ_BUDGET_MS = 120_000;
 
   test("grava conteúdo via tmp+rename e destino privado (0600 ou DACL owner-only)", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-495-"));
+    const dir = makeTmpDir("astro-config-495-");
     const path = join(dir, "astro.config.json");
     writeConfigFileAtomic(path, "{\n  \"a\": 1\n}\n");
     expect(readFileSync(path, "utf8")).toBe("{\n  \"a\": 1\n}\n");
@@ -525,10 +526,10 @@ describe("writeConfigFileAtomic (#495)", () => {
   // reproduz a dependência sem depender do runner: a gravação atômica precisa
   // funcionar só com o `icacls` nativo.
   test.skipIf(process.platform !== "win32")("não depende do PowerShell para a DACL do temporário (#589)", () => {
-    const fakeRoot = mkdtempSync(join(tmpdir(), "astro-acl-root-"));
+    const fakeRoot = makeTmpDir("astro-acl-root-");
     mkdirSync(join(fakeRoot, "System32"));
     copyFileSync(join(process.env.SystemRoot!, "System32", "icacls.exe"), join(fakeRoot, "System32", "icacls.exe"));
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-495-"));
+    const dir = makeTmpDir("astro-config-495-");
     const path = join(dir, "astro.config.json");
     const saved = { SystemRoot: process.env.SystemRoot, windir: process.env.windir };
     process.env.SystemRoot = fakeRoot;
@@ -549,7 +550,7 @@ describe("writeConfigFileAtomic (#495)", () => {
 
   // Symlink de arquivo exige privilégio no Windows; a recusa é coberta no POSIX.
   test.skipIf(process.platform === "win32")("recusa destino symlink sem tocar no alvo e sem tmp (#495)", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-495-"));
+    const dir = makeTmpDir("astro-config-495-");
     const target = join(dir, "real.json");
     writeFileSync(target, "original");
     const link = join(dir, "link.json");
@@ -568,7 +569,7 @@ describe("writeConfigFileAtomic (#495)", () => {
   });
 
   test("recusa destino não-regular nomeando só o caminho (#495)", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-495-"));
+    const dir = makeTmpDir("astro-config-495-");
     const path = join(dir, "dir-destino");
     mkdirSync(path);
     let message = "";

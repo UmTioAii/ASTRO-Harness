@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { runRepl, type ChatSession, type ReplIO } from "../src/chat/repl";
 import type { SessionSnapshot, TurnResult } from "../src/chat/agent-session";
@@ -11,6 +11,7 @@ import { BudgetExceededError, type BudgetStatus } from "../src/budget";
 import { SessionStore } from "../src/chat/store";
 import { openSessionApi, SessionApi } from "../src/chat/session-api";
 import { AgentSession } from "../src/chat/agent-session";
+import { makeTmpDir } from "./tmp";
 
 class ScriptedIO implements ReplIO {
   readonly outputs: string[] = [];
@@ -90,7 +91,7 @@ class FakeSession implements ChatSession {
 
 describe("REPL do chat (T1, #62)", () => {
   test("roteia prompt, comandos, status e persistência", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-repl-"));
+    const dir = makeTmpDir("astro-chat-repl-");
     const sessionApi = new SessionApi(join(dir, ".astro"));
     const session = new FakeSession();
     const io = new ScriptedIO(["olá", "/clear", "/model", "/model p/m2", "/providers", "/provider p", "/help", "/nope", "/mod", "/exit"]);
@@ -133,7 +134,7 @@ describe("REPL do chat (T1, #62)", () => {
     expect(fatal.closed).toBe(1);
   });
   test("persiste o estado final após /clear sem novo turno", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-repl-final-"));
+    const dir = makeTmpDir("astro-chat-repl-final-");
     const sessionApi = new SessionApi(join(dir, ".astro"));
     const session = new FakeSession();
     await runRepl(session, new ScriptedIO(["olá", "/clear"]), { sessionApi });
@@ -142,7 +143,7 @@ describe("REPL do chat (T1, #62)", () => {
     sessionApi.close();
   });
   test("auto-save grava na SessionApi e não cria arquivo JSON (#366)", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-chat-repl-cutover-"));
+    const root = makeTmpDir("astro-chat-repl-cutover-");
     const astroDir = join(root, ".astro");
     const sessionApi = new SessionApi(astroDir);
     try {
@@ -161,7 +162,7 @@ describe("REPL do chat (T1, #62)", () => {
   });
 
   test("a sessão salva sobrevive ao fechamento e reaparece no reopen (#366)", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-chat-repl-reopen-"));
+    const root = makeTmpDir("astro-chat-repl-reopen-");
     const astroDir = join(root, ".astro");
     const sessionApi = new SessionApi(astroDir);
     await runRepl(new FakeSession(), new ScriptedIO(["olá", "/exit"]), { sessionApi });
@@ -181,7 +182,7 @@ describe("REPL do chat (T1, #62)", () => {
   });
 
   test("a sessão salva é retomada depois do reopen (#366)", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-chat-repl-resume-"));
+    const root = makeTmpDir("astro-chat-repl-resume-");
     const astroDir = join(root, ".astro");
     const first = new SessionApi(astroDir);
     await runRepl(new FakeSession(), new ScriptedIO(["olá", "/exit"]), { sessionApi: first });
@@ -203,7 +204,7 @@ describe("REPL do chat (T1, #62)", () => {
   });
 
   test("auto-save da REPL sanitiza segredo da mensagem (#428)", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-chat-repl-redact-"));
+    const root = makeTmpDir("astro-chat-repl-redact-");
     const sessionApi = new SessionApi(join(root, ".astro"));
     const secret = ["ghp", "_", "repl", "secret", "123456"].join("");
     class SecretSession extends FakeSession {
@@ -272,7 +273,7 @@ describe("REPL do chat (T1, #62)", () => {
   });
 
   test("/sessions lista e /resume retoma pelo número", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-resume-"));
+    const dir = makeTmpDir("astro-chat-resume-");
     const astroDir = join(dir, ".astro");
     new SessionStore(join(astroDir, "sessions")).write({
       id: "abc", startedAt: "2026-10-01T10:00:00.000Z", model: "p/m1",
@@ -293,7 +294,7 @@ describe("REPL do chat (T1, #62)", () => {
     }
   });
   test("/resume 1 sem /sessions recarrega a lista; índice inválido avisa", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-resume2-"));
+    const dir = makeTmpDir("astro-chat-resume2-");
     const astroDir = join(dir, ".astro");
     new SessionStore(join(astroDir, "sessions")).write({
       id: "xyz", startedAt: "2026-10-02T10:00:00.000Z", model: "p/m1",
@@ -312,7 +313,7 @@ describe("REPL do chat (T1, #62)", () => {
     }
   });
   test("/sessions reports SQLite lock errors and keeps the REPL alive", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-chat-sessions-lock-"));
+    const root = makeTmpDir("astro-chat-sessions-lock-");
     const astroDir = join(root, ".astro");
     const sessionApi = new SessionApi(astroDir);
     const lock = new Database(sessionApi.databasePath);
@@ -332,7 +333,7 @@ describe("REPL do chat (T1, #62)", () => {
     }
   });
   test("chat continues accepting /exit when the SQLite database is corrupt", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-chat-corrupt-session-db-"));
+    const root = makeTmpDir("astro-chat-corrupt-session-db-");
     const astroDir = join(root, ".astro");
     mkdirSync(astroDir, { recursive: true });
     writeFileSync(join(astroDir, "sessions.db"), "invalid SQLite bytes", "utf8");
@@ -355,7 +356,7 @@ describe("REPL do chat (T1, #62)", () => {
     }
   });
   test("/sessions lista por resumo e /resume carrega o registro migrado pelo id", async () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-chat-resume-api-"));
+    const root = makeTmpDir("astro-chat-resume-api-");
     const astroDir = join(root, ".astro");
     const initial = new SessionApi(astroDir);
     initial.close();
@@ -401,7 +402,7 @@ describe("REPL do chat (T1, #62)", () => {
     }
   });
   test("/export grava Markdown e /init cria AGENTS.md no cwd", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-repl-export-"));
+    const cwd = makeTmpDir("astro-repl-export-");
     const io = new ScriptedIO(["/export", "/export notas/s.md", "/init", "/init", "/exit"]);
     await runRepl(new FakeSession(), io, { cwd });
     expect(io.outputs.some((line) => line.includes("session exported to") && line.includes(".astro"))).toBe(true);
@@ -468,7 +469,7 @@ describe("REPL do chat (T1, #62)", () => {
         };
       }
     }
-    const home = mkdtempSync(join(tmpdir(), "astro-repl-config-"));
+    const home = makeTmpDir("astro-repl-config-");
     writeFileSync(join(home, "trusted.json"), JSON.stringify({ version: 1, folders: ["/tmp/proj"] }));
     const savedHome = process.env.ASTRO_HOME;
     process.env.ASTRO_HOME = home;

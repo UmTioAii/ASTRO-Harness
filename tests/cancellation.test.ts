@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { throwIfAborted } from "../src/abort";
@@ -18,12 +18,13 @@ import { writeFileTool } from "../src/tools/write-file";
 import { ToolExecutor } from "../src/tools/executor";
 import type { Tool } from "../src/tools/types";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = {
   provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 128000, status: "active",
   price: { inputPerM: 1, outputPerM: 1, fonte: "t", verificado: false } };
 const resp = (p: Partial<CompletionResponse>): CompletionResponse => ({ content: "", toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 }, ...p });
-const dir = (tag: string) => mkdtempSync(join(tmpdir(), `astro-${tag}-`));
+const dir = (tag: string) => makeTmpDir(`astro-${tag}-`);
 
 /** Tool que cancela o run ao executar (aborta durante o passo). */
 const cancelTool = (controller: AbortController): Tool => ({

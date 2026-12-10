@@ -9,8 +9,8 @@
  * the diff (I-03, zero-secret gate).
  */
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor, type AuditEvent } from "../src/audit";
 import { activeLocks } from "../src/agent-lock";
@@ -21,6 +21,7 @@ import { profileStoreFromConfig } from "../src/providers/profiles";
 import { readReferenceSources, type ReferenceSourceSet } from "../src/providers/references";
 import { Vault, type VaultBackend } from "../src/vault";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 // Runtime-built canaries: no secret literal in the file (I-03; "abcdef" fixture mark).
 const CANARY = ["s", "k", "-"].join("") + "live-removal-abcdef12345";
@@ -87,7 +88,7 @@ interface RawProject {
 }
 
 function layout(prefix: string) {
-  const cwd = mkdtempSync(join(tmpdir(), prefix));
+  const cwd = makeTmpDir(prefix);
   const home = join(cwd, "home");
   mkdirSync(home, { recursive: true });
   return { cwd, home, configPath: join(cwd, "astro.config.json"), globalPath: join(home, "config.json") };

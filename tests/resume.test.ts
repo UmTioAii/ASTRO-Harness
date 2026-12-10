@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { buildHandoffArtifact } from "../src/handoff/types";
@@ -12,16 +12,17 @@ import { runMultiAgentSession, runSession, type MultiAgentSessionOptions, type S
 import { handoffTool } from "../src/tools/handoff";
 import { ToolExecutor } from "../src/tools/executor";
 import type { Tool } from "../src/tools/types";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = {
   provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 128000, status: "active",
   price: { inputPerM: 1, outputPerM: 1, fonte: "t", verificado: false } };
 const resp = (p: Partial<CompletionResponse>): CompletionResponse => ({ content: "", toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 }, ...p });
-const newLedger = () => new Ledger(join(mkdtempSync(join(tmpdir(), "astro-resume-")), "ledger.jsonl"));
+const newLedger = () => new Ledger(join(makeTmpDir("astro-resume-"), "ledger.jsonl"));
 
 /** Sessão single-agent em cwd temporário. */
 function single(run: string, provider: Provider, extra: Partial<SessionOptions> = {}) {
-  const cwd = mkdtempSync(join(tmpdir(), `astro-${run}-`));
+  const cwd = makeTmpDir(`astro-${run}-`);
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const ledger = new Ledger(join(cwd, "ledger.jsonl"));
   const opts: SessionOptions = { run, agent: "default", credentialRef: "K", quotaDomain: "default", cwd, provider, model,
@@ -31,7 +32,7 @@ function single(run: string, provider: Provider, extra: Partial<SessionOptions> 
 
 /** Sessão multi-agent com registry em memória. */
 function multi(run: string, provider: Provider, agents: Record<string, AgentEntry>, tools: readonly Tool[] = [handoffTool], allow = ["handoff"]) {
-  const cwd = mkdtempSync(join(tmpdir(), `astro-${run}-`));
+  const cwd = makeTmpDir(`astro-${run}-`);
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const ledger = new Ledger(join(cwd, "ledger.jsonl"));
   const registry = {

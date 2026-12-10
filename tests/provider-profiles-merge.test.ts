@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { validateConfig, type AstroConfig } from "../src/core/config";
@@ -12,6 +12,7 @@ import {
   type ProviderProfile,
   type ProviderStore,
 } from "../src/providers/profiles";
+import { makeTmpDir } from "./tmp";
 
 function project(provider = "p", model = "m1", maxSteps: number | false = 2): AstroConfig {
   return validateConfig({
@@ -250,19 +251,19 @@ test("agent.profile não avisa quando o provider pedido é o do projeto", () => 
 });
 
 test("loadEffectiveConfig sem nada configurado lança erro", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-empty-"));
+  const home = makeTmpDir("astro-empty-");
   expect(() => loadEffectiveConfig(join(home, "astro.config.json"), { env: { ASTRO_HOME: home }, allowMissing: true }))
     .toThrow(/no provider configured/);
 });
 
 test("loadEffectiveConfig não tolera config explícita ausente", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-missing-"));
+  const home = makeTmpDir("astro-missing-");
   expect(() => loadEffectiveConfig(join(home, "typo.json"), { env: { ASTRO_HOME: home } }))
     .toThrow(/configuration not found/);
 });
 
 test("loadEffectiveConfig com projeto e store no disco", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-happy-"));
+  const dir = makeTmpDir("astro-happy-");
   const configPath = join(dir, "astro.config.json");
   writeFileSync(configPath, JSON.stringify({
     providers: { p: { kind: "openai-compat", baseUrl: "https://p.example/v1", credentialRef: "KEY" } },
@@ -280,7 +281,7 @@ test("loadEffectiveConfig com projeto e store no disco", () => {
 });
 
 test("perfil efêmero não cria arquivo nem grava a chave", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-env-"));
+  const home = makeTmpDir("astro-env-");
   const key = "sk-test-do-not-store";
   const result = loadEffectiveConfig(join(home, "astro.config.json"), {
     env: { ASTRO_HOME: home, OPENAI_API_KEY: key, OPENAI_MODEL: "gpt-4o" },
@@ -407,7 +408,7 @@ test("modelo disabled não é escolhido", () => {
 });
 
 test("on-disk orphan activeProfileId remains explicit during composition", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-orphan-"));
+  const dir = makeTmpDir("astro-orphan-");
   const home = join(dir, "home");
   const configPath = join(dir, "astro.config.json");
   writeFileSync(configPath, JSON.stringify({
@@ -493,7 +494,7 @@ test("redacts unsafe broken reference DTOs", async () => {
 });
 
 test("legacy aliases warn on load without rewriting user configuration (#594)", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-alias-load-")), path = join(home, "astro.config.json");
+  const home = makeTmpDir("astro-alias-load-"), path = join(home, "astro.config.json");
   const raw = { version: "2.0.0", preset: "control", providers: { p: { kind: "openai-compat", baseUrl: "https://p.example/v1", credentialRef: "KEY" } },
     models: [{ provider: "p", id: "m1", tags: ["writing-code"], context: 8192 }], agent: { model: "p/m1", maxSteps: 2, tools: ["read_file"] }, tools: { run_command: { sandbox: false } } };
   const before = `${JSON.stringify(raw, null, 2)}\n`;

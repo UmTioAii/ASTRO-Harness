@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { fuzzyScore, indexFiles, searchFiles } from "../src/tui/files";
+import { makeTmpDir } from "./tmp";
 
 describe("índice de arquivos (T2, #63)", () => {
   test("lista arquivos relativos e ignora build, estado e ocultos", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-files-"));
+    const cwd = makeTmpDir("astro-files-");
     mkdirSync(join(cwd, "src"));
     mkdirSync(join(cwd, "notas"));
     mkdirSync(join(cwd, "node_modules"));
@@ -25,7 +26,7 @@ describe("índice de arquivos (T2, #63)", () => {
   });
 
   test("respeita o teto de arquivos", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-files-limit-"));
+    const cwd = makeTmpDir("astro-files-limit-");
     for (let i = 0; i < 5; i++) writeFileSync(join(cwd, `f${i}.txt`), "x");
     expect(indexFiles(cwd, { maxFiles: 3 })).toHaveLength(3);
   });
@@ -40,7 +41,7 @@ describe("índice de arquivos (T2, #63)", () => {
   });
 
   test("limita diretórios visitados e ignora arquivos ocultos", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-files-dirs-"));
+    const cwd = makeTmpDir("astro-files-dirs-");
     for (const name of ["a", "b", "c"]) {
       mkdirSync(join(cwd, name));
       writeFileSync(join(cwd, name, `${name}.txt`), "x");

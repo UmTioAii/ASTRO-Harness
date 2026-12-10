@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { dirname, join, resolve } from "node:path";
+import { writeFileSync } from "node:fs";  import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigError, validateConfig } from "../src/core/config";
 import { formatProvidersList, runHealthCheck, testProvider } from "../src/health";
 import { saveVault } from "../src/vault";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const entry = join(root, "src", "cli.ts");
@@ -57,7 +58,7 @@ describe("providers avançados (C6b)", () => {
   });
 
   test("testProvider com codex-oauth valida o arquivo de credenciais", async () => {
-    const credPath = join(mkdtempSync(join(tmpdir(), "astro-c6b-")), "auth.json");
+    const credPath = join(makeTmpDir("astro-c6b-"), "auth.json");
     writeFileSync(credPath, "{}");
     const config = validateConfig(structuredClone({ ...baseConfig, providers: { ...baseConfig.providers, codex: { kind: "codex-oauth", credentialsPath: credPath } } }));
     const ok = await testProvider(config, "codex", {});
@@ -69,8 +70,8 @@ describe("providers avançados (C6b)", () => {
   test("providers health/test: cofre plain vira warn e ref ausente vira down, sem segredo na saída (#311)", async () => {
     const SENTINEL = ["sentinel", "-", "vault"].join("");
     const ENV_SENTINEL = ["sentinel", "-", "xyz"].join("");
-    const dir = mkdtempSync(join(tmpdir(), "astro-providers-cli-"));
-    const home = mkdtempSync(join(tmpdir(), "astro-providers-home-"));
+    const dir = makeTmpDir("astro-providers-cli-");
+    const home = makeTmpDir("astro-providers-home-");
     // Cofre plain: o valor existe no arquivo, mas nunca pode sair no relatório (I-03).
     saveVault({
       version: 1,

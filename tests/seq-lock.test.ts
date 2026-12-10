@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Auditor } from "../src/audit";
 import { Ledger } from "../src/ledger";
+import { makeTmpDir } from "./tmp";
 const N = 5; // por processo; 2×N no total
 const moduleUrl = (name: string) => pathToFileURL(join(import.meta.dir, "..", "src", name)).href;
 
@@ -26,7 +27,7 @@ ${writer}`;
 const expected = () => Array.from({ length: N * 2 }, (_, i) => i + 1);
 
 test("ledger: dois processos geram seq único e sequencial", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "astro-seq-lock-")), "ledger.jsonl");
+  const path = join(makeTmpDir("astro-seq-lock-"), "ledger.jsonl");
   await race(`
 const { Ledger } = await import(${JSON.stringify(moduleUrl("ledger.ts"))});
 const l = new Ledger(target, { warn: () => {} });
@@ -39,7 +40,7 @@ for (let i = 0; i < ${N}; i++) {
 });
 
 test("audit: dois processos geram seq único e sequencial", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "astro-seq-lock-")), "audit.jsonl");
+  const path = join(makeTmpDir("astro-seq-lock-"), "audit.jsonl");
   await race(`
 const { Auditor } = await import(${JSON.stringify(moduleUrl("audit.ts"))});
 const a = new Auditor(target);

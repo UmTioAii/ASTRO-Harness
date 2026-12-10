@@ -1,10 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { collectOnlineChecks, doctorJson, exitCode, runDoctor } from "../src/doctor";
 import { probeMcpServer, type McpConnector } from "../src/mcp/probe";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dirs: string[] = [];
@@ -13,7 +14,7 @@ afterEach(() => {
 });
 
 function sandbox(): string {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-doctor-"));
+  const dir = makeTmpDir("astro-mcp-doctor-");
   dirs.push(dir);
   return dir;
 }

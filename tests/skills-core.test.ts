@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { loadSkillFile, loadSkillsFromRoot, parseSkill } from "../src/skills/loader";
 import { SkillRegistry } from "../src/skills/registry";
+import { makeTmpDir } from "./tmp";
 
 const SKILL = `---
 name: commit
@@ -28,7 +29,7 @@ function skillDir(root: string, name: string, body = SKILL): string {
 }
 
 test("loader parseia frontmatter YAML, permissões, scripts e sha256", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-skill-"));
+  const dir = makeTmpDir("astro-skill-");
   const path = join(skillDir(dir, "commit"), "SKILL.md");
   const skill = loadSkillFile(path, "project");
 
@@ -62,7 +63,7 @@ test("registry separa fontes e recusa conflito de versão", () => {
 });
 
 test("loadSkillsFromRoot isola skill inválida e mantém as válidas", () => {
-  const root = mkdtempSync(join(tmpdir(), "astro-skills-"));
+  const root = makeTmpDir("astro-skills-");
   skillDir(root, "commit");
   skillDir(root, "broken", "---\nname: broken\n---\nsem versão");
   const warnings: string[] = [];

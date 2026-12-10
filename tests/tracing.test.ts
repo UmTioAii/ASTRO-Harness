@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { Ledger } from "../src/ledger";
@@ -10,6 +10,7 @@ import { runSession, type SessionOptions } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor";
 import { writeFileTool } from "../src/tools/write-file";
 import { OtlpTracer, tracerFromEnv, type SpanHandle } from "../src/tracing";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = {
   provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 128000, status: "active",
@@ -42,7 +43,7 @@ describe("tracing OTLP (F6-2)", () => {
   });
 
   test("hierarquia de spans: run → step → provider.complete + tool.exec", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-trace-"));
+    const cwd = makeTmpDir("astro-trace-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"), { warn: () => {} });
     const tracer = new OtlpTracer("http://collector.invalid"); // export falha silenciosamente
@@ -129,7 +130,7 @@ describe("tracing OTLP (F6-2)", () => {
   });
 
   test("sem tracer: sessão funciona idêntica (zero custo quando ausente)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-trace-"));
+    const cwd = makeTmpDir("astro-trace-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"), { warn: () => {} });
     const provider: Provider = { complete: async () => resp({ content: "ok" }) };

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import {
@@ -14,8 +14,9 @@ import {
   trustPrompt,
   validateTrustedStore,
 } from "../src/trust";
+import { makeTmpDir } from "./tmp";
 function tmpStore() {
-  const dir = mkdtempSync(join(tmpdir(), "astro-trust-"));
+  const dir = makeTmpDir("astro-trust-");
   return { dir, path: join(dir, "trusted.json") };
 }
 // Fixture de segredo construído em runtime para não disparar o gate de segredos.
@@ -38,7 +39,7 @@ describe("store de trust (#267)", () => {
     expect(loadTrustedStore(path)).toEqual({ version: 1, folders: [] });
   });
   test("migrates trusted.json into state.json and preserves the legacy file", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-trust-migration-"));
+    const dir = makeTmpDir("astro-trust-migration-");
     const path = join(dir, "state.json");
     const legacy = join(dir, "trusted.json");
     writeFileSync(legacy, JSON.stringify({ version: 1, folders: ["/legacy/project"] }));
@@ -52,7 +53,7 @@ describe("store de trust (#267)", () => {
     });
   });
   test("caminho injetado: basename state.json usa o home state; trusted.json usa o store legado", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-trust-kind-"));
+    const dir = makeTmpDir("astro-trust-kind-");
     const stateFile = join(dir, "state.json");
     const legacyFile = join(dir, "trusted.json");
 
@@ -129,7 +130,7 @@ describe("TrustedFolders (#267)", () => {
   });
   test("duas instâncias: trust não ressuscita pasta revogada por outra (#267)", () => {
     const { dir, path } = tmpStore();
-    const second = mkdtempSync(join(tmpdir(), "astro-trust-second-"));
+    const second = makeTmpDir("astro-trust-second-");
     const first = new TrustedFolders(path);
     first.trust(dir);
     const stale = new TrustedFolders(path); // snapshot [dir] no modelo antigo
@@ -140,7 +141,7 @@ describe("TrustedFolders (#267)", () => {
   test("revoke usa a mesma normalização de caixa do isTrusted no win32 (#267)", () => {
     if (process.platform !== "win32") return;
     const { path } = tmpStore();
-    const dir = mkdtempSync(join(tmpdir(), "astro-trust-case-"));
+    const dir = makeTmpDir("astro-trust-case-");
     saveTrustedStore({ version: 1, folders: [canonicalFolder(dir).toUpperCase()] }, path);
     const folders = new TrustedFolders(path);
     expect(folders.isTrusted(dir)).toBe(true);
@@ -207,7 +208,7 @@ describe("ensureTrustedCwd (#267, I-11)", () => {
   });
   test("pasta revogada enquanto o prompt está aberto não volta com a resposta sim (#267)", async () => {
     const { dir, path } = tmpStore();
-    const other = mkdtempSync(join(tmpdir(), "astro-trust-prompt-"));
+    const other = makeTmpDir("astro-trust-prompt-");
     new TrustedFolders(path).trust(dir);
     const trusted = await ensureTrustedCwd(other, {
       path,

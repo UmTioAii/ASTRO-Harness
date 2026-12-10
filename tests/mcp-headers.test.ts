@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { runTask } from "../src/core/app";
 import { validateConfig } from "../src/core/config";
@@ -8,6 +8,7 @@ import { MCPClient } from "../src/mcp/client";
 import { resolveMcpHeaders } from "../src/mcp/headers";
 import { MCPRegistry } from "../src/mcp/registry";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 function configWithMcpHeaders(headers: Record<string, string>) {
   return validateConfig({
@@ -184,7 +185,7 @@ test("runTask envia o header resolvido e não grava o valor no audit", async () 
   });
 
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-mcp-header-"));
+    const dir = makeTmpDir("astro-mcp-header-");
     const configPath = join(dir, "astro.config.json");
     writeFileSync(configPath, JSON.stringify({
       providers: { mock: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${provider.port}/v1`, credentialRef: "TEST_KEY" } },
@@ -207,7 +208,7 @@ test("runTask envia o header resolvido e não grava o valor no audit", async () 
 });
 
 test("runTask não entrega ao run_command a variável referenciada por header", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-header-shell-"));
+  const dir = makeTmpDir("astro-mcp-header-shell-");
   const probePath = join(dir, "probe.js");
   writeFileSync(probePath, "console.log(process.env.MCP_HEADER ?? 'VAZIO');");
   let calls = 0;
@@ -267,7 +268,7 @@ process.stdin.on("data", (chunk) => {
 
 test("stdio MCP não herda a variável referenciada por header", async () => {
   process.env.MCP_HEADER = "tok-123";
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-header-stdio-"));
+  const dir = makeTmpDir("astro-mcp-header-stdio-");
   const script = join(dir, "server.js");
   writeFileSync(script, STDIO_ENV_SRC.trim());
   try {
@@ -292,7 +293,7 @@ test("stdio MCP não herda a variável referenciada por header", async () => {
 
 test("stdio de um servidor não herda header env de outro servidor", async () => {
   process.env.MCP_HEADER = "tok-123";
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-header-registry-"));
+  const dir = makeTmpDir("astro-mcp-header-registry-");
   const script = join(dir, "server.js");
   writeFileSync(script, STDIO_ENV_SRC.trim());
   const registry = new MCPRegistry({

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import {
   bunArgs,
@@ -9,6 +9,7 @@ import {
   resolveBun,
   type ResolveDeps,
 } from "../src/launcher";
+import { makeTmpDir } from "./tmp";
 
 const fakeResolve = (paths: Record<string, string>) => (id: string): string => {
   const value = paths[id];
@@ -143,7 +144,7 @@ test("bunArgs monta cli + argumentos do usuário", () => {
 });
 
 test("reconhece o launcher executado por symlink/junction (npm POSIX)", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-launcher-link-"));
+  const dir = makeTmpDir("astro-launcher-link-");
   const real = join(dir, "real");
   mkdirSync(real);
   const target = join(real, "launcher.js");

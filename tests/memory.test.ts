@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { validateConfig } from "../src/core/config";
@@ -14,12 +14,13 @@ import {
   createMemoryWriteTool,
 } from "../src/tools/memory-write";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const SECRET = ["s", "k", "-"].join("") + "live-memory-secret-987654";
 const MARKER = /\[\.\.\. memory truncated: \d+ bytes omitted \.\.\.\]/;
 
 function tmp(prefix: string): string {
-  return mkdtempSync(join(tmpdir(), prefix));
+  return makeTmpDir(prefix);
 }
 
 /** cwd com `.astro/` pronto; ASTRO_HOME isolado por caso. */

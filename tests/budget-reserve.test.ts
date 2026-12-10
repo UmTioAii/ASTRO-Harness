@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { runTask } from "../src/core/app";
 import { budgetStatus, outstandingReservations } from "../src/budget";
 import type { BudgetConfig } from "../src/core/config";
 import { Ledger } from "../src/ledger";
+import { makeTmpDir } from "./tmp";
 
 interface Row {
   kind?: "usage" | "budget";
@@ -19,7 +20,7 @@ interface Row {
 }
 
 function ledgerWith(rows: Row[]): Ledger {
-  const dir = mkdtempSync(join(tmpdir(), "astro-budget-res-"));
+  const dir = makeTmpDir("astro-budget-res-");
   const path = join(dir, "ledger.jsonl");
   rows.forEach((row, index) => appendFileSync(path, `${JSON.stringify({
     schemaVersion: 1, ts: row.ts ?? new Date().toISOString(), run: "r1", agent: "a", provider: "p", model: "m",
@@ -82,7 +83,7 @@ describe("reserva da cadeia (B9, #132 parte 4)", () => {
 
 /** Run que devolve resposta final com custo `usage` (preço US$ 1000/M). */
 async function runOnce(budgetCfg: Record<string, unknown>, seed?: (ledgerPath: string) => void, extra: Record<string, unknown> = {}) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-budget-res-run-"));
+  const cwd = makeTmpDir("astro-budget-res-run-");
   let calls = 0;
   const server = Bun.serve({ port: 0, async fetch() {
     calls++;
@@ -107,7 +108,7 @@ async function runOnce(budgetCfg: Record<string, unknown>, seed?: (ledgerPath: s
 
 /** Config com profiles `cheap → big → huge`; p/q falham e r responde. */
 async function profileRun() {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-budget-profile-"));
+  const cwd = makeTmpDir("astro-budget-profile-");
   let calls = 0;
   const server = Bun.serve({ port: 0, async fetch(req) {
     calls++;

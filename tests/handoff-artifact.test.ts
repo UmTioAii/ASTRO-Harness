@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Ledger, LEDGER_SCHEMA_VERSION } from "../src/ledger";
 import {
@@ -12,6 +12,7 @@ import {
   validateHandoffArtifact,
   type HandoffDraft,
 } from "../src/handoff/types";
+import { makeTmpDir } from "./tmp";
 
 const price = { inputPerM: 1, outputPerM: 1, fonte: "t", verificado: false };
 const draft: HandoffDraft = {
@@ -82,7 +83,7 @@ describe("HandoffArtifactV1 (F-23)", () => {
 
 describe("ledger com handoff (F-23)", () => {
   test("recordHandoff grava created/received e readAll continua só de uso", () => {
-    const l = new Ledger(join(mkdtempSync(join(tmpdir(), "astro-f23-")), "ledger.jsonl"));
+    const l = new Ledger(join(makeTmpDir("astro-f23-"), "ledger.jsonl"));
     const a = build();
     l.record({ run: "r1", agent: "planner", provider: "openai", model: "gpt-4o-mini", credentialRef: "K", quotaDomain: "d", tokensIn: 1, tokensOut: 1 }, price);
     const created = l.recordHandoff("handoff.created", "r1", a);

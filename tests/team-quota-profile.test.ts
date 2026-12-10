@@ -1,14 +1,15 @@
 /** #617: per-agent token quotas are enforced only in the Control profile. */
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { runTask } from "../src/core/app";
 import { Ledger } from "../src/ledger";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 function setup(preset: "default" | "control") {
-  const dir = mkdtempSync(join(tmpdir(), "astro-team-quota-"));
+  const dir = makeTmpDir("astro-team-quota-");
   let calls = 0;
   const server = Bun.serve({
     port: 0,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, rmSync, statSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { HELP_TEXT, parseCommand } from "../src/chat/commands";
 import { runRepl, type ChatSession, type ReplIO } from "../src/chat/repl";
@@ -8,6 +8,7 @@ import type { SessionSnapshot, TurnResult } from "../src/chat/agent-session";
 import { SessionApi } from "../src/chat/session-api";
 import { SessionStore, type SessionRecord } from "../src/chat/store";
 import { nodeReplOptions } from "../src/chat/node-io";
+import { makeTmpDir } from "./tmp";
 
 class ScriptedIO implements ReplIO {
   readonly outputs: string[] = [];
@@ -92,7 +93,7 @@ describe("comandos de sessão e estilo do chat (T1.5, #173)", () => {
   });
 
   test("/session mostra id, início, modelo, turnos, tokens, custo e arquivo", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-session-"));
+    const dir = makeTmpDir("astro-chat-session-");
     const sessionApi = new SessionApi(join(dir, ".astro"));
     const io = new ScriptedIO(["olá", "/session", "/exit"]);
     await runRepl(new FakeSession(), io, { sessionApi });
@@ -107,7 +108,7 @@ describe("comandos de sessão e estilo do chat (T1.5, #173)", () => {
   });
 
   test("/save força a gravação e imprime o caminho existente", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-save-"));
+    const dir = makeTmpDir("astro-chat-save-");
     const sessionApi = new CountingApi(join(dir, ".astro"));
     const io = new ScriptedIO(["/save", "/exit"]);
     await runRepl(new FakeSession(), io, { sessionApi });
@@ -143,7 +144,7 @@ describe("comandos de sessão e estilo do chat (T1.5, #173)", () => {
   });
 
   test("falha de gravação vira erro e o REPL continua", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-savefail-"));
+    const dir = makeTmpDir("astro-chat-savefail-");
     class FailingApi extends SessionApi {
       override save(): SessionRecord {
         throw new Error("disco cheio");
@@ -161,7 +162,7 @@ describe("comandos de sessão e estilo do chat (T1.5, #173)", () => {
   });
 
   test("falha depois de um save não deixa o caminho antigo como atual", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-saveflaky-"));
+    const dir = makeTmpDir("astro-chat-saveflaky-");
     class Flaky extends SessionApi {
       calls = 0;
       override save(value: Parameters<SessionApi["save"]>[0]): SessionRecord {
@@ -180,7 +181,7 @@ describe("comandos de sessão e estilo do chat (T1.5, #173)", () => {
   });
 
   test("/save explícito responde mesmo repetindo a falha do turno", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-saveecho-"));
+    const dir = makeTmpDir("astro-chat-saveecho-");
     class FailingApi extends SessionApi {
       override save(): SessionRecord {
         throw new Error("disco cheio");
@@ -203,7 +204,7 @@ function savedRecord(id: string, startedAt: string, content = "conteúdo"): Sess
 
 describe("/sessions delete (#366)", () => {
   test("exclui por número e por id, purgando a cópia JSON legada e sem ecoar prompt", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-delete-"));
+    const dir = makeTmpDir("astro-chat-delete-");
     const astroDir = join(dir, ".astro");
     const legacy = new SessionStore(join(astroDir, "sessions"));
     legacy.write(savedRecord("old", "2026-10-01T10:00:00.000Z", "prompt privado do old"));
@@ -226,7 +227,7 @@ describe("/sessions delete (#366)", () => {
   });
 
   test("resolve o número exibido em /sessions mesmo após o auto-save deslocar a lista (#366)", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-delete-stale-"));
+    const dir = makeTmpDir("astro-chat-delete-stale-");
     const astroDir = join(dir, ".astro");
     const legacy = new SessionStore(join(astroDir, "sessions"));
     legacy.write(savedRecord("b", "2026-10-02T10:00:00.000Z", "prompt privado do b"));
@@ -264,7 +265,7 @@ describe("/sessions delete (#366)", () => {
         return line;
       }
     }
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-delete-shift-"));
+    const dir = makeTmpDir("astro-chat-delete-shift-");
     const astroDir = join(dir, ".astro");
     const legacy = new SessionStore(join(astroDir, "sessions"));
     legacy.write(savedRecord("b", "2026-10-02T10:00:00.000Z"));
@@ -295,7 +296,7 @@ describe("/sessions delete (#366)", () => {
   });
 
   test("cancelar a confirmação mantém a sessão e a cópia legada", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-delete-cancel-"));
+    const dir = makeTmpDir("astro-chat-delete-cancel-");
     const astroDir = join(dir, ".astro");
     const legacy = new SessionStore(join(astroDir, "sessions"));
     legacy.write(savedRecord("keep", "2026-10-01T10:00:00.000Z"));
@@ -314,7 +315,7 @@ describe("/sessions delete (#366)", () => {
   });
 
   test("recusa excluir a sessão atual e valida uso e índice", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-delete-current-"));
+    const dir = makeTmpDir("astro-chat-delete-current-");
     const sessionApi = new SessionApi(join(dir, ".astro"));
     const io = new ScriptedIO(["/sessions delete", "/sessions delete 9", "/sessions delete 1", "/exit"]);
     try {
@@ -337,7 +338,7 @@ describe("/sessions delete (#366)", () => {
         return prompt.includes("delete session") ? "s" : super.read();
       }
     }
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-delete-resumed-"));
+    const dir = makeTmpDir("astro-chat-delete-resumed-");
     const sessionApi = new SessionApi(join(dir, ".astro"));
     const session = new FakeSession();
     session.resumedFrom = { id: "origin", startedAt: "2026-10-01T10:00:00.000Z" };
@@ -355,7 +356,7 @@ describe("/sessions delete (#366)", () => {
   });
 
   test("sem confirmação interativa, recusa a exclusão e preserva a sessão", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-delete-notty-"));
+    const dir = makeTmpDir("astro-chat-delete-notty-");
     const astroDir = join(dir, ".astro");
     const legacy = new SessionStore(join(astroDir, "sessions"));
     legacy.write(savedRecord("keep", "2026-10-01T10:00:00.000Z"));
@@ -374,7 +375,7 @@ describe("/sessions delete (#366)", () => {
   });
 
   test("falha da exclusão vira erro redigido", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-delete-error-"));
+    const dir = makeTmpDir("astro-chat-delete-error-");
     const astroDir = join(dir, ".astro");
     new SessionStore(join(astroDir, "sessions")).write(savedRecord("other", "2026-10-01T10:00:00.000Z"));
     class FailingApi extends SessionApi {

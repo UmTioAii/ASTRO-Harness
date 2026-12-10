@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { ToolError, createMockTool, defineTool, validateManifest, toolFailure, toolSuccess, type ToolManifest } from "../src/sdk/tool";
 import { sqlTool } from "../examples/tool-sql/sql";
@@ -12,6 +12,7 @@ import { pipelineTool } from "../src/tools/pipeline";
 import { readFileTool } from "../src/tools/read-file";
 import { runCommandTool } from "../src/tools/run-command";
 import { writeFileTool } from "../src/tools/write-file";
+import { makeTmpDir } from "./tmp";
 
 const validManifest: ToolManifest = {
   name: "x", description: "d", parameters: { type: "object" },
@@ -83,7 +84,7 @@ describe("tool SDK (F7-3)", () => {
 
 describe("exemplo tool-sql (F7-3)", () => {
   function setup(): string {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-sql-"));
+    const cwd = makeTmpDir("astro-sql-");
     writeFileSync(
       join(cwd, "dados.json"),
       JSON.stringify([
@@ -158,7 +159,7 @@ describe("class obrigatória no manifesto (#264)", () => {
         call: async () => ({ content: [] }),
       } as never,
       servers: { fs: { transport: "stdio", command: "x", timeoutMs: 2000, enabled: true } },
-      audit: new Auditor(join(mkdtempSync(join(tmpdir(), "astro-class-")), "audit.jsonl")),
+      audit: new Auditor(join(makeTmpDir("astro-class-"), "audit.jsonl")),
       reserved: [],
     });
     expect(tool!.manifest.class).toBe("shell");

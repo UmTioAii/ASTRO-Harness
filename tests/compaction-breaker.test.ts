@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Ledger } from "../src/ledger";
 import {
@@ -11,9 +11,10 @@ import {
   recordCompactionFailure,
   recordCompactionSuccess,
 } from "../src/compaction/breaker";
+import { makeTmpDir } from "./tmp";
 
 function ledger(): Ledger {
-  return new Ledger(join(mkdtempSync(join(tmpdir(), "astro-compaction-breaker-")), "ledger.jsonl"));
+  return new Ledger(join(makeTmpDir("astro-compaction-breaker-"), "ledger.jsonl"));
 }
 
 describe("circuit breaker de compactação (S-17, CMP-6)", () => {
@@ -33,7 +34,7 @@ describe("circuit breaker de compactação (S-17, CMP-6)", () => {
   });
 
   test("a pausa vive no ledger e sobrevive a uma nova instância", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "astro-compaction-persist-")), "ledger.jsonl");
+    const path = join(makeTmpDir("astro-compaction-persist-"), "ledger.jsonl");
     const first = new Ledger(path);
     for (let index = 0; index < 3; index++) recordCompactionFailure(first, "r1", "a");
 

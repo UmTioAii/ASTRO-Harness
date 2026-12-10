@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { benchModel, filterModels, formatBenchTable, formatMarkdown, runBenchmark, selectBenchModels, summarizeBench, type BenchModelResult, type BenchModelResultLike, type BenchReport, type BenchReportLike } from "../src/eval/bench";
 import type { ModelEntry } from "../src/core/registry";
 import type { CompletionResponse, Provider } from "../src/providers/types";
+import { makeTmpDir } from "./tmp";
 
 const root = join(import.meta.dir, "..");
 const entry = join(root, "src", "cli.ts");
@@ -41,7 +42,7 @@ const refs = (list: readonly ModelEntry[]): string[] => list.map((m) => `${m.pro
 
 /** Config mínima do CLI de bench; a seleção falha antes de criar provider. */
 function cliBenchConfig(): { dir: string; cfgPath: string } {
-  const dir = mkdtempSync(join(tmpdir(), "astro-bench-cli-"));
+  const dir = makeTmpDir("astro-bench-cli-");
   const cfgPath = join(dir, "astro.config.json");
   writeFileSync(
     cfgPath,
@@ -284,7 +285,7 @@ describe("benchmark de providers (F5-4)", () => {
   }
 
   test("runBenchmark grava JSON e Markdown com data", async () => {
-    const outDir = mkdtempSync(join(tmpdir(), "astro-bench-"));
+    const outDir = makeTmpDir("astro-bench-");
     const report = await runBenchmark({
       models: [model()],
       runs: 1,
@@ -310,7 +311,7 @@ describe("benchmark de providers (F5-4)", () => {
   });
 
   test("erro do provider não vaza para JSON nem Markdown (I-03)", async () => {
-    const outDir = mkdtempSync(join(tmpdir(), "astro-bench-leak-"));
+    const outDir = makeTmpDir("astro-bench-leak-");
     const sentinel = "sentinel-bench-erro-42";
     const report = await runBenchmark({
       models: [model()],

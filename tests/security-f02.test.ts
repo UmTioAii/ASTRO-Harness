@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { Ledger, hashToolCalls } from "../src/ledger";
@@ -9,6 +9,7 @@ import type { ModelEntry } from "../src/core/registry";
 import { runSession, type SessionOptions } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor";
 import { writeFileTool } from "../src/tools/write-file";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = {
   provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 128000, status: "active",
@@ -19,7 +20,7 @@ const model: ModelEntry = {
 const fakeSecret = ["s", "k", "-", "a1", "b2", "c3", "d4", "e5", "f6", "g7"].join("");
 
 test("F-02/I-03: args com segredo não chegam ao ledger; só o hash", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-sec-f02-"));
+  const cwd = makeTmpDir("astro-sec-f02-");
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const ledgerPath = join(cwd, "ledger.jsonl");
   const ledger = new Ledger(ledgerPath);

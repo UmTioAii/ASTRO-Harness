@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { SpawnRefusedError, spawnDeclaredChild, spawnedPermission, SpawnRegistry } from "../src/spawn";
 import { matchDeclaredAgent, whenMatches } from "../src/agent-rules";
@@ -18,6 +18,7 @@ import { ToolExecutor } from "../src/tools/executor";
 import { handoffTool } from "../src/tools/handoff";
 import type { Tool, ToolClass } from "../src/tools/types";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 function config(over: Record<string, unknown> = {}): AstroConfig {
   return validateConfig({
@@ -38,7 +39,7 @@ function config(over: Record<string, unknown> = {}): AstroConfig {
 }
 
 function setup(cfg: AstroConfig = config()) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-when-"));
+  const cwd = makeTmpDir("astro-when-");
   const ledger = new Ledger(join(cwd, "ledger.jsonl"));
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const registry = new Registry(cfg);
@@ -139,7 +140,7 @@ describe("a turn fires the declared rule once (#602)", () => {
     extra: Record<string, unknown> = {},
     over: { models?: unknown[]; planner?: Record<string, unknown> } = {},
   ) {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-when-run-"));
+    const cwd = makeTmpDir("astro-when-run-");
     const server = Bun.serve({
       port: 0,
       async fetch() {
@@ -239,7 +240,7 @@ describe("a declared child's permission reaches the executor (#602)", () => {
   });
 
   test("a declared read-only child is denied a write after handoff", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-when-perm-"));
+    const cwd = makeTmpDir("astro-when-perm-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const cfg = config({

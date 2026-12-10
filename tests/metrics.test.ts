@@ -1,15 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { Ledger } from "../src/ledger";
 import { Metrics, MetricsCollector, startMetricsServer } from "../src/metrics";
+import { makeTmpDir } from "./tmp";
 
 function wiredPair() {
   const metrics = new Metrics();
   const collector = new MetricsCollector(metrics);
-  const dir = mkdtempSync(join(tmpdir(), "astro-metrics-"));
+  const dir = makeTmpDir("astro-metrics-");
   const audit = new Auditor(join(dir, "audit.jsonl"), { onEvent: collector.onAuditEvent });
   const ledger = new Ledger(join(dir, "ledger.jsonl"), {
     warn: () => {},

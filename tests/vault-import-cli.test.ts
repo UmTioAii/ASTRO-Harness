@@ -1,13 +1,14 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
+import { makeTmpDir } from "./tmp";
 
 // Sentinelas construídos em runtime para não disparar o gate de segredos.
 const SENTINEL = ["sentinel", "-", "xyz"].join("");
 
 test("providers vault-import é dry-run por default e não vaza o segredo (#311)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-vault-import-cli-"));
+  const dir = makeTmpDir("astro-vault-import-cli-");
   const configPath = join(dir, "astro.config.json");
   writeFileSync(configPath, JSON.stringify({
     providers: { p: { kind: "openai-compat", baseUrl: "https://p.example/v1", credentialRef: "KEY" } },

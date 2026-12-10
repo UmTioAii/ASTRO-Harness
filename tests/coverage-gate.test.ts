@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import {
   SLICE_MAPPING,
@@ -9,6 +9,7 @@ import {
   sliceCoverage,
   sliceThresholdGaps,
 } from "../scripts/coverage-gate";
+import { makeTmpDir } from "./tmp";
 
 const lcov = [
   "TN:",
@@ -38,7 +39,7 @@ function record(file: string, lh: number, lf: number, fnh = 0, fnf = 0): string[
 }
 
 function withLcov<T>(content: string, fn: (file: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "astro-cov-"));
+  const dir = makeTmpDir("astro-cov-");
   try {
     const file = join(dir, "lcov.info");
     writeFileSync(file, content);

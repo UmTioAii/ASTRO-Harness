@@ -1,12 +1,13 @@
 import { expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir, userInfo } from "node:os";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir, userInfo } from "node:os";
 import { join, sep } from "node:path";
 import { AllowlistInvalidError, classifyPath, createPathClassifier } from "../src/path-class";
 import type { ClassifyPathInput } from "../src/path-class";
+import { makeTmpDir } from "./tmp";
 
-const dir = () => mkdtempSync(join(tmpdir(), "astro-pathclass-"));
+const dir = () => makeTmpDir("astro-pathclass-");
 const cwd = dir();
 const astroHome = dir();
 

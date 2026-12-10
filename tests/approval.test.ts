@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { runTask } from "../src/core/app";
@@ -10,6 +10,7 @@ import { FallbackProvider } from "../src/providers/fallback-provider";
 import { ProfileFallbackProvider } from "../src/providers/profile-fallback-provider";
 import type { CompletionResponse, Provider } from "../src/providers/types";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const resp = (content: string): CompletionResponse => ({ content, toolCalls: [], usage: { inputTokens: 1, outputTokens: 1 } });
 
@@ -28,7 +29,7 @@ function fallback(approveSwap?: (r: SwapRequest) => boolean) {
 
 /** Servidor a→b (a responde 400) + config em cwd temporário; conta chamadas ao fallback. */
 function e2e(priced = false) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-approval-"));
+  const cwd = makeTmpDir("astro-approval-");
   const state = { fallbackCalls: 0 };
   const server = Bun.serve({ port: 0, async fetch(req) {
     if (new URL(req.url).pathname.startsWith("/bad")) return new Response("x", { status: 400 });

@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { AgentSession } from "../src/chat/agent-session";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 interface Env {
   completed: () => Array<{ tipo: string; payload: Record<string, unknown> }>;
@@ -14,7 +15,7 @@ interface Env {
 
 /** Provider stub: the reply delay keeps a turn in flight while `close()` is called. */
 function setup(opts: { delayMs?: number; status?: number; maxTurns?: number } = {}): Env & { stop(): void } {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-chat-close-"));
+  const cwd = makeTmpDir("astro-chat-close-");
   const server = Bun.serve({ port: 0, async fetch() {
     await new Promise((resolve) => setTimeout(resolve, opts.delayMs ?? 200));
     if (opts.status !== undefined && opts.status >= 400) return new Response("boom", { status: opts.status });

@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { runTask } from "../src/core/app";
 import { ToolExecutor } from "../src/tools/executor";
 import type { Tool, ToolResult } from "../src/tools/types";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const big = (): string => Array.from({ length: 400 }, (_, index) => `linha ${index + 1} ${"y".repeat(80)}`).join("\n");
 
@@ -24,7 +25,7 @@ function fakeTool(output: string, name = "fake"): Tool {
 
 describe("limite de saída no executor e na sessão (CMP-10)", () => {
   test("executor trunca acima do cap, grava artefato e sanitiza antes do contexto", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-output-exec-"));
+    const cwd = makeTmpDir("astro-output-exec-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const executor = new ToolExecutor({ approveTool: () => true, tools: [fakeTool(`sk-live-0123456789abcdef\n${big()}`)], allow: ["fake"], audit });
 
@@ -42,7 +43,7 @@ describe("limite de saída no executor e na sessão (CMP-10)", () => {
   });
 
   test("executor não trunca abaixo do cap", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-output-exec2-"));
+    const cwd = makeTmpDir("astro-output-exec2-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const executor = new ToolExecutor({ approveTool: () => true, tools: [fakeTool("ok")], allow: ["fake"], audit });
 
@@ -54,7 +55,7 @@ describe("limite de saída no executor e na sessão (CMP-10)", () => {
   });
 
   test("resultado de handoff não é truncado antes do parse da sessão", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-output-handoff-"));
+    const cwd = makeTmpDir("astro-output-handoff-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const payload = JSON.stringify({ to: "coder", task: "t", objective: "o", decisions: ["d".repeat(2000)] });
     const executor = new ToolExecutor({ approveTool: () => true, tools: [fakeTool(payload, "handoff")], allow: ["handoff"], audit });
@@ -69,7 +70,7 @@ describe("limite de saída no executor e na sessão (CMP-10)", () => {
   test("sessão sanitiza a saída da tool antes de entrar no contexto (I-03)", async () => {
     // prefixo sem segmento crítico (ADR-0027): "secret" no nome do cwd deixaria
     // todo path do teste em hard-block configurável (#391 slice 1)
-    const cwd = mkdtempSync(join(tmpdir(), "astro-output-session-i03-"));
+    const cwd = makeTmpDir("astro-output-session-i03-");
     const secret = "sk-live-0123456789abcdef";
     // `notas.txt` é classe normal (ADR-0027): `secret.txt` seria hard-block
     // configurável e o gate negaria antes da leitura (#391 slice 1).
@@ -110,7 +111,7 @@ describe("limite de saída no executor e na sessão (CMP-10)", () => {
   });
 
   test("sessão aplica min(maxTokens, 5% da janela) ao output da tool", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-output-session-"));
+    const cwd = makeTmpDir("astro-output-session-");
     mkdirSync(join(cwd, ".astro"), { recursive: true });
     writeFileSync(join(cwd, "big.txt"), Array.from({ length: 30 }, () => "z".repeat(1000)).join("\n"));
     const bodies: Array<{ messages?: Array<{ role?: string; content?: string }> }> = [];
