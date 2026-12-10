@@ -3,7 +3,7 @@
  * First dynamic block: above the live timeline, below the committed <Static>; its height is
  * priced through `questionPanelRows` so the live body shrinks and nothing above reflows (ADR-0035).
  * Every dynamic string crosses `sanitizePromptText` before it is measured or drawn (I-03).
- * Keys: arrows move, Enter decides, digits 1..N+1 jump, space toggles in multi-select, esc dismisses.
+ * Keys: arrows move, Enter decides, digits 1..N+1 jump, space toggles in multi-select, esc dismisses the whole call, ctrl+c aborts the turn (#910).
  * The `N+1 · other…` free-text slot is appended by the UI, never by the model.
  *
  * The frame is rendered as pure strings with a manual border (like `timeline.ts`), not through
@@ -78,9 +78,23 @@ function panelContentRows(question: QuestionPanelQuestion, width: number, state:
   return rows;
 }
 
-/** Rows the panel draws (ADR-0035): content rows + top and bottom borders. */
-export function questionPanelRows(question: QuestionPanelQuestion, width: number, editingOther = false): number {
-  return panelContentRows(question, width, { cursor: 0, selected: [], freeText: "", editingOther }).length + 2;
+/** #910: where the current question sits inside its call — the panel shows the remaining count. */
+export interface QuestionProgress {
+  /** Zero-based index of the question being answered. */
+  index: number;
+  /** Total questions in the call. */
+  total: number;
+}
+
+/** #910: remaining count and exit keys, drawn only when the call context is known. */
+function progressLine(progress: QuestionProgress): string {
+  return `${progress.total - progress.index} remaining · esc dismiss · ctrl+c abort`;
+}
+
+/** Rows the panel draws (ADR-0035): content rows + borders (+ the #910 progress row). */
+export function questionPanelRows(question: QuestionPanelQuestion, width: number, editingOther = false, progress?: QuestionProgress): number {
+  return panelContentRows(question, width, { cursor: 0, selected: [], freeText: "", editingOther }).length + 2
+    + (progress === undefined ? 0 : 1);
 }
 
 /** One bordered content line, right-aligned at exactly `width` display columns. */
@@ -103,10 +117,11 @@ function bottomBorder(width: number): string {
 }
 
 /** The full frame as pure strings, so the snapshot and the width guard see the real render. */
-function panelFrame(question: QuestionPanelQuestion, width: number, state: PanelState): string[] {
+function panelFrame(question: QuestionPanelQuestion, width: number, state: PanelState, progress?: QuestionProgress): string[] {
   return [
     topBorder(question.header, width),
     ...panelContentRows(question, width, state).map((row) => borderLine(row, width)),
+    ...(progress === undefined ? [] : [borderLine(progressLine(progress), width)]),
     bottomBorder(width),
   ];
 }
@@ -117,9 +132,11 @@ export interface QuestionPanelProps {
   colors: ThemeColors;
   onAnswer(answer: QuestionAnswer): void;
   onDismiss(): void;
+  /** #910: remaining count + exit keys; the app always sets it, isolated renders may omit it. */
+  progress?: QuestionProgress;
 }
 
-export function QuestionPanel({ question, width, colors, onAnswer, onDismiss }: QuestionPanelProps): ReactElement {
+export function QuestionPanel({ question, width, colors, onAnswer, onDismiss, progress }: QuestionPanelProps): ReactElement {
   const options = question.options;
   const otherIndex = options.length;
   const [cursor, setCursor] = useState(0);
@@ -169,7 +186,7 @@ export function QuestionPanel({ question, width, colors, onAnswer, onDismiss }: 
     }
   });
 
-  const frame = panelFrame(question, width, { cursor, selected, freeText, editingOther });
+  const frame = panelFrame(question, width, { cursor, selected, freeText, editingOther }, progress);
   return (
     <Box flexDirection="column">
       {frame.map((line, index) => (

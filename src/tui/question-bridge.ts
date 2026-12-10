@@ -3,10 +3,12 @@
  * `ask` pauses the tool until the user answers; the panel resolves the head of the queue and the
  * bridge advances to the next question, so the answers come back in the order they were asked.
  * A dismissal resolves with `QUESTION_DISMISSED_RESULT` and the turn continues (I-19).
+ * #910: a pending call is bounded (`timeoutMs`) and cancellable; dismissal/timeout audit metadata-only events (I-04).
  * Every dynamic string leaves the bridge sanitized (I-03), before any consumer measures it.
  */
 import { sanitizePromptText } from "../sanitize-external";
-import type { QuestionRequest } from "../tools/question";
+import { DEFAULT_QUESTION_TIMEOUT_MS, type QuestionRequest } from "../tools/question";
+import type { AuditLike } from "../tools/types";
 
 export interface QuestionAnswer {
   choice: readonly string[];
@@ -20,8 +22,12 @@ export interface PendingQuestion {
   question: QuestionRequest;
   /** Zero-based index of the question being answered inside the call. */
   index: number;
+  /** #910: total questions in the call (the panel shows the remaining count). */
+  total: number;
   /** Resolves this question; the bridge advances to the next one or finishes the call. */
   resolve(answer: QuestionAnswer): void;
+  /** #910: dismisses the whole call — every unanswered question resolves as dismissed. */
+  dismiss(): void;
 }
 
 /** Turn-event bridge (#838): `question` when asked, `question.end` when answered or dismissed. */
@@ -29,13 +35,26 @@ export type QuestionBridgeEvent =
   | { kind: "question"; question: QuestionRequest }
   | { kind: "question.end"; question: QuestionRequest; answer: QuestionAnswer };
 
+export interface QuestionBridgeOptions {
+  /** Audit `run` for the #910 events (default "tui"). */
+  run?: string;
+  /** Bound per pending call in ms; default `DEFAULT_QUESTION_TIMEOUT_MS`. */
+  timeoutMs?: number;
+  /** Audit for `question.dismissed`/`question.timeout` (I-04). */
+  audit?: AuditLike;
+}
+
 export interface QuestionBridge {
+  /** Effective bound per pending call (#910). */
+  readonly timeoutMs: number;
   ask(questions: readonly QuestionRequest[]): Promise<QuestionAnswer[]>;
   current(): PendingQuestion | undefined;
   /** Registers the UI listener, called with the pending question (or undefined when idle). */
   subscribe(listener: (pending: PendingQuestion | undefined) => void): () => void;
   /** Registers the turn listener (turn.ts applies these to the live timeline); returns the unsubscribe. */
   onEvent(listener: (event: QuestionBridgeEvent) => void): () => void;
+  /** #910: dismisses the pending call, if any; audited `question.dismissed` (I-04). */
+  dismiss(): void;
 }
 
 /** I-03: the event and the panel see the same sanitized text; `id` stays opaque. */
@@ -62,13 +81,40 @@ interface PendingCall {
   answers: QuestionAnswer[];
 }
 
-export function createQuestionBridge(): QuestionBridge {
+export function createQuestionBridge(options: QuestionBridgeOptions = {}): QuestionBridge {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_QUESTION_TIMEOUT_MS;
   let pending: PendingCall | undefined;
   let resolveCall: ((answers: QuestionAnswer[]) => void) | undefined;
   let listener: ((pending: PendingQuestion | undefined) => void) | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const eventListeners = new Set<(event: QuestionBridgeEvent) => void>();
   const emit = (event: QuestionBridgeEvent): void => {
     for (const fn of eventListeners) fn(event);
+  };
+
+  /** I-04: metadata only — never question text (I-03). */
+  const auditEvent = (tipo: "question.dismissed" | "question.timeout", call: PendingCall): void => {
+    options.audit?.append({ run: options.run ?? "tui", tipo, payload: { index: call.index, total: call.questions.length, ...(tipo === "question.timeout" ? { timeoutMs } : {}) } });
+  };
+
+  const clearTimer = (): void => {
+    if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
+  };
+
+  /** #910: ends the whole call as dismissed; unanswered questions emit their `question.end` (I-19). */
+  const dismissCall = (call: PendingCall, tipo: "question.dismissed" | "question.timeout"): void => {
+    if (pending !== call) return;
+    clearTimer();
+    for (let i = call.index; i < call.questions.length; i++) {
+      call.answers.push(QUESTION_DISMISSED_RESULT);
+      emit({ kind: "question.end", question: sanitizeQuestion(call.questions[i]!), answer: QUESTION_DISMISSED_RESULT });
+    }
+    const answers = call.answers;
+    pending = undefined;
+    listener?.(undefined);
+    resolveCall?.(answers);
+    resolveCall = undefined;
+    auditEvent(tipo, call);
   };
 
   const current = (): PendingQuestion | undefined => {
@@ -82,9 +128,16 @@ export function createQuestionBridge(): QuestionBridge {
     return {
       question: sanitizeQuestion(call.questions[index]!),
       index,
+      total: call.questions.length,
       resolve: (answer: QuestionAnswer) => {
         if (resolved || pending !== call) return;
         resolved = true;
+        // #910: the dismissal constant (reference equality — an empty multi-select Enter is a
+        // fresh object) dismisses the WHOLE call.
+        if (answer === QUESTION_DISMISSED_RESULT) {
+          dismissCall(call, "question.dismissed");
+          return;
+        }
         const clean = sanitizeAnswer(answer);
         call.answers.push(clean);
         emit({ kind: "question.end", question: sanitizeQuestion(call.questions[index]!), answer: clean });
@@ -94,21 +147,28 @@ export function createQuestionBridge(): QuestionBridge {
           return;
         }
         const answers = call.answers;
+        clearTimer();
         pending = undefined;
         listener?.(undefined);
         resolveCall?.(answers);
         resolveCall = undefined;
       },
+      dismiss: () => dismissCall(call, "question.dismissed"),
     };
   };
 
   return {
+    timeoutMs,
     ask: (questions) => {
       // One live call at a time: a second `ask` while pending would orphan the first promise.
       if (pending !== undefined) return Promise.reject(new Error("question already pending"));
       return new Promise<QuestionAnswer[]>((resolve) => {
-        pending = { questions, index: 0, answers: [] };
+        const call: PendingCall = { questions, index: 0, answers: [] };
+        pending = call;
         resolveCall = resolve;
+        // #910: the bound lives in the bridge, not in the tool manifest (`timeoutMs: 0` there).
+        timer = setTimeout(() => dismissCall(call, "question.timeout"), timeoutMs);
+        timer.unref(); // a pending question never keeps the process alive alone
         for (const question of questions) emit({ kind: "question", question: sanitizeQuestion(question) });
         listener?.(current());
       });
@@ -122,6 +182,9 @@ export function createQuestionBridge(): QuestionBridge {
     onEvent: (fn) => {
       eventListeners.add(fn);
       return () => { eventListeners.delete(fn); };
+    },
+    dismiss: () => {
+      if (pending !== undefined) dismissCall(pending, "question.dismissed");
     },
   };
 }

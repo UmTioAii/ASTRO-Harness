@@ -19,6 +19,8 @@ export const MAX_LABEL_WORDS = 5;
 export const QUESTION_INVALID_INPUT = "invalid_input";
 /** Classified dismissal (I-19): the user pressed esc; the turn continues with an explicit Unanswered. */
 export const QUESTION_DISMISSED = "question_dismissed";
+/** #910: default bound for one pending `question` call (10 min), enforced by the TUI bridge, not the tool. */
+export const DEFAULT_QUESTION_TIMEOUT_MS = 600_000;
 
 interface QuestionOptionInput {
   label: string;

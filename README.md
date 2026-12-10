@@ -327,7 +327,7 @@ The default allowlist is exactly seven tools. Everything else is opt-in via `age
 | `read_file`, `write_file`, `edit` | File I/O inside the working directory, with diff, backup, and rollback. Hard-blocked paths are refused in every mode. |
 | `grep`, `glob`, `list_dir` | Search and listing inside the working directory. |
 | `run_command` | Host shell with per-command approval. |
-| `question` | Ask the user a structured question during a turn; the answer stays in the timeline. |
+| `question` | Ask the user a structured question during a turn; the answer stays in the timeline. A pending call is bounded by `tools.question.timeoutMs` (default `600000` ms): esc dismisses the whole call, ctrl+c aborts the turn (#910). |
 | `move_path`, `delete_path` | Move and delete, with revalidation and hard-block refusal. |
 | `lsp`, `pipeline` | Language-server queries. Shell pipelines go through the same gate. |
 | `git_status`, `git_diff` | Read-only git views. |
