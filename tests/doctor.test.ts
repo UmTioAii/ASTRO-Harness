@@ -665,7 +665,7 @@ test("each recorded malformed offer is one fail check, active or not (#638)", ()
       overrides: [{ field: "context", effective: "64000", catalog: "272000" }],
     },
     modelErrors: [
-      { ref: "nvidia/gpt-5.5", field: "efforts", reason: "reasoning requires at least one effort level", source: "override" },
+      { ref: "nvidia/gpt-5.5", field: "maxOutput", reason: "must be a positive integer (got 0)", source: "override" },
       { ref: "openrouter/openai/gpt-4o-mini", field: "maxOutput", reason: "cannot exceed context 4000", source: "override" },
     ],
   }));
@@ -717,7 +717,7 @@ test("collectFacts reports a malformed offer that is not the active model (#638)
   const catalog = [composeEntry({
     key: "demo", name: "Demo", kind: "openai-compat",
     models: [
-      { ref: "gpt-5.5", price: null, free: false, overrides: { reasoning: true, efforts: [] } },
+      { ref: "gpt-5.5", price: null, free: false, overrides: { maxOutput: 0 } },
       { ref: "meta/llama-3.3-70b-instruct", price: null, free: false },
     ],
   })];
@@ -731,7 +731,7 @@ test("collectFacts reports a malformed offer that is not the active model (#638)
   const report = runChecks(collected);
   const checks = report.checks.filter((item) => item.name.startsWith("model:"));
   expect(checks.map((item) => item.name)).toEqual(["model:demo/gpt-5.5"]);
-  expect(checks[0]?.detail).toContain("efforts");
+  expect(checks[0]?.detail).toContain("maxOutput");
   expect(exitCode(report)).toBe(1);
 });
 

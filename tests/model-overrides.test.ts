@@ -31,11 +31,10 @@ function note(notes: readonly OverrideNote[], field: string): OverrideNote {
 }
 
 describe("provider override validation (#625)", () => {
-  test("reasoning true requires at least one effort level", () => {
-    const error = rejected(() => card({ reasoning: true, efforts: [] }));
-    expect(error.field).toBe("efforts");
-    expect(error.message).toContain("gpt-5.5.efforts");
-    expect(error.message).toContain("provider override invalid");
+  test("reasoning true allows a card with no configurable levels", () => {
+    const noLevels = card({ reasoning: true, efforts: [] });
+    expect(noLevels.reasoning).toBe(true);
+    expect(noLevels.efforts).toEqual([]);
   });
 
   test("reasoning false rejects a non-empty effort list (#638)", () => {
@@ -112,13 +111,13 @@ describe("override notes (#625)", () => {
       name: "Demo",
       kind: "openai-compat",
       models: [
-        { ref: "gpt-5.5", price: null, free: false, overrides: { reasoning: true, efforts: [] } },
+        { ref: "gpt-5.5", price: null, free: false, overrides: { maxOutput: 0 } },
         { ref: "meta/llama-3.3-70b-instruct", price: null, free: false },
       ],
     };
     const entry = composeEntry(seed);
     expect(entry.cards.map((item) => item.id)).toEqual(["meta/llama-3.3-70b-instruct"]);
-    expect(entry.overrideErrors?.map((error) => error.field)).toEqual(["efforts"]);
+    expect(entry.overrideErrors?.map((error) => error.field)).toEqual(["maxOutput"]);
   });
 
   test("cardFor splits provider from a model id that contains slashes", () => {
