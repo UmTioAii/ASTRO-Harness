@@ -1,5 +1,5 @@
 import { isAbortError, throwIfAborted } from "../abort";
-import { applyCallToBody, resolveCallProfile, type AppliedCallProfile, type CallConfig } from "../call-profile";
+import { applyCallToBody, isReasoningOffValue, resolveCallProfile, type AppliedCallProfile, type CallConfig } from "../call-profile";
 import { attachCredentialIdentity } from "./attempt";
 import { DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_PROVIDER_TIMEOUT_MS, UNREACHABLE_BACKOFF_MS, networkCall, unreachableCode, type NetworkCall } from "./network";
 import { RETRYABLE_CLASSES } from "./policy";
@@ -641,8 +641,8 @@ export class OpenAICompatProvider implements Provider {
     if (this.reasoningOffAllowed) return;
     const applied = resolveCallProfile(this.call, req.call);
     const toggleOff = this.call?.thinking?.mode === "toggle" && req.call?.thinking === "off";
-    const wireNone = applied.effort === "none" || applied.thinking === "none";
-    if (!toggleOff && !wireNone) return;
+    const wireOff = isReasoningOffValue(applied.effort) || isReasoningOffValue(applied.thinking);
+    if (!toggleOff && !wireOff) return;
     throw new ProviderError(
       "invalid_request",
       `model "${req.model}" cannot be used with reasoning disabled (it rejects none)`,

@@ -157,12 +157,12 @@ Plugin providers do not receive `models[].call`; the plugin factory must read th
 | Provider | Effort | Thinking | Source |
 |---|---|---|---|
 | Anthropic (4.6+) | `output_config.effort`: `low`, `medium`, `high`, `max`; default `high` (Opus/Haiku 5.5: `medium`) | `thinking.type: "adaptive"`; `enabled`+`budget_tokens` is legacy and 4.7+ rejects it | `docs.claude.com` (extended thinking / effort) |
-| OpenAI (gpt-6.x) | `reasoning.effort`: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`; default `medium` | no toggle; reasoning is model-owned. `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra` and `gpt-6.1-sol` reject `none`; the card sets `reasoningOffAllowed: false` and a toggle-off request fails before the wire (#754) | `platform.openai.com` (reasoning guide) |
+| OpenAI (gpt-6.x) | `reasoning.effort`: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`; default `medium` | no toggle; reasoning is model-owned. `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra` and `gpt-6.1-sol` reject `none`; the card sets `reasoningOffAllowed: false` and the built-in adapters fail an off request before the wire (#754) | `platform.openai.com` (reasoning guide) |
 | DeepSeek | top-level `reasoning_effort` (official example: `high`) | `thinking.type: "enabled" \| "disabled"` | `api-docs.deepseek.com` |
 | Kimi K3 (`kimi-k3.1-pro`) | top-level `reasoning_effort`: `low`, `high`, `max`; default `max` | always on, no toggle | `platform.kimi.ai` (chat completions) |
 | Kimi K2.6 | — | `thinking.type: "enabled" \| "disabled"` | same |
 | Kimi K2.7-code | — | always `enabled`; `disabled` returns an error | same |
-| NVIDIA NIM (openai-compat) | `reasoning_effort` / `chat_template_kwargs` **when the model exposes it** (#755 cards); the `chat_template_kwargs` transport is a separate openai-compat item | model-dependent; `reasoningOffAllowed: false` blocks the off path before the wire | `integrate.api.nvidia.com`; omit `call` if the model does not document the parameter |
+| NVIDIA NIM (openai-compat) | `reasoning_effort` / `chat_template_kwargs` **when the model exposes it** (#755 cards); the `chat_template_kwargs` transport is a separate openai-compat item | model-dependent; `reasoningOffAllowed: false` blocks the off path before the wire on the built-in `openai-compat` adapter | `integrate.api.nvidia.com`; omit `call` if the model does not document the parameter |
 | GLM via NIM | not verified | not verified | requires explicit config; nothing is hardcoded (E9) |
 
 Suggested maps: Anthropic `{0:"low",1:"low",2:"medium",3:"high",4:"max"}`; OpenAI `{0:"minimal",1:"low",2:"medium",3:"high",4:"max"}`; DeepSeek `{0:"low",1:"low",2:"medium",3:"high",4:"high"}`; Kimi K3 `{0:"low",1:"low",2:"high",3:"high",4:"max"}`. The map is config, not a harness constant.

@@ -32,8 +32,8 @@ Precedence: provider override > catalog fact > code default. Editing a fact in `
 | `context` | number | Context window in tokens, > 0 |
 | `maxOutput` | number | Output cap in tokens, > 0 and ≤ `context` |
 | `reasoning` | boolean | The model reasons; it may expose no configurable levels (toggle-only or always-on) |
-| `reasoningOffAllowed` | boolean | `false` = always-on reasoning; a toggle-off request fails with `invalid_request` before the wire (#754, #755) |
-| `efforts` | `EffortLevel[]` | Empty when the model exposes no configurable levels; otherwise the documented levels |
+| `reasoningOffAllowed` | boolean | `false` = always-on reasoning; the built-in `openai-compat`/`codex-oauth` adapters reject an off request with `invalid_request` before the wire (#754, #755) |
+| `efforts` | `EffortLevel[]` | Empty when the model exposes no configurable levels; otherwise the documented levels. On an off-disabled card, level 0 maps to the lowest accepted level, never an off token |
 | `tools` | boolean | Tool calling support |
 | `modalities` | `{ input, output }` | `text`/`image`/`audio`/`video`/`file` (input; output is `text`) |
 | `tags` | `Tag[]` | Closed vocabulary from `src/tags.ts`; a typo in a fact or override does not compile (I-21) |
