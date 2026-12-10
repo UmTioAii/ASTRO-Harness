@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { readCodexAuth, refreshCodexTokens } from "../src/providers/codex-auth";
+import { makeTmpDir } from "./tmp";
 
-const dir = () => mkdtempSync(join(tmpdir(), "astro-codex-"));
+const dir = () => makeTmpDir("astro-codex-");
 const jwt = (payload: object) =>
   ["e30", Buffer.from(JSON.stringify(payload)).toString("base64url"), "sig"].join(".");
 

@@ -15,8 +15,8 @@
  * behaviour, not on setup.
  */
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { resolveCredentialValue } from "../src/credential-ref";
 import { CodexOAuthProvider } from "../src/providers/codex-oauth";
@@ -29,6 +29,7 @@ import {
   type FetchLike,
 } from "../src/providers/types";
 import { loadVault, Vault } from "../src/vault";
+import { makeTmpDir } from "./tmp";
 
 const req: CompletionRequest = { model: "m", messages: [{ role: "user", content: "oi" }] };
 
@@ -104,7 +105,7 @@ test("same-provider retries reuse their attempt", async () => {
 
   // (b) same logical call: the vault rotates during the backoff; the
   // destination is captured once and every retry reuses endpoint + credential.
-  const vdir = mkdtempSync(join(tmpdir(), "astro-attempt-c6-"));
+  const vdir = makeTmpDir("astro-attempt-c6-");
   const vpath = join(vdir, "vault.json");
   const vault = new Vault(vpath, plainBackend);
   const pub = vault.create({ providerId: "a", label: "c6", secret: "vault-one" });
@@ -199,7 +200,7 @@ test("later logical calls reject credential changes", async () => {
   // vault-backed ref: the persisted credential and the internal entry carry an
   // opaque random revision; the public DTO omits secret and revision; a
   // mid-turn rotation is a changed revision and rejects before fetch.
-  const vdir = mkdtempSync(join(tmpdir(), "astro-attempt-rev-"));
+  const vdir = makeTmpDir("astro-attempt-rev-");
   const vpath = join(vdir, "vault.json");
   const vault = new Vault(vpath, plainBackend);
   const pub = vault.create({ providerId: "a", label: "turn", secret: "vault-one" });
@@ -253,7 +254,7 @@ test("later logical calls reject credential changes", async () => {
 });
 
 test("Codex cannot change account within a turn", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-attempt-codex-"));
+  const dir = makeTmpDir("astro-attempt-codex-");
   const path = join(dir, "auth.json");
   const writeAuth = (accountId: string, exp: number): void =>
     writeFileSync(path, JSON.stringify({
@@ -404,7 +405,7 @@ test("credential captures redact serialization", async () => {
 
   // legacy vault entries (no revision on disk) load with a legacy marker; the
   // public DTO omits both secret and revision.
-  const dir = mkdtempSync(join(tmpdir(), "astro-attempt-legacy-"));
+  const dir = makeTmpDir("astro-attempt-legacy-");
   const vpath = join(dir, "vault.json");
   const legacySecret = ["legacy", "-", "canary-5e6f7a8b"].join("");
   writeFileSync(vpath, JSON.stringify({

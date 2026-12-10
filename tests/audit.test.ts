@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
-import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor, auditCostUsd, auditDurationMs } from "../src/audit";
+import { makeTmpDir } from "./tmp";
 
-const dir = () => mkdtempSync(join(tmpdir(), "astro-audit-"));
+const dir = () => makeTmpDir("astro-audit-");
 
 test("append escreve JSONL com seq incremental", () => {
   const path = join(dir(), "audit.jsonl");

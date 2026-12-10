@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { createProvider } from "../src/core/app";
 import { validateConfig } from "../src/core/config";
 import { Registry } from "../src/core/registry";
 import { OpenAICompatProvider } from "../src/providers/openai-compat";
+import { makeTmpDir } from "./tmp";
 
 const message = { role: "user" as const, content: "oi" };
 
@@ -209,7 +210,7 @@ describe("reasoning channel in the openai-compat adapter (#600)", () => {
 
 describe("reasoning channel in the Codex Responses adapter (#661)", () => {
   test("createProvider wires the model card gate for reasoning summaries", async () => {
-    const credentialsPath = join(mkdtempSync(join(tmpdir(), "astro-codex-reasoning-")), "auth.json");
+    const credentialsPath = join(makeTmpDir("astro-codex-reasoning-"), "auth.json");
     const jwt = ["e30", Buffer.from(JSON.stringify({ exp: 4102444800 })).toString("base64url"), "sig"].join(".");
     writeFileSync(credentialsPath, JSON.stringify({
       tokens: { access_token: jwt, refresh_token: "r1", account_id: "acct_1" },

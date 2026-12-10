@@ -1,14 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { runTask } from "../src/core/app";
 import { Ledger } from "../src/ledger";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 /** Config de agente único com servidor sintético; `maxSteps` controla o corte. */
 function setup(finalOnCall: number, maxSteps = 1) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-lock-run-"));
+  const cwd = makeTmpDir("astro-lock-run-");
   let calls = 0;
   const server = Bun.serve({
     port: 0,
@@ -47,7 +48,7 @@ describe("run que falha devolve a conta (A4, I-19)", () => {
   });
 
   test("MaxSteps no multi-agent também libera o lock do agente corrente", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-lock-multi-"));
+    const cwd = makeTmpDir("astro-lock-multi-");
     let calls = 0;
     const server = Bun.serve({
       port: 0,
@@ -90,7 +91,7 @@ describe("run que falha devolve a conta (A4, I-19)", () => {
   });
 
   test("MaxSteps de agent nomeado nomeia agents.<nome>.maxSteps, não agent.maxSteps (#473)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-lock-named-"));
+    const cwd = makeTmpDir("astro-lock-named-");
     const server = Bun.serve({
       port: 0,
       async fetch() {

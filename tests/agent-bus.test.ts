@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { runTask } from "../src/core/app";
@@ -13,6 +13,7 @@ import { createAgentMessageTool } from "../src/tools/agent-message";
 import { ToolExecutor } from "../src/tools/executor";
 import type { ToolContext } from "../src/tools/types";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const refusal = (fn: () => unknown): AgentBusRefusal => {
   try { fn(); } catch (error) {
@@ -108,14 +109,14 @@ test("agent_message sends and drains, maps refusals, and refuses without a bus (
   expect(JSON.parse(refused.output)).toMatchObject({ error: "bus_broadcast_refused" });
 });
 test("a read-only child is denied agent_message even when allowlisted", async () => {
-  const audit = new Auditor(join(mkdtempSync(join(tmpdir(), "astro-bus-perm-")), "audit.jsonl"));
+  const audit = new Auditor(join(makeTmpDir("astro-bus-perm-"), "audit.jsonl"));
   const executor = new ToolExecutor({ tools: [createAgentMessageTool({ bus: () => busOf().bus })], allow: ["agent_message"], audit, permissionMode: "bypass", permission: "read-only" });
   const result = await executor.run({ cwd: ".", run: "r1.a", agent: "alpha" }, { id: "m1", name: "agent_message", arguments: '{"action":"inbox"}' });
   expect(result).toMatchObject({ isError: true, failure: "denied" });
   expect(audit.readAll().find((e) => e.tipo === "tool.denied")?.payload).toMatchObject({ name: "agent_message", required: "write", permission: "read-only" });
 });
 test("a child-to-child message reaches the sibling and is copied to the parent", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-agent-bus-"));
+  const cwd = makeTmpDir("astro-agent-bus-");
   const calls = new Map<string, number>();
   const reply = (content: string, tool?: { name: string; args: unknown }) => Response.json({ usage: { prompt_tokens: 10, completion_tokens: 5 },
     choices: [{ message: { content, ...(tool === undefined ? {} : { tool_calls: [{ id: `c${calls.size}`, type: "function", function: { name: tool.name, arguments: JSON.stringify(tool.args) } }] }) } }] });

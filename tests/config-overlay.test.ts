@@ -1,10 +1,11 @@
 /** Camada global (ADR-0029, #401): merge `global < projeto` e estreitamento. */
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { loadEffectiveConfig } from "../src/providers/profiles";
 import { mergeConfigLayers } from "../src/config-overlay";
+import { makeTmpDir } from "./tmp";
 
 const PATHS = { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" };
 const provider = (id: string): Record<string, unknown> => ({ kind: "openai-compat", baseUrl: `https://${id}.example/v1`, credentialRef: `${id.toUpperCase()}_KEY` });
@@ -26,8 +27,8 @@ const store = (over: Record<string, unknown> = {}): unknown => ({
 });
 /** Config efetiva das camadas dadas (home e projeto temporários). */
 function effective(global: unknown, projectLayer?: unknown, profileStore?: unknown, env: Record<string, string> = {}) {
-  const home = mkdtempSync(join(tmpdir(), "astro-global-home-"));
-  const configPath = join(mkdtempSync(join(tmpdir(), "astro-global-project-")), "astro.config.json");
+  const home = makeTmpDir("astro-global-home-");
+  const configPath = join(makeTmpDir("astro-global-project-"), "astro.config.json");
   if (global !== undefined) writeFileSync(join(home, "config.json"), JSON.stringify(global));
   if (profileStore !== undefined) writeFileSync(join(home, "providers.json"), JSON.stringify(profileStore));
   if (projectLayer !== undefined) writeFileSync(configPath, JSON.stringify(projectLayer));
@@ -262,8 +263,8 @@ test("camada global sozinha define a config efetiva quando não há projeto", ()
 });
 
 test("ASTRO_NO_GLOBAL_CONFIG=1 e noGlobalConfig isolam a camada do projeto", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-global-home-"));
-  const cwd = mkdtempSync(join(tmpdir(), "astro-global-project-"));
+  const home = makeTmpDir("astro-global-home-");
+  const cwd = makeTmpDir("astro-global-project-");
   writeFileSync(join(home, "config.json"), JSON.stringify({ permissions: { mode: "allow-edits" } }));
   const configPath = join(cwd, "astro.config.json");
   writeFileSync(configPath, JSON.stringify(project()));
@@ -282,7 +283,7 @@ test("rejeita: a referência de env com outra grafia é a mesma credencial", () 
 });
 
 test("rejeita: o mesmo arquivo de credencial com outro nome", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-global-home-"));
+  const home = makeTmpDir("astro-global-home-");
   const dir = join(home, ".codex");
   mkdirSync(dir, { recursive: true });
   const authPath = join(dir, "auth.json");
@@ -485,7 +486,7 @@ test("não ecoa o detalhe do parser no erro de JSON inválido", () => {
   // I-03: o detalhe do parser cita o conteúdo do arquivo ( Bun: `Unexpected
   // identifier "..."`; Node: um trecho do arquivo).
   const secret = ["segredo", "global"].join("-");
-  const home = mkdtempSync(join(tmpdir(), "astro-global-home-"));
+  const home = makeTmpDir("astro-global-home-");
   writeFileSync(join(home, "config.json"), `{ "credentialRef": ${secret} }`);
   let message = "";
   try {
@@ -498,8 +499,8 @@ test("não ecoa o detalhe do parser no erro de JSON inválido", () => {
 });
 
 test("noGlobalConfig também omite o store global", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-global-home-"));
-  const cwd = mkdtempSync(join(tmpdir(), "astro-global-project-"));
+  const home = makeTmpDir("astro-global-home-");
+  const cwd = makeTmpDir("astro-global-project-");
   const configPath = join(cwd, "astro.config.json");
   writeFileSync(configPath, JSON.stringify(project()));
   writeFileSync(join(home, "providers.json"), JSON.stringify({

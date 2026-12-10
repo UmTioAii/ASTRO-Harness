@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { Auditor } from "../src/audit";
 import { classifyPath } from "../src/path-class";
@@ -15,6 +15,7 @@ import {
 import { ToolExecutor } from "../src/tools/executor";
 import { writeFileTool } from "../src/tools/write-file";
 import { installNoDockerSpawnMock, isolatedRunCommand, type DockerMock } from "./helpers/docker-mock";
+import { makeTmpDir } from "./tmp";
 
 let spawnMock: DockerMock | undefined;
 afterEach(() => {
@@ -46,8 +47,8 @@ describe("helpers do gate de hard-block (ADR-0027, #391 slice 1)", () => {
   });
 
   test("run_command: a path-like token with an embedded critical name classifies hard-block (#263)", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-hb-names-"));
-    const astroHome = mkdtempSync(join(tmpdir(), "astro-hb-names-home-"));
+    const cwd = makeTmpDir("astro-hb-names-");
+    const astroHome = makeTmpDir("astro-hb-names-home-");
     const command = "cat mysecret.txt apikey.txt my-token.txt credentials.json keyboard.ts monkey.ts tokenizer.ts";
     const classes = Object.fromEntries(
       pathCandidatesOf({ name: "run_command", input: { command } })
@@ -71,7 +72,7 @@ describe("helpers do gate de hard-block (ADR-0027, #391 slice 1)", () => {
   });
 
   test("PathHardBlockedError has a code, a displayable path and never content", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-hb-err-"));
+    const cwd = makeTmpDir("astro-hb-err-");
     const inside = new PathHardBlockedError(denyDisplayPath(cwd, ".env"));
     expect(inside.code).toBe(PATH_HARD_BLOCKED);
     expect(inside.message).toContain(".env");
@@ -83,7 +84,7 @@ describe("helpers do gate de hard-block (ADR-0027, #391 slice 1)", () => {
   });
 
   test("denyDisplayPath: relative inside the cwd, <outside cwd> outside, ~ expanded", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-hb-disp-"));
+    const cwd = makeTmpDir("astro-hb-disp-");
     expect(denyDisplayPath(cwd, ".env")).toBe(".env");
     expect(denyDisplayPath(cwd, join("sub", ".env"))).toBe(join("sub", ".env"));
     expect(denyDisplayPath(cwd, "sub/../.env")).toBe(".env");
@@ -108,7 +109,7 @@ describe("hardBlockGate skips run_command; stays final for file tools (#714)", (
     spawnMock = installNoDockerSpawnMock({ stdout: "ran\n" });
     const mod = await isolatedRunCommand("gate-skip-run-command");
     mod.configureRunCommand({ mode: "host" });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-hb-gate-"));
+    const cwd = makeTmpDir("astro-hb-gate-");
     const requests: unknown[] = [];
     const executor = new ToolExecutor({
       tools: [writeFileTool, mod.runCommandTool],

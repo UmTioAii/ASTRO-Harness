@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { runSkillsCommand } from "../src/skills/cli";
 import { installSkill, removeSkill, verifySkill } from "../src/skills/installer";
+import { makeTmpDir } from "./tmp";
 
 const SKILL = `---\nname: commit\ndescription: Cria um commit com a mudança atual\nversion: 1.0.0\npermissions:\n  tools: [read_file, run_command]\n---\nRevise o diff e crie o commit.\n`;
 
@@ -16,8 +17,8 @@ function skillDir(root: string, name: string, body = SKILL): string {
 }
 
 test("installer copia skill local, grava sidecar, audita e verify detecta alteração", async () => {
-  const source = mkdtempSync(join(tmpdir(), "astro-sksrc-"));
-  const target = mkdtempSync(join(tmpdir(), "astro-skdst-"));
+  const source = makeTmpDir("astro-sksrc-");
+  const target = makeTmpDir("astro-skdst-");
   const audit = new Auditor(join(target, "audit.jsonl"));
 
   const installed = await installSkill({ source: skillDir(source, "commit"), root: target, sourceKind: "project", audit, run: "r1" });
@@ -39,7 +40,7 @@ test("installer copia skill local, grava sidecar, audita e verify detecta altera
 });
 
 test("installer baixa de URL e exige force para substituir", async () => {  const server = Bun.serve({ port: 0, fetch: () => new Response(SKILL) });
-  const target = mkdtempSync(join(tmpdir(), "astro-skurl-"));
+  const target = makeTmpDir("astro-skurl-");
   try {
     const url = `http://127.0.0.1:${server.port}/SKILL.md`;
     const installed = await installSkill({ source: url, root: target, sourceKind: "user" });
@@ -54,7 +55,7 @@ test("installer baixa de URL e exige force para substituir", async () => {  cons
 });
 
 test("installer recusa redirect para loopback sem opt-in e não busca o destino (#256)", async () => {
-  const target = mkdtempSync(join(tmpdir(), "astro-skssrf-"));
+  const target = makeTmpDir("astro-skssrf-");
   const calls: string[] = [];
   const fetchFn = async (url: string) => {
     calls.push(url);
@@ -76,7 +77,7 @@ test("installer recusa redirect para loopback sem opt-in e não busca o destino 
 });
 
 test("installer recusa redirect para metadata mesmo com URL privada liberada (#256)", async () => {
-  const target = mkdtempSync(join(tmpdir(), "astro-skssrf-meta-"));
+  const target = makeTmpDir("astro-skssrf-meta-");
   const calls: string[] = [];
   const fetchFn = async (url: string) => {
     calls.push(url);
@@ -98,7 +99,7 @@ test("installer segue redirect de mesma origem quando o host é permitido (#256)
       ? new Response(null, { status: 302, headers: { location: "/SKILL.md" } })
       : new Response(SKILL),
   });
-  const target = mkdtempSync(join(tmpdir(), "astro-skredir-ok-"));
+  const target = makeTmpDir("astro-skredir-ok-");
   try {
     await installSkill({
       source: `${server.url.origin}/start`,
@@ -112,7 +113,7 @@ test("installer segue redirect de mesma origem quando o host é permitido (#256)
 });
 
 test("installer limita a cadeia de redirects a 5 hops (#256)", async () => {
-  const target = mkdtempSync(join(tmpdir(), "astro-skredir-max-"));
+  const target = makeTmpDir("astro-skredir-max-");
   let calls = 0;
   const fetchFn = async () => new Response(null, {
     status: 302, headers: { location: `http://203.0.113.10/hop${++calls}` },
@@ -123,14 +124,14 @@ test("installer limita a cadeia de redirects a 5 hops (#256)", async () => {
 });
 
 test("installer recusa origem que sobrepõe o destino e não apaga a skill", async () => {
-  const root = mkdtempSync(join(tmpdir(), "astro-skov-"));
+  const root = makeTmpDir("astro-skov-");
   const dir = skillDir(root, "commit"); // instalar em root de novo = origem é o destino
   await expect(installSkill({ source: dir, root, sourceKind: "project", force: true })).rejects.toThrow(/overlap/);
   const kept = verifySkill(root, "commit");
   expect(kept.ok).toBe(false);
   expect(kept.reason).toMatch(/sha256 not recorded/);
 
-  const wrapper = mkdtempSync(join(tmpdir(), "astro-skov2-")); // origem contém o destino
+  const wrapper = makeTmpDir("astro-skov2-"); // origem contém o destino
   writeFileSync(join(wrapper, "SKILL.md"), SKILL);
   await expect(installSkill({ source: wrapper, root: wrapper, sourceKind: "project" })).rejects.toThrow(/overlap/);
 
@@ -143,8 +144,8 @@ test("installer recusa origem que sobrepõe o destino e não apaga a skill", asy
 });
 
 test("skills list/show/validate respeitam namespace, ambiguidade e uso", async () => {
-  const projectRoot = mkdtempSync(join(tmpdir(), "astro-skp-"));
-  const userRoot = mkdtempSync(join(tmpdir(), "astro-sku-"));
+  const projectRoot = makeTmpDir("astro-skp-");
+  const userRoot = makeTmpDir("astro-sku-");
   skillDir(projectRoot, "commit");
   skillDir(userRoot, "review", SKILL.replace("name: commit", "name: review"));
   const lines: string[] = [];
@@ -168,10 +169,10 @@ test("skills list/show/validate respeitam namespace, ambiguidade e uso", async (
 });
 
 test("skills install/remove/verify usam a raiz pedida e auditam", async () => {
-  const source = mkdtempSync(join(tmpdir(), "astro-sksrc2-"));
+  const source = makeTmpDir("astro-sksrc2-");
   skillDir(source, "deploy", SKILL.replace("name: commit", "name: deploy"));
-  const projectRoot = mkdtempSync(join(tmpdir(), "astro-skp2-"));
-  const userRoot = mkdtempSync(join(tmpdir(), "astro-sku2-"));
+  const projectRoot = makeTmpDir("astro-skp2-");
+  const userRoot = makeTmpDir("astro-sku2-");
   const auditPath = join(projectRoot, "audit.jsonl");
   const lines: string[] = [];
   const opts = { projectRoot, userRoot, auditPath, out: (line: string) => lines.push(line) };
@@ -194,7 +195,7 @@ test("skills install/remove/verify usam a raiz pedida e auditam", async () => {
 });
 
 test("installer aborta download acima do teto sem bufferizar o corpo inteiro", async () => {
-  const target = mkdtempSync(join(tmpdir(), "astro-skbig-"));
+  const target = makeTmpDir("astro-skbig-");
   const chunk = new TextEncoder().encode("x".repeat(64 * 1024));
   const totalChunks = 40; // 2,5 MB: bem acima de SKILL_MAX_BYTES
   let pulled = 0;
@@ -218,9 +219,9 @@ test("installer aborta download acima do teto sem bufferizar o corpo inteiro", a
 });
 
 test("installer recusa skill com link simbólico em vez de seguir o alvo", async () => {
-  const source = mkdtempSync(join(tmpdir(), "astro-sklink-src-"));
-  const outside = mkdtempSync(join(tmpdir(), "astro-sklink-out-"));
-  const target = mkdtempSync(join(tmpdir(), "astro-sklink-dst-"));
+  const source = makeTmpDir("astro-sklink-src-");
+  const outside = makeTmpDir("astro-sklink-out-");
+  const target = makeTmpDir("astro-sklink-dst-");
   skillDir(source, "commit");
   writeFileSync(join(outside, "segredo.txt"), "conteudo-fora", "utf8");
   symlinkSync(outside, join(source, "commit", "linked"), "junction");
@@ -241,8 +242,8 @@ test("skills CLI help and unknown subcommand are English", async () => {
 });
 
 test("verify failure prints the English error prefix", async () => {
-  const source = mkdtempSync(join(tmpdir(), "astro-sksrc-"));
-  const target = mkdtempSync(join(tmpdir(), "astro-skdst-"));
+  const source = makeTmpDir("astro-sksrc-");
+  const target = makeTmpDir("astro-skdst-");
   const audit = new Auditor(join(target, "audit.jsonl"));
   await installSkill({ source: skillDir(source, "commit"), root: target, sourceKind: "project", audit, run: "r1" });
   writeFileSync(join(target, "commit", "SKILL.md"), SKILL + "changed");
@@ -253,7 +254,7 @@ test("verify failure prints the English error prefix", async () => {
 });
 
 test("installer never echoes URL credentials in errors (#886)", async () => {
-  const target = mkdtempSync(join(tmpdir(), "astro-skcred-"));
+  const target = makeTmpDir("astro-skcred-");
   const secret = "sk-live-SEGREDO123";
   const source = `https://user:${secret}@203.0.113.9/SKILL.md`;
   let message = "";
@@ -267,7 +268,7 @@ test("installer never echoes URL credentials in errors (#886)", async () => {
 });
 
 test("installer redacts a credential in the query (#886)", async () => {
-  const target = mkdtempSync(join(tmpdir(), "astro-skquery-"));
+  const target = makeTmpDir("astro-skquery-");
   const secret = "sk-live-QUERY-do-not-store";
   const source = `https://example.com/SKILL.md?token=${secret}`;
   let message = "";
@@ -281,7 +282,7 @@ test("installer redacts a credential in the query (#886)", async () => {
 });
 
 test("installer redacts userinfo in a malformed URL (#886)", async () => {
-  const target = mkdtempSync(join(tmpdir(), "astro-skmal-"));
+  const target = makeTmpDir("astro-skmal-");
   const secret = "tok-malformed";
   const forms = [
     `https//user:${secret}@example.com/SKILL.md`,
@@ -306,7 +307,7 @@ test("installer redacts userinfo in a malformed URL (#886)", async () => {
 });
 
 test("installer redacts a credential in the fragment (#886)", async () => {
-  const target = mkdtempSync(join(tmpdir(), "astro-skfrag-"));
+  const target = makeTmpDir("astro-skfrag-");
   const secret = "sk-live-FRAG-do-not-store";
   const source = `https://example.com/SKILL.md#token=${secret}`;
   let message = "";

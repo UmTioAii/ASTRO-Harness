@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { CAPABILITY_KEYS } from "../src/capabilities";
@@ -12,6 +12,7 @@ import { VisionUnsupportedError } from "../src/providers/types";
 import type { ModelEntry } from "../src/core/registry";
 import { runSession, type SessionOptions } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor";
+import { makeTmpDir } from "./tmp";
 
 const image = { mediaType: "image/png", dataBase64: "AAAA" };
 const request: CompletionRequest = {
@@ -27,13 +28,13 @@ const sse = (events: object[]) =>
     headers: { "content-type": "text/event-stream" },
   });
 const authPath = () => {
-  const path = join(mkdtempSync(join(tmpdir(), "astro-codex-att-")), "auth.json");
+  const path = join(makeTmpDir("astro-codex-att-"), "auth.json");
   writeFileSync(path, JSON.stringify({ tokens: { access_token: jwt({ exp: 4102444800 }), refresh_token: "r1", account_id: "acct_1" } }));
   return path;
 };
 
 function sessionOptions(model: ModelEntry, provider: Provider): SessionOptions {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-att-vision-"));
+  const cwd = makeTmpDir("astro-att-vision-");
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const ledger = new Ledger(join(cwd, "ledger.jsonl"));
   return {

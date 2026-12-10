@@ -7,8 +7,8 @@
  */
 import { describe, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { SUBAGENT_LIMITS, type SubagentResult } from "../src/subagents/types";
@@ -19,6 +19,7 @@ import {
   type OpenGenerationRequest,
   type SubagentRuntimeDeps,
 } from "../src/subagents/runtime";
+import { makeTmpDir } from "./tmp";
 
 type AnyRecord = Record<string, unknown>;
 
@@ -64,7 +65,7 @@ interface Harness {
 }
 
 function setup(opts: { maxActive?: number; spawnLimit?: number; closeTimeoutMs?: number; factory?: Factory; instant?: boolean } = {}): Harness {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-subagent-runtime-"));
+  const cwd = makeTmpDir("astro-subagent-runtime-");
   const auditor = new Auditor(join(cwd, "audit.jsonl"));
   const requests: OpenGenerationRequest[] = [];
   const generations: FakeGeneration[] = [];
@@ -398,7 +399,7 @@ describe("subagent runtime admission (#696, spec §4)", () => {
   });
 
   test("closing during the admission audit never starts the worker", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-subagent-runtime-"));
+    const cwd = makeTmpDir("astro-subagent-runtime-");
     let runtimeRef: ReturnType<typeof createSubagentRuntime> | undefined;
     const auditor = new Auditor(join(cwd, "audit.jsonl"), {
       onEvent: (event) => { if (event.tipo === "subagent.admitted") void runtimeRef?.close(); },

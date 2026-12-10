@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { createProvider } from "../src/core/app";
 import { validateConfig } from "../src/core/config";
 import { CredentialMissingError, credentialMissingMessage, resolveCredentialValue } from "../src/credential-ref";
 import type { ModelEntry } from "../src/core/registry";
 import { Vault, type VaultBackend } from "../src/vault";
+import { makeTmpDir } from "./tmp";
 
 // Sentinelas construídos em runtime para não disparar o gate de segredos.
 const SENTINEL = ["sentinel", "-", "xyz"].join("");
@@ -18,7 +19,7 @@ const fake: VaultBackend = {
 };
 
 function tmpVault(): string {
-  return join(mkdtempSync(join(tmpdir(), "astro-vault-ref-")), "vault.json");
+  return join(makeTmpDir("astro-vault-ref-"), "vault.json");
 }
 
 const configWith = (credentialRef: string) => validateConfig({

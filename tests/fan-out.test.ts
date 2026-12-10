@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { acquireAgentLock, releaseAgentLock } from "../src/agent-lock";
 import { Auditor } from "../src/audit";
 import { assertFanOutBound, runFanOut, type FanOutJob } from "../src/fan-out";
 import { Ledger } from "../src/ledger";
 import { planResume } from "../src/resume";
+import { makeTmpDir } from "./tmp";
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -20,7 +21,7 @@ test("teto inválido falha antes de qualquer job com mensagem em inglês", () =>
 });
 
 function setup(): { ledger: Ledger; audit: Auditor } {
-  const dir = mkdtempSync(join(tmpdir(), "astro-fan-out-"));
+  const dir = makeTmpDir("astro-fan-out-");
   return { ledger: new Ledger(join(dir, "ledger.jsonl")), audit: new Auditor(join(dir, "audit.jsonl")) };
 }
 

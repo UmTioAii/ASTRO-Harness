@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { globTool } from "../src/tools/glob";
+import { makeTmpDir } from "./tmp";
 
 interface GlobOutput {
   files: string[];
@@ -16,7 +17,7 @@ function output(result: { output: string }): GlobOutput {
 }
 
 function setupTree(): string {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-glob-"));
+  const cwd = makeTmpDir("astro-glob-");
   mkdirSync(join(cwd, "src", "tools"), { recursive: true });
   mkdirSync(join(cwd, "docs"), { recursive: true });
   writeFileSync(join(cwd, "root.ts"), "");
@@ -28,7 +29,7 @@ function setupTree(): string {
 
 /** Directory link (a junction on Windows): it covers an escape via a link without requiring symlink privilege. */
 function canCreateDirSymlink(): boolean {
-  const dir = mkdtempSync(join(tmpdir(), "astro-glob-symlink-probe-"));
+  const dir = makeTmpDir("astro-glob-symlink-probe-");
   try {
     mkdirSync(join(dir, "alvo"));
     symlinkSync(join(dir, "alvo"), join(dir, "link"), process.platform === "win32" ? "junction" : "dir");
@@ -81,7 +82,7 @@ describe("glob tool (#534, F-13)", () => {
   });
 
   test("cap of 500 with an explicit notice and truncated: true", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-glob-cap-"));
+    const cwd = makeTmpDir("astro-glob-cap-");
     mkdirSync(join(cwd, "many"), { recursive: true });
     // Margem sobre o cap: o teste prova o corte, não a borda exata.
     for (let i = 0; i < 600; i++) {
@@ -150,7 +151,7 @@ describe("glob tool (#534, F-13)", () => {
 
   test.skipIf(!SYMLINK_SUPPORTED)("a link out of the cwd is not followed", async () => {
     const cwd = setupTree();
-    const outside = mkdtempSync(join(tmpdir(), "astro-glob-outside-"));
+    const outside = makeTmpDir("astro-glob-outside-");
     try {
       writeFileSync(join(outside, "fora.txt"), "conteudo externo");
       symlinkSync(outside, join(cwd, "escape"), process.platform === "win32" ? "junction" : "dir");
@@ -187,7 +188,7 @@ describe("glob tool (#534, F-13)", () => {
   });
 
   test("it sorts between sibling directories", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-glob-sort-"));
+    const cwd = makeTmpDir("astro-glob-sort-");
     mkdirSync(join(cwd, "m"));
     mkdirSync(join(cwd, "a"));
     writeFileSync(join(cwd, "m", "x.ts"), "");
@@ -224,7 +225,7 @@ describe("glob tool (#534, F-13)", () => {
   });
 
   test("a file named after an excluded directory also stays out (the worktree has `.git` as a file)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-glob-gitfile-"));
+    const cwd = makeTmpDir("astro-glob-gitfile-");
     writeFileSync(join(cwd, ".git"), "gitdir: /fora\n");
     writeFileSync(join(cwd, "a.ts"), "");
     expect(output(await globTool.execute({ pattern: "**" }, ctx(cwd))).files).toEqual(["a.ts"]);
@@ -233,7 +234,7 @@ describe("glob tool (#534, F-13)", () => {
   });
 
   test("output budget: long paths do not burst the executor cap (#573 review A)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-glob-budget-"));
+    const cwd = makeTmpDir("astro-glob-budget-");
     const deep = join(cwd, ...Array.from({ length: 6 }, (_, i) => `pacote-${i}-com-nome-longo`));
     mkdirSync(deep, { recursive: true });
     for (let i = 0; i < 40; i++) {

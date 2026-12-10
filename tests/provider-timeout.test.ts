@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { ConfigError, validateConfig } from "../src/core/config";
 import { CodexOAuthProvider } from "../src/providers/codex-oauth";
@@ -8,6 +8,7 @@ import { OpenAICompatProvider } from "../src/providers/openai-compat";
 import { networkCall } from "../src/providers/network";
 import { errorPolicy } from "../src/providers/policy";
 import { ProviderError, type ProviderAttempt } from "../src/providers/types";
+import { makeTmpDir } from "./tmp";
 
 const req = { model: "m", messages: [{ role: "user" as const, content: "oi" }] };
 
@@ -21,7 +22,7 @@ const jwt = (payload: object) =>
   ["e30", Buffer.from(JSON.stringify(payload)).toString("base64url"), "sig"].join(".");
 
 const authPath = (exp: number) => {
-  const path = join(mkdtempSync(join(tmpdir(), "astro-timeout-")), "auth.json");
+  const path = join(makeTmpDir("astro-timeout-"), "auth.json");
   writeFileSync(path, JSON.stringify({ tokens: { access_token: jwt({ exp }), refresh_token: "r1", account_id: "acct_1" } }));
   return path;
 };

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { runTask } from "../src/core/app";
 import { Auditor } from "../src/audit";
@@ -12,6 +12,7 @@ import type { ModelEntry } from "../src/core/registry";
 import { runSession } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const entry = (id: string): ModelEntry => ({
   provider: "p", id, tags: ["writing-code"], context: 8192, status: "active",
@@ -149,7 +150,7 @@ describe("createRoutedProvider (#58)", () => {
 
 describe("sessão marca o resumo de compactação como cheap (#58)", () => {
   test("overflow compacta no cheap e repete no strong", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-model-routing-"));
+    const cwd = makeTmpDir("astro-model-routing-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const models: Record<string, ModelEntry> = {
@@ -198,7 +199,7 @@ describe("sessão marca o resumo de compactação como cheap (#58)", () => {
 
 describe("runTask aplica o modelRouting do agent (#58)", () => {
   test("geração usa o strongModel e o ledger cobra o modelo roteado", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-model-routing-app-"));
+    const cwd = makeTmpDir("astro-model-routing-app-");
     const seen: string[] = [];
     const server = Bun.serve({
       port: 0,

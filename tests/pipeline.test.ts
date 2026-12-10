@@ -1,6 +1,6 @@
 import { describe, afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { ToolExecutor } from "../src/tools/executor";
@@ -11,6 +11,7 @@ import { editTool } from "../src/tools/edit";
 import { pipelineTool } from "../src/tools/pipeline";
 import type { Tool } from "../src/tools/types";
 import { dockerSandboxModule, type DockerMock, type RunCommandModule } from "./helpers/docker-mock";
+import { makeTmpDir } from "./tmp";
 
 let mod: RunCommandModule;
 let mock: DockerMock;
@@ -21,7 +22,7 @@ afterEach(() => mock.restore());
 const allTools = (): Tool[] => [readFileTool, writeFileTool, mod.runCommandTool, grepTool, editTool, pipelineTool];
 
 function setup(content: string): { cwd: string; audit: Auditor; executor: ToolExecutor } {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-pipe-"));
+  const cwd = makeTmpDir("astro-pipe-");
   writeFileSync(join(cwd, "target.txt"), content);
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const tools = allTools();
@@ -141,7 +142,7 @@ describe("pipeline tool (F4-5)", () => {
   });
 
   test("a sub-tool outside the agent's allowlist is denied (I-01)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-pipe-"));
+    const cwd = makeTmpDir("astro-pipe-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     // allowlist só tem pipeline e grep; edit NÃO
     const executor = new ToolExecutor({ approveTool: () => true,
@@ -193,7 +194,7 @@ describe("pipeline tool (F4-5)", () => {
   });
 
   test("sem executor no contexto → erro claro", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-pipe-"));
+    const cwd = makeTmpDir("astro-pipe-");
     const result = await pipelineTool.execute(
       { steps: [{ tool: "grep", input: { pattern: "x" } }] },
       ctx(cwd),
@@ -204,7 +205,7 @@ describe("pipeline tool (F4-5)", () => {
 });
 describe("pipeline cancelamento (#260)", () => {
   test("abort entre steps: o step seguinte não executa", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-pipe-abort-"));
+    const cwd = makeTmpDir("astro-pipe-abort-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const controller = new AbortController();
     const ran: string[] = [];

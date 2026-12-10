@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { GitHubConfigRegistry, isValidSemver, prepareConfigForPush, preparePulledConfig } from "../src/config-share";
 import { validateConfig, ConfigError } from "../src/core/config";
+import { makeTmpDir } from "./tmp";
 
 const validConfig = {
   version: "1.2.0",
@@ -121,7 +122,7 @@ describe("GitHubConfigRegistry (F7-4)", () => {
 
   test("fluxo completo: push de uma config e pull valida e grava local", async () => {
     const mock = mockRegistry();
-    const dir = mkdtempSync(join(tmpdir(), "astro-share-"));
+    const dir = makeTmpDir("astro-share-");
     try {
       // lado A: publica a config local
       const localPath = join(dir, "astro.config.json");

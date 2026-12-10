@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { validateConfig, ConfigError } from "../src/core/config";
 import { Auditor, type AuditEvent } from "../src/audit";
@@ -18,6 +18,7 @@ import type { ModelEntry } from "../src/core/registry";
 import { runSession, type SessionOptions } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor";
 import { ProviderError } from "../src/providers/types";
+import { makeTmpDir } from "./tmp";
 
 const baseConfig = {
   providers: { openai: { kind: "openai-compat" as const, baseUrl: "http://localhost", credentialRef: "OPENAI_API_KEY" } },
@@ -56,7 +57,7 @@ describe("config team (F7-5)", () => {
 
 describe("assertProjectBudget (F7-5)", () => {
   function ledgerWithCost(costUsd: number): Ledger {
-    const dir = mkdtempSync(join(tmpdir(), "astro-team-"));
+    const dir = makeTmpDir("astro-team-");
     const ledger = new Ledger(join(dir, "ledger.jsonl"), { warn: () => {} });
     // 1 token in com inputPerM = cost*1e6 → costUsd
     ledger.record(
@@ -79,7 +80,7 @@ describe("assertProjectBudget (F7-5)", () => {
 
 describe("assertAgentQuota (F7-5)", () => {
   function ledgerWithAgentUsage(agent: string, tokens: number): Ledger {
-    const dir = mkdtempSync(join(tmpdir(), "astro-team-"));
+    const dir = makeTmpDir("astro-team-");
     const ledger = new Ledger(join(dir, "ledger.jsonl"), { warn: () => {} });
     ledger.record(
       { run: "r", agent, provider: "p", model: "m", credentialRef: "K", quotaDomain: "d", tokensIn: tokens, tokensOut: 0 },
@@ -105,7 +106,7 @@ describe("assertAgentQuota (F7-5)", () => {
 
 describe("custo por agente com profile (F-30)", () => {
   test("costByAgent acumula do ledger com agent + profile; tabela do CLI", () => {
-    const ledger = new Ledger(join(mkdtempSync(join(tmpdir(), "astro-f30-")), "ledger.jsonl"));
+    const ledger = new Ledger(join(makeTmpDir("astro-f30-"), "ledger.jsonl"));
     const price = { inputPerM: 1, outputPerM: 1, fonte: "t", verificado: false };
     ledger.record({ run: "r1", agent: "planner", profile: "premium", provider: "openai", model: "gpt-4o", credentialRef: "K", quotaDomain: "d", tokensIn: 1000, tokensOut: 500 }, price);
     ledger.record({ run: "r1", agent: "planner", provider: "openai", model: "gpt-4o-mini", credentialRef: "K", quotaDomain: "d", tokensIn: 100, tokensOut: 50 }, price);
@@ -123,12 +124,12 @@ describe("custo por agente com profile (F-30)", () => {
     expect(table).toContain("premium");
     expect(table).toContain("gpt-4o");
     expect(table).toContain("US$");
-    const empty = formatCostByAgent(new Ledger(join(mkdtempSync(join(tmpdir(), "astro-f30-")), "vazio.jsonl")));
+    const empty = formatCostByAgent(new Ledger(join(makeTmpDir("astro-f30-"), "vazio.jsonl")));
     expect(empty).toContain("no usage entries"); // ledger vazio: mensagem clara
   });
 
   test("#476 status por modelo com preço desconhecido mostra n/d, nunca US$ 0", () => {
-    const ledger = new Ledger(join(mkdtempSync(join(tmpdir(), "astro-476-")), "ledger.jsonl"), { warn: () => {} });
+    const ledger = new Ledger(join(makeTmpDir("astro-476-"), "ledger.jsonl"), { warn: () => {} });
     const price = { inputPerM: 1, outputPerM: 1, fonte: "t", verificado: false };
     ledger.record({ run: "r1", agent: "coder", provider: "openai", model: "gpt-4o", credentialRef: "K", quotaDomain: "d", tokensIn: 100, tokensOut: 50 }, price);
     ledger.record({ run: "r1", agent: "coder", provider: "openai", model: "sem-preco", credentialRef: "K", quotaDomain: "d", tokensIn: 10, tokensOut: 5 }, undefined);
@@ -299,7 +300,7 @@ describe("sendAuditWebhook (F7-5)", () => {
       },
     });
     try {
-      const dir = mkdtempSync(join(tmpdir(), "astro-team-"));
+      const dir = makeTmpDir("astro-team-");
       const audit = new Auditor(join(dir, "audit.jsonl"), {
         onEvent: (e) => void sendAuditWebhook(`http://127.0.0.1:${server.port}/e`, e, { backoffMs: 1 }),
       });
@@ -322,7 +323,7 @@ describe("sessão com team limits (F7-5)", () => {
   });
 
   test("budget do projeto excedido bloqueia o provider antes da chamada", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-team-"));
+    const cwd = makeTmpDir("astro-team-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"), { warn: () => {} });
     // custo do mês já no orçamento (1 token in = US$ 10)
@@ -364,7 +365,7 @@ function capture(fn: () => void): TeamQuotaError {
   }
 }
 test("#476 orçamento com preço desconhecido não apresenta soma parcial como completa", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-team-476-"));
+  const dir = makeTmpDir("astro-team-476-");
   const ledger = new Ledger(join(dir, "ledger.jsonl"), { warn: () => {} });
   const usage = { run: "r", agent: "a", provider: "p", model: "m", credentialRef: "K", quotaDomain: "d" };
   ledger.record({ ...usage, tokensIn: 1, tokensOut: 0 }, { inputPerM: 12_000_000, outputPerM: 0, fonte: "t", verificado: true });

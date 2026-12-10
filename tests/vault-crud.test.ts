@@ -1,19 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { validateConfig } from "../src/core/config";
 import { runHealthCheck } from "../src/health";
 import { resolveEffectiveConfig } from "../src/providers/profiles";
 import { redactSecrets } from "../src/sanitize-external";
 import { loadVault, saveVault, Vault, VAULT_LEGACY_REVISION, type VaultBackend, type VaultStore } from "../src/vault";
+import { makeTmpDir } from "./tmp";
 
 // Sentinelas construídos em runtime para não disparar o gate de segredos.
 const SENTINEL = ["sentinel", "-", "xyz"].join("");
 const FAKE_SK = ["s", "k", "-"].join("") + "live-abcdef12345";
 
 function tmpVault() {
-  const dir = mkdtempSync(join(tmpdir(), "astro-vault-"));
+  const dir = makeTmpDir("astro-vault-");
   return { dir, path: join(dir, "vault.json") };
 }
 
@@ -129,7 +130,7 @@ describe("Vault CRUD + resolve (#311 B.1b)", () => {
 
 describe("fiação: health e profiles (#311 B.1b)", () => {
   test("runHealthCheck traz check vault fora do agregado provider: e avisa plain", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-vault-"));
+    const dir = makeTmpDir("astro-vault-");
     new Vault(join(dir, "vault.json"), plainBackend).create({ providerId: "openai", label: "l", secret: SENTINEL });
     const report = await runHealthCheck(project(), { ASTRO_HOME: dir, KEY: "x" }, { fetchLike: okFetch });
     const vault = report.checks.find((c) => c.name === "vault");
@@ -142,7 +143,7 @@ describe("fiação: health e profiles (#311 B.1b)", () => {
   });
 
   test("runHealthCheck sem cofre registra vault ausente sem quebrar", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-vault-"));
+    const dir = makeTmpDir("astro-vault-");
     const report = await runHealthCheck(project(), { ASTRO_HOME: dir, KEY: "x" }, { fetchLike: okFetch });
     const vault = report.checks.find((c) => c.name === "vault");
     expect(vault!.detail).toMatch(/no vault/);
@@ -151,7 +152,7 @@ describe("fiação: health e profiles (#311 B.1b)", () => {
   });
 
   test("resolveEffectiveConfig empurra o aviso de cofre plain (surge em session.warnings)", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-vault-"));
+    const dir = makeTmpDir("astro-vault-");
     new Vault(join(dir, "vault.json"), plainBackend).create({ providerId: "openai", label: "l", secret: SENTINEL });
     const result = resolveEffectiveConfig({
       project: project(),

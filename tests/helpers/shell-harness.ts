@@ -1,12 +1,13 @@
 /** Shared harness for the shell tests (#599): a real `run_command` behind the real gate. */
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../../src/audit";
 import { ToolExecutor } from "../../src/tools/executor";
 import type { ShellExternalDirectory, ShellRule } from "../../src/tools/shell-policy";
 import type { ToolContext } from "../../src/tools/types";
 import type { RunCommandModule } from "./docker-mock";
+import { makeTmpDir } from "../tmp";
 
 /** Payloads of `host_shell.decision`, in write order; a missing file reads as empty. */
 export function listShellDecisions(auditPath: string): Record<string, unknown>[] {
@@ -37,7 +38,7 @@ export async function shellHarness(mod: RunCommandModule, opts: ShellHarnessOpti
     ...(opts.externalDirectory === undefined ? {} : { externalDirectory: opts.externalDirectory }),
     ...(opts.configPath === undefined ? {} : { configPath: opts.configPath }),
   });
-  const cwd = mkdtempSync(join(tmpdir(), "astro-shell-audit-"));
+  const cwd = makeTmpDir("astro-shell-audit-");
   const auditPath = join(cwd, ".astro", "audit.jsonl");
   const requests: unknown[] = [];
   const executor = new ToolExecutor({

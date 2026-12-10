@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { validateConfig, type AstroConfig } from "../src/core/config";
 import { ProfileManager, type ProfileDraft } from "../src/providers/profile-manager";
 import { loadProfileStore, profileStoreFromConfig, saveProfileStore } from "../src/providers/profiles";
+import { makeTmpDir } from "./tmp";
 
 function project(): AstroConfig {
   return validateConfig({
@@ -26,7 +27,7 @@ const draft = (over: Partial<ProfileDraft> = {}): ProfileDraft => ({
   ...over,
 });
 
-function manager(home = mkdtempSync(join(tmpdir(), "astro-mgr-")), env: NodeJS.ProcessEnv = {}) {
+function manager(home = makeTmpDir("astro-mgr-"), env: NodeJS.ProcessEnv = {}) {
   return {
     home,
     m: new ProfileManager({ project: project(), env: { ASTRO_HOME: home, ...env } }),
@@ -102,7 +103,7 @@ test("remove rejeita provider do projeto", () => {
 });
 
 test("nome de exibição faz round-trip e um manager novo edita/remove (#492)", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-mgr-name-"));
+  const home = makeTmpDir("astro-mgr-name-");
   const a = new ProfileManager({ project: project(), env: { ASTRO_HOME: home } });
   const added = a.add(draft({ name: "Casa" }));
   expect(added.id).toBe("casa");
@@ -128,7 +129,7 @@ test("nome de exibição faz round-trip e um manager novo edita/remove (#492)", 
 });
 
 test("provider com modelo editado à mão sem tags não é apagado pelo CRUD (#492)", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-mgr-hand-"));
+  const home = makeTmpDir("astro-mgr-hand-");
   writeFileSync(join(home, "config.json"), JSON.stringify({
     providers: { hand: { kind: "openai-compat", baseUrl: "https://hand.example/v1" } },
     models: [{ provider: "hand", id: "h1" }], // sem tags/context: fora do store
@@ -144,7 +145,7 @@ test("provider com modelo editado à mão sem tags não é apagado pelo CRUD (#4
 });
 
 test("add, use e remove gravam em config.json e preservam chaves alheias (#492)", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-mgr-global-"));
+  const home = makeTmpDir("astro-mgr-global-");
   writeFileSync(join(home, "config.json"), JSON.stringify({
     permissions: { mode: "ask" },
     budget: { limitUsd: 5 },
@@ -182,7 +183,7 @@ test("use persiste o ativo e rejeita projeto", () => {
 });
 
 test("list mescla projeto e global; ambiente que não é a fonte fica de fora", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-mgr-list-"));
+  const home = makeTmpDir("astro-mgr-list-");
   saveProfileStore({
     version: 1,
     activeProfileId: "openai-work",
@@ -220,7 +221,7 @@ test("list mescla projeto e global; ambiente que não é a fonte fica de fora", 
 });
 
 test("list segue ASTRO_PROVIDER, não o activeProfileId", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-mgr-envprov-"));
+  const home = makeTmpDir("astro-mgr-envprov-");
   const base = {
     id: "openai-work", name: "OpenAI Work", kind: "openai-compat",
     baseUrl: "https://api.openai.com/v1", credentialRef: "OPENAI_API_KEY",
@@ -241,7 +242,7 @@ test("list segue ASTRO_PROVIDER, não o activeProfileId", () => {
 });
 
 test("list marca o provider do projeto quando agent.profile decide", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-mgr-pool-"));
+  const home = makeTmpDir("astro-mgr-pool-");
   const base = project();
   const pooled = validateConfig({
     providers: base.providers,
@@ -271,7 +272,7 @@ test("add rejeita id reservado env", () => {
 });
 
 test("add rejeita colisão com provider do projeto em qualquer caixa", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-mgr-case-"));
+  const home = makeTmpDir("astro-mgr-case-");
   const base = project();
   const upper = validateConfig({
     providers: { P: base.providers.p! },
@@ -284,7 +285,7 @@ test("add rejeita colisão com provider do projeto em qualquer caixa", () => {
 });
 
 test("list não cria arquivo com perfil de env", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-mgr-nowrite-"));
+  const home = makeTmpDir("astro-mgr-nowrite-");
   // Sem projeto e sem store, o ambiente é a fonte e entra na lista sem gravar nada.
   const m = new ProfileManager({
     env: { ASTRO_HOME: home, OPENAI_API_KEY: "k", OPENAI_MODEL: "gpt-4o" },
@@ -303,7 +304,7 @@ test("remove de perfil não ativo preserva o ativo", () => {
 });
 
 test("remove recusa perfil referenciado pelo projeto", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-mgr-ref-"));
+  const home = makeTmpDir("astro-mgr-ref-");
   const base = project();
   const raw = {
     ...base,
@@ -323,7 +324,7 @@ test("remove recusa perfil referenciado pelo projeto", () => {
 });
 
 test("env não é gravado por add/edit", () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-mgr-env-"));
+  const home = makeTmpDir("astro-mgr-env-");
   const m = new ProfileManager({
     env: { ASTRO_HOME: home, OPENAI_API_KEY: "k", OPENAI_MODEL: "gpt-4o" },
   });

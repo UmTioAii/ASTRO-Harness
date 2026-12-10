@@ -1,13 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { readFileTool } from "../src/tools/read-file";
 import type { ToolContext } from "../src/tools/types";
+import { makeTmpDir } from "./tmp";
 
 function workspace(content: string): string {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-read-page-"));
+  const cwd = makeTmpDir("astro-read-page-");
   writeFileSync(join(cwd, "file.txt"), content);
   return cwd;
 }
@@ -63,7 +64,7 @@ describe("read_file paginado (S-16, CMP-11)", () => {
   });
 
   test("an empty file returns an empty page; CRLF and no final newline count lines correctly", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-read-edge-"));
+    const cwd = makeTmpDir("astro-read-edge-");
     writeFileSync(join(cwd, "empty.txt"), "");
     const empty = await readFileTool.execute({ path: "empty.txt" }, ctx(cwd, 8000));
     expect(empty.output).toBe("lines 0-0 of 0");
@@ -144,7 +145,7 @@ describe("read_file paginado (S-16, CMP-11)", () => {
 });
 
 // ADR-0027 slice 3b (#391): gate de entropia só no tier `sensitive`.
-const dir3b = () => mkdtempSync(join(tmpdir(), "astro-read3b-"));
+const dir3b = () => makeTmpDir("astro-read3b-");
 const ctxEnv = (cwd: string, env: Record<string, string> = {}): ToolContext => ({
   cwd, run: "r1", agent: "default", env,
 });

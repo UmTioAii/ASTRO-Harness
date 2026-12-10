@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { AccountLockedError, type AgentLock } from "../src/agent-lock";
 import { ProfileFallbackProvider, type ProfileChainEntry } from "../src/providers/profile-fallback-provider";
 import { ProviderError, type CompletionRequest, type CompletionResponse, type Provider } from "../src/providers/types";
+import { makeTmpDir } from "./tmp";
 
 const resp = (content: string, provider?: string): CompletionResponse => ({
   content,
@@ -19,7 +20,7 @@ const req = (profile?: string): CompletionRequest => ({
   messages: [{ role: "user", content: "x" }],
   ...(profile === undefined ? {} : { profile }),
 });
-const auditOf = () => new Auditor(join(mkdtempSync(join(tmpdir(), "astro-f31b-")), "audit.jsonl"));
+const auditOf = () => new Auditor(join(makeTmpDir("astro-f31b-"), "audit.jsonl"));
 
 /** Profile de teste com provider controlado; `fallback` declara a cadeia. */
 function entry(

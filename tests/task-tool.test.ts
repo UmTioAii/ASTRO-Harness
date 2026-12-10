@@ -1,18 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { NoProgressError } from "../src/loop-guard";
 import { PermissionPendingError } from "../src/permissions";
 import { createTaskTool, type TaskDelegator } from "../src/tools/task";
 import { ToolExecutor } from "../src/tools/executor";
+import { makeTmpDir } from "./tmp";
 
 const SENTINEL = ["s", "k", "-"].join("") + "live-abcdef12345";
 const PROMPT = "prompt privado do usuario 123";
 
 function setup(delegate?: TaskDelegator) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-task-tool-"));
+  const cwd = makeTmpDir("astro-task-tool-");
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const calls: Parameters<TaskDelegator>[0][] = [];
   const tool = createTaskTool({

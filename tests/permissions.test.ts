@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { chatApprovers } from "../src/chat/approvers";
@@ -33,6 +33,7 @@ import { readFileTool } from "../src/tools/read-file";
 import { configureRunCommand, runCommandTool, SHELL_CONSENT_DECLINED } from "../src/tools/run-command";
 import { writeFileTool } from "../src/tools/write-file";
 import type { Tool, ToolPermissionHint } from "../src/tools/types";
+import { makeTmpDir } from "./tmp";
 
 const expected: Record<PermissionMode, Record<ActionClass, PermissionDecision>> = {
   bypass: {
@@ -136,7 +137,7 @@ describe("gate no executor (#259)", () => {
   };
 
   function setup(tools: Tool[], opts: { mode?: PermissionMode; approve?: () => boolean } = {}) {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-perm-"));
+    const cwd = makeTmpDir("astro-perm-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const executor = new ToolExecutor({
       tools,
@@ -204,7 +205,7 @@ describe("gate no executor (#259)", () => {
   test("gate anexa o diff da tool edit (redacted) ao pedido de aprovação (#64 D2)", async () => {
     const secret = "sk-live-abcdef12345";
     const diff = `@@ -1 +1 @@\n-const a = 1;\n+const k = "${secret}";\n`;
-    const cwd = mkdtempSync(join(tmpdir(), "astro-perm-edit-"));
+    const cwd = makeTmpDir("astro-perm-edit-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     let captured: ToolPermissionRequest | undefined;
     const executor = new ToolExecutor({
@@ -236,7 +237,7 @@ describe("gate no executor (#259)", () => {
         return { output: "ok" };
       },
     };
-    const cwd = mkdtempSync(join(tmpdir(), "astro-perm-nodiff-"));
+    const cwd = makeTmpDir("astro-perm-nodiff-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     let captured: ToolPermissionRequest | undefined;
     const executor = new ToolExecutor({
@@ -255,7 +256,7 @@ describe("gate no executor (#259)", () => {
   });
 
   test("edit com input que não é objeto não traz anexo e não quebra o gate (#64 D2)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-perm-edit-nonobj-"));
+    const cwd = makeTmpDir("astro-perm-edit-nonobj-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     let captured: ToolPermissionRequest | undefined;
     const executor = new ToolExecutor({
@@ -340,7 +341,7 @@ describe("fail closed sem class (#264, P0)", () => {
 
   test("tool crua sem class não executa em ask, mesmo com aprovador", async () => {
     let ran = false;
-    const cwd = mkdtempSync(join(tmpdir(), "astro-perm-noclass-"));
+    const cwd = makeTmpDir("astro-perm-noclass-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const executor = new ToolExecutor({
       tools: [rawTool(() => { ran = true; })],
@@ -365,7 +366,7 @@ describe("fail closed sem class (#264, P0)", () => {
     let ran = false;
     const tool = rawTool(() => { ran = true; });
     (tool.manifest as { class?: string }).class = "root";
-    const cwd = mkdtempSync(join(tmpdir(), "astro-perm-unknown-class-"));
+    const cwd = makeTmpDir("astro-perm-unknown-class-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const executor = new ToolExecutor({
       tools: [tool],
@@ -387,7 +388,7 @@ describe("fail closed sem class (#264, P0)", () => {
   test("manifesto removido após o load nega invalid_manifest, nunca TypeError", async () => {
     let ran = false;
     const tool = rawTool(() => { ran = true; });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-perm-nomanifest-"));
+    const cwd = makeTmpDir("astro-perm-nomanifest-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const executor = new ToolExecutor({
       tools: [tool],
@@ -423,7 +424,7 @@ describe("ask sem TTY (#262)", () => {
         return { output: "ok" };
       },
     };
-    const cwd = mkdtempSync(join(tmpdir(), "astro-perm-pending-"));
+    const cwd = makeTmpDir("astro-perm-pending-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const executor = new ToolExecutor({
       tools: [write], allow: ["write_probe"], audit, permissionMode: "ask", approveTool: nonInteractiveApprover(),
@@ -494,7 +495,7 @@ describe("caminhos críticos (#263)", () => {
   });
 
   test("piso: .astro continua bloqueado por protectedPaths mesmo em bypass", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-critical-"));
+    const cwd = makeTmpDir("astro-critical-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const executor = new ToolExecutor({ tools: [writeFileTool], allow: ["write_file"], audit, permissionMode: "bypass" });
     const result = await executor.run({ cwd, run: "r1", agent: "a" }, {
@@ -523,7 +524,7 @@ describe("grants de sessão (#266)", () => {
         return { output: "ok" };
       },
     };
-    const cwd = mkdtempSync(join(tmpdir(), "astro-grants-"));
+    const cwd = makeTmpDir("astro-grants-");
     const audit = new Auditor(join(cwd, ".astro", "audit.jsonl"));
     const executor = new ToolExecutor({
       tools: [tool],
@@ -576,7 +577,7 @@ describe("prompt de tool no REPL em modo ask (#265)", () => {
   test("ask dispara o prompt do chat, executa com 's' e audita decision sanitizado", async () => {
     let ran = 0;
     const tool: Tool = { manifest, async execute() { ran++; return { output: "ok" }; } };
-    const cwd = mkdtempSync(join(tmpdir(), "astro-perm265-"));
+    const cwd = makeTmpDir("astro-perm265-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const prompts: string[] = [];
     const fakeSecret = ["s", "k", "-"].join("") + "live-abcdef12345";
@@ -605,7 +606,7 @@ describe("prompt de tool no REPL em modo ask (#265)", () => {
   test("resposta 'S' (sessão) não pergunta de novo na 2ª chamada", async () => {
     let ran = 0;
     const tool: Tool = { manifest, async execute() { ran++; return { output: "ok" }; } };
-    const cwd = mkdtempSync(join(tmpdir(), "astro-perm265b-"));
+    const cwd = makeTmpDir("astro-perm265b-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const prompts: string[] = [];
     const repl: ReplIO = { read: async (p: string) => { prompts.push(p); return "S"; }, write: () => {} };
@@ -630,7 +631,7 @@ describe("hard-block no gate de dispatch (ADR-0027, #391 slice 1)", () => {
   const SYNTH = ["s", "k", "-"].join("") + "live-synthetic-9f8e7d6c5b";
 
   function setup(tools: Tool[], opts: { mode?: PermissionMode; approve?: () => boolean } = {}) {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-hardblock-"));
+    const cwd = makeTmpDir("astro-hardblock-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const executor = new ToolExecutor({
       tools,
@@ -764,7 +765,7 @@ describe("hard-block no gate de dispatch (ADR-0027, #391 slice 1)", () => {
     expect(audit.readAll().filter((e) => e.tipo === "tool.denied" && e.payload?.reason === HARD_BLOCKED)).toHaveLength(2);
   });
   test("grep/list_dir/glob sem path negam quando o próprio cwd é hard-block (review A/B)", async () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-hb-home-"));
+    const home = makeTmpDir("astro-hb-home-");
     const savedEnv = { ASTRO_HOME: process.env.ASTRO_HOME, ASTRO_ARTIFACT_ROOT: process.env.ASTRO_ARTIFACT_ROOT };
     process.env.ASTRO_HOME = home;
     delete process.env.ASTRO_ARTIFACT_ROOT;
@@ -965,7 +966,7 @@ describe("argumento material no pedido de aprovação (#536)", () => {
         return { output: "ok" };
       },
     };
-    const cwd = mkdtempSync(join(tmpdir(), "astro-detail-"));
+    const cwd = makeTmpDir("astro-detail-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     let captured: ToolPermissionRequest | undefined;
     const executor = new ToolExecutor({
@@ -997,7 +998,7 @@ describe("argumento material no pedido de aprovação (#536)", () => {
         return { output: "ok" };
       },
     };
-    const cwd = mkdtempSync(join(tmpdir(), "astro-detail-repl-"));
+    const cwd = makeTmpDir("astro-detail-repl-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const prompts: string[] = [];
     const repl: ReplIO = { read: async (p: string) => { prompts.push(p); return "n"; }, write: () => {} };
@@ -1046,7 +1047,7 @@ describe("bypass free pass for shell-class hints (#714)", () => {
   });
 
   function gate(tool: Tool, mode: PermissionMode, requests: unknown[]) {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-bypass-hint-"));
+    const cwd = makeTmpDir("astro-bypass-hint-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const executor = new ToolExecutor({
       tools: [tool], allow: [tool.manifest.name], audit, permissionMode: mode,

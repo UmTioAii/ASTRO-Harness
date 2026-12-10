@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Ledger, LedgerLockError } from "../src/ledger";
+import { makeTmpDir } from "./tmp";
 
 function ledger(): Ledger {
-  return new Ledger(join(mkdtempSync(join(tmpdir(), "astro-lockfile-")), "ledger.jsonl"));
+  return new Ledger(join(makeTmpDir("astro-lockfile-"), "ledger.jsonl"));
 }
 
 describe("lock de arquivo do ledger (F-26, A4)", () => {

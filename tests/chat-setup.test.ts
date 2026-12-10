@@ -1,10 +1,11 @@
 /** Setup wizard (#611): one config layer per run, never silent, never without a TTY. */
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as setup from "../src/chat/setup";
+import { makeTmpDir } from "./tmp";
 
 // RED: the module does not exist yet — the structural cast keeps the typecheck
 // clean and the tests fail at runtime (`runSetup === undefined`).
@@ -16,7 +17,7 @@ const api = setup as unknown as {
   SETUP_UNATTENDED_NOTICE?: string;
 };
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const tempDir = (prefix: string): string => mkdtempSync(join(tmpdir(), prefix));
+const tempDir = (prefix: string): string => makeTmpDir(prefix);
 const run = (configPath: string, opts: Opts = {}) => api.runSetup!(configPath, opts);
 
 const GLOBAL_WITH_PROVIDER = JSON.stringify({

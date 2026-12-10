@@ -1,6 +1,6 @@
 import { describe, afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { ToolExecutor } from "../src/tools/executor";
@@ -9,6 +9,7 @@ import { writeFileTool } from "../src/tools/write-file";
 import type { ToolCall } from "../src/providers/types";
 import type { Tool } from "../src/tools/types";
 import { dockerSandboxModule, type DockerMock, type RunCommandModule } from "./helpers/docker-mock";
+import { makeTmpDir } from "./tmp";
 
 const call = (name: string, args: Record<string, unknown>): ToolCall => ({
   id: `c-${name}`,
@@ -44,7 +45,7 @@ function makeTool(name: string): Tool {
 
 describe("isolamento de tools por agent (F3-5)", () => {
   test("tool fora da allowlist do agent → erro com nome do agent + tool.denied no audit", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-iso-"));
+    const cwd = makeTmpDir("astro-iso-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
 
     // Planner só tem read_file; tenta run_command
@@ -73,7 +74,7 @@ describe("isolamento de tools por agent (F3-5)", () => {
   });
 
   test("coder com run_command na allowlist → executa ok", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-iso-"));
+    const cwd = makeTmpDir("astro-iso-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
 
     const executor = new ToolExecutor({ approveTool: () => true,
@@ -96,7 +97,7 @@ describe("isolamento de tools por agent (F3-5)", () => {
   });
 
   test("an unknown tool also generates tool.denied", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-iso-"));
+    const cwd = makeTmpDir("astro-iso-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
 
     const executor = new ToolExecutor({ approveTool: () => true,
@@ -120,7 +121,7 @@ describe("isolamento de tools por agent (F3-5)", () => {
   });
 
   test("planner tenta run_command → erro; coder usa run_command → ok (cenário multi-agent)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-iso-"));
+    const cwd = makeTmpDir("astro-iso-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
 
     // Dois executores com allowlists diferentes (como runMultiAgentSession cria)
@@ -161,7 +162,7 @@ describe("isolamento de tools por agent (F3-5)", () => {
 
 describe("regressão do tool guard: registro dinâmico e escopo de subagent (S-04, #121)", () => {
   test("(a) tool registrada DEPOIS do executor criado NÃO executa para o mesmo agent: tool.denied no audit", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-dyn-"));
+    const cwd = makeTmpDir("astro-dyn-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
 
     // Tool inicial
@@ -202,7 +203,7 @@ describe("regressão do tool guard: registro dinâmico e escopo de subagent (S-0
   });
 
   test("(b) tool registrada no executor do subagent fica dentro do allowlist do subagent", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-sub-"));
+    const cwd = makeTmpDir("astro-sub-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
 
     // Executor base (orchestrator)
@@ -245,7 +246,7 @@ describe("regressão do tool guard: registro dinâmico e escopo de subagent (S-0
   });
 
   test("(c) subagent pedindo tool fora do teto do parent é negado — escopo nunca maior que o do pai", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-ceil-"));
+    const cwd = makeTmpDir("astro-ceil-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
 
     // Parent tem teto: read_file + write_file
@@ -286,7 +287,7 @@ describe("regressão do tool guard: registro dinâmico e escopo de subagent (S-0
   });
 
   test("(d) tool MCP registrada mid-session sob namespace dinâmico é negada a menos que explicitamente permitida", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-mcp-"));
+    const cwd = makeTmpDir("astro-mcp-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
 
     // Simula tools MCP descobertas mid-session

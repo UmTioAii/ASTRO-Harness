@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, statSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { Ledger } from "../src/ledger";
@@ -18,6 +18,7 @@ import type { ModelEntry } from "../src/core/registry";
 import { runSession, MaxRoundsError, type SessionOptions } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor";
 import { writeFileTool } from "../src/tools/write-file";
+import { makeTmpDir } from "./tmp";
 
 // Fixture de segredo construído em runtime para não disparar o gate de segredos.
 const FAKE_SECRET = ["s", "k", "-"].join("") + "live-abcdef12345";
@@ -32,7 +33,7 @@ const resp = (p: Partial<CompletionResponse>): CompletionResponse => ({
 const tc = (id: string, path: string) => ({ id, name: "write_file", arguments: JSON.stringify({ path, content: "x" }) });
 
 function setup(script: CompletionResponse[]) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-loop-"));
+  const cwd = makeTmpDir("astro-loop-");
   let i = 0;
   const provider: Provider = { complete: async (_req: CompletionRequest) => script[i++] };
   const audit = new Auditor(join(cwd, "audit.jsonl"));
@@ -48,7 +49,7 @@ function setup(script: CompletionResponse[]) {
 
 describe("checkpointPath/saveCheckpoint (#135 fatia B)", () => {
   test("layout ADR-0010 e rejeita run/agent com path traversal", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-loop-"));
+    const cwd = makeTmpDir("astro-loop-");
     expect(checkpointPath(cwd, "r1", "default"))
       .toBe(join(cwd, ".astro", "sessions", "r1", "default", "checkpoint.json"));
     expect(() => checkpointPath(cwd, "../x", "default")).toThrow();
@@ -56,7 +57,7 @@ describe("checkpointPath/saveCheckpoint (#135 fatia B)", () => {
   });
 
   test("saveCheckpoint: roundtrip + modo 0600 no POSIX", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-loop-"));
+    const cwd = makeTmpDir("astro-loop-");
     const p = join(cwd, "checkpoint.json");
     const cp: CheckpointV1 = {
       schema: "checkpoint/v1", summary: "s", changedFiles: ["a.txt"], nextStep: "n", createdAt: new Date().toISOString(),

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { validateConfig } from "../src/core/config";
@@ -11,6 +11,7 @@ import type { CompletionRequest, CompletionResponse, Provider } from "../src/pro
 import { ToolExecutor } from "../src/tools/executor";
 import { handoffTool } from "../src/tools/handoff";
 import { writeFileTool } from "../src/tools/write-file";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = {
   provider: "openai", id: "m", tags: [], context: 128000, status: "active",
@@ -29,7 +30,7 @@ const levels = (requests: CompletionRequest[]) => requests.map((request) => requ
 const jumps = (ledger: Ledger) => ledger.readAllEntries().filter((entry) => entry.kind === "effort");
 const writes = (count: number) => Array.from({ length: count }, (_, index) => resp({ toolCalls: [write(`c${index}`, "a.txt")] }));
 function setup(script: CompletionResponse[], overrides: Partial<SessionOptions> = {}) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-effort-"));
+  const cwd = makeTmpDir("astro-effort-");
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const ledger = new Ledger(join(cwd, "ledger.jsonl"));
   const requests: CompletionRequest[] = [];
@@ -163,7 +164,7 @@ describe("escalada automática no runSession (#451)", () => {
 
 describe("escalada no multi-agent (#451)", () => {
   test("cada agente tem lock e caps próprios; o salto do pai não vaza para o filho", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-effort-multi-"));
+    const cwd = makeTmpDir("astro-effort-multi-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const requests: CompletionRequest[] = [];

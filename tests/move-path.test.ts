@@ -1,13 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join, resolve } from "node:path";
 import { Auditor } from "../src/audit";
 import type { PermissionMode } from "../src/permissions";
 import { ToolExecutor } from "../src/tools/executor";
 import { movePathTool } from "../src/tools/move-path";
+import { makeTmpDir } from "./tmp";
 
-const dir = () => mkdtempSync(join(tmpdir(), "astro-move-"));
+const dir = () => makeTmpDir("astro-move-");
 const ctx = (cwd: string) => ({ cwd, run: "r1", agent: "a" });
 
 /** Symlink/junction dentro do cwd apontando para fora; null quando a plataforma recusa criar. */

@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { activeLocks } from "../src/agent-lock";
 import { runTask } from "../src/core/app";
 import { Ledger } from "../src/ledger";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 /** Servidor mock: registra os models pedidos e responde `content` ou o status dado. */
 function mockServer(status: number, content: string, seen: string[] = []) {
@@ -43,7 +44,7 @@ test("agent nomeado sem profile mantém o model próprio (sem defaultProfile)", 
   const seen: string[] = [];
   const server = mockServer(200, "ok", seen);
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-f31c-"));
+    const dir = makeTmpDir("astro-f31c-");
     const cfgPath = writeConfig(dir, {
       providers: {
         mock: provider(`http://127.0.0.1:${server.port}/v1`, "TEST_KEY"),
@@ -67,7 +68,7 @@ test("credencial do primário ausente não impede o fallback de profile", async 
   const seen: string[] = [];
   const backup = mockServer(200, "do-b", seen);
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-f31c-"));
+    const dir = makeTmpDir("astro-f31c-");
     const cfgPath = writeConfig(dir, {
       providers: {
         a: provider(`http://127.0.0.1:${backup.port}/v1`, "KEY_A"), // nunca chamado: credencial ausente
@@ -89,7 +90,7 @@ test("fallback de provider dentro do profile carrega o profile no audit", async 
   const down = mockServer(503, "fora");
   const up = mockServer(200, "do-b");
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-f31c-"));
+    const dir = makeTmpDir("astro-f31c-");
     const cfgPath = writeConfig(dir, {
       providers: {
         a: provider(`http://127.0.0.1:${down.port}/v1`, "KEY_A", { fallback: ["b"], maxRetries: 0, retryBackoffMs: 1 }),
@@ -124,7 +125,7 @@ test("profile sem fallback de provider herda o retry da F-01 e o audit por profi
   const down = mockServer(502, "fora");
   const up = mockServer(200, "do-b");
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-f31c-"));
+    const dir = makeTmpDir("astro-f31c-");
     const cfgPath = writeConfig(dir, {
       providers: {
         a: provider(`http://127.0.0.1:${down.port}/v1`, "KEY_A", { maxRetries: 1, retryBackoffMs: 1 }),
@@ -159,7 +160,7 @@ test("profile sem fallback de provider herda o retry da F-01 e o audit por profi
 });
 
 test("provider primário da cadeia C6 é memoizado entre completions (F-31c)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-f31c-"));
+  const dir = makeTmpDir("astro-f31c-");
   const pluginPath = join(dir, "count-plugin.ts");
   writeFileSync(pluginPath, `
 export function definePlugin() {
@@ -197,7 +198,7 @@ test("troca de identidade continua pedindo aprovação nos três modos, inclusiv
     const down = mockServer(503, "fora", downSeen);
     const up = mockServer(200, "do-b", upSeen);
     try {
-      const dir = mkdtempSync(join(tmpdir(), `astro-swap-${mode}-`));
+      const dir = makeTmpDir(`astro-swap-${mode}-`);
       const cfgPath = writeConfig(dir, {
         permissions: { mode },
         providers: {

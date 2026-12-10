@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { validateConfig } from "../src/core/config";
@@ -10,6 +10,7 @@ import { StdioTransport, type StdioChild } from "../src/mcp/transport/stdio";
 import { MCPError } from "../src/mcp/types";
 import { waitFor } from "./helpers/wait";
 import type { MCPServerConfig } from "../src/core/config";
+import { makeTmpDir } from "./tmp";
 
 const SERVER_SRC = `
 const lines = [];
@@ -39,7 +40,7 @@ process.stdin.on("data", (chunk) => {
 `;
 
 function mockServerPath(): string {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-"));
+  const dir = makeTmpDir("astro-mcp-");
   const path = join(dir, "mock-server.js");
   writeFileSync(path, SERVER_SRC.trim());
   return path;
@@ -164,7 +165,7 @@ test("client stdio conecta, lista e chama tools com env sanitizado", async () =>
 }, 15_000);
 
 test("connect com handshake travado não vaza o processo filho", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-leak-"));
+  const dir = makeTmpDir("astro-mcp-leak-");
   const script = join(dir, "silent-init.js");
   writeFileSync(script, SILENT_INIT_SRC.trim());
   const pidFile = join(dir, "pid");

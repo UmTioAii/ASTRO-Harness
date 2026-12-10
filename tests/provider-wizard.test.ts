@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
+
 import { join } from "node:path";
 import { validateConfig } from "../src/core/config";
 import { runProviderWizard, saveProviderProfile } from "../src/chat/provider-wizard";
 import { ProfileManager } from "../src/providers/profile-manager";
 import { profileStoreFromConfig } from "../src/providers/profiles";
+import { makeTmpDir } from "./tmp";
 
 function project() {
   return validateConfig({
@@ -17,7 +18,7 @@ function project() {
 }
 
 function setup(env: NodeJS.ProcessEnv = {}) {
-  const home = mkdtempSync(join(tmpdir(), "astro-wizard-"));
+  const home = makeTmpDir("astro-wizard-");
   const manager = new ProfileManager({ project: project(), env: { ASTRO_HOME: home, ...env } });
   return { home, manager };
 }

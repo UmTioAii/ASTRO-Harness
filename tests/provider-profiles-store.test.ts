@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { loadProfileStore, profilesPath, saveProfileStore } from "../src/providers/profiles";
+import { makeTmpDir } from "./tmp";
 
 const profile = {
   id: "openai-work",
@@ -13,7 +14,7 @@ const profile = {
   models: [{ id: "gpt-4o", tags: ["writing-code"], context: 128000 }],
 };
 
-const tempHome = (): string => mkdtempSync(join(tmpdir(), "astro-profiles-"));
+const tempHome = (): string => makeTmpDir("astro-profiles-");
 
 test("ASTRO_HOME define o caminho do store", () => {
   const home = tempHome();

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join, resolve } from "node:path";
 import {
   EXPECTED_PACKAGE,
@@ -22,6 +22,7 @@ import {
   verifyInstalledPackage,
   type StepResult,
 } from "../scripts/release-check";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(import.meta.dir, "..");
 const tempRoot = join(root, ".tmp-release-check");
@@ -189,7 +190,7 @@ test("help usa o binário local e falha sem ele mesmo com astro global no PATH",
 }, 5000);
 
 test("identidade instalada precisa ser @umtioai/astro-harness", () => {
-  const temp = mkdtempSync(join(tmpdir(), "astro-release-identity-"));
+  const temp = makeTmpDir("astro-release-identity-");
   const pkgDir = join(temp, "node_modules", "@umtioai", "astro-harness");
   const manifest = join(pkgDir, "package.json");
   mkdirSync(pkgDir, { recursive: true });
@@ -330,7 +331,7 @@ test("falha na limpeza também fecha o gate", () => {
 }, 5000);
 
 test("limpeza recusa `..` e irmão com prefixo sem apagar os alvos", () => {
-  const parent = mkdtempSync(join(tmpdir(), "astro-release-guard-"));
+  const parent = makeTmpDir("astro-release-guard-");
   const tempRoot = join(parent, "root");
   const victim = join(parent, "victim");
   const sibling = join(parent, `${tempDirPrefix("@umtioai/astro-harness")}sibling`);
@@ -349,7 +350,7 @@ test("limpeza recusa `..` e irmão com prefixo sem apagar os alvos", () => {
 }, 5000);
 
 test("limpeza recusa junction/symlink que aponta para fora", () => {
-  const parent = mkdtempSync(join(tmpdir(), "astro-release-guard-"));
+  const parent = makeTmpDir("astro-release-guard-");
   const tempRoot = join(parent, "root");
   const victim = join(parent, "victim");
   mkdirSync(tempRoot);
@@ -371,7 +372,7 @@ test("limpeza recusa junction/symlink que aponta para fora", () => {
 }, 5000);
 
 test("prepareTempDir limpa o diretório se escrever o manifesto falhar", () => {
-  const parent = mkdtempSync(join(tmpdir(), "astro-release-prepare-"));
+  const parent = makeTmpDir("astro-release-prepare-");
 
   try {
     expect(() => prepareTempDir(parent, "@umtioai/astro-harness", () => {

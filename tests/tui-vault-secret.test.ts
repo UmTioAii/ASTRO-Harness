@@ -1,14 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { createSecretHandlers } from "../src/tui/vault-secret";
 import { Vault, type VaultBackend } from "../src/vault";
+import { makeTmpDir } from "./tmp";
 
 const plain: VaultBackend = { scheme: "plain", protect: (s) => s, unprotect: (s) => s };
 
 function makeVault(): Vault {
-  return new Vault(join(mkdtempSync(join(tmpdir(), "astro-vault-352-")), "vault.json"), plain);
+  return new Vault(join(makeTmpDir("astro-vault-352-"), "vault.json"), plain);
 }
 
 describe("createSecretHandlers rollback (#352)", () => {
@@ -104,7 +105,7 @@ describe("PL-5 rollback compare-and-delete (#668)", () => {
   });
 
   test("discardSecret is conditional and idempotent", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-vault-pl5-"));
+    const dir = makeTmpDir("astro-vault-pl5-");
     const path = join(dir, "vault.json");
     // Opaque backend: the canary never lands in clear in the vault file.
     const opaque: VaultBackend = {

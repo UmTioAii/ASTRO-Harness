@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { appendFileSync } from "node:fs";  import { join } from "node:path";
 import { Auditor } from "../src/audit"; import { Ledger } from "../src/ledger";
 import { buildHandoffArtifact, handoffId, HandoffError, type HandoffArtifactV1, type HandoffDraft } from "../src/handoff/types";
 import { ackHandoff, scanHandoffs } from "../src/handoff/lifecycle";
@@ -7,11 +7,12 @@ import type { CompletionRequest, CompletionResponse, Provider } from "../src/pro
 import type { AgentEntry, ModelEntry } from "../src/core/registry";
 import { MaxRoundsError, runMultiAgentSession, type MultiAgentSessionOptions } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor"; import { handoffTool } from "../src/tools/handoff";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = { provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 128000, status: "active" };
 const resp = (p: Partial<CompletionResponse>): CompletionResponse => ({ content: "", toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 }, ...p });
 const draft: HandoffDraft = { task: "implementar login", objective: "ter login funcionando", decisions: ["usar sessão"], constraints: ["sem dependência"], next_steps: ["testar"] };
-const dir = () => mkdtempSync(join(tmpdir(), "astro-f24-"));
+const dir = () => makeTmpDir("astro-f24-");
 const handoffCall = (to = "coder") => resp({ toolCalls: [{ id: "c1", name: "handoff", arguments: JSON.stringify({ to, ...draft }) }] });
 const agents: Record<string, AgentEntry> = { planner: { model: "openai/gpt-4o-mini", maxSteps: 10, tools: ["handoff"] }, coder: { model: "openai/gpt-4o-mini", maxSteps: 10, tools: [] } };
 function opts(cwd: string, provider: Provider, over: Partial<MultiAgentSessionOptions> = {}): MultiAgentSessionOptions {

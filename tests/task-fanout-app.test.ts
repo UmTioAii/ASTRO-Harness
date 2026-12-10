@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { activeLocks } from "../src/agent-lock";
 import { Auditor } from "../src/audit";
@@ -10,6 +10,7 @@ import { runTask } from "../src/core/app";
 import { Ledger, type LedgerAgentEntry } from "../src/ledger";
 import { planResume, rebuildAgentTree } from "../src/resume";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const final = (content: string): Response =>
@@ -39,7 +40,7 @@ function harness(maxActive: number, opts: {
   taskCount?: number;
   spawnMaxConcurrent?: number;
 } = {}): Harness {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-task-fanout-app-"));
+  const cwd = makeTmpDir("astro-task-fanout-app-");
   const ledgerPath = join(cwd, ".astro", "ledger.jsonl");
   const controller = new AbortController();
   const shared = opts.sharedAccount === true;
@@ -252,7 +253,7 @@ test("fan-out real interrompido retoma só o pai; filhos não são reexecutados"
 });
 
 test("fallback do filho move o lock do filho, nunca o lock do pai", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-task-fanout-fallback-"));
+  const cwd = makeTmpDir("astro-task-fanout-fallback-");
   const requests: string[] = [];
   const server = Bun.serve({
     port: 0,
@@ -344,7 +345,7 @@ test("task filho não recebe spawn_agent: sem neto (ADR-0008 A5)", async () => {
 });
 
 test("delegação em provider de plugin usa a mesma conta do helper de config", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-task-fanout-plugin-"));
+  const cwd = makeTmpDir("astro-task-fanout-plugin-");
   const pluginPath = join(cwd, "test-plugin.ts");
   writeFileSync(pluginPath, `
 export function definePlugin() {
@@ -423,7 +424,7 @@ export function definePlugin() {
 });
 
 test("reserva de budget impede o segundo filho paralelo a 0.985 + 0.01", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-task-fanout-budget-"));
+  const cwd = makeTmpDir("astro-task-fanout-budget-");
   const ledgerPath = join(cwd, ".astro", "ledger.jsonl");
   mkdirSync(join(cwd, ".astro"), { recursive: true });
   appendFileSync(ledgerPath, `${JSON.stringify({

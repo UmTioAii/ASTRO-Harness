@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { effectiveOutputCap, limitToolOutput } from "../src/output-limit";
+import { makeTmpDir } from "./tmp";
 
-const dir = () => mkdtempSync(join(tmpdir(), "astro-output-limit-"));
+const dir = () => makeTmpDir("astro-output-limit-");
 
 function bigOutput(lines = 400, lineLength = 60): string {
   return Array.from({ length: lines }, (_, index) =>

@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { dirname, join } from "node:path";
 import { Auditor } from "../src/audit";
 import { pathCandidatesOf } from "../src/permissions";
 import { ToolExecutor } from "../src/tools/executor";
 import { gitDiffTool, gitEnv, gitStatusTool } from "../src/tools/git";
 import type { ToolContext } from "../src/tools/types";
+import { makeTmpDir } from "./tmp";
 
 const IDENTITY = [
   "-c", "user.name=Astro Test",
@@ -27,7 +28,7 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 function repo(files: Record<string, string | Uint8Array>): string {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-git-"));
+  const cwd = makeTmpDir("astro-git-");
   git(cwd, "init", "-q");
   writeFiles(cwd, files);
   git(cwd, "add", "-A");
@@ -172,7 +173,7 @@ describe("git_status", () => {
   });
 
   testGit("a directory without a repository returns a typed error, not a throw", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-nogit-"));
+    const cwd = makeTmpDir("astro-nogit-");
     const result = await gitStatusTool.execute({}, ctx(cwd));
     expect(result.isError).toBe(true);
     expect(result.code).toBe("git_not_repo");
@@ -279,7 +280,7 @@ describe("git_diff", () => {
   });
 
   testGit("a directory without a repository returns a typed error, not a throw", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-nogit-"));
+    const cwd = makeTmpDir("astro-nogit-");
     const result = await gitDiffTool.execute({}, ctx(cwd));
     expect(result.isError).toBe(true);
     expect(result.code).toBe("git_not_repo");
@@ -321,9 +322,9 @@ describe("git_diff", () => {
     "BLOCKER 2: a junction pointing outside the repo does not leak hard-block",
     { timeout: 30_000 },
     async () => {
-      const outside = mkdtempSync(join(tmpdir(), "astro-git-outside-"));
+      const outside = makeTmpDir("astro-git-outside-");
       writeFileSync(join(outside, "id_rsa"), "SEGREDO-JUNCTION-1\n");
-      const cwd = mkdtempSync(join(tmpdir(), "astro-git-junction-"));
+      const cwd = makeTmpDir("astro-git-junction-");
       git(cwd, "init", "-q");
       writeFileSync(join(cwd, "seed.txt"), "x\n");
       symlinkSync(outside, join(cwd, "link"), "junction");
@@ -343,9 +344,9 @@ describe("git_diff", () => {
     "BLOCKER 2: a junction outside the cwd with a common name does not leak",
     { timeout: 30_000 },
     async () => {
-      const outside = mkdtempSync(join(tmpdir(), "astro-git-outside-common-"));
+      const outside = makeTmpDir("astro-git-outside-common-");
       writeFileSync(join(outside, "leak.txt"), "SEGREDO-COMUM-1\n");
-      const cwd = mkdtempSync(join(tmpdir(), "astro-git-junction-common-"));
+      const cwd = makeTmpDir("astro-git-junction-common-");
       git(cwd, "init", "-q");
       writeFileSync(join(cwd, "seed.txt"), "x\n");
       mkdirSync(join(cwd, "sub"));
@@ -398,7 +399,7 @@ describe("git_diff", () => {
   testGit("GIT_CONFIG_PARAMETERS and GIT_COMMON_DIR are neutralized", async () => {
     const cwd = repo({ "a.txt": "um\n" });
     writeFileSync(join(cwd, "a.txt"), "dois\n");
-    const common = mkdtempSync(join(tmpdir(), "astro-git-common-"));
+    const common = makeTmpDir("astro-git-common-");
     const env = {
       ...process.env,
       GIT_CONFIG_PARAMETERS: "'diff.noprefix=true'",
@@ -439,7 +440,7 @@ describe("git tools in the executor", () => {
 
   testGit("a hard-block cwd is denied before git runs", async () => {
     const savedHome = process.env.ASTRO_HOME;
-    const home = mkdtempSync(join(tmpdir(), "astro-git-hb-"));
+    const home = makeTmpDir("astro-git-hb-");
     process.env.ASTRO_HOME = home;
     try {
       const cwd = join(home, "projeto");

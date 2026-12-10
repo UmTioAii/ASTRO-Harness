@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { lspTool, closeLspSessions } from "../src/tools/lsp";
+import { makeTmpDir } from "./tmp";
 
 afterEach(async () => {
   await closeLspSessions();
@@ -19,7 +20,7 @@ export function main(): number {
 `;
 
 function setupWorkspace(): string {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-lsp-"));
+  const cwd = makeTmpDir("astro-lsp-");
   writeFileSync(join(cwd, "utils.ts"), UTILS);
   writeFileSync(join(cwd, "main.ts"), MAIN);
   return cwd;
@@ -109,7 +110,7 @@ describe("lsp tool (F4-4)", () => {
 
   test("hover redacts the secret in the doc/type before returning (I-03)", async () => {
     const secret = ["s", "k", "-", "proj", "lspHover987654321"].join("");
-    const cwd = mkdtempSync(join(tmpdir(), "astro-lsp-redact-"));
+    const cwd = makeTmpDir("astro-lsp-redact-");
     writeFileSync(join(cwd, "utils.ts"), `/** token ${secret} */\nexport function add(a: number, b: number): number {\n  return a + b;\n}\n`);
     const result = await lspTool.execute(
       { command: "hover", file: "utils.ts", line: 2, column: 17 },

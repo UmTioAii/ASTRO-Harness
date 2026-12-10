@@ -1,10 +1,11 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { SessionApi } from "../src/chat/session-api";
 import { SessionStore, type SessionRecord } from "../src/chat/store";
+import { makeTmpDir } from "./tmp";
 
 function makeRecord(overrides: Partial<SessionRecord> = {}): SessionRecord {
   return {
@@ -16,7 +17,7 @@ function makeRecord(overrides: Partial<SessionRecord> = {}): SessionRecord {
 
 describe("session API JSON migration", () => {
   test("re-runs migration and reports corrupt records without deleting source files", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-migration-"));
+    const root = makeTmpDir("astro-session-api-migration-");
     const astroDir = join(root, ".astro");
     const legacyDir = join(astroDir, "sessions");
     mkdirSync(legacyDir, { recursive: true });
@@ -87,7 +88,7 @@ describe("session API JSON migration", () => {
   });
 
   test("reconciles continued JSON sessions before listing and loading", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-continuation-"));
+    const root = makeTmpDir("astro-session-api-continuation-");
     const astroDir = join(root, ".astro");
     const legacy = new SessionStore(join(astroDir, "sessions"));
     const initial = makeRecord({ id: "continued", turns: 1 });
@@ -120,7 +121,7 @@ describe("session API JSON migration", () => {
   });
 
   test("duplicate JSON ids resolve consistently to the latest session identity", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-duplicate-id-"));
+    const root = makeTmpDir("astro-session-api-duplicate-id-");
     const astroDir = join(root, ".astro");
     const legacy = new SessionStore(join(astroDir, "sessions"));
     const storeRecord = (record: SessionRecord) => {
@@ -153,7 +154,7 @@ describe("session API JSON migration", () => {
   });
 
   test("preserves SQLite saves when an unrelated JSON session changes", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-save-reconcile-"));
+    const root = makeTmpDir("astro-session-api-save-reconcile-");
     const astroDir = join(root, ".astro");
     const legacy = new SessionStore(join(astroDir, "sessions"));
     legacy.write(makeRecord({ id: "saved-session", turns: 1 }));
@@ -191,7 +192,7 @@ describe("session API JSON migration", () => {
   });
 
   test("reconciles JSON autosaves after renaming a session", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-rename-autosave-"));
+    const root = makeTmpDir("astro-session-api-rename-autosave-");
     const astroDir = join(root, ".astro");
     const legacy = new SessionStore(join(astroDir, "sessions"));
     const initial = makeRecord({ id: "renamed-session", turns: 1 });
@@ -232,7 +233,7 @@ describe("session API JSON migration", () => {
   });
 
   test("keeps a direct JSON-backed API rename authoritative", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-direct-rename-"));
+    const root = makeTmpDir("astro-session-api-direct-rename-");
     const astroDir = join(root, ".astro");
     const legacy = new SessionStore(join(astroDir, "sessions"));
     legacy.write(makeRecord({ id: "direct-rename" }));
@@ -255,7 +256,7 @@ describe("session API JSON migration", () => {
   });
 
   test("renames a SQLite-only session and keeps the new name authoritative", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-rename-"));
+    const root = makeTmpDir("astro-session-api-rename-");
     let api: SessionApi | undefined;
     try {
       const apiInstance = new SessionApi(join(root, ".astro"));
@@ -276,7 +277,7 @@ describe("session API JSON migration", () => {
   });
 
   test("does not resurrect SQLite-deleted sessions after another JSON write", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-delete-reconcile-"));
+    const root = makeTmpDir("astro-session-api-delete-reconcile-");
     const astroDir = join(root, ".astro");
     const legacy = new SessionStore(join(astroDir, "sessions"));
     legacy.write(makeRecord({ id: "deleted-session", turns: 1 }));
@@ -308,7 +309,7 @@ describe("session API JSON migration", () => {
   });
 
   test("tombstone blocks a recreated legacy copy while the DB exists (#428)", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-tombstone-back-"));
+    const root = makeTmpDir("astro-session-api-tombstone-back-");
     const astroDir = join(root, ".astro");
     const legacy = new SessionStore(join(astroDir, "sessions"));
     legacy.write(makeRecord({ id: "deleted-session", turns: 1 }));
@@ -325,7 +326,7 @@ describe("session API JSON migration", () => {
   });
 
   test("delete retries the purge and warns when a legacy copy cannot be removed (#428)", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-purge-fail-"));
+    const root = makeTmpDir("astro-session-api-purge-fail-");
     const astroDir = join(root, ".astro");
     const legacyDir = join(astroDir, "sessions");
     mkdirSync(legacyDir, { recursive: true });
@@ -348,7 +349,7 @@ describe("session API JSON migration", () => {
   });
 
   test("delete não remove a cópia legada de outro id com sufixo parecido (#428)", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-suffix-"));
+    const root = makeTmpDir("astro-session-api-suffix-");
     const astroDir = join(root, ".astro");
     const legacy = new SessionStore(join(astroDir, "sessions"));
     legacy.write(makeRecord({ id: "s1", turns: 1 }));
@@ -368,7 +369,7 @@ describe("session API JSON migration", () => {
   });
 
   test("save refuses a tombstoned session; create can recreate it (#428)", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-delete-save-"));
+    const root = makeTmpDir("astro-session-api-delete-save-");
     const api = new SessionApi(join(root, ".astro"));
     try {
       const record = makeRecord({ id: "deleted-save", turns: 1 });
@@ -387,7 +388,7 @@ describe("session API JSON migration", () => {
   });
 
   test("keeps the session name across an auto-save", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-save-name-"));
+    const root = makeTmpDir("astro-session-api-save-name-");
     const api = new SessionApi(join(root, ".astro"));
     try {
       const record = makeRecord({ id: "named-session", turns: 1 });
@@ -405,7 +406,7 @@ describe("session API JSON migration", () => {
   });
 
   test("reconciles one changed file without rereading the entire JSON directory", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-incremental-import-"));
+    const root = makeTmpDir("astro-session-api-incremental-import-");
     const astroDir = join(root, ".astro");
     const legacy = new SessionStore(join(astroDir, "sessions"));
     const content = "x".repeat(100_000);
@@ -441,7 +442,7 @@ describe("session API JSON migration", () => {
   }, { timeout: 30_000 });
 
   test("reads a JSON session by its validated path without listing siblings", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-store-path-read-"));
+    const root = makeTmpDir("astro-session-store-path-read-");
     const store = new SessionStore(join(root, "sessions"));
     const firstPath = store.write(makeRecord({ id: "first" }));
     store.write(makeRecord({ id: "second" }));
@@ -457,7 +458,7 @@ describe("session API JSON migration", () => {
 
 describe("session API", () => {
   test("fails closed on the previous SQLite v1 layout", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-v1-db-"));
+    const root = makeTmpDir("astro-session-api-v1-db-");
     const astroDir = join(root, ".astro");
     mkdirSync(astroDir, { recursive: true });
     const db = new Database(join(astroDir, "sessions.db"));
@@ -472,7 +473,7 @@ describe("session API", () => {
   });
 
   test("upgrades the SQLite v2 schema with durable import ownership markers", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-v2-upgrade-"));
+    const root = makeTmpDir("astro-session-api-v2-upgrade-");
     const astroDir = join(root, ".astro");
     mkdirSync(astroDir, { recursive: true });
     const db = new Database(join(astroDir, "sessions.db"));
@@ -512,7 +513,7 @@ describe("session API", () => {
   });
 
   test("configures a busy timeout for concurrent SQLite connections", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-busy-timeout-"));
+    const root = makeTmpDir("astro-session-api-busy-timeout-");
     let api: SessionApi | undefined;
     let lock: Database | undefined;
     try {
@@ -534,7 +535,7 @@ describe("session API", () => {
   });
 
   test("CRUD roundtrip sanitizes content and persists across close", () => {
-    const root = mkdtempSync(join(tmpdir(), "astro-session-api-crud-"));
+    const root = makeTmpDir("astro-session-api-crud-");
     const astroDir = join(root, ".astro");
     const secret = ["ghp", "_", "session", "secret", "123456"].join("");
     const record = makeRecord({

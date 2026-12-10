@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { activeLocks } from "../src/agent-lock";
 import { runTask } from "../src/core/app";
 import { Ledger } from "../src/ledger";
 import { rebuildAgentTree } from "../src/resume";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 interface Body {
   model?: string;
@@ -15,7 +16,7 @@ interface Body {
 
 describe("spawn_agent ponta a ponta (S-11, C4a)", () => {
   test("orchestrator spawna, faz handoff e o filho conclui sem herdar histórico", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-spawn-run-"));
+    const cwd = makeTmpDir("astro-spawn-run-");
     const bodies: Body[] = [];
     let calls = 0;
     const server = Bun.serve({
@@ -80,7 +81,7 @@ describe("spawn_agent ponta a ponta (S-11, C4a)", () => {
   });
 
   test("dois subagentes com conta compartilhada e handoff de ida e volta (golden §11.1/§11.2)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-spawn-two-"));
+    const cwd = makeTmpDir("astro-spawn-two-");
     const bodies: Body[] = [];
     let calls = 0;
     const server = Bun.serve({
@@ -158,7 +159,7 @@ describe("spawn_agent ponta a ponta (S-11, C4a)", () => {
   }, 30_000);
 
   test("tools puladas no step do handoff ficam no emissor e não no filho", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-spawn-skip-"));
+    const cwd = makeTmpDir("astro-spawn-skip-");
     const bodies: Body[] = [];
     let calls = 0;
     const server = Bun.serve({
@@ -218,7 +219,7 @@ describe("spawn_agent ponta a ponta (S-11, C4a)", () => {
   });
 
   test("chat/single-agent mantém spawn_agent fail-closed e não deixa lock órfão", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-spawn-chat-"));
+    const cwd = makeTmpDir("astro-spawn-chat-");
     const bodies: Body[] = [];
     let calls = 0;
     const server = Bun.serve({

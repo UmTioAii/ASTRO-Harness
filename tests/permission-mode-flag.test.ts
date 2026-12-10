@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
+import { makeTmpDir } from "./tmp";
 
 const root = join(import.meta.dir, "..");
 
@@ -23,7 +24,7 @@ function mockServer() {
 }
 
 function project(port: number, mode: string) {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mode-flag-"));
+  const dir = makeTmpDir("astro-mode-flag-");
   const configPath = join(dir, "astro.config.json");
   writeFileSync(configPath, JSON.stringify({
     providers: { mock: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${port}/v1`, credentialRef: "TEST_KEY" } },

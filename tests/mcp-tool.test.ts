@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { mcpToolName } from "../src/mcp/registry";
 import { mcpTools } from "../src/mcp/tool";
 import { MCPError, type MCPToolResult } from "../src/mcp/types";
 import { ToolExecutor } from "../src/tools/executor";
+import { makeTmpDir } from "./tmp";
 
 test("namespace mcp__<server>__<tool> é o contrato da tool vista pelo modelo", () => {
   expect(mcpToolName("filesystem", "read_file")).toBe("mcp__filesystem__read_file");
@@ -52,7 +53,7 @@ function executorFor(source: ReturnType<typeof fakeSource>["source"], audit: Aud
 }
 
 test("mcpTools executa pela allowlist e audita mcp.call sem argumentos", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-tool-"));
+  const dir = makeTmpDir("astro-mcp-tool-");
   const audit = auditor(dir);
   const { source, calls } = fakeSource();
   const executor = executorFor(source, audit, ["mcp__fs__read_file"]);
@@ -73,7 +74,7 @@ test("mcpTools executa pela allowlist e audita mcp.call sem argumentos", async (
 });
 
 test("tool MCP fora da allowlist não executa nem aparece em defs (I-01)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-deny-"));
+  const dir = makeTmpDir("astro-mcp-deny-");
   const audit = auditor(dir);
   const { source, calls } = fakeSource();
   const executor = executorFor(source, audit, []);
@@ -89,7 +90,7 @@ test("tool MCP fora da allowlist não executa nem aparece em defs (I-01)", async
 });
 
 test("nome MCP em colisão com tool existente é ignorado com warn", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-collision-"));
+  const dir = makeTmpDir("astro-mcp-collision-");
   const warnings: string[] = [];
   const { source } = fakeSource();
   const tools = mcpTools({
@@ -106,7 +107,7 @@ test("nome MCP em colisão com tool existente é ignorado com warn", () => {
 });
 
 test("duas tools MCP com o mesmo nome não se sobrescrevem", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-dup-"));
+  const dir = makeTmpDir("astro-mcp-dup-");
   const warnings: string[] = [];
   const tools = mcpTools({
     registry: {
@@ -127,7 +128,7 @@ test("duas tools MCP com o mesmo nome não se sobrescrevem", () => {
 });
 
 test("falha da tool MCP vira resultado de erro e mcp.call status error", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-error-"));
+  const dir = makeTmpDir("astro-mcp-error-");
   const audit = auditor(dir);
   const { source } = fakeSource(async () => { throw new MCPError("boom"); });
   const executor = executorFor(source, audit, ["mcp__fs__read_file"]);
@@ -142,7 +143,7 @@ test("falha da tool MCP vira resultado de erro e mcp.call status error", async (
 });
 
 test("isError do servidor MCP marca o audit como error", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-iserror-"));
+  const dir = makeTmpDir("astro-mcp-iserror-");
   const audit = auditor(dir);
   const { source } = fakeSource(async () => ({ content: [{ type: "text", text: "negado" }], isError: true }));
   const executor = executorFor(source, audit, ["mcp__fs__read_file"]);
@@ -157,7 +158,7 @@ test("isError do servidor MCP marca o audit como error", async () => {
 });
 
 test("resposta sem texto vira JSON e part nula não derruba a chamada", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-parts-"));
+  const dir = makeTmpDir("astro-mcp-parts-");
   const audit = auditor(dir);
   const { source } = fakeSource(async () => ({ content: [null, { type: "image", data: "x" }] } as unknown as MCPToolResult));
   const executor = executorFor(source, audit, ["mcp__fs__read_file"]);
@@ -171,7 +172,7 @@ test("resposta sem texto vira JSON e part nula não derruba a chamada", async ()
 });
 
 test("argumentos não-objeto não chegam ao servidor MCP", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-args-"));
+  const dir = makeTmpDir("astro-mcp-args-");
   const audit = auditor(dir);
   const { source, calls } = fakeSource();
   const executor = executorFor(source, audit, ["mcp__fs__read_file"]);
@@ -188,7 +189,7 @@ test("argumentos não-objeto não chegam ao servidor MCP", async () => {
 });
 
 test("manifesto da tool MCP declara risco, permissão, timeout de retry e side effects", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-manifest-"));
+  const dir = makeTmpDir("astro-mcp-manifest-");
   const { source } = fakeSource();
   const [tool] = mcpTools({
     registry: source,
@@ -210,7 +211,7 @@ test("manifesto da tool MCP declara risco, permissão, timeout de retry e side e
 });
 
 test("timeout do executor cobre o retry do registry (4x o timeout do servidor)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-timeout-"));
+  const dir = makeTmpDir("astro-mcp-timeout-");
   const audit = auditor(dir);
   const { source } = fakeSource(async () => {
     await new Promise((resolve) => setTimeout(resolve, 1400));
@@ -234,7 +235,7 @@ test("timeout do executor cobre o retry do registry (4x o timeout do servidor)",
 });
 
 test("inputSchema inválido cai no schema vazio e description vazia usa o default", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-schema-"));
+  const dir = makeTmpDir("astro-mcp-schema-");
   const [tool] = mcpTools({
     registry: {
       listTools: () => [{ server: "fs", tool: { name: "x", description: "  ", inputSchema: "não-objeto" as unknown as Record<string, unknown> } }],
@@ -250,7 +251,7 @@ test("inputSchema inválido cai no schema vazio e description vazia usa o defaul
 });
 
 test("saída de tool MCP é sanitizada antes de voltar ao contexto", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-sanitize-"));
+  const dir = makeTmpDir("astro-mcp-sanitize-");
   const audit = auditor(dir);
   const jwt = ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "c2lnbmF0dXJlLWRlLXRlc3Rl"].join(".");
   const { source } = fakeSource(async () => ({ content: [{ type: "text", text: `chave ${jwt}` }] }));

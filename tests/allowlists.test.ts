@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { MAX_ALLOWLIST_ENTRIES, allowlistLoadEvents, validateAllowlistFlags, type AllowlistLoadEvent } from "../src/allowlists";
 import { AllowlistInvalidError } from "../src/path-class";
@@ -9,7 +9,8 @@ import { Auditor } from "../src/audit";
 import { ToolExecutor } from "../src/tools/executor";
 import { readFileTool } from "../src/tools/read-file";
 import { dockerArgv, releaseDockerArgv } from "../src/tools/run-command";
-const dir = () => mkdtempSync(join(tmpdir(), "astro-allow-"));
+import { makeTmpDir } from "./tmp";
+const dir = () => makeTmpDir("astro-allow-");
 const flags = (allowCriticalRaw: string[], iUnderstand: boolean, allowSensitiveRaw: string[] = []) => ({ allowCriticalRaw, allowSensitiveRaw, iUnderstand });
 const ev = (entry: string, result: "applied" | "ignored", rule: "allow-critical" | "allow-sensitive"): AllowlistLoadEvent => ({ entry, result, origin: "cli", rule });
 describe("validateAllowlistFlags (ADR-0027 #391 s5a): fail-closed antes do run", () => {

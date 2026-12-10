@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { Ledger } from "../src/ledger";
@@ -14,6 +14,7 @@ import { handoffTool } from "../src/tools/handoff";
 import type { Tool } from "../src/tools/types";
 import { statusLine } from "../src/chat/repl";
 import type { TurnResult } from "../src/chat/agent-session";
+import { makeTmpDir } from "./tmp";
 
 /** PL-7 (#668): served models that actually answered primary completions. */
 
@@ -25,7 +26,7 @@ const resp = (p: Partial<CompletionResponse>): CompletionResponse => ({
   content: "", toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 }, ...p,
 });
 
-const dir = () => mkdtempSync(join(tmpdir(), "astro-pl7-"));
+const dir = () => makeTmpDir("astro-pl7-");
 
 const noopTool = (): Tool => ({
   manifest: {

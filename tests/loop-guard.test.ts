@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import {
   buildCheckpoint,
@@ -15,9 +15,10 @@ import {
   stepCheckpointDue,
   type CheckpointV1,
 } from "../src/loop-guard";
+import { makeTmpDir } from "./tmp";
 
 function canCreateLink(): boolean {
-  const dir = mkdtempSync(join(tmpdir(), "astro-link-probe-"));
+  const dir = makeTmpDir("astro-link-probe-");
   try {
     symlinkSync(dir, join(dir, "link"), process.platform === "win32" ? "junction" : "dir");
     return true;
@@ -51,7 +52,7 @@ describe("budgetCheckpointDue (L5, #135)", () => {
 
 describe("buildCheckpoint (L5, I-03/I-11, #135)", () => {
   test("sanitiza segredo no resumo e filtra arquivos fora do cwd", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-checkpoint-"));
+    const cwd = makeTmpDir("astro-checkpoint-");
     const fakeKey = ["s", "k", "-"].join("") + "live-abcdef123456";
     const cp = buildCheckpoint(
       {
@@ -71,7 +72,7 @@ describe("buildCheckpoint (L5, I-03/I-11, #135)", () => {
   });
 
   test("arquivo dentro do cwd via caminho absoluto é mantido como relativo", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-checkpoint-"));
+    const cwd = makeTmpDir("astro-checkpoint-");
     const cp = buildCheckpoint(
       { summary: "s", changedFiles: [join(cwd, "src", "b.ts")], nextStep: "n" },
       cwd,
@@ -81,7 +82,7 @@ describe("buildCheckpoint (L5, I-03/I-11, #135)", () => {
   });
 
   test("limita texto e arquivos para caber no loader", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-checkpoint-"));
+    const cwd = makeTmpDir("astro-checkpoint-");
     const cp = buildCheckpoint({
       summary: "x".repeat(20_000),
       changedFiles: Array.from({ length: 150 }, (_, index) => `f${index}.ts`),
@@ -93,7 +94,7 @@ describe("buildCheckpoint (L5, I-03/I-11, #135)", () => {
   });
 
   test("limita por bytes UTF-8 e deduplica caminhos recentes", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-checkpoint-"));
+    const cwd = makeTmpDir("astro-checkpoint-");
     const cp = buildCheckpoint({
       summary: "漢".repeat(20_000),
       changedFiles: [
@@ -125,7 +126,7 @@ describe("buildCheckpoint (L5, I-03/I-11, #135)", () => {
 
 describe("loadCheckpoint (L5, #135)", () => {
   test("lê o checkpoint v1 gravado no store da sessão", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-continue-"));
+    const cwd = makeTmpDir("astro-continue-");
     const cp: CheckpointV1 = {
       schema: "checkpoint/v1",
       summary: "resumo",
@@ -138,7 +139,7 @@ describe("loadCheckpoint (L5, #135)", () => {
   });
 
   test("recusa JSON inválido", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-continue-"));
+    const cwd = makeTmpDir("astro-continue-");
     const path = checkpointPath(cwd, "run-1", "planner");
     saveCheckpoint({
       schema: "checkpoint/v1", summary: "s", changedFiles: [], nextStep: "n",
@@ -149,7 +150,7 @@ describe("loadCheckpoint (L5, #135)", () => {
   });
 
   test("recusa schema desconhecido", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-continue-"));
+    const cwd = makeTmpDir("astro-continue-");
     const path = checkpointPath(cwd, "run-1", "planner");
     saveCheckpoint({
       schema: "checkpoint/v1", summary: "s", changedFiles: [], nextStep: "n",
@@ -161,7 +162,7 @@ describe("loadCheckpoint (L5, #135)", () => {
   });
 
   test("descarta arquivo alterado para fora do cwd (I-11)", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-continue-"));
+    const cwd = makeTmpDir("astro-continue-");
     const path = checkpointPath(cwd, "run-1", "planner");
     const fakeKey = ["s", "k", "-"].join("") + "live-abcdef123456";
     saveCheckpoint({
@@ -174,8 +175,8 @@ describe("loadCheckpoint (L5, #135)", () => {
   });
 
   test.skipIf(!LINK_SUPPORTED)("recusa checkpoint cujo caminho real sai do store (symlink/junction)", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-continue-"));
-    const outside = mkdtempSync(join(tmpdir(), "astro-continue-outside-"));
+    const cwd = makeTmpDir("astro-continue-");
+    const outside = makeTmpDir("astro-continue-outside-");
     saveCheckpoint({
       schema: "checkpoint/v1", summary: "s", changedFiles: [], nextStep: "n",
       createdAt: "2026-11-01T12:00:00.000Z",
@@ -187,7 +188,7 @@ describe("loadCheckpoint (L5, #135)", () => {
   });
 
   test("recusa campos com tipo errado", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-continue-"));
+    const cwd = makeTmpDir("astro-continue-");
     const path = checkpointPath(cwd, "run-1", "planner");
     const base = {
       schema: "checkpoint/v1", summary: "s", changedFiles: [] as unknown[],
@@ -206,13 +207,13 @@ describe("loadCheckpoint (L5, #135)", () => {
   });
 
   test("recusa run/agent com path traversal", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-continue-"));
+    const cwd = makeTmpDir("astro-continue-");
     expect(() => loadCheckpoint(cwd, "../run", "planner")).toThrow(/invalid/);
     expect(() => loadCheckpoint(cwd, "run-1", "../agent")).toThrow(/invalid/);
   });
 
   test("recusa checkpoint grande demais", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-continue-"));
+    const cwd = makeTmpDir("astro-continue-");
     const path = checkpointPath(cwd, "run-1", "planner");
     saveCheckpoint({
       schema: "checkpoint/v1", summary: "x".repeat(70_000), changedFiles: [], nextStep: "n",
@@ -222,7 +223,7 @@ describe("loadCheckpoint (L5, #135)", () => {
   });
 
   test("redige segredo em checkpoint adulterado (I-03)", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-continue-"));
+    const cwd = makeTmpDir("astro-continue-");
     const path = checkpointPath(cwd, "run-1", "planner");
     const fakeKey = ["s", "k", "-"].join("") + "live-abcdef123456";
     saveCheckpoint({
@@ -237,7 +238,7 @@ describe("loadCheckpoint (L5, #135)", () => {
   });
 
   test("erro claro quando o checkpoint não existe", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-continue-"));
+    const cwd = makeTmpDir("astro-continue-");
     expect(() => loadCheckpoint(cwd, "run-1", "planner")).toThrow(/checkpoint not found/);
   });
 });
@@ -279,7 +280,7 @@ describe("findCheckpointAgents (L5, #135)", () => {
   };
 
   test("lista os agentes com checkpoint em ordem", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-continue-"));
+    const cwd = makeTmpDir("astro-continue-");
     saveCheckpoint(checkpoint, checkpointPath(cwd, "run-1", "planner"));
     saveCheckpoint(checkpoint, checkpointPath(cwd, "run-1", "coder"));
     mkdirSync(join(cwd, ".astro", "sessions", "run-1", "sem-checkpoint"), { recursive: true });
@@ -287,12 +288,12 @@ describe("findCheckpointAgents (L5, #135)", () => {
   });
 
   test("run sem checkpoint devolve vazio", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-continue-"));
+    const cwd = makeTmpDir("astro-continue-");
     expect(findCheckpointAgents(cwd, "run-1")).toEqual([]);
   });
 
   test("run inválido é recusado", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-continue-"));
+    const cwd = makeTmpDir("astro-continue-");
     expect(() => findCheckpointAgents(cwd, "../run")).toThrow(/invalid/);
   });
 });

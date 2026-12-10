@@ -1,12 +1,13 @@
 /** First-run da TUI: cria astro.config.json + config.json global se ausentes (#559). */
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import * as init from "../src/chat/init";
 import { loadProjectConfig } from "../src/providers/profiles";
 import { updateConfigKnobs } from "../src/core/config-edit";
 import { globalConfigPath } from "../src/astro-home";
+import { makeTmpDir } from "./tmp";
 
 // RED: a API ainda não existe — o cast estrutural mantém o typecheck limpo e
 // os testes falham em runtime (ensureFirstRunConfig === undefined).
@@ -19,7 +20,7 @@ interface FirstRunApi {
 }
 const api = init as unknown as FirstRunApi;
 
-const tempDir = (prefix: string): string => mkdtempSync(join(tmpdir(), prefix));
+const tempDir = (prefix: string): string => makeTmpDir(prefix);
 
 const GLOBAL_WITH_PROVIDER = JSON.stringify({
   providers: { p: { kind: "openai-compat", baseUrl: "https://p.example/v1", credentialRef: "KEY" } },

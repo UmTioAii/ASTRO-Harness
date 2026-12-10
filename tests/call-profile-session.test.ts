@@ -1,16 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { runTask } from "../src/core/app";
 import { Ledger } from "../src/ledger";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const REASONING = "texto de raciocínio que não pode ser persistido";
 
 describe("call profile ponta a ponta (E1–E8)", () => {
   test("config do modelo chega ao provider e o usage grava lvl/effort/thinking sem raciocínio", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-call-e2e-"));
+    const cwd = makeTmpDir("astro-call-e2e-");
     let body: Record<string, unknown> = {};
     const server = Bun.serve({
       port: 0,

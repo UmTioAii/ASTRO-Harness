@@ -1,7 +1,7 @@
 /** Generation-owned resources, account identity and coordinator transfer (#733, Task 7 of #680). */
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { validateConfig, type AstroConfig } from "../src/core/config";
@@ -16,8 +16,9 @@ import { captureParentExecutionSnapshot } from "../src/subagents/catalog";
 import type { CompleteParentExecutionSnapshot } from "../src/subagents/types";
 import type { SessionOptions } from "../src/core/session";
 import type { ChatMessage } from "../src/providers/types";
+import { makeTmpDir } from "./tmp";
 
-const CWD = (): string => mkdtempSync(join(tmpdir(), "astro-subagent-execution-"));
+const CWD = (): string => makeTmpDir("astro-subagent-execution-");
 const flush = async (): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, 0)); await new Promise((resolve) => setTimeout(resolve, 0)); };
 const CONTEXT = { run: "parent-run", agent: "parent", cwd: "/tmp" };
 

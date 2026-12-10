@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { acquireAgentLock } from "../src/agent-lock";
 import { Auditor } from "../src/audit";
@@ -8,9 +8,10 @@ import { runTask } from "../src/core/app";
 import { Ledger } from "../src/ledger";
 import { assertResumeIdentity, rebuildAgentTree, ReplayIncompleteError } from "../src/resume";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 function setup(provider = "a", credentialRef: string | null = "KEY_A", seedProvider = provider, seedCredential: string | null = credentialRef) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-resume-identity-"));
+  const cwd = makeTmpDir("astro-resume-identity-");
   const seen: string[] = [];
   const server = Bun.serve({
     port: 0,
@@ -137,7 +138,7 @@ describe("identidade efetiva no resume (I-08, #163)", () => {
   });
 
   test("ledger antigo sem provider usa o cap resolvido na retomada", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-resume-cap-"));
+    const dir = makeTmpDir("astro-resume-cap-");
     const ledger = new Ledger(join(dir, "ledger.jsonl"));
     const audit = new Auditor(join(dir, "audit.jsonl"));
     acquireAgentLock(ledger, audit, {
@@ -156,7 +157,7 @@ describe("identidade efetiva no resume (I-08, #163)", () => {
   });
 
   test("cap 1 recusa a retomada antes de gravar identity", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-resume-cap1-"));
+    const dir = makeTmpDir("astro-resume-cap1-");
     const ledger = new Ledger(join(dir, "ledger.jsonl"));
     const audit = new Auditor(join(dir, "audit.jsonl"));
     acquireAgentLock(ledger, audit, {

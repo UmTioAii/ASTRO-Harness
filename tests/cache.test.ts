@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtempSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { statSync } from "node:fs";
+
 import { join } from "node:path";
 import { validateConfig, ConfigError } from "../src/core/config";
 import { CompletionCache, cacheKey, cachedProvider } from "../src/cache";
 import type { CompletionRequest, CompletionResponse, Provider } from "../src/providers/types";
+import { makeTmpDir } from "./tmp";
 
 const baseConfig = {
   providers: { openai: { kind: "openai-compat" as const, baseUrl: "http://localhost", credentialRef: "OPENAI_API_KEY" } },
@@ -24,7 +25,7 @@ const resp = (p: Partial<CompletionResponse> = {}): CompletionResponse => ({
 });
 
 function makeCache(): CompletionCache {
-  return new CompletionCache(join(mkdtempSync(join(tmpdir(), "astro-cache-")), "cache.db"));
+  return new CompletionCache(join(makeTmpDir("astro-cache-"), "cache.db"));
 }
 
 describe("config cache (F6-4)", () => {
@@ -95,7 +96,7 @@ describe("CompletionCache (F6-4)", () => {
 
   test("cache.db nasce 0600 no POSIX (argumentos de tool em repouso)", () => {
     if (process.platform === "win32") return; // ACL do Windows é outro caminho
-    const path = join(mkdtempSync(join(tmpdir(), "astro-cache-mode-")), "cache.db");
+    const path = join(makeTmpDir("astro-cache-mode-"), "cache.db");
     const cache = new CompletionCache(path);
     try {
       expect(statSync(path).mode & 0o777).toBe(0o600);
@@ -308,7 +309,7 @@ describe("cachedProvider (F6-4)", () => {
 });
 
 test("reasoning is never persisted or replayed from the cache (#661)", async () => {
-  const dbPath = join(mkdtempSync(join(tmpdir(), "astro-cache-")), "cache.db");
+  const dbPath = join(makeTmpDir("astro-cache-"), "cache.db");
   const cache = new CompletionCache(dbPath);
   const inner: Provider = { complete: async () => resp({ reasoning: "PRIVATE_REASONING" }) };
   const wrapped = cachedProvider(inner, { cache, ttlHours: 1, maxEntries: 5 });

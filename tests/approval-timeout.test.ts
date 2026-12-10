@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { CallJournal, callId } from "../src/call-id";
@@ -9,6 +9,7 @@ import { ConfigError, validateConfig } from "../src/core/config";
 import { PermissionPendingError, type PermissionApproval, type PermissionMode } from "../src/permissions";
 import { ToolExecutor, type ToolApprover } from "../src/tools/executor";
 import type { Tool } from "../src/tools/types";
+import { makeTmpDir } from "./tmp";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -54,7 +55,7 @@ function setup(
   approve: ToolApprover,
   approvalTimeoutMs: number,
 ): { cwd: string; audit: Auditor; executor: ToolExecutor; ran: () => boolean } {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-approval-timeout-"));
+  const cwd = makeTmpDir("astro-approval-timeout-");
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   let ran = false;
   const executor = new ToolExecutor({
@@ -124,7 +125,7 @@ describe("espera de aprovação tem limite e é cancelável (#526)", () => {
   });
 
   test("sem approvalTimeoutMs o executor usa o default de 300000", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-approval-default-"));
+    const cwd = makeTmpDir("astro-approval-default-");
     const executor = new ToolExecutor({
       tools: [probeTool(() => {})],
       allow: ["write_probe"],
@@ -206,7 +207,7 @@ describe("concurrent approval routing keys (#770, spec §5)", () => {
   });
 
   test("the executor builds the full key from the context scope and passes it to the approver", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-approval-key-"));
+    const cwd = makeTmpDir("astro-approval-key-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     let seenKey: unknown;
     const executor = new ToolExecutor({
@@ -231,7 +232,7 @@ describe("concurrent approval routing keys (#770, spec §5)", () => {
   });
 
   test("foreground key falls back to the run as parent and uses the journal callId", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-approval-key-"));
+    const cwd = makeTmpDir("astro-approval-key-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     let seenKey: Record<string, unknown> | undefined;
     const executor = new ToolExecutor({
@@ -251,7 +252,7 @@ describe("concurrent approval routing keys (#770, spec §5)", () => {
   });
 
   test("two concurrent approvals hold their runners and settle by key; late answers are discarded", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-approval-conc-"));
+    const cwd = makeTmpDir("astro-approval-conc-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const bridge = createApprovalBridge();
     const ran = new Set<string>();
@@ -305,7 +306,7 @@ describe("concurrent approval routing keys (#770, spec §5)", () => {
   });
 
   test("a timed-out wait leaves the queue and its late answer is discarded", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-approval-late-"));
+    const cwd = makeTmpDir("astro-approval-late-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const bridge = createApprovalBridge();
     const executor = new ToolExecutor({
@@ -329,7 +330,7 @@ describe("concurrent approval routing keys (#770, spec §5)", () => {
   });
 
   test("approval and pending audit carry only IDs, generation and the callId hash — never the detail (#770)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-approval-audit-"));
+    const cwd = makeTmpDir("astro-approval-audit-");
     const auditPath = join(cwd, "audit.jsonl");
     const audit = new Auditor(auditPath);
     const MARKER = "MARKER_COMMAND_7f3a9";

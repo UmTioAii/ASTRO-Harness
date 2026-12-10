@@ -4,19 +4,20 @@
  * O valor é sintético e montado em runtime (gate G6).
  */
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { CompletionCache } from "../src/cache";
 import { mcpTools } from "../src/mcp/tool";
 import { createWebFetchTool } from "../src/tools/web-fetch";
 import { installDockerSpawnMock, isolatedRunCommand } from "./helpers/docker-mock";
+import { makeTmpDir } from "./tmp";
 
 const HEX = "a1b2c3d4".repeat(8); // 64 hex chars
 
 function dir(prefix: string): string {
-  return mkdtempSync(join(tmpdir(), `astro-hex-${prefix}-`));
+  return makeTmpDir(`astro-hex-${prefix}-`);
 }
 
 function auditorIn(target: string): Auditor {

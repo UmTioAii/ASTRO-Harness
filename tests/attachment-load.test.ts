@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { loadAttachment, loadPastedText } from "../src/attachments/load";
 import { MAX_ATTACHMENT_BYTES } from "../src/attachments/model";
 import { canonicalize } from "../src/tools/paths";
+import { makeTmpDir } from "./tmp";
 
 const roots: string[] = [];
 
 function sandbox(): { cwd: string; astroHome: string } {
-  const root = mkdtempSync(join(tmpdir(), "astro-att-"));
+  const root = makeTmpDir("astro-att-");
   roots.push(root);
   const cwd = join(root, "work");
   const astroHome = join(root, "home");

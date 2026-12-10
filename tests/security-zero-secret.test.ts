@@ -8,12 +8,13 @@
  */
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join, relative, resolve } from "node:path";
 import { Auditor } from "../src/audit";
 import { Ledger } from "../src/ledger";
 import { redactSecrets } from "../src/sanitize-external";
+import { makeTmpDir } from "./tmp";
 
 const ROOT = resolve(import.meta.dir, "..");
 const TEXT_FILE = /\.(?:ts|tsx|js|mjs|cjs|json|jsonl|md|txt|log|ya?ml|toml|lock|example|cfg|ini|sh|ps1|pem|key|crt)$/i;
@@ -131,7 +132,7 @@ function syntheticKey(): string {
 
 /** Link de arquivo: em Windows sem permissão o teste é pulado de forma explícita. */
 function canCreateFileSymlink(): boolean {
-  const dir = mkdtempSync(join(tmpdir(), "astro-symlink-probe-"));
+  const dir = makeTmpDir("astro-symlink-probe-");
   try {
     symlinkSync(join(dir, "alvo.txt"), join(dir, "link.txt"), "file");
     return true;
@@ -167,7 +168,7 @@ describe("I-03 zero segredos", () => {
   }, 30_000);
 
   test("corpus Git-aware exclui ignorados e cobre versionados e candidatos", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-zero-secret-git-"));
+    const dir = makeTmpDir("astro-zero-secret-git-");
     try {
       const key = syntheticKey();
       writeFileSync(join(dir, ".gitignore"), "astro.config.json\n", "utf8");
@@ -190,7 +191,7 @@ describe("I-03 zero segredos", () => {
   }, 30_000);
 
   test("arquivo versionado removido do working tree é ignorado", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-zero-secret-removed-"));
+    const dir = makeTmpDir("astro-zero-secret-removed-");
     try {
       writeFileSync(join(dir, "removido.txt"), syntheticKey(), "utf8");
       execFileSync("git", ["init"], { cwd: dir, stdio: "ignore" });
@@ -204,8 +205,8 @@ describe("I-03 zero segredos", () => {
   }, 30_000);
 
   test.skipIf(!SYMLINK_SUPPORTED)("symlink versionado não é seguido", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-zero-secret-symlink-"));
-    const outside = mkdtempSync(join(tmpdir(), "astro-zero-secret-outside-"));
+    const dir = makeTmpDir("astro-zero-secret-symlink-");
+    const outside = makeTmpDir("astro-zero-secret-outside-");
     try {
       writeFileSync(join(outside, "fora.txt"), syntheticKey(), "utf8");
       symlinkSync(join(outside, "fora.txt"), join(dir, "link.txt"), "file");
@@ -220,7 +221,7 @@ describe("I-03 zero segredos", () => {
   }, 30_000);
 
   test("audit, ledger e log gerados não contêm o segredo", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-zero-secret-"));
+    const dir = makeTmpDir("astro-zero-secret-");
     const secret = syntheticKey();
     const audit = new Auditor(join(dir, "audit.jsonl"));
     audit.append({

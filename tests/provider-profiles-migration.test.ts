@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import {
   loadEffectiveConfig,
@@ -12,6 +12,7 @@ import {
   saveProfileStore,
 } from "../src/providers/profiles";
 import { ProfileManager } from "../src/providers/profile-manager";
+import { makeTmpDir } from "./tmp";
 
 const profileA = {
   id: "a",
@@ -29,7 +30,7 @@ const profileB = {
   models: [{ id: "m2", tags: ["writing-code"], context: 4096 }],
 };
 
-const homeDir = (): string => mkdtempSync(join(tmpdir(), "astro-migrate-"));
+const homeDir = (): string => makeTmpDir("astro-migrate-");
 // Fixture de segredo montada em runtime para não disparar o gate de segredos.
 const SENTINEL = ["s", "k", "-"].join("") + "live-SENTINEL";
 

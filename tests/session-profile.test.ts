@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+  import { join } from "node:path";
 import { Auditor } from "../src/audit"; import { Ledger } from "../src/ledger";
 import type { CompletionRequest, CompletionResponse, Provider } from "../src/providers/types";
 import type { AgentEntry, ModelEntry } from "../src/core/registry";
 import { runSession, runMultiAgentSession, type MultiAgentSessionOptions } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor"; import { handoffTool } from "../src/tools/handoff";
 import type { HandoffDraft } from "../src/handoff/types";
+import { makeTmpDir } from "./tmp";
 
 const models: Record<string, ModelEntry> = {
   "openai/gpt-4o": { provider: "openai", id: "gpt-4o", tags: ["writing-code"], context: 128000, status: "active" },
@@ -36,7 +37,7 @@ function opts(cwd: string, provider: Provider, over: Partial<MultiAgentSessionOp
 const modelSequence = async () => {
   const requests: CompletionRequest[] = [];
   const provider: Provider = { complete: async (req) => { requests.push(req); return requests.length === 1 ? handoffCall() : resp({ content: "done" }); } };
-  const o = opts(mkdtempSync(join(tmpdir(), "astro-f29-")), provider);
+  const o = opts(makeTmpDir("astro-f29-"), provider);
   const result = await runMultiAgentSession(o, "plan");
   expect(result.final).toBe("done");
   return { requests: requests.map((r) => r.model), profiles: requests.map((r) => r.profile), ledger: o.ledger };
@@ -59,7 +60,7 @@ describe("runtime resolve profile por agente (F-29)", () => {
 
   test("profile desconhecido do receptor falha antes do created e do swap", async () => {
     const bad: Record<string, AgentEntry> = { ...agents, coder: { model: "openai/gpt-4o-mini", profile: "ghost", maxSteps: 10, tools: [] } };
-    const cwd = mkdtempSync(join(tmpdir(), "astro-f29-"));
+    const cwd = makeTmpDir("astro-f29-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const provider: Provider = { complete: async () => handoffCall() };
     const o: MultiAgentSessionOptions = { run: "r1", credentialRef: "K", quotaDomain: "d", cwd, provider,
@@ -73,7 +74,7 @@ describe("runtime resolve profile por agente (F-29)", () => {
 
   test("compat: registry sem resolveModel usa baseModel; agent sem profile usa model direto", async () => {
     const plain: Record<string, AgentEntry> = { planner: { model: "openai/gpt-4o", maxSteps: 10, tools: ["handoff"] }, coder: { model: "openai/gpt-4o", maxSteps: 10, tools: [] } };
-    const cwd = mkdtempSync(join(tmpdir(), "astro-f29-"));
+    const cwd = makeTmpDir("astro-f29-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const requests: CompletionRequest[] = [];
     const provider: Provider = { complete: async (req) => { requests.push(req); return requests.length === 1 ? handoffCall() : resp({ content: "done" }); } };
@@ -90,7 +91,7 @@ describe("runtime resolve profile por agente (F-29)", () => {
 
 describe("sessão single (F-31)", () => {
   test("envia o profile do agent ao provider", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-f31c-"));
+    const cwd = makeTmpDir("astro-f31c-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const requests: CompletionRequest[] = [];
     const provider: Provider = {

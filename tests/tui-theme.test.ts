@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { dirname, join } from "node:path";
 import { projectDataDir, projectTuiConfigPath } from "../src/home-layout";
 import { THEMES, getThemeColors, isTheme, loadTuiConfig, nextTheme, saveTuiConfig } from "../src/tui/theme";
+import { makeTmpDir } from "./tmp";
 
 /** Cada caso tem home e cwd próprios: o estado da TUI mora em `$ASTRO_HOME`. */
 function writeProject(cwd: string, env: Record<string, string>, text: string): void {
@@ -14,8 +15,8 @@ function writeProject(cwd: string, env: Record<string, string>, text: string): v
 
 function envs(): { cwd: string; env: Record<string, string> } {
   return {
-    cwd: mkdtempSync(join(tmpdir(), "astro-tui-theme-")),
-    env: { ASTRO_HOME: mkdtempSync(join(tmpdir(), "astro-tui-theme-home-")) },
+    cwd: makeTmpDir("astro-tui-theme-"),
+    env: { ASTRO_HOME: makeTmpDir("astro-tui-theme-home-") },
   };
 }
 
@@ -58,7 +59,7 @@ describe("configuração da TUI (T2, #197)", () => {
 
   test("recusa estado do projeto que escapa do $ASTRO_HOME (I-11)", () => {
     const { cwd, env } = envs();
-    const outside = mkdtempSync(join(tmpdir(), "astro-tui-theme-outside-"));
+    const outside = makeTmpDir("astro-tui-theme-outside-");
     mkdirSync(join(env.ASTRO_HOME!, "projects"), { recursive: true });
     symlinkSync(outside, projectDataDir(cwd, env), process.platform === "win32" ? "junction" : "dir");
     expect(() => saveTuiConfig(cwd, { theme: "light" }, env)).toThrow();

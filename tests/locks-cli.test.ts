@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Ledger } from "../src/ledger";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const entry = join(root, "src", "cli.ts");
@@ -27,7 +28,7 @@ interface SeedLock {
 }
 
 function setup(locks: SeedLock[] = []): { dir: string; cfgPath: string; ledgerPath: string; auditPath: string } {
-  const dir = mkdtempSync(join(tmpdir(), "astro-locks-cli-"));
+  const dir = makeTmpDir("astro-locks-cli-");
   mkdirSync(join(dir, ".astro"), { recursive: true });
   const cfgPath = join(dir, "astro.config.json");
   writeFileSync(cfgPath, JSON.stringify(cfg), "utf8");

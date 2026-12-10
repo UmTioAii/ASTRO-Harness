@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { Ledger } from "../src/ledger";
@@ -11,6 +11,7 @@ import { handoffTool } from "../src/tools/handoff";
 import { writeFileTool } from "../src/tools/write-file";
 import { ToolExecutor } from "../src/tools/executor";
 import type { TurnEvent } from "../src/chat/turn-events";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = {
   provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 128000, status: "active",
@@ -19,7 +20,7 @@ const model: ModelEntry = {
 const resp = (p: Partial<CompletionResponse>): CompletionResponse => ({
   content: "", toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 }, ...p,
 });
-const dir = (tag: string) => mkdtempSync(join(tmpdir(), `astro-${tag}-`));
+const dir = (tag: string) => makeTmpDir(`astro-${tag}-`);
 const writeCall = (id: string) => ({ id, name: "write_file", arguments: JSON.stringify({ path: "a.txt", content: "x" }) });
 const handoffCall = (id: string) => ({
   id, name: "handoff",

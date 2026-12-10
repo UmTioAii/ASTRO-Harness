@@ -1,10 +1,11 @@
 import { expect, spyOn, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { runTask } from "../src/core/app";
 import { validateConfig } from "../src/core/config";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 /** Config mínima válida; `mcpServers` é o que cada teste varia. */
 function configWith(mcpServers: unknown) {
@@ -190,7 +191,7 @@ function writeConfig(dir: string, extra: Record<string, unknown>): string {
 test("runTask descobre a tool MCP, expõe pela allowlist e fecha o servidor", async () => {
   const { server, toolsSeen } = mockProvider();
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-mcp-app-"));
+    const dir = makeTmpDir("astro-mcp-app-");
     const script = join(dir, "mock-server.js");
     writeFileSync(script, MOCK_SRC.trim());
     const pidFile = join(dir, "pid");
@@ -220,7 +221,7 @@ test("servidor MCP indisponível não derruba a sessão; tool sai da allowlist c
   const { server, toolsSeen } = mockProvider();
   const warn = spyOn(console, "warn").mockImplementation(() => {});
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-mcp-broken-"));
+    const dir = makeTmpDir("astro-mcp-broken-");
     const configPath = writeConfig(dir, {
       port: server.port,
       tools: ["mcp__broken__echo"],
@@ -242,7 +243,7 @@ test("servidor MCP indisponível não derruba a sessão; tool sai da allowlist c
 });
 
 test("ledger ilegível falha antes de spawnar servidor MCP", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-ledger-"));
+  const dir = makeTmpDir("astro-mcp-ledger-");
   const script = join(dir, "mock-server.js");
   writeFileSync(script, MOCK_SRC.trim());
   const pidFile = join(dir, "pid");
@@ -260,7 +261,7 @@ test("ledger ilegível falha antes de spawnar servidor MCP", async () => {
 });
 
 test("env do servidor MCP não chega ao run_command e o PATH sobrevive", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcp-env-"));
+  const dir = makeTmpDir("astro-mcp-env-");
   const probe = join(dir, "probe.js");
   // Sentinela no PATH: se PATH virar "segredo", o filho perde o sentinela nos dois SOs.
   // (No Windows o Bun reinjeta o PATH do host, então "PATH existe" não prova nada.)
@@ -298,7 +299,7 @@ test("env do servidor MCP não chega ao run_command e o PATH sobrevive", async (
 test("resolveTools falhando ainda fecha o servidor MCP", async () => {
   const { server } = mockProvider();
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-mcp-close-"));
+    const dir = makeTmpDir("astro-mcp-close-");
     const script = join(dir, "mock-server.js");
     writeFileSync(script, MOCK_SRC.trim());
     const pidFile = join(dir, "pid");

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { acquireAgentLock } from "../src/agent-lock";
 import { Auditor } from "../src/audit";
@@ -18,6 +18,7 @@ import {
 import { Registry } from "../src/core/registry";
 import { markProviderFailure, markProviderSuccess } from "../src/providers/health-state";
 import { createListModelCandidatesTool } from "../src/tools/list-model-candidates";
+import { makeTmpDir } from "./tmp";
 
 function config(over: Record<string, unknown> = {}): AstroConfig {
   return validateConfig({
@@ -53,7 +54,7 @@ function config(over: Record<string, unknown> = {}): AstroConfig {
 }
 
 function setup(cfg: AstroConfig = config()): CandidateDeps & { ledger: Ledger; audit: Auditor } {
-  const dir = mkdtempSync(join(tmpdir(), "astro-candidates-"));
+  const dir = makeTmpDir("astro-candidates-");
   const ledger = new Ledger(join(dir, "ledger.jsonl"));
   const audit = new Auditor(join(dir, "audit.jsonl"));
   return {

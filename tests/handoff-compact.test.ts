@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";  import { join } from "node:path";
 import { Ledger } from "../src/ledger";
 import { buildHandoffArtifact, handoffId, HandoffError, sanitizeHandoffArtifact, validateHandoffArtifact, type HandoffArtifactV1, type HandoffDraft } from "../src/handoff/types";
 import { compactDraft, digestArtifacts, validateArtifacts } from "../src/handoff/compact";
+import { makeTmpDir } from "./tmp";
 
-const dir = () => mkdtempSync(join(tmpdir(), "astro-f25-"));
+const dir = () => makeTmpDir("astro-f25-");
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const big = (n: number) => "x".repeat(n);
 const draft = (): HandoffDraft => ({ task: "implementar login", objective: "ter login funcionando", decisions: ["usar sessão"], constraints: ["sem dependência"], next_steps: ["testar"] });

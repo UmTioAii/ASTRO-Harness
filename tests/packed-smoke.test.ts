@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+
 import { join } from "node:path";
 import {
   SMOKE_KEY_ENV,
@@ -48,6 +48,7 @@ import { loadHomeState, saveHomeState } from "../src/home-state";
 import { TrustedFolders, canonicalFolder } from "../src/trust";
 import { TERMS_VERSION } from "../src/terms";
 import { SHELL_CONSENT_VERSION } from "../src/shell-consent";
+import { makeTmpDir } from "./tmp";
 
 const version = "0.1.0-alpha.4";
 
@@ -143,7 +144,7 @@ test("trustState grava a pasta do projeto no estado global isolado", () => {
 });
 
 test("prepareHome grava config e semeia o trust com o realpath do projeto", () => {
-  const base = mkdtempSync(join(tmpdir(), "astro-packed-smoke-home-"));
+  const base = makeTmpDir("astro-packed-smoke-home-");
   const project = join(base, "project");
   const link = join(base, "project-link");
   const home = join(base, "home");
@@ -518,7 +519,7 @@ test("okLine não contabiliza etapa pulada: nenhuma etapa pode ser pulada", () =
 });
 
 test("trustState gravado por saveHomeState passa no realpath do TrustedFolders", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-packed-smoke-trust-"));
+  const dir = makeTmpDir("astro-packed-smoke-trust-");
   const statePath = join(dir, "state.json");
   try {
     const seeded = trustState(canonicalFolder(dir));

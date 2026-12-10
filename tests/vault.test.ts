@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { isCriticalPath } from "../src/permissions";
@@ -16,6 +16,7 @@ import {
   vaultPlainWarning,
   type VaultStore,
 } from "../src/vault";
+import { makeTmpDir } from "./tmp";
 
 // Sentinelas construídos em runtime para não disparar o gate de segredos.
 const SENTINEL = ["sentinel", "-", "xyz"].join("");
@@ -23,7 +24,7 @@ const SPACED_SECRET = ["sentinel", "-", "xyz 123"].join("");
 const FAKE_SK = ["s", "k", "-"].join("") + "live-abcdef12345";
 
 function tmpVault() {
-  const dir = mkdtempSync(join(tmpdir(), "astro-vault-"));
+  const dir = makeTmpDir("astro-vault-");
   return { dir, path: join(dir, "vault.json") };
 }
 

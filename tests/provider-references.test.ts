@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { AgentSession } from "../src/chat/agent-session";
 import { Auditor } from "../src/audit";
@@ -10,6 +10,7 @@ import { Ledger } from "../src/ledger";
 import { loadEffectiveConfig, loadProfileStore, resolveEffectiveConfig } from "../src/providers/profiles";
 import { TurnCredentialGuard } from "../src/providers/attempt";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 type RawConfig = {
   providers: Record<string, Record<string, unknown>>;
@@ -36,7 +37,7 @@ const baseConfig = (port: number): RawConfig => ({
 });
 
 function layout(prefix: string) {
-  const cwd = mkdtempSync(join(tmpdir(), prefix));
+  const cwd = makeTmpDir(prefix);
   const home = join(cwd, "home");
   mkdirSync(home, { recursive: true });
   return { cwd, home, configPath: join(cwd, "astro.config.json"), globalPath: join(home, "config.json") };

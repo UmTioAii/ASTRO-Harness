@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { runTask } from "../src/core/app";
@@ -14,12 +14,13 @@ import { runMultiAgentSession, type MultiAgentSessionOptions } from "../src/core
 import { ToolExecutor } from "../src/tools/executor";
 import { handoffTool } from "../src/tools/handoff";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 interface Seen { provider: string; model: string }
 
 /** Providers a/b/c e agents planner(a/m1) → `handoffTo`; a faz handoff uma vez, depois responde. */
 function setup(handoffTo = "coder", bFails = false) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-handoff-approval-"));
+  const cwd = makeTmpDir("astro-handoff-approval-");
   const seen: Seen[] = [];
   const server = (provider: string, handoff: string | undefined, fail = false) => {
     let calls = 0;
@@ -161,7 +162,7 @@ describe("gate de troca no handoff multi-agent (F-19, #161)", () => {
   });
 
   test("negar o 2º handoff não invalida o 1º já recebido (I-19)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-handoff-2-"));
+    const cwd = makeTmpDir("astro-handoff-2-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const model = (provider: string, id: string): ModelEntry =>

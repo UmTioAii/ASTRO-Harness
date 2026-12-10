@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, existsSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { Ledger } from "../src/ledger";
@@ -14,6 +14,7 @@ import type { Tool } from "../src/tools/types";
 import { runMultiAgentSession, MaxRoundsError, type MultiAgentSessionOptions } from "../src/core/session";
 import { handoffTool } from "../src/tools/handoff";
 import type { AgentEntry } from "../src/core/registry";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = {
   provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 128000, status: "active",
@@ -42,7 +43,7 @@ function makeRegistry(agents: Record<string, AgentEntry>) {
 
 describe("runMultiAgentSession supervisor (F3-4)", () => {
   test("maxSteps por agent: agent excede limite próprio → erro claro", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-orch-"));
+    const cwd = makeTmpDir("astro-orch-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const run = "r1";
@@ -82,7 +83,7 @@ describe("runMultiAgentSession supervisor (F3-4)", () => {
   // Multi-agent real (handoff, ledger e audit por step) passa do default de 5 s
   // no Windows CI; os timeouts explícitos cobrem a folga sem mudar a produção.
   test("maxSteps global: soma de todos agents não excede baseMaxSteps", { timeout: 30_000 }, async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-orch-"));
+    const cwd = makeTmpDir("astro-orch-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const run = "r1";
@@ -120,7 +121,7 @@ describe("runMultiAgentSession supervisor (F3-4)", () => {
   });
 
   test("golden: tarefa complexa resolvida por 3 agents em < 15 steps", { timeout: 30_000 }, async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-golden-"));
+    const cwd = makeTmpDir("astro-golden-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const run = "r1";

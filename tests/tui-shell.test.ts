@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { processAlive } from "../src/file-lock";
@@ -11,6 +11,7 @@ import {
   resolveRunCommandMode,
 } from "../src/tools/run-command";
 import { installDockerSpawnMock, installNoDockerSpawnMock, type DockerMock } from "./helpers/docker-mock";
+import { makeTmpDir } from "./tmp";
 
 // Slice 4b: os testes rodam só via docker (mock) — o host nunca executa o comando.
 let mock: DockerMock;
@@ -20,7 +21,7 @@ beforeEach(() => {
 afterEach(() => mock.restore());
 
 function config(tools: string[], credentialRef = "KEY", sandbox = true, withTools = true, mode?: "bypass" | "allow-edits" | "ask") {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-shell-"));
+  const cwd = makeTmpDir("astro-shell-");
   const configPath = join(cwd, "astro.config.json");
   writeFileSync(configPath, JSON.stringify({
     providers: { p: { kind: "openai-compat", baseUrl: "http://127.0.0.1:1/v1", credentialRef } },
@@ -590,7 +591,7 @@ describe("!cmd fail-closed reload (#650)", () => {
     const { cwd, configPath } = config(["run_command"], "KEY", false, false);
     const valid = readFileSync(configPath, "utf8");
     unlinkSync(configPath);
-    const home = mkdtempSync(join(tmpdir(), "astro-shell-home-"));
+    const home = makeTmpDir("astro-shell-home-");
     writeFileSync(join(home, "config.json"), JSON.stringify({
       providers: { g: { kind: "openai-compat", baseUrl: "http://127.0.0.1:1/v1", credentialRef: "KEY" } },
       models: [{ provider: "g", id: "m1", tags: ["writing-code"], context: 8192 }],

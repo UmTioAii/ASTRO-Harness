@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { runTask } from "../src/core/app";
 import { ConfigError, validateConfig } from "../src/core/config";
 import type { ModelConfig } from "../src/core/config";
+import { makeTmpDir } from "./tmp";
 
 const valid = {
   providers: { openai: { kind: "openai-compat", baseUrl: "https://api.openai.com/v1", credentialRef: "KEY" } },
@@ -89,7 +90,7 @@ describe("budget config (F-05, #132 parte 1)", () => {
 describe("limite único de passos no runtime (P4, F-05/#132 parte 1)", () => {
   /** Sobe um provider que sempre pede tool call e devolve quantas chamadas houve. */
   async function callsFor(extra: Record<string, unknown>, agentMaxSteps = 5): Promise<{ calls: number; message: string }> {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-maxturns-"));
+    const cwd = makeTmpDir("astro-maxturns-");
     let calls = 0;
     const server = Bun.serve({ port: 0, async fetch() {
       calls++;
@@ -128,7 +129,7 @@ describe("limite único de passos no runtime (P4, F-05/#132 parte 1)", () => {
   });
 
   test("limita o total no multi-agent ao teto do agente principal", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-steps-multi-"));
+    const cwd = makeTmpDir("astro-steps-multi-");
     let calls = 0;
     const server = Bun.serve({ port: 0, async fetch() {
       calls++;

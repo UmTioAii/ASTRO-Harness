@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import type { CallConfig } from "../src/call-profile";
 import { CodexOAuthProvider } from "../src/providers/codex-oauth";
 import { OpenAICompatProvider } from "../src/providers/openai-compat";
+import { makeTmpDir } from "./tmp";
 
 const call: CallConfig = {
   effort: {
@@ -88,7 +89,7 @@ describe("call profile no corpo do provider (E1–E8)", () => {
   });
 
   test("Codex envia reasoning.effort no corpo /responses", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-codex-call-"));
+    const dir = makeTmpDir("astro-codex-call-");
     const authPath = join(dir, "auth.json");
     const exp = 9_999_999_999;
     const payload = Buffer.from(JSON.stringify({ exp })).toString("base64url");

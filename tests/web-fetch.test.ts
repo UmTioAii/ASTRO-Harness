@@ -1,14 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { createWebFetchTool, type WebFetchDeps } from "../src/tools/web-fetch";
+import { makeTmpDir } from "./tmp";
 
 let seq = 0;
 function setup(overrides: Partial<WebFetchDeps> = {}) {
   seq += 1;
-  const cwd = mkdtempSync(join(tmpdir(), `astro-web-fetch-${seq}-`));
+  const cwd = makeTmpDir(`astro-web-fetch-${seq}-`);
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const tool = createWebFetchTool({ audit, allowPrivate: true, ...overrides });
   return { tool, audit, cwd };

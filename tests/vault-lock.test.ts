@@ -1,16 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { FileLockError } from "../src/file-lock";
 import { createSecretHandlers } from "../src/tui/vault-secret";
 import { loadVault, Vault, type VaultBackend } from "../src/vault";
+import { makeTmpDir } from "./tmp";
 
 const plainBackend: VaultBackend = { scheme: "plain", protect: (s) => s, unprotect: (s) => s };
 
 function tmpVault() {
-  const dir = mkdtempSync(join(tmpdir(), "astro-vault-lock-"));
+  const dir = makeTmpDir("astro-vault-lock-");
   return { dir, path: join(dir, "vault.json") };
 }
 
