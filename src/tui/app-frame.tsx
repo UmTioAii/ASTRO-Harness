@@ -1,6 +1,6 @@
 /** F13 (#897): the dynamic frame composition, kept out of app.tsx's state machine. */
 import { Box, Static, Text } from "ink";
-import { Fragment, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import type { ApprovalQuestion } from "./approvals";
 import type { Entry } from "./commands";
 import { Composer } from "./composer";
@@ -57,14 +57,10 @@ export function AppFrame({
 }: AppFrameProps): ReactElement {
   return (
     <Box flexDirection="column">
-      {/* #907: the transcript is one `<Static>` for the whole session. Nothing above it may
-          mount or unmount, so each marker lives in a stable keyed slot. */}
-      <Fragment key="identity">
-        {showIdentity ? <TimelineZone view={identityView} width={width} zone="identity" /> : null}
-      </Fragment>
-      <Fragment key="hidden">
-        {hiddenEntries > 0 ? <Text dimColor>{`… ${hiddenEntries} earlier messages`}</Text> : null}
-      </Fragment>
+      {/* #907: the transcript keeps one `<Static>` for the whole session. The markers above it
+          are plain `null` siblings, so its JSX index never changes. */}
+      {showIdentity ? <TimelineZone view={identityView} width={width} zone="identity" /> : null}
+      {hiddenEntries > 0 ? <Text dimColor>{`… ${hiddenEntries} earlier messages`}</Text> : null}
       <Static items={entries}>
         {(entry, index) => <EntryLine key={index} entry={entry} colors={colors} expanded={timelineExpanded} verbosity={verbosity} />}
       </Static>
