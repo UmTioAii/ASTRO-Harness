@@ -380,6 +380,7 @@ export function createProvider(
         providerName: model.provider,
         ...(model.call === undefined ? {} : { call: model.call }),
         reasoning: cardDeclaresReasoning(model),
+        reasoningOffAllowed: cardAllowsReasoningOff(model),
         ...(onAttempt === undefined ? {} : { onAttempt }),
       }),
       ...(credentialRef === undefined ? {} : { credentialRef }),

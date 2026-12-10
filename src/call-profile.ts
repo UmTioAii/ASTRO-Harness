@@ -79,6 +79,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Values a provider uses to disable reasoning; an always-on card rejects them. */
+const REASONING_OFF_VALUES = new Set(["none", "false", "off", "disabled"]);
+
+/** Whether a resolved call value asks the provider to disable reasoning (#755). */
+export function isReasoningOffValue(value: string | undefined): boolean {
+  return value !== undefined && REASONING_OFF_VALUES.has(value.toLowerCase());
+}
+
 /** Normaliza e valida um nível 0..4. */
 export function normalizeLevel(lvl: number): number {
   if (!Number.isInteger(lvl) || lvl < 0 || lvl > 4) {

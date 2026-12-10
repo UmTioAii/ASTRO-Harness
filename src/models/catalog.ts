@@ -22,7 +22,7 @@ export interface ModelFacts {
   readonly reasoning: boolean;
   /** Whether reasoning can be turned off; `false` = the model always reasons. */
   readonly reasoningOffAllowed: boolean;
-  /** Effort levels accepted; empty when `reasoning` is false. */
+  /** Effort levels accepted; empty when the model exposes no configurable levels. */
   readonly efforts: readonly EffortLevel[];
   readonly tools: boolean;
   readonly modalities: ModelModalities;
@@ -78,6 +78,55 @@ export const MODEL_FACTS = {
     context: 272000, maxOutput: 128000, reasoning: true, reasoningOffAllowed: true, efforts: ["0", "1", "2", "3", "4"], tools: true,
     modalities: { input: ["text", "image"], output: ["text"] },
     tags: ["writing-code", "tools", "reasoning", "long-context", "fast"],
+  },
+  // NVIDIA NIM preset (#755): ten models verified on 2026-12-01. When the model
+  // page and the API Reference/schema disagree, the schema value wins; the page
+  // value stays in the fact and the gateway divergence is an explicit override,
+  // so doctor and /usage show both. `efforts: []` = no configurable levels.
+  "nvidia/nemotron-3-ultra-550b-a55b": {
+    context: 1048576, maxOutput: 32768, reasoning: true, reasoningOffAllowed: true, efforts: ["0", "2", "3"], tools: true,
+    modalities: { input: ["text"], output: ["text"] },
+    tags: ["reasoning", "long-context"],
+  },
+  "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+    context: 1048576, maxOutput: 131072, reasoning: true, reasoningOffAllowed: true, efforts: ["0", "1", "3"], tools: true,
+    modalities: { input: ["text", "image", "video"], output: ["text"] },
+    tags: ["tools", "reasoning", "long-context", "vision"],
+  },
+  "nvidia/nemotron-3.5-lightning-30b-a3b": {
+    context: 1048576, maxOutput: 32768, reasoning: true, reasoningOffAllowed: true, efforts: [], tools: true,
+    modalities: { input: ["text"], output: ["text"] },
+    tags: ["reasoning", "long-context", "fast"],
+  },
+  "moonshotai/kimi-k3.1-pro": {
+    context: 1048576, maxOutput: 65536, reasoning: true, reasoningOffAllowed: false, efforts: ["0", "2", "4"], tools: true,
+    modalities: { input: ["text", "image", "video"], output: ["text"] },
+    tags: ["writing-code", "tools", "reasoning", "long-context", "vision"],
+  },
+  "mistralai/mistral-large-4-1t-a52b": {
+    context: 1048576, maxOutput: 262144, reasoning: true, reasoningOffAllowed: true, efforts: ["0", "3"], tools: true,
+    modalities: { input: ["text", "image"], output: ["text"] },
+    tags: ["writing-code", "tools", "reasoning", "long-context", "vision"],
+  },
+  "minimaxai/minimax-m3.1-flash": {
+    context: 1048576, maxOutput: 65536, reasoning: true, reasoningOffAllowed: false, efforts: ["0", "1", "2", "3", "4"], tools: true,
+    modalities: { input: ["text", "image"], output: ["text"] },
+    tags: ["writing-code", "tools", "reasoning", "long-context", "vision"],
+  },
+  "stepfun-ai/step-5-preview": {
+    context: 1048576, maxOutput: 1048576, reasoning: true, reasoningOffAllowed: false, efforts: [], tools: true,
+    modalities: { input: ["text", "image"], output: ["text"] },
+    tags: ["writing-code", "tools", "reasoning", "long-context", "vision"],
+  },
+  "nvidia/nemotron-3.5-bolt-e4b": {
+    context: 65536, maxOutput: 65536, reasoning: true, reasoningOffAllowed: true, efforts: [], tools: true,
+    modalities: { input: ["text"], output: ["text"] },
+    tags: ["tools", "reasoning", "fast"],
+  },
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning": {
+    context: 262144, maxOutput: 65536, reasoning: true, reasoningOffAllowed: true, efforts: [], tools: true,
+    modalities: { input: ["text", "image", "video", "audio"], output: ["text"] },
+    tags: ["reasoning", "long-context", "vision"],
   },
   "openai/gpt-4o-mini": {
     context: 128000, maxOutput: 16384, reasoning: false, reasoningOffAllowed: true, efforts: [], tools: true,
