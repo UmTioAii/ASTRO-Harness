@@ -29,7 +29,10 @@ import { ArtifactStore, resolveArtifactRoot } from "../attachments/store";
 import { prepareTurnAttachments, type AttachmentApprover } from "../attachments/turn";
 import { effectiveOutputCap } from "../output-limit";
 import { Registry, type ModelEntry } from "../core/registry";
-import { catalogEntry } from "../providers/catalog";
+import { catalogEntry, type CatalogEntry } from "../providers/catalog";
+import { discoverProviderModels, type DiscoveredModel } from "../providers/discovery";
+import { mergeAvailableModels, type AvailableModel } from "../models/availability";
+import { resolveCredentialValue } from "../credential-ref";
 import type { ModelSource } from "../models/source";
 import { Ledger } from "../ledger";
 import { isPermissionMode, resolveAstroHome, resolvePermissionMode, type PermissionMode } from "../permissions";
@@ -260,6 +263,8 @@ export class AgentSession {
   #registry: Registry;
   /** Provenance of session-only models (#921); config models stay absent. */
   readonly #modelSources = new Map<string, ModelSource>();
+  /** Latest discovered ids per provider; feeds `listAvailableModels` and the turn overlay. */
+  readonly #discovered = new Map<string, readonly DiscoveredModel[]>();
   #auditPath: string;
   #ledger: Ledger;
   readonly #systemPrompt: string;
@@ -405,6 +410,7 @@ export class AgentSession {
     const config = effective.config;
     const registry = new Registry(config);
     this.#hydrateCatalogModels(registry, config);
+    this.#hydrateDiscoveredModels(registry, config);
     const modelRef = this.#modelRef;
     const sessionModels = [...this.#modelSources.keys()].flatMap((ref) => {
       const model = registry.get(ref);
@@ -781,6 +787,10 @@ export class AgentSession {
     });
     this.#config = effective.config;
     this.#registry = new Registry(this.#config);
+    this.#discovered.clear();
+    for (const [ref, source] of this.#modelSources) {
+      if (source === "discovered") this.#modelSources.delete(ref);
+    }
     this.#hydrateCatalogModels();
     if (followDefault) this.#modelRef = effective.config.agent.model;
     // Preserve an explicit selection; the next turn's frozen preflight rejects it if it vanished.
@@ -800,6 +810,15 @@ export class AgentSession {
     return this.#registry.list().map((model) => `${model.provider}/${model.id}`);
   }
 
+  /** Curated entry eligible for this provider; kind/baseUrl must match the seed. */
+  #catalogEntryFor(provider: string, config = this.#config): CatalogEntry | undefined {
+    const entry = catalogEntry(provider);
+    const providerConfig = config.providers[provider];
+    if (entry === undefined || providerConfig === undefined || entry.kind !== providerConfig.kind) return undefined;
+    if (entry.baseUrl !== undefined && providerConfig.baseUrl !== undefined && entry.baseUrl !== providerConfig.baseUrl) return undefined;
+    return entry;
+  }
+
   /** Adds the curated cards of configured providers as session-only models. */
   #hydrateCatalogModels(target: Registry = this.#registry, config = this.#config): void {
     // A model that becomes a config entry on reload must stop reporting the old source.
@@ -807,10 +826,8 @@ export class AgentSession {
       if (source === "catalog") this.#modelSources.delete(ref);
     }
     for (const provider of Object.keys(config.providers)) {
-      const entry = catalogEntry(provider);
-      const providerConfig = config.providers[provider];
-      if (entry === undefined || providerConfig === undefined || entry.kind !== providerConfig.kind) continue;
-      if (entry.baseUrl !== undefined && providerConfig.baseUrl !== undefined && entry.baseUrl !== providerConfig.baseUrl) continue;
+      const entry = this.#catalogEntryFor(provider, config);
+      if (entry === undefined) continue;
       for (const card of entry.cards) {
         if (card.status !== "active") continue;
         const ref = `${provider}/${card.id}`;
@@ -828,6 +845,108 @@ export class AgentSession {
         if (added) this.#modelSources.set(ref, "catalog");
       }
     }
+  }
+
+  /** Re-adds the last discovered ids to a registry (turn snapshot or fresh refresh). */
+  #hydrateDiscoveredModels(target: Registry = this.#registry, config = this.#config): number {
+    let added = 0;
+    for (const [provider, models] of this.#discovered) {
+      const entry = this.#catalogEntryFor(provider, config);
+      for (const model of models) {
+        const ref = `${provider}/${model.id}`;
+        if (target.get(ref) !== undefined) continue;
+        const card = entry?.cards.find((item) => item.id === model.id);
+        const context = model.context !== undefined && Number.isInteger(model.context) && model.context > 0
+          ? model.context
+          : card?.context ?? 8192;
+        const price = config.pricing?.[ref] ?? card?.price ?? undefined;
+        const created = target.addModel({
+          provider,
+          id: model.id,
+          tags: card === undefined ? [] : [...card.tags],
+          context,
+          status: "active",
+          capabilities: { tools: card?.tools === true },
+          ...(price === undefined ? {} : { price }),
+        });
+        if (created) {
+          this.#modelSources.set(ref, "discovered");
+          added++;
+        }
+      }
+    }
+    return added;
+  }
+
+  #apiKeyFor(provider: string): string | undefined {
+    if (this.#env === undefined) return undefined;
+    const config = this.#config.providers[provider];
+    if (config === undefined || !("credentialRef" in config)) return undefined;
+    const ref = config.credentialRef;
+    if (typeof ref !== "string" || ref.length === 0) return undefined;
+    try {
+      return resolveCredentialValue(ref, this.#env, new Vault(vaultPath(this.#env)));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Rebuilds the registry with the catalog and the current provider model lists.
+   * Discovery failures are reported, never thrown; the screen keeps config/catalog.
+   */
+  async refreshModels(): Promise<{ added: number; errors: Array<{ provider: string; error: string }> }> {
+    if (this.#busy) return { added: 0, errors: [] };
+    this.#registry = new Registry(this.#config);
+    this.#modelSources.clear();
+    this.#discovered.clear();
+    this.#hydrateCatalogModels();
+    const errors: Array<{ provider: string; error: string }> = [];
+    for (const [provider, config] of Object.entries(this.#config.providers)) {
+      const apiKey = this.#apiKeyFor(provider);
+      const result = await discoverProviderModels(provider, config, {
+        ...(this.#fetchLike === undefined ? {} : { fetchFn: this.#fetchLike }),
+        ...(apiKey === undefined ? {} : { apiKey }),
+      });
+      if (result.error !== undefined) {
+        errors.push({ provider, error: result.error });
+        continue;
+      }
+      this.#discovered.set(provider, result.models);
+    }
+    return { added: this.#hydrateDiscoveredModels(), errors };
+  }
+
+  /** One list for the picker: config + eligible catalog + discovered, with provenance. */
+  listAvailableModels(): AvailableModel[] {
+    const catalogProviders = Object.keys(this.#config.providers)
+      .filter((provider) => this.#catalogEntryFor(provider) !== undefined);
+    const catalog = catalogProviders.flatMap((provider) => {
+      const entry = this.#catalogEntryFor(provider);
+      return entry === undefined ? [] : [entry];
+    });
+    const config = this.#config.models
+      .filter((model) => (model.status ?? "active") === "active")
+      .map((model) => {
+        const ref = `${model.provider}/${model.id}`;
+        const price = this.#config.pricing?.[ref] ?? model.price;
+        return {
+          ref,
+          provider: model.provider,
+          id: model.id,
+          tags: [...model.tags],
+          context: model.context,
+          status: model.status ?? "active",
+          ...(price === undefined ? {} : { price }),
+        };
+      });
+    return mergeAvailableModels({
+      config,
+      catalog,
+      catalogProviders,
+      ...(this.#config.pricing === undefined ? {} : { pricing: this.#config.pricing }),
+      discovered: [...this.#discovered].map(([provider, models]) => ({ provider, models })),
+    });
   }
 
   /** Active models with metadata for the TUI selector; `source` names provenance. */
