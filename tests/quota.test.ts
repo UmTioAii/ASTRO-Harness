@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { validateConfig, ConfigError } from "../src/core/config";
 import { Auditor } from "../src/audit";
@@ -12,6 +12,7 @@ import type { ModelEntry } from "../src/core/registry";
 import { runSession, type SessionOptions } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor";
 import { ProviderError } from "../src/providers/types";
+import { makeTmpDir } from "./tmp";
 
 const baseConfig = {
   providers: { openai: { kind: "openai-compat" as const, baseUrl: "http://localhost", credentialRef: "OPENAI_API_KEY" } },
@@ -53,13 +54,13 @@ describe("assertWithinQuota (F6-3)", () => {
   const emptyNow = new Date("2026-10-23T12:00:00Z");
 
   test("domínio sem limite passa direto", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-quota-"));
+    const dir = makeTmpDir("astro-quota-");
     const ledger = new Ledger(join(dir, "ledger.jsonl"), { warn: () => {} });
     expect(() => assertWithinQuota(ledger, {}, "default", emptyNow)).not.toThrow();
   });
 
   test("abaixo do limite passa", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-quota-"));
+    const dir = makeTmpDir("astro-quota-");
     const ledger = new Ledger(join(dir, "ledger.jsonl"), { warn: () => {} });
     const entry = ledger.record(
       { run: "r", agent: "a", provider: "p", model: "m", credentialRef: "K", quotaDomain: "d", tokensIn: 40, tokensOut: 10 },
@@ -71,7 +72,7 @@ describe("assertWithinQuota (F6-3)", () => {
   });
 
   test("today's tokens at the limit → QuotaExceededError hard_quota", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-quota-"));
+    const dir = makeTmpDir("astro-quota-");
     const ledger = new Ledger(join(dir, "ledger.jsonl"), { warn: () => {} });
     const entry = ledger.record(
       { run: "r", agent: "a", provider: "p", model: "m", credentialRef: "K", quotaDomain: "d", tokensIn: 60, tokensOut: 40 },
@@ -86,7 +87,7 @@ describe("assertWithinQuota (F6-3)", () => {
   });
 
   test("uso de outro domínio é ignorado", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-quota-"));
+    const dir = makeTmpDir("astro-quota-");
     const ledger = new Ledger(join(dir, "ledger.jsonl"), { warn: () => {} });
     const entry = ledger.record(
       { run: "r", agent: "a", provider: "p", model: "m", credentialRef: "K", quotaDomain: "outro", tokensIn: 9999, tokensOut: 0 },
@@ -97,7 +98,7 @@ describe("assertWithinQuota (F6-3)", () => {
   });
 
   test("month cost at the limit blocks", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-quota-"));
+    const dir = makeTmpDir("astro-quota-");
     const ledger = new Ledger(join(dir, "ledger.jsonl"), { warn: () => {} });
     const entry = ledger.record(
       { run: "r", agent: "a", provider: "p", model: "m", credentialRef: "K", quotaDomain: "d", tokensIn: 1, tokensOut: 1 },
@@ -112,7 +113,7 @@ describe("assertWithinQuota (F6-3)", () => {
 
 describe("quotaStatus (F6-3, #64)", () => {
   const make = (): Ledger => new Ledger(
-    join(mkdtempSync(join(tmpdir(), "astro-quota-status-")), "ledger.jsonl"),
+    join(makeTmpDir("astro-quota-status-"), "ledger.jsonl"),
     { warn: () => {} },
   );
   const usage = (
@@ -199,7 +200,7 @@ describe("sessão com quota (F6-3)", () => {
   });
 
   test("quota exceeded blocks the provider BEFORE the call", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-quota-s-"));
+    const cwd = makeTmpDir("astro-quota-s-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"), { warn: () => {} });
     // pré-carrega uso de hoje no limite
@@ -224,7 +225,7 @@ describe("sessão com quota (F6-3)", () => {
   });
 
   test("abaixo do limite: sessão roda normal", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-quota-s-"));
+    const cwd = makeTmpDir("astro-quota-s-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"), { warn: () => {} });
     const provider: Provider = { complete: async () => resp({ content: "ok" }) };
@@ -246,7 +247,7 @@ describe("sessão com quota (F6-3)", () => {
   });
 });
 test("#476 monthly cost with unknown price shows n/a, with no partial sum", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-quota-476-"));
+  const dir = makeTmpDir("astro-quota-476-");
   const l = new Ledger(join(dir, "ledger.jsonl"), { warn: () => {} });
   const usage = { run: "r", agent: "a", provider: "p", credentialRef: "K", quotaDomain: "d" };
   l.record({ ...usage, model: "precificado", tokensIn: 1, tokensOut: 0 }, { inputPerM: 1_000_000, outputPerM: 0, fonte: "t", verificado: true });
@@ -257,7 +258,7 @@ test("#476 monthly cost with unknown price shows n/a, with no partial sum", () =
 });
 
 test("#476 quota mensal com preço desconhecido ainda dispara quando o piso atinge o limite", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-quota-floor-"));
+  const dir = makeTmpDir("astro-quota-floor-");
   const l = new Ledger(join(dir, "ledger.jsonl"), { warn: () => {} });
   const usage = { run: "r", agent: "a", provider: "p", credentialRef: "K", quotaDomain: "d" };
   l.record({ ...usage, model: "precificado", tokensIn: 1, tokensOut: 0 }, { inputPerM: 12_000_000, outputPerM: 0, fonte: "t", verificado: true });

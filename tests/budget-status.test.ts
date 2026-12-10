@@ -1,19 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { runTask } from "../src/core/app";
 import { budgetStatus, formatBudgetEstimate, restrictBudget } from "../src/budget";
 import type { BudgetConfig } from "../src/core/config";
 import { Ledger } from "../src/ledger";
+import { makeTmpDir } from "./tmp";
 
 const budget = (extra: Partial<BudgetConfig> = {}): BudgetConfig =>
   ({ scope: "day", limitUsd: 10, warnAt: 0.8, onExceed: "ask", ...extra });
 const now = new Date("2026-10-28T12:00:00.000Z");
 
 function ledgerWith(rows: Array<{ ts: string; costUsd: number | null }>): Ledger {
-  const dir = mkdtempSync(join(tmpdir(), "astro-budget-"));
+  const dir = makeTmpDir("astro-budget-");
   const path = join(dir, "ledger.jsonl");
   let seq = 0;
   for (const row of rows) {
@@ -102,7 +103,7 @@ describe("budget status (F-05, #132 parte 2)", () => {
 
 describe("aviso de budget no run (F-05, #132 parte 2)", () => {
   test("emite budget.warning uma vez e expõe o status no relatório", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-budget-run-"));
+    const cwd = makeTmpDir("astro-budget-run-");
     let calls = 0;
     const server = Bun.serve({ port: 0, async fetch() {
       calls++;
@@ -134,7 +135,7 @@ describe("aviso de budget no run (F-05, #132 parte 2)", () => {
   });
 
   test("avisa também quando o warnAt é cruzado no último step", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-budget-last-"));
+    const cwd = makeTmpDir("astro-budget-last-");
     const server = Bun.serve({ port: 0, async fetch() {
       return Response.json({ choices: [{ message: { content: "fim" } }], usage: { prompt_tokens: 1000, completion_tokens: 1000 } });
     } });
@@ -157,7 +158,7 @@ describe("aviso de budget no run (F-05, #132 parte 2)", () => {
   });
 
   test("model without price shows n/a in the report", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-budget-noprice-"));
+    const cwd = makeTmpDir("astro-budget-noprice-");
     const server = Bun.serve({ port: 0, async fetch() {
       return Response.json({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
     } });
@@ -181,7 +182,7 @@ describe("aviso de budget no run (F-05, #132 parte 2)", () => {
 });
 
 test("#476 linha legada sem costUsd também é preço desconhecido no budget (não zero)", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-budget-legacy-"));
+  const dir = makeTmpDir("astro-budget-legacy-");
   const path = join(dir, "ledger.jsonl");
   writeFileSync(path, `${JSON.stringify({ run: "old", agent: "a", provider: "p", model: "antigo", quotaDomain: "d", tokensIn: 5_000_000, tokensOut: 1_000_000, ts: new Date().toISOString() })}\n`, "utf8");
   const ledger = new Ledger(path, { warn: () => {} });

@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { createProvider } from "../src/core/app";
 import { validateConfig, type AstroConfig } from "../src/core/config";
 import { Ledger } from "../src/ledger";
 import { OpenAICompatProvider } from "../src/providers/openai-compat";
 import { Registry } from "../src/core/registry";
+import { makeTmpDir } from "./tmp";
 
 function configFor(provider: Record<string, unknown>): AstroConfig {
   return validateConfig({
@@ -66,7 +67,7 @@ test("credentialRef sem a variável no ambiente continua erro", () => {
 });
 
 test("ledger aceita entrada sem credentialRef", () => {
-  const path = join(mkdtempSync(join(tmpdir(), "astro-keyless-")), "ledger.jsonl");
+  const path = join(makeTmpDir("astro-keyless-"), "ledger.jsonl");
   const ledger = new Ledger(path);
   ledger.record({
     run: "r",

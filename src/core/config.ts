@@ -12,6 +12,7 @@ import type { ModelRouting } from "../providers/model-routing";
 import { PROVIDER_CATALOG } from "../providers/catalog";
 import { MAX_TIMEOUT_MS } from "../providers/network";
 import { DEFAULT_RUN_TESTS_TIMEOUT_MS, MAX_RUN_TESTS_TIMEOUT_MS, type RunTestsConfig } from "../tools/run-command";
+import { DEFAULT_QUESTION_TIMEOUT_MS } from "../tools/question";
 import { HOST_SHELLS, isHostShell } from "../tools/host-shell";
 import type { ShellExternalDirectory, ShellRule, ShellRuleEffect } from "../tools/shell-policy";
 import type { WebSearchBackendConfig, WebSearchConfig, WebSearchProvider } from "../tools/web-search";
@@ -246,6 +247,8 @@ export interface NamedAgentConfig {
 /** Configuração de tools específicas (por nome da tool). */
 export interface ToolsConfig {
   run_command?: RunCommandToolConfig;
+  /** #910: bound for one pending `question` call in ms (default `DEFAULT_QUESTION_TIMEOUT_MS`); enforced by the TUI bridge, not the tool. */
+  question?: { timeoutMs?: number };
 }
 
 export interface RunCommandToolConfig {
@@ -1826,6 +1829,13 @@ function validateTools(value: unknown): ToolsConfig {
     result.run_command = sandbox === undefined ? {} : { sandbox };
   }
 
+  if (raw.question !== undefined) {
+    const qRaw = expectObject(raw.question, "tools.question");
+    for (const key of Object.keys(qRaw)) if (key !== "timeoutMs") fail(`invalid config: unknown "tools.question.${key}"`);
+    // #910: default 600_000; positive integer within setTimeout range.
+    result.question = { timeoutMs: qRaw.timeoutMs === undefined ? DEFAULT_QUESTION_TIMEOUT_MS : expectProviderTimeout(qRaw.timeoutMs, "tools.question.timeoutMs") };
+  }
+
   return result;
 }
 
@@ -2182,7 +2192,7 @@ const CONFIG_SHAPE: ConfigShape = {
         children: { modelRouting: { keys: ["cheapModel", "strongModel"] }, when: { keys: AGENT_WHEN_KEYS } },
       },
     },
-    tools: { keys: ["run_command"], children: { run_command: { keys: ["sandbox"] } } },
+    tools: { keys: ["run_command", "question"], children: { run_command: { keys: ["sandbox"] }, question: { keys: ["timeoutMs"] } } },
     shell: { keys: ["default", "mode", "rules", "approvals", "externalDirectory"], children: { rules: { items: { keys: ["match", "effect"] } }, approvals: { items: { keys: ["match", "effect"] } } } },
     telemetry: { keys: ["enabled", "endpoint", "sampleRate"] },
     quota: { values: { keys: QUOTA_KEYS } },

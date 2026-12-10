@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync } from "node:fs";
+
 import { join } from "node:path";
 import { SessionStore, type SessionRecord } from "../src/chat/store";
 import { redactSecrets } from "../src/sanitize-external";
+import { makeTmpDir } from "./tmp";
 const snapshot = (overrides: Partial<Omit<SessionRecord, "schemaVersion">> = {}) => ({
   id: "s1",
   startedAt: "2026-10-28T12:00:00.000Z",
@@ -18,7 +19,7 @@ const snapshot = (overrides: Partial<Omit<SessionRecord, "schemaVersion">> = {})
 
 describe("store de sessão do chat (T1, #62)", () => {
   test("grava schema 1 em arquivo atômico nomeado pelo startedAt+id", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-store-"));
+    const dir = makeTmpDir("astro-chat-store-");
     const path = new SessionStore(dir).write(snapshot());
     expect(path.endsWith("2026-10-28T12-00-00-000Z-s1.json")).toBe(true);
     const record = JSON.parse(readFileSync(path, "utf8")) as SessionRecord;
@@ -26,7 +27,7 @@ describe("store de sessão do chat (T1, #62)", () => {
     expect(readdirSync(dir).some((name) => name.endsWith(".tmp"))).toBe(false);
   });
   test("sanitiza segredo na escrita (env-like, JSON aninhado e toolCalls)", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-store-"));
+    const dir = makeTmpDir("astro-chat-store-");
     const path = new SessionStore(dir).write(snapshot({
       messages: [
         { role: "assistant", content: "", toolCalls: [{ id: "1", name: "run_command",
@@ -45,7 +46,7 @@ describe("store de sessão do chat (T1, #62)", () => {
   test("não preserva ref/hash por nome dentro de toolCalls.arguments", () => {
     const hex = "a1b2c3d4".repeat(8);
     const artifactRef = `run-${hex}/${hex}`;
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-store-"));
+    const dir = makeTmpDir("astro-chat-store-");
     const path = new SessionStore(dir).write(snapshot({
       messages: [{
         role: "assistant", content: "",
@@ -85,7 +86,7 @@ describe("store de sessão do chat (T1, #62)", () => {
   test("preserva ref/hash de um attachment meta real", () => {
     const ref = `run-${"a".repeat(64)}/${"b".repeat(64)}`;
     const hash = "c".repeat(64);
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-store-"));
+    const dir = makeTmpDir("astro-chat-store-");
     const path = new SessionStore(dir).write(snapshot({
       messages: [{
         role: "user", content: "olhe",
@@ -96,7 +97,7 @@ describe("store de sessão do chat (T1, #62)", () => {
     expect(record.messages[0]!.attachments?.[0]).toMatchObject({ ref, hash });
   });
   test("recusa id/startedAt que escapariam do diretório", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-store-"));
+    const dir = makeTmpDir("astro-chat-store-");
     const store = new SessionStore(dir);
     expect(() => store.write(snapshot({ id: "..\\..\\escape" }))).toThrow(/invalid/);
     expect(() => store.write(snapshot({ startedAt: "../../x" }))).toThrow(/invalid/);
@@ -113,7 +114,7 @@ describe("store de sessão do chat (T1, #62)", () => {
     expect(text).toContain('"tokens":7');
   });
   test("lineage deduplica ids e recusa traversal ou mais de 32", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-chat-store-"));
+    const dir = makeTmpDir("astro-chat-store-");
     const store = new SessionStore(dir);
     const path = store.write(snapshot({ lineage: ["s0", "s0", "s1"] }));
     expect((JSON.parse(readFileSync(path, "utf8")) as SessionRecord).lineage).toEqual(["s0", "s1"]);

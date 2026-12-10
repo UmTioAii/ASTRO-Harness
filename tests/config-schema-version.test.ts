@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import {
   CONFIG_SCHEMA_VERSION,
@@ -13,6 +13,7 @@ import {
 } from "../src/core/config";
 import { migrateConfigFile } from "../src/core/config-migrate";
 import { loadProjectConfig, validateProjectLayer } from "../src/providers/profiles";
+import { makeTmpDir } from "./tmp";
 
 // Sentinelas montados em runtime para não disparar o gate de segredos.
 const SENTINEL = ["sentinel", "-", "nao", "-", "vaza"].join("");
@@ -29,7 +30,7 @@ function base(extra: Record<string, unknown> = {}): Record<string, unknown> {
 }
 
 function tempConfig(raw: Record<string, unknown>): string {
-  const dir = mkdtempSync(join(tmpdir(), "astro-config-schema-"));
+  const dir = makeTmpDir("astro-config-schema-");
   const path = join(dir, "astro.config.json");
   writeFileSync(path, `${JSON.stringify(raw, null, 2)}\n`);
   return path;
@@ -340,12 +341,12 @@ describe("astro config migrate (ADR-0028)", () => {
   });
 
   test("config de projeto que depende da camada global migra e recebe version (BLOCKER 2)", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-config-migrate-layered-"));
+    const home = makeTmpDir("astro-config-migrate-layered-");
     writeFileSync(join(home, "config.json"), JSON.stringify({
       providers: { g: { kind: "openai-compat", baseUrl: "https://g.example/v1", credentialRef: "KEY" } },
       models: [{ provider: "g", id: "m1", tags: ["writing-code"], context: 4096 }],
     }));
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-migrate-layered-"));
+    const dir = makeTmpDir("astro-config-migrate-layered-");
     const path = join(dir, "astro.config.json");
     // Forma do first-run de `ensureFirstRunConfig`: só `agent.model`.
     writeFileSync(path, JSON.stringify({ agent: { model: "g/m1" } }));
@@ -365,7 +366,7 @@ describe("astro config migrate (ADR-0028)", () => {
   });
 
   test("camada global parcial migra e preserva o conteúdo", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-config-migrate-home-"));
+    const home = makeTmpDir("astro-config-migrate-home-");
     const path = join(home, "config.json");
     writeFileSync(path, JSON.stringify({
       activeProfileId: "g",
@@ -382,7 +383,7 @@ describe("astro config migrate (ADR-0028)", () => {
 
   test.skipIf(process.platform === "win32")("destino symlink é recusado e o alvo fica intacto", () => {
     const target = tempConfig(base());
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-schema-link-"));
+    const dir = makeTmpDir("astro-config-schema-link-");
     const link = join(dir, "astro.config.json");
     symlinkSync(target, link);
     const before = readFileSync(target, "utf8");
@@ -398,7 +399,7 @@ describe("ADR-0028 nas duas camadas (global e projeto)", () => {
   }
 
   test("camada global mais nova falha fechado nomeando o arquivo global", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-config-schema-home-"));
+    const home = makeTmpDir("astro-config-schema-home-");
     writeFileSync(join(home, "config.json"), JSON.stringify({ version: "7.0.0" }));
     let caught: unknown;
     try {
@@ -413,13 +414,13 @@ describe("ADR-0028 nas duas camadas (global e projeto)", () => {
   });
 
   test("chave desconhecida na camada global falha com config_unknown_key", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-config-schema-home-"));
+    const home = makeTmpDir("astro-config-schema-home-");
     writeFileSync(join(home, "config.json"), JSON.stringify({ versao: "1.0.0" }));
     expect(codeOf(() => validateProjectLayer(base(), envFor(home)))).toBe("config_unknown_key");
   });
 
   test("camada global legada (sem version) continua aceita", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-config-schema-home-"));
+    const home = makeTmpDir("astro-config-schema-home-");
     writeFileSync(join(home, "config.json"), JSON.stringify({
       providers: { global: { kind: "openai-compat", baseUrl: "http://localhost:1234/v1", credentialRef: "TEST_KEY" } },
       models: [{ provider: "global", id: "m2", tags: ["writing-code"], context: 2048 }],
@@ -439,7 +440,7 @@ describe("ADR-0028 nas duas camadas (global e projeto)", () => {
   });
 
   test("major à frente na camada global vence o erro de forma", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-config-schema-home-"));
+    const home = makeTmpDir("astro-config-schema-home-");
     writeFileSync(join(home, "config.json"), JSON.stringify({
       version: "3.0.0",
       agent: { model: "p/m", profile: "p" },
@@ -460,7 +461,7 @@ describe("astro config migrate na CLI", () => {
   }
 
   test("dry-run sai 0, imprime a versão e não grava", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-migrate-cli-"));
+    const dir = makeTmpDir("astro-config-migrate-cli-");
     const path = join(dir, "astro.config.json");
     writeFileSync(path, `${JSON.stringify(base(), null, 2)}\n`);
     const before = readFileSync(path, "utf8");
@@ -474,7 +475,7 @@ describe("astro config migrate na CLI", () => {
   });
 
   test("--apply grava o novo version", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-migrate-cli-"));
+    const dir = makeTmpDir("astro-config-migrate-cli-");
     const path = join(dir, "astro.config.json");
     writeFileSync(path, JSON.stringify(base()));
     const proc = run(["--config", path, "--apply"], dir);
@@ -484,7 +485,7 @@ describe("astro config migrate na CLI", () => {
   });
 
   test("versão mais nova na CLI sai diferente de 0 com código tipado", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-migrate-cli-"));
+    const dir = makeTmpDir("astro-config-migrate-cli-");
     const path = join(dir, "astro.config.json");
     writeFileSync(path, JSON.stringify(base({ version: "9.0.0" })));
     const proc = run(["--config", path, "--apply"], dir);

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { AgentSession } from "../src/chat/agent-session";
@@ -13,6 +13,7 @@ import { Ledger } from "../src/ledger";
 import { canonicalFolder, TrustedFolders, trustStatePath } from "../src/trust";
 import { FAKE_PRIVATE_ACL, testEnv } from "./setup";
 import { statusLine } from "../src/chat/repl";
+import { makeTmpDir } from "./tmp";
 
 interface Body { model?: string; messages?: ChatMessage[] }
 
@@ -24,7 +25,7 @@ function setup(opts: {
   compaction?: Record<string, unknown>;
   preset?: "default" | "control";
 } = {}) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-chat-session-"));
+  const cwd = makeTmpDir("astro-chat-session-");
   const bodies: Body[] = [];
   let call = 0;
   const server = Bun.serve({ port: 0, async fetch(req) {
@@ -187,7 +188,7 @@ describe("AgentSession (T1, #62)", () => {
   test("approveSwap é repassado e governa o fallback no turno", async () => {
     const down = Bun.serve({ port: 0, fetch: async () => new Response("boom", { status: 500 }) });
     const up = Bun.serve({ port: 0, fetch: async () => final("veio do B") });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-chat-swap-"));
+    const cwd = makeTmpDir("astro-chat-swap-");
     const configPath = join(cwd, "astro.config.json");
     writeFileSync(configPath, JSON.stringify({
       providers: {
@@ -507,7 +508,7 @@ describe("AgentSession configSummary / savePermissionMode (#273)", () => {
   });
 
   test("savePermissionMode recusa modo mais amplo que o teto global, sem gravar nem aplicar (#494)", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-global-mode-"));
+    const home = makeTmpDir("astro-global-mode-");
     writeFileSync(join(home, "config.json"), JSON.stringify({ permissions: { mode: "ask" } }));
     const { configPath, session, stop } = setup();
     const savedMode = process.env.ASTRO_PERMISSION_MODE;
@@ -527,7 +528,7 @@ describe("AgentSession configSummary / savePermissionMode (#273)", () => {
   });
 
   test("savePermissionMode resolve o home global com o mesmo merge do loader (#494)", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-global-mode-"));
+    const home = makeTmpDir("astro-global-mode-");
     writeFileSync(join(home, "config.json"), JSON.stringify({ permissions: { mode: "ask" } }));
     const { configPath, session, stop } = setup();
     const savedMode = process.env.ASTRO_PERMISSION_MODE;
@@ -550,7 +551,7 @@ describe("AgentSession configSummary / savePermissionMode (#273)", () => {
   });
 
   test("savePermissionMode persiste modo mais restrito que o teto global (#494)", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-global-mode-"));
+    const home = makeTmpDir("astro-global-mode-");
     writeFileSync(join(home, "config.json"), JSON.stringify({ permissions: { mode: "bypass" } }));
     const { configPath, session, stop } = setup();
     const savedMode = process.env.ASTRO_PERMISSION_MODE;
@@ -569,7 +570,7 @@ describe("AgentSession configSummary / savePermissionMode (#273)", () => {
   });
 
   test("savePermissionMode com --no-global-config não aplica teto global (#494)", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-global-mode-"));
+    const home = makeTmpDir("astro-global-mode-");
     writeFileSync(join(home, "config.json"), JSON.stringify({ permissions: { mode: "ask" } }));
     const { configPath, session, stop } = setup();
     const savedMode = process.env.ASTRO_PERMISSION_MODE;
@@ -692,7 +693,7 @@ describe("AgentSession.applyConfigEdits — /config edita e persiste (#558)", ()
   });
 
   test("does not widen the global round ceiling (ADR-0029, #494/#558)", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-global-steps-"));
+    const home = makeTmpDir("astro-global-steps-");
     writeFileSync(join(home, "config.json"), JSON.stringify({ run: { maxRoundsPerTurn: 200 } }));
     const { configPath, session, stop } = setup();
     const raw = JSON.parse(readFileSync(configPath, "utf8")) as Record<string, unknown>;
@@ -720,8 +721,8 @@ describe("AgentSession.applyConfigEdits — /config edita e persiste (#558)", ()
 describe("AgentSession.revokeTrustedFolder (#267)", () => {
   test("remove do store, audita trust.revoked e é no-op quando ausente", () => {
     const { cwd, session, stop } = setup();
-    const home = mkdtempSync(join(tmpdir(), "astro-trust-session-"));
-    const folder = mkdtempSync(join(tmpdir(), "astro-trust-folder-"));
+    const home = makeTmpDir("astro-trust-session-");
+    const folder = makeTmpDir("astro-trust-folder-");
     try {
       const chat = session({ env: testEnv({ KEY: "k", ASTRO_HOME: home }) });
       const store = new TrustedFolders(trustStatePath({ ASTRO_HOME: home } as NodeJS.ProcessEnv));
@@ -934,7 +935,7 @@ describe("AgentSession.budgetStatus (#63)", () => {
 
 describe("PL-7 (#668): servedModels no TurnResult da sessão", () => {
   test("TurnResult mantém o model solicitado e expõe servedModels; reload não apaga o servido (PL-7)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-chat-pl7-"));
+    const cwd = makeTmpDir("astro-chat-pl7-");
     const down = Bun.serve({ port: 0, fetch: async () => new Response("boom", { status: 500 }) });
     const up = Bun.serve({
       port: 0,

@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { profileStoreFromConfig } from "../src/providers/profiles";
 import { statusLine } from "../src/chat/repl";
 import type { TurnResult } from "../src/chat/agent-session";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -51,8 +52,8 @@ async function chat(cwd: string, cfg: string, home: string, stdin: string, extra
 }
 
 test("/provider add grava, ativa e aparece na lista", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-provider-repl-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-provider-repl-home-"));
+  const cwd = makeTmpDir("astro-provider-repl-");
+  const home = makeTmpDir("astro-provider-repl-home-");
   const cfg = projectConfig(cwd);
   const add = await chat(
     cwd, cfg, home,
@@ -73,8 +74,8 @@ test("/provider add grava, ativa e aparece na lista", async () => {
 });
 
 test("/provider remove de perfil global remove do config.json e não escreve o legado (#492)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-provider-rm-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-provider-rm-home-"));
+  const cwd = makeTmpDir("astro-provider-rm-");
+  const home = makeTmpDir("astro-provider-rm-home-");
   const cfg = projectConfig(cwd);
   await chat(cwd, cfg, home, "/provider add\ncustom\nLocal\nhttp://localhost:1/v1\nm1\n\nS\nn\n/exit\n");
   expect(existsSync(join(home, "config.json"))).toBe(true);
@@ -86,8 +87,8 @@ test("/provider remove de perfil global remove do config.json e não escreve o l
 });
 
 test("/provider <nome> troca para provider do projeto sem persistir", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-provider-switch-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-provider-switch-home-"));
+  const cwd = makeTmpDir("astro-provider-switch-");
+  const home = makeTmpDir("astro-provider-switch-home-");
   const cfg = projectConfig(cwd);
   const result = await chat(cwd, cfg, home, "/provider q\n/exit\n");
   expect(result.exit).toBe(0);
@@ -96,8 +97,8 @@ test("/provider <nome> troca para provider do projeto sem persistir", async () =
 });
 
 test("ativar um add em projeto com agent.profile avisa e não derruba o REPL", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-provider-pool-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-provider-pool-home-"));
+  const cwd = makeTmpDir("astro-provider-pool-");
+  const home = makeTmpDir("astro-provider-pool-home-");
   const cfg = join(cwd, "astro.config.json");
   writeFileSync(cfg, JSON.stringify({
     providers: { p: { kind: "openai-compat", baseUrl: "http://127.0.0.1:1/v1", credentialRef: "KEY" } },
@@ -117,8 +118,8 @@ test("ativar um add em projeto com agent.profile avisa e não derruba o REPL", a
 });
 
 test("add sem ativar não troca o modelo da sessão", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-provider-model-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-provider-model-home-"));
+  const cwd = makeTmpDir("astro-provider-model-");
+  const home = makeTmpDir("astro-provider-model-home-");
   const cfg = projectConfig(cwd);
   const result = await chat(
     cwd, cfg, home,
@@ -129,8 +130,8 @@ test("add sem ativar não troca o modelo da sessão", async () => {
 });
 
 test("/provider remove de provider do projeto é recusado", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-provider-guard-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-provider-guard-home-"));
+  const cwd = makeTmpDir("astro-provider-guard-");
+  const home = makeTmpDir("astro-provider-guard-home-");
   const cfg = projectConfig(cwd);
   const result = await chat(cwd, cfg, home, "/provider remove p\n/exit\n");
   expect(result.exit).toBe(0);
@@ -138,8 +139,8 @@ test("/provider remove de provider do projeto é recusado", async () => {
 });
 
 test("/provider add é recusado com --no-global-config e não grava arquivo", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-provider-noglobal-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-provider-noglobal-home-"));
+  const cwd = makeTmpDir("astro-provider-noglobal-");
+  const home = makeTmpDir("astro-provider-noglobal-home-");
   const cfg = projectConfig(cwd);
 
   const result = await chat(
@@ -167,8 +168,8 @@ const auditTipos = (cwd: string) =>
     .map((line) => (JSON.parse(line) as { tipo: string }).tipo);
 
 test("/provider remove pede confirmação: n recusa sem remover e audita provider.remove.denied (#668)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-provider-rmc-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-provider-rmc-home-"));
+  const cwd = makeTmpDir("astro-provider-rmc-");
+  const home = makeTmpDir("astro-provider-rmc-home-");
   const cfg = projectConfig(cwd);
   await addLocal(cwd, cfg, home);
   const denied = await chat(cwd, cfg, home, "/provider remove local\nn\n/exit\n");
@@ -181,8 +182,8 @@ test("/provider remove pede confirmação: n recusa sem remover e audita provide
 });
 
 test("/provider remove confirmado remove e audita requested -> completed em ordem (#668)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-provider-rmok-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-provider-rmok-home-"));
+  const cwd = makeTmpDir("astro-provider-rmok-");
+  const home = makeTmpDir("astro-provider-rmok-home-");
   const cfg = projectConfig(cwd);
   await addLocal(cwd, cfg, home);
   const ok = await chat(cwd, cfg, home, "/provider remove local\ns\n/exit\n");
@@ -194,8 +195,8 @@ test("/provider remove confirmado remove e audita requested -> completed em orde
 });
 
 test("/provider remove com bloqueio de referência recusa e audita a recusa sem remover (#668)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-provider-rmblock-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-provider-rmblock-home-"));
+  const cwd = makeTmpDir("astro-provider-rmblock-");
+  const home = makeTmpDir("astro-provider-rmblock-home-");
   const cfg = join(cwd, "astro.config.json");
   writeFileSync(cfg, JSON.stringify({
     providers: { p: { kind: "openai-compat", baseUrl: "http://127.0.0.1:1/v1", credentialRef: "KEY" } },

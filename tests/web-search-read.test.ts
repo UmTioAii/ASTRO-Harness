@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { outputCeilingChars } from "../src/tools/contract";
@@ -9,6 +9,7 @@ import { createWebFetchTool } from "../src/tools/web-fetch";
 import { createWebSearchTool, type WebSearchConfig } from "../src/tools/web-search";
 import { createSearchAndReadTool, DEFAULT_DEPTH, MAX_DEPTH } from "../src/tools/web-search-read";
 import type { ToolExecutorLike } from "../src/tools/types";
+import { makeTmpDir } from "./tmp";
 
 const WEB_SECRET = "web-secret-value";
 const SEARCH_BASE = "https://search.test";
@@ -33,7 +34,7 @@ interface SetupOptions {
 
 function setup(opts: SetupOptions = {}) {
   seq += 1;
-  const cwd = mkdtempSync(join(tmpdir(), `astro-search-read-${seq}-`));
+  const cwd = makeTmpDir(`astro-search-read-${seq}-`);
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const config = opts.config ?? { provider: "exa" as const, apiKeyEnv: "WEB_KEY", baseUrl: SEARCH_BASE };
   const fetchImpl = opts.fetchImpl ?? (async () => { throw new Error("network down"); });

@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { AgentSession } from "../src/chat/agent-session";
 import { SessionApi } from "../src/chat/session-api";
 import { type AttachmentMeta } from "../src/attachments/model";
 import { ArtifactStore, type ArtifactOwner } from "../src/attachments/store";
 import { FAKE_PRIVATE_ACL, testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const dirs: string[] = [];
@@ -15,7 +16,7 @@ afterEach(() => {
 });
 
 function setup() {
-  const base = mkdtempSync(join(tmpdir(), "astro-attachment-resume-"));
+  const base = makeTmpDir("astro-attachment-resume-");
   dirs.push(base);
   const cwd = join(base, "work");
   const astroHome = join(base, "home");
@@ -205,7 +206,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
   test("SessionApi save/load preserva ref/hash e resume reidrata a imagem", async () => {
     const { session, artifact, meta, stop } = setup();
     const saved = artifact();
-    const apiDir = mkdtempSync(join(tmpdir(), "astro-session-api-"));
+    const apiDir = makeTmpDir("astro-session-api-");
     dirs.push(apiDir);
     const api = new SessionApi(apiDir);
     try {
@@ -315,7 +316,7 @@ describe("attachment resume (ADR-0026, #392)", () => {
     const warning = spyOn(console, "warn").mockImplementation((message?: unknown) => {
       warnings.push(String(message));
     });
-    const apiDir = mkdtempSync(join(tmpdir(), "astro-session-api-mixed-"));
+    const apiDir = makeTmpDir("astro-session-api-mixed-");
     dirs.push(apiDir);
     const chat = session();
     const api = new SessionApi(apiDir);

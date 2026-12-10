@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { grepTool } from "../src/tools/grep";
+import { makeTmpDir } from "./tmp";
 
 interface Page {
   results: Array<{ file: string; line: number; match: string }>;
@@ -12,7 +13,7 @@ interface Page {
 }
 
 function manyMatches(count: number): string {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-grep-page-"));
+  const cwd = makeTmpDir("astro-grep-page-");
   mkdirSync(join(cwd, "many"), { recursive: true });
   for (let index = 0; index < count; index++) {
     writeFileSync(join(cwd, "many", `f${String(index).padStart(3, "0")}.txt`), `needle ${index}\n`);

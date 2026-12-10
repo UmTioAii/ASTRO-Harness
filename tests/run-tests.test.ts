@@ -5,8 +5,8 @@
  * matriz de aprovação da classe `shell`.
  */
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { runTask } from "../src/core/app";
@@ -27,6 +27,7 @@ import {
   type RunCommandModule,
 } from "./helpers/docker-mock";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 /** Secret sintético (montado em runtime para não virar literal no arquivo — I-03). */
 const SECRET = ["s", "k", "-"].join("") + "live-run-tests-987654";
@@ -55,7 +56,7 @@ async function setup(options: SetupOptions = {}): Promise<{
   tool: ReturnType<RunCommandModule["createRunTestsTool"]>;
   cwd: string;
 }> {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-rt-"));
+  const cwd = makeTmpDir("astro-rt-");
   const mock = installDockerSpawnMock(options.reply);
   activeMocks.push(mock);
   const mod = await isolatedRunCommand(`rt-${seq++}`);
@@ -511,7 +512,7 @@ describe("run_tests registrada no run (#538)", () => {
       },
     });
     try {
-      const dir = mkdtempSync(join(tmpdir(), "astro-rt-app-"));
+      const dir = makeTmpDir("astro-rt-app-");
       const configPath = join(dir, "astro.config.json");
       writeFileSync(configPath, JSON.stringify({
         providers: { mock: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "TEST_KEY" } },

@@ -3,18 +3,19 @@
  * A turn is one prompt through the final answer; a round is one model call plus its tools.
  */
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { AgentSession } from "../src/chat/agent-session";
 import { MaxRoundsError, MaxTurnsError } from "../src/core/session";
 import type { ChatMessage } from "../src/providers/types";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 interface Body { messages?: ChatMessage[] }
 
 function setup(config: Record<string, unknown>, reply: (call: number) => Response) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-limits-"));
+  const cwd = makeTmpDir("astro-limits-");
   writeFileSync(join(cwd, "a.txt"), "conteudo\n");
   let call = 0;
   const server = Bun.serve({ port: 0, async fetch(req) {

@@ -1,8 +1,9 @@
 /** Isolates the suite from the developer's real ~/.astro (temporary ASTRO_HOME). */
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import type { WindowsAcl } from "../src/attachments/acl";
+import { makeTmpDir } from "./tmp";
 
 /**
  * Owner-only ACL fake injected into `hardenPrivate` so tests do not spawn a
@@ -14,7 +15,7 @@ export const FAKE_PRIVATE_ACL: WindowsAcl = {
 };
 
 /** Temporary ASTRO_HOME directory created for the test suite. */
-export const TEST_ASTRO_HOME = mkdtempSync(join(tmpdir(), "astro-tests-home-"));
+export const TEST_ASTRO_HOME = makeTmpDir("astro-tests-home-");
 
 /**
  * Provider sets (#472): the suite does not inherit a provider from the host,

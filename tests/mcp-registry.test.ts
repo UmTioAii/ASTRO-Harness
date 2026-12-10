@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { MCPError } from "../src/mcp/types";
 import type { MCPServerConfig } from "../src/core/config";
 import { MCPRegistry } from "../src/mcp/registry";
 import { waitFor } from "./helpers/wait";
+import { makeTmpDir } from "./tmp";
 
 const STUB = `
 import { appendFileSync, existsSync } from "node:fs";
@@ -89,7 +90,7 @@ const stdioCfg = (pidFile: string, opts: { delay?: number; gate?: string; hold?:
 });
 
 test("registry conecta com isolamento, namespace e cache", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcpreg-"));
+  const dir = makeTmpDir("astro-mcpreg-");
   const script = writeStub(dir);
   const pidFile = pidFileOf(dir);
   const warnings: string[] = [];
@@ -121,7 +122,7 @@ test("registry conecta com isolamento, namespace e cache", async () => {
 }, 20_000); // 2 spawns reais (fs + morto) no win32
 
 test("erro de tool não reconecta nem reexecuta; morte do servidor reconecta uma vez", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcpreg-"));
+  const dir = makeTmpDir("astro-mcpreg-");
   const pidFile = pidFileOf(dir);
   const registry = new MCPRegistry({ servers: { fs: stdioCfg(pidFile) }, warn: () => {} });
 
@@ -145,7 +146,7 @@ test("erro de tool não reconecta nem reexecuta; morte do servidor reconecta uma
 }, 20_000); // 2 spawns reais no win32
 
 test("chamadas concorrentes em cliente morto: MCPError e uma reconexão", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcpreg-"));
+  const dir = makeTmpDir("astro-mcpreg-");
   const pidFile = pidFileOf(dir);
   const registry = new MCPRegistry({ servers: { fs: stdioCfg(pidFile) }, warn: () => {} });
   await registry.connectAll();
@@ -168,7 +169,7 @@ test("chamadas concorrentes em cliente morto: MCPError e uma reconexão", async 
 }, 20_000);
 
 test("close durante reconexão não deixa órfão e classifica o erro", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcpreg-"));
+  const dir = makeTmpDir("astro-mcpreg-");
   const pidFile = pidFileOf(dir);
   const hold = join(dir, "init-hold");
   const registry = new MCPRegistry({ servers: { fs: stdioCfg(pidFile, { hold }) }, warn: () => {} });
@@ -196,7 +197,7 @@ test("close durante reconexão não deixa órfão e classifica o erro", async ()
 }, 20_000);
 
 test("close durante connectAll não deixa órfãos", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcpreg-"));
+  const dir = makeTmpDir("astro-mcpreg-");
   const pidFile = pidFileOf(dir);
   const slowPidFile = join(dir, "pids-lento");
   const gate = join(dir, "init-gate");
@@ -222,7 +223,7 @@ test("close durante connectAll não deixa órfãos", async () => {
 }, 20_000);
 
 test("reconexão com backoff exponencial: falha rápido no cooldown, dobra e reseta no sucesso", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcpreg-"));
+  const dir = makeTmpDir("astro-mcpreg-");
   const script = writeStub(dir);
   const pidFile = pidFileOf(dir);
   const attemptFile = join(dir, "attempts");
@@ -287,7 +288,7 @@ test("reconexão com backoff exponencial: falha rápido no cooldown, dobra e res
 }, 30_000); // 5 spawns de processo bun; no win32 cada spawn leva ~1s
 
 test("3 calls concorrentes na mesma reconexão quebrada contam 1 falha e 1 warn (#148)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcpreg-"));
+  const dir = makeTmpDir("astro-mcpreg-");
   const clock = { now: 0 };
   const warnings: string[] = [];
   const registry = new MCPRegistry({

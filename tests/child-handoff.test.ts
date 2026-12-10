@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { runTask } from "../src/core/app";
 import { Auditor } from "../src/audit";
@@ -13,6 +13,7 @@ import {
 import { validateHandoffArtifact } from "../src/handoff/types";
 import { createTaskTool, type TaskResumer } from "../src/tools/task";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const final = (content: string): Response =>
   Response.json({ choices: [{ message: { content } }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
@@ -74,7 +75,7 @@ describe("bounded child handoff (ADR-0036)", () => {
   test("child_output_format is redacted before the ledger (I-03)", () => {
     const NV = ["n", "v", "a", "p", "i", "-"].join("") + "abcdef1234567890";
     const a = artifact({ brief: brief({ outputFormat: `return ${NV}` }) });
-    const path = join(mkdtempSync(join(tmpdir(), "astro-child-secret-")), "ledger.jsonl");
+    const path = join(makeTmpDir("astro-child-secret-"), "ledger.jsonl");
     new Ledger(path).recordHandoff("handoff.created", a.run, a, { agent: a.from });
     expect(readFileSync(path, "utf8")).not.toContain(NV);
   });
@@ -131,7 +132,7 @@ interface Harness {
 type Body = Harness["bodies"][number];
 function harness(handlers: { plan: (call: number, body: Body) => Response; child: (call: number, body: Body) => Response },
   opts: { checkpointAt?: number; planSteps?: number; rounds?: number } = {}): Harness {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-child-"));
+  const cwd = makeTmpDir("astro-child-");
   const calls = { plan: 0, child: 0 };
   const bodies: Harness["bodies"] = [];
   const server = Bun.serve({ port: 0, async fetch(req) {
@@ -318,7 +319,7 @@ describe("live child resume handle (ADR-0036, #602)", () => {
         throw error;
       }
     };
-    const cwd = mkdtempSync(join(tmpdir(), "astro-resume-tool-"));
+    const cwd = makeTmpDir("astro-resume-tool-");
     const tool = createTaskTool({ audit: new Auditor(join(cwd, "audit.jsonl")), knownAgents: () => [], delegate: async () => "no", resume });
     const result = await tool.execute({ session_id: "r1.task.live", instruction: "continue" }, { cwd, run: "r1", agent: "qa" });
     expect(result.isError).toBe(true);

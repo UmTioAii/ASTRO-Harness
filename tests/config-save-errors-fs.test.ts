@@ -5,10 +5,11 @@
  */
 import { afterAll, describe, expect, mock, test } from "bun:test";
 import * as realFs from "node:fs";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import type { ConfigError as ConfigErrorInstance } from "../src/core/config";
+import { makeTmpDir } from "./tmp";
 
 // Capturados antes do mock: `realFs.x` depois do mock poderia voltar ao shim.
 const realReadFileSync = realFs.readFileSync;
@@ -62,7 +63,7 @@ describe("falhas de fs no save do /config (#470)", () => {
     throw new Error("esperava ConfigError");
   };
   const seed = (): { dir: string; path: string; original: string } => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-config-470-fs-"));
+    const dir = makeTmpDir("astro-config-470-fs-");
     const path = join(dir, "astro.config.json");
     const original = JSON.stringify(minimal);
     writeFileSync(path, original);

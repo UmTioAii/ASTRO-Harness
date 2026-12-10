@@ -1,8 +1,9 @@
 /** Helpers dos fluxos de integração (#59): provider mock loopback e leitura de artefatos. */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { canonicalize, isWithin } from "../../src/tools/paths";
+import { makeTmpDir } from "../tmp";
 
 export interface TurnToolCall {
   name: string;
@@ -79,7 +80,7 @@ export function startDownProvider(): TestServer {
 }
 
 export function newWorkspace(prefix: string): string {
-  return mkdtempSync(join(tmpdir(), `astro-${prefix}-`));
+  return makeTmpDir(`astro-${prefix}-`);
 }
 
 /** Remove apenas workspaces sob o tmpdir real; nunca um caminho arbitrário. */

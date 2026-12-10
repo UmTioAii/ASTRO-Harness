@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { MAX_SESSION_BYTES, SessionStore, sessionSummaryLine, type SessionRecord } from "../src/chat/store";
+import { makeTmpDir } from "./tmp";
 
 const record = (overrides: Partial<Omit<SessionRecord, "schemaVersion">> = {}) => ({
   id: "s1",
@@ -18,7 +19,7 @@ const record = (overrides: Partial<Omit<SessionRecord, "schemaVersion">> = {}) =
 
 describe("listar e retomar sessões (T2, #63)", () => {
   test("lista mais recentes primeiro e carrega por id", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-sessions-list-"));
+    const dir = makeTmpDir("astro-sessions-list-");
     const store = new SessionStore(dir);
     store.write(record({ id: "old", startedAt: "2026-10-01T10:00:00.000Z" }));
     const newer = store.write(record({ id: "new", startedAt: "2026-10-02T10:00:00.000Z", turns: 3 }));
@@ -35,7 +36,7 @@ describe("listar e retomar sessões (T2, #63)", () => {
   });
 
   test("ignora arquivo corrompido e recusa caminho fora do diretório", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-sessions-bad-"));
+    const dir = makeTmpDir("astro-sessions-bad-");
     const store = new SessionStore(dir);
     store.write(record({ id: "ok" }));
     writeFileSync(join(dir, "broken.json"), "{não é json", "utf8");
@@ -60,8 +61,8 @@ describe("listar e retomar sessões (T2, #63)", () => {
 
 /** Liga diretório (junction no Windows) para testar escape por link; false se o SO recusar. */
 function supportsDirectoryLink(): boolean {
-  const root = mkdtempSync(join(tmpdir(), "astro-link-probe-"));
-  const target = mkdtempSync(join(tmpdir(), "astro-link-target-"));
+  const root = makeTmpDir("astro-link-probe-");
+  const target = makeTmpDir("astro-link-target-");
   try {
     symlinkSync(target, join(root, "link"), process.platform === "win32" ? "junction" : "dir");
     return true;
@@ -76,8 +77,8 @@ function supportsDirectoryLink(): boolean {
 describe("confinamento e validação ao ler sessões (T2, #63)", () => {
   test("não lê sessão via junction/symlink para fora do diretório", () => {
     if (!supportsDirectoryLink()) return;
-    const root = mkdtempSync(join(tmpdir(), "astro-sessions-link-"));
-    const outside = mkdtempSync(join(tmpdir(), "astro-sessions-out-"));
+    const root = makeTmpDir("astro-sessions-link-");
+    const outside = makeTmpDir("astro-sessions-out-");
     writeFileSync(join(outside, "evil.json"), JSON.stringify({
       schemaVersion: 1, id: "evil", startedAt: "2026-10-01T10:00:00.000Z", model: "p/m1",
       messages: [{ role: "user", content: "externo" }], turns: 1, tokensIn: 1, tokensOut: 1, costUsd: null,
@@ -89,7 +90,7 @@ describe("confinamento e validação ao ler sessões (T2, #63)", () => {
   });
 
   test("rejeita toolCalls fora do formato no arquivo", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-sessions-tools-"));
+    const dir = makeTmpDir("astro-sessions-tools-");
     writeFileSync(join(dir, "bad-tools.json"), JSON.stringify({
       schemaVersion: 1, id: "bad", startedAt: "2026-10-01T10:00:00.000Z", model: "p/m1",
       messages: [{ role: "assistant", content: "x", toolCalls: "boom" }],
@@ -102,7 +103,7 @@ describe("confinamento e validação ao ler sessões (T2, #63)", () => {
   });
 
   test("recusa gravar acima do teto sem deixar arquivo", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-sessions-big-"));
+    const dir = makeTmpDir("astro-sessions-big-");
     const store = new SessionStore(dir);
     expect(() => store.write(record({
       messages: [{ role: "user", content: "x".repeat(MAX_SESSION_BYTES) }],
@@ -110,7 +111,7 @@ describe("confinamento e validação ao ler sessões (T2, #63)", () => {
     expect(store.list()).toHaveLength(0);
   });
   test("preserva a origem da sessão no round-trip", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-sessions-origin-"));
+    const dir = makeTmpDir("astro-sessions-origin-");
     const store = new SessionStore(dir);
     const origin = { id: "orig", startedAt: "2026-10-01T09:00:00.000Z" };
     store.write(record({ resumedFrom: origin }));
@@ -118,7 +119,7 @@ describe("confinamento e validação ao ler sessões (T2, #63)", () => {
   });
 
   test("rounds and preset survive a save/load round-trip (#594)", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-store-rounds-"));
+    const dir = makeTmpDir("astro-store-rounds-");
     const store = new SessionStore(dir);
     store.write(record({ id: "with-rounds", rounds: 7 }));
     expect(store.load("with-rounds").record).toMatchObject({ rounds: 7 });

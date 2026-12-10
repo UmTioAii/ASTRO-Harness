@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const entry = join(root, "src", "cli.ts");
@@ -14,7 +15,7 @@ afterEach(() => {
 });
 
 function sandbox(): string {
-  const dir = mkdtempSync(join(tmpdir(), "astro-doctor-cli-"));
+  const dir = makeTmpDir("astro-doctor-cli-");
   dirs.push(dir);
   return dir;
 }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join, resolve } from "node:path";
 import { Auditor } from "../src/audit";
 import { CallJournal } from "../src/call-id";
@@ -11,8 +11,9 @@ import { readFileTool } from "../src/tools/read-file";
 import type { Tool, ToolManifest, ToolResult } from "../src/tools/types";
 import { writeFileTool } from "../src/tools/write-file";
 import { dockerSandboxModule, type DockerMock, type RunCommandModule } from "./helpers/docker-mock";
+import { makeTmpDir } from "./tmp";
 
-const dir = () => mkdtempSync(join(tmpdir(), "astro-tools-"));
+const dir = () => makeTmpDir("astro-tools-");
 const ctx = (cwd: string) => ({ cwd, run: "r1", agent: "default" });
 let mod: RunCommandModule;
 let mock: DockerMock;

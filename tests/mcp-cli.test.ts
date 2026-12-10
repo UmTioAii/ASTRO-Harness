@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runMcpCommand } from "../src/mcp/cli";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -35,7 +36,7 @@ process.stdin.on("data", (chunk) => {
 
 /** Projeto temporário com config válida; `mcpServers` varia por teste. */
 function setup(mcpServers: (dir: string) => Record<string, unknown>, configName = "astro.config.json") {
-  const dir = mkdtempSync(join(tmpdir(), "astro-mcpcli-"));
+  const dir = makeTmpDir("astro-mcpcli-");
   writeFileSync(join(dir, "server.js"), STUB.trim());
   const config = {
     providers: { mock: { kind: "openai-compat", baseUrl: "http://127.0.0.1:9/v1", credentialRef: "TEST_KEY" } },

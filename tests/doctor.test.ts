@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join, relative, sep } from "node:path";
 import {
   applyFixes,
@@ -17,6 +17,7 @@ import {
 } from "../src/doctor";
 import { projectSkillsRoot } from "../src/home-layout";
 import { composeEntry } from "../src/providers/catalog";
+import { makeTmpDir } from "./tmp";
 
 const VALID_SKILL = `---\nname: ok\ndescription: ok\nversion: 1.0.0\n---\nPrompt\n`;
 
@@ -31,7 +32,7 @@ afterEach(() => {
 });
 
 function sandbox(): string {
-  const dir = mkdtempSync(join(tmpdir(), "astro-doctor-unit-"));
+  const dir = makeTmpDir("astro-doctor-unit-");
   dirs.push(dir);
   return dir;
 }

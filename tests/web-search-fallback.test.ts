@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { ConfigError, validateConfig } from "../src/core/config";
 import {
   createWebSearchTool, webSearchSecretEnvNames, type WebSearchConfig, type WebSearchDeps,
 } from "../src/tools/web-search";
+import { makeTmpDir } from "./tmp";
 
 const PRIMARY_SECRET = "primary-web-secret";
 const FALLBACK_SECRET = "fallback-web-secret";
@@ -18,7 +19,7 @@ const GOOGLE_BASE = "https://www.googleapis.com/customsearch/v1";
 let seq = 0;
 function setup(config: WebSearchConfig, overrides: Partial<WebSearchDeps> = {}) {
   seq += 1;
-  const cwd = mkdtempSync(join(tmpdir(), `astro-web-fallback-${seq}-`));
+  const cwd = makeTmpDir(`astro-web-fallback-${seq}-`);
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const tool = createWebSearchTool({
     config,

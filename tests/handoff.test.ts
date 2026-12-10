@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { Ledger, LEDGER_SCHEMA_VERSION } from "../src/ledger";
@@ -14,6 +14,7 @@ import type { Tool } from "../src/tools/types";
 import { runMultiAgentSession, type MultiAgentSessionOptions } from "../src/core/session";
 import { handoffTool } from "../src/tools/handoff";
 import type { AgentEntry } from "../src/core/registry";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = {
   provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 128000, status: "active",
@@ -51,7 +52,7 @@ describe("handoff tool (F3-2)", () => {
   });
 
   test("handoff válido troca agent no contexto via runMultiAgentSession", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-handoff-"));
+    const cwd = makeTmpDir("astro-handoff-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const run = "r1";
@@ -97,7 +98,7 @@ describe("handoff tool (F3-2)", () => {
   });
 
   test("handoff para agent inexistente lança erro", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-handoff-"));
+    const cwd = makeTmpDir("astro-handoff-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const run = "r1";
@@ -135,7 +136,7 @@ describe("handoff tool (F3-2)", () => {
 
 describe("runMultiAgentSession (F3-2)", () => {
   test("planner → coder → reviewer completa tarefa em 3 steps", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-multi-"));
+    const cwd = makeTmpDir("astro-multi-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const run = "r1";
@@ -197,7 +198,7 @@ describe("runMultiAgentSession (F3-2)", () => {
   });
 
   test("F-02: uso multi-agent carrega callHashes e estado de execução", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-multi-"));
+    const cwd = makeTmpDir("astro-multi-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const run = "r1";

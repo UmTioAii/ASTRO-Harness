@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import type { TurnEvent } from "../src/chat/turn-events";
@@ -10,6 +10,7 @@ import { Ledger } from "../src/ledger";
 import type { CompletionRequest, CompletionResponse, Provider } from "../src/providers/types";
 import { ToolExecutor } from "../src/tools/executor";
 import { writeFileTool } from "../src/tools/write-file";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = {
   provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 128000, status: "active",
@@ -24,7 +25,7 @@ const writeCall = (id: string) => ({
 
 /** Session whose provider scripts are consumed in order; requests are captured for replay checks. */
 function setup(script: CompletionResponse[]) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-reasoning-"));
+  const cwd = makeTmpDir("astro-reasoning-");
   const auditPath = join(cwd, "audit.jsonl");
   const ledgerPath = join(cwd, "ledger.jsonl");
   const audit = new Auditor(auditPath);

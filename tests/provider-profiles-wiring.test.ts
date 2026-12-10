@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { saveProfileStore } from "../src/providers/profiles";
 import { runTask } from "../src/core/app";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -24,7 +25,7 @@ async function runCli(args: string[], opts: { cwd: string; env: Record<string, s
   ]) {
     delete baseEnv[key];
   }
-  const home = opts.env.ASTRO_HOME ?? mkdtempSync(join(tmpdir(), "astro-wire-home-"));
+  const home = opts.env.ASTRO_HOME ?? makeTmpDir("astro-wire-home-");
   // O spawn roda no diretório do teste: o `astro.config.json` da raiz não entra.
   const proc = Bun.spawn(["bun", join(root, "src", "cli.ts"), ...args], {
     cwd: opts.cwd,
@@ -56,8 +57,8 @@ function auditStarted(cwd: string): Record<string, unknown> {
 }
 
 test("chat sem config usa o perfil global e audita a origem", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-wire-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-wire-home-"));
+  const cwd = makeTmpDir("astro-wire-");
+  const home = makeTmpDir("astro-wire-home-");
   saveProfileStore({ version: 1, activeProfileId: "openai-work", profiles: [profile] }, join(home, "providers.json"));
   const result = await runCli(["chat", "--cwd", cwd], {
     cwd,
@@ -84,8 +85,8 @@ test("primeiro turno sem config expõe tools padrão com aprovação", async () 
     },
   });
   try {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-wire-baseline-"));
-    const home = mkdtempSync(join(tmpdir(), "astro-wire-baseline-home-"));
+    const cwd = makeTmpDir("astro-wire-baseline-");
+    const home = makeTmpDir("astro-wire-baseline-home-");
     const result = await runCli(["chat", "--cwd", cwd], {
       cwd,
       env: {
@@ -143,8 +144,8 @@ test("sem config, write_file pede aprovação antes de gravar", async () => {
     },
   });
   try {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-wire-approval-"));
-    const home = mkdtempSync(join(tmpdir(), "astro-wire-approval-home-"));
+    const cwd = makeTmpDir("astro-wire-approval-");
+    const home = makeTmpDir("astro-wire-approval-home-");
     const approvals: string[] = [];
     await runTask({
       configPath: join(cwd, "astro.config.json"),
@@ -171,8 +172,8 @@ test("sem config, write_file pede aprovação antes de gravar", async () => {
 });
 
 test("chat com OPENAI_* usa perfil efêmero sem criar store", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-wire-env-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-wire-env-home-"));
+  const cwd = makeTmpDir("astro-wire-env-");
+  const home = makeTmpDir("astro-wire-env-home-");
   const result = await runCli(["chat", "--cwd", cwd], {
     cwd,
     env: { ASTRO_HOME: home, OPENAI_API_KEY: "k", OPENAI_MODEL: "gpt-4o" },
@@ -185,7 +186,7 @@ test("chat com OPENAI_* usa perfil efêmero sem criar store", async () => {
 });
 
 test("--config explícito ausente falha em vez de usar baseline", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-wire-missing-"));
+  const cwd = makeTmpDir("astro-wire-missing-");
   const result = await runCli(["chat", "--cwd", cwd, "--config", "nao-existe.json"], {
     cwd,
     env: { OPENAI_API_KEY: "k", OPENAI_MODEL: "gpt-4o" },
@@ -196,7 +197,7 @@ test("--config explícito ausente falha em vez de usar baseline", async () => {
 });
 
 test("run sem config falha", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-wire-run-"));
+  const cwd = makeTmpDir("astro-wire-run-");
   const result = await runCli(["run", "oi"], {
     cwd,
     env: { OPENAI_API_KEY: "k", OPENAI_MODEL: "gpt-4o" },
@@ -206,8 +207,8 @@ test("run sem config falha", async () => {
 });
 
 test("--no-global-config é aceita depois de outra flag e desliga a camada global", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-wire-flag-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-wire-flag-home-"));
+  const cwd = makeTmpDir("astro-wire-flag-");
+  const home = makeTmpDir("astro-wire-flag-home-");
   // A camada global traz o provider e o modelo; o projeto depende dela.
   writeFileSync(join(home, "config.json"), JSON.stringify({
     providers: { g: { kind: "openai-compat", baseUrl: "https://g.example/v1", credentialRef: "G_KEY" } },
@@ -228,7 +229,7 @@ test("--no-global-config é aceita depois de outra flag e desliga a camada globa
 });
 
 test("--provider desconhecido falha", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-wire-provider-"));
+  const cwd = makeTmpDir("astro-wire-provider-");
   const result = await runCli(["chat", "--cwd", cwd, "--provider", "nao-existe"], {
     cwd,
     env: { OPENAI_API_KEY: "k", OPENAI_MODEL: "gpt-4o" },

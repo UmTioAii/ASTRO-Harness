@@ -1,18 +1,19 @@
 import { expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { runTask } from "../src/core/app";
 import { Auditor } from "../src/audit";
 import { Ledger } from "../src/ledger";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const final = (content: string): Response =>
   Response.json({ choices: [{ message: { content } }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
 
 test("runTask: task delega em run próprio sem conflitar o lock da conta (#58)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-task-app-"));
+  const cwd = makeTmpDir("astro-task-app-");
   const requests: string[] = [];
   let childCalls = 0;
   const server = Bun.serve({
@@ -98,7 +99,7 @@ test("runTask: task delega em run próprio sem conflitar o lock da conta (#58)",
 });
 
 test("runTask: task filho herda allow-sensitive e aplica entropia (ADR-0027 slice 5b)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-task-allow-"));
+  const cwd = makeTmpDir("astro-task-allow-");
   writeFileSync(join(cwd, "notes.md"), randomBytes(2048).toString("base64"));
   let childCalls = 0;
   const server = Bun.serve({

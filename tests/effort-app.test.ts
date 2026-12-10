@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { runTask } from "../src/core/app";
 import { Ledger } from "../src/ledger";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const MAP = { "0": "minimal", "1": "low", "2": "medium", "3": "high", "4": "max" };
 const model = (id = "m") => ({
@@ -35,7 +36,7 @@ const base = (cwd: string, port: number, over: Record<string, unknown>) => ({
 });
 /** `effort` é política do usuário: vive na camada global, nunca no projeto. */
 function effortEnv(extra: Record<string, string> = {}): Record<string, string> {
-  const home = mkdtempSync(join(tmpdir(), "astro-effort-home-"));
+  const home = makeTmpDir("astro-effort-home-");
   writeFileSync(join(home, "config.json"), JSON.stringify({
     effort: { auto: true, autoJumpMax: 1, maxCumulativeJump: 3 },
   }));
@@ -44,7 +45,7 @@ function effortEnv(extra: Record<string, string> = {}): Record<string, string> {
 
 describe("escalada em runTask (#451)", () => {
   test("resume real (runTask --resume) restaura o lock no mesmo run", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-effort-resume-"));
+    const cwd = makeTmpDir("astro-effort-resume-");
     const efforts: string[] = [];
     const server = Bun.serve({
       port: 0,
@@ -75,7 +76,7 @@ describe("escalada em runTask (#451)", () => {
   }, 30_000);
 
   test("task child tem lock próprio e não herda o nível corrente do pai", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-effort-task-"));
+    const cwd = makeTmpDir("astro-effort-task-");
     const calls: Array<{ system: string; effort: string }> = [];
     const server = Bun.serve({
       port: 0,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { ConfigError, validateConfig, type PriceConfig } from "../src/core/config";
 import { AccountLockedError, activeLocks, type AgentLock } from "../src/agent-lock";
@@ -11,6 +11,7 @@ import { FallbackProvider } from "../src/providers/fallback-provider";
 import { ProviderError, type CompletionRequest, type CompletionResponse, type Provider } from "../src/providers/types";
 import { runTask } from "../src/core/app";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const resp = (p: Partial<CompletionResponse> = {}): CompletionResponse => ({ content: "ok", toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 }, ...p });
 const req: CompletionRequest = { model: "m1", messages: [{ role: "user", content: "x" }], tools: [] };
@@ -63,7 +64,7 @@ describe("config de providers avançada (C6)", () => {
 });
 
 describe("FallbackProvider (C6)", () => {
-  const auditOf = () => new Auditor(join(mkdtempSync(join(tmpdir(), "astro-c6-")), "audit.jsonl"));
+  const auditOf = () => new Auditor(join(makeTmpDir("astro-c6-"), "audit.jsonl"));
   const counter = () => { const calls: string[] = []; return { calls, track: (name: string) => calls.push(name) }; };
 
   test("A em outage retrya e B responde: provider real e audit", async () => {
@@ -207,7 +208,7 @@ describe("FallbackProvider (C6)", () => {
       },
     });
     try {
-      const dir = mkdtempSync(join(tmpdir(), "astro-c6-app-"));
+      const dir = makeTmpDir("astro-c6-app-");
       const cfgPath = join(dir, "astro.config.json");
       writeFileSync(cfgPath, JSON.stringify({
         providers: {
@@ -246,7 +247,7 @@ describe("FallbackProvider (C6)", () => {
   test("fallback: [] desabilita — falha do primário derruba o run (comportamento atual)", async () => {
     const down = Bun.serve({ port: 0, fetch: async () => new Response("boom", { status: 500 }) });
     try {
-      const dir = mkdtempSync(join(tmpdir(), "astro-c6-off-"));
+      const dir = makeTmpDir("astro-c6-off-");
       const cfgPath = join(dir, "astro.config.json");
       writeFileSync(cfgPath, JSON.stringify({
         providers: { mocka: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${down.port}/v1`, credentialRef: "KEY_A", fallback: [] } },

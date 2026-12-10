@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { NoProgressError } from "../src/loop-guard";
 import { PermissionPendingError } from "../src/permissions";
 import { createTaskTool, type TaskDelegator } from "../src/tools/task";
+import { makeTmpDir } from "./tmp";
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -18,7 +19,7 @@ function setup(opts: {
   activeAccounts?: () => ReadonlyMap<string, number>;
   maxPerAccount?: number;
 } = {}) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-task-fanout-"));
+  const cwd = makeTmpDir("astro-task-fanout-");
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const probe = { active: 0, max: 0, calls: [] as Array<{ agent: string; prompt: string }> };
   const delegate: TaskDelegator = opts.delegate ?? (async (input) => {

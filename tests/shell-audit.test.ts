@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { ToolExecutor } from "../src/tools/executor";
 import { installNoDockerSpawnMock, isolatedRunCommand, type DockerMock } from "./helpers/docker-mock";
 import { listShellDecisions, shellHarness } from "./helpers/shell-harness";
+import { makeTmpDir } from "./tmp";
 
 let mock: DockerMock | undefined;
 afterEach(() => { mock?.restore(); mock = undefined; });
@@ -136,7 +137,7 @@ describe("host_shell.decision audit (#599, D-11, I-03)", () => {
     mock = installNoDockerSpawnMock({ stdout: "tests ok\n" });
     const mod = await isolatedRunCommand("audit-run-tests");
     mod.configureRunCommand({ mode: "host" });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-shell-audit-"));
+    const cwd = makeTmpDir("astro-shell-audit-");
     const auditPath = join(cwd, ".astro", "audit.jsonl");
     const tool = mod.createRunTestsTool({ config: { command: ["echo", "test"] }, audit: new Auditor(auditPath) });
     const executor = new ToolExecutor({
@@ -165,7 +166,7 @@ describe("host_shell.decision audit (#599, D-11, I-03)", () => {
     mock = installNoDockerSpawnMock();
     const mod = await isolatedRunCommand("audit-run-tests-filter");
     mod.configureRunCommand({ mode: "host" });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-shell-audit-"));
+    const cwd = makeTmpDir("astro-shell-audit-");
     const auditPath = join(cwd, ".astro", "audit.jsonl");
     const tool = mod.createRunTestsTool({ config: { command: ["echo", "test"] }, audit: new Auditor(auditPath) });
     const executor = new ToolExecutor({
@@ -201,7 +202,7 @@ describe("block reason and grant ride every decision of a lifted block (#714)", 
 
   test("a lifted rule-denied block: ask carries the reason, always grants always, saved fires", async () => {
     mock = installNoDockerSpawnMock({ stdout: "STDOUTMARK_LIFT\n" });
-    const configDir = mkdtempSync(join(tmpdir(), "astro-shell-audit-cfg-"));
+    const configDir = makeTmpDir("astro-shell-audit-cfg-");
     const configPath = join(configDir, "astro.config.json");
     writeFileSync(configPath, "{}\n");
     const harness = await shellHarness(await isolatedRunCommand("audit-lifted-always"), {
@@ -320,7 +321,7 @@ describe("audit pins parked from #714 (#737)", () => {
     mock = installNoDockerSpawnMock();
     const mod = await isolatedRunCommand("audit-timeout-origin");
     mod.configureRunCommand({ mode: "host", rules: [{ match: "git push *", effect: "deny" }] });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-shell-audit-"));
+    const cwd = makeTmpDir("astro-shell-audit-");
     const auditPath = join(cwd, ".astro", "audit.jsonl");
     const executor = new ToolExecutor({
       tools: [mod.runCommandTool],

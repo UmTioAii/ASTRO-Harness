@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { resolveCallProfile, type EffortLevel } from "../src/call-profile";
 import { modelFacts, type ModelId, type ModelModality } from "../src/models/catalog";
@@ -11,6 +11,7 @@ import { CODEX_EFFORT_MAP, CODEX_MODELS } from "../src/providers/codex/codex_mod
 import { effectiveCard, type ProviderModel } from "../src/providers/seed";
 import { isKnownTag, type Tag } from "../src/tags";
 import { ProviderError, type ProviderAttempt } from "../src/providers/types";
+import { makeTmpDir } from "./tmp";
 
 /**
  * Codex OAuth preset cards (#754): the seven models confirmed for the
@@ -117,7 +118,7 @@ describe("Codex OAuth preset cards (#754)", () => {
   });
 
   test("a model that rejects none fails closed before any request when reasoning is disabled", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-codex-none-"));
+    const dir = makeTmpDir("astro-codex-none-");
     let fetched = false;
     const provider = new CodexOAuthProvider({
       credentialsPath: join(dir, "missing-auth.json"),
@@ -140,7 +141,7 @@ describe("Codex OAuth preset cards (#754)", () => {
   });
 
   test("the none rejection also covers the effort map and records the audit attempt", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-codex-none-"));
+    const dir = makeTmpDir("astro-codex-none-");
     let fetched = false;
     const attempts: ProviderAttempt[] = [];
     const provider = new CodexOAuthProvider({
@@ -173,7 +174,7 @@ describe("Codex OAuth preset cards (#754)", () => {
   });
 
   test("a model that accepts none keeps the toggle path", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-codex-none-"));
+    const dir = makeTmpDir("astro-codex-none-");
     const provider = new CodexOAuthProvider({
       credentialsPath: join(dir, "missing-auth.json"),
       reasoningOffAllowed: true,

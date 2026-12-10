@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { runTask } from "../src/core/app";
@@ -8,6 +8,7 @@ import { buildSkillRegistry, isSkillCommand, resolveSkillCommand, resolveTaskSki
 import { loadSkillsFromRoot } from "../src/skills/loader";
 import { projectSkillsRoot, skillsUserRoot } from "../src/home-layout";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const SKILL = `---\nname: commit\ndescription: Cria um commit com a mudança atual\nversion: 1.0.0\npermissions:\n  tools: [read_file, run_command]\n---\nRevise o diff e crie o commit. Argumentos: $ARGUMENTS\n`;
 const SKILL_SCRIPTS = SKILL.replace("---\nRevise", "scripts:\n  - name: check\n    command: git status --short\n---\nRevise");
@@ -19,8 +20,8 @@ function skillDir(root: string, name: string, body = SKILL): string {
   return dir;
 }
 function newRoots() {
-  const projectRoot = mkdtempSync(join(tmpdir(), "astro-skexec-p-"));
-  const userRoot = mkdtempSync(join(tmpdir(), "astro-skexec-u-"));
+  const projectRoot = makeTmpDir("astro-skexec-p-");
+  const userRoot = makeTmpDir("astro-skexec-u-");
   return { projectRoot, userRoot };
 }
 function writeRunConfig(dir: string, port: number, tools: string[]): string {
@@ -70,8 +71,8 @@ test("resolveSkillCommand substitui $ARGUMENTS, anexa scripts e falha fechado", 
 });
 
 test("loadSkillsFromRoot não segue links de diretório e avisa", () => {
-  const root = mkdtempSync(join(tmpdir(), "astro-sklink-"));
-  const outside = mkdtempSync(join(tmpdir(), "astro-sklink-out-"));
+  const root = makeTmpDir("astro-sklink-");
+  const outside = makeTmpDir("astro-sklink-out-");
   const target = skillDir(outside, "real");
   symlinkSync(target, join(root, "linked"), "junction");
   skillDir(root, "commit");
@@ -85,7 +86,7 @@ test("loadSkillsFromRoot não segue links de diretório e avisa", () => {
 test("resolveTaskSkill audita skill.loaded e devolve a task normal quando não é comando", () => {
   const { projectRoot, userRoot } = newRoots();
   skillDir(projectSkillsRoot(projectRoot, testEnv()), "commit", SKILL_SCRIPTS);
-  const auditDir = mkdtempSync(join(tmpdir(), "astro-skexec-a-"));
+  const auditDir = makeTmpDir("astro-skexec-a-");
   const audit = new Auditor(join(auditDir, "audit.jsonl"));
   const opts = { cwd: projectRoot, userRoot, allow: ["read_file", "run_command"], audit, run: "r1", agent: "default" };
 
@@ -100,7 +101,7 @@ test("resolveTaskSkill audita skill.loaded e devolve a task normal quando não �
 });
 
 test("loadSkillsFromRoot recusa SKILL.md acima do teto de 1MB", () => {
-  const root = mkdtempSync(join(tmpdir(), "astro-skbig-"));
+  const root = makeTmpDir("astro-skbig-");
   const big = SKILL_SCRIPTS.replace("Revise o diff e crie o commit.", `Revise o diff e crie o commit. ${"x".repeat(1_100_000)}`);
   skillDir(root, "giant", big);
   const warnings: string[] = [];
@@ -120,7 +121,7 @@ test("run via /commit injeta o prompt da skill, audita skill.loaded e não persi
     },
   });
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-skexec-run-"));
+    const dir = makeTmpDir("astro-skexec-run-");
     skillDir(projectSkillsRoot(dir, testEnv()), "commit", SKILL_SCRIPTS);
     const cfgPath = writeRunConfig(dir, up.port!, ["read_file", "run_command"]);
     const report = await runTask({ approveTool: () => true,
@@ -162,7 +163,7 @@ test("run dirigido por skill executa read_file e run_command no loop de tools", 
     },
   });
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-sktool-"));
+    const dir = makeTmpDir("astro-sktool-");
     skillDir(projectSkillsRoot(dir, testEnv()), "commit", SKILL_SCRIPTS);
     writeFileSync(join(dir, "notes.txt"), "nota do diff");
     const cfgPath = writeRunConfig(dir, up.port!, ["read_file", "run_command"]);
@@ -186,7 +187,7 @@ test("run dirigido por skill executa read_file e run_command no loop de tools", 
 });
 
 test("run com skill pedindo tool fora da allowlist falha fechado", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-skexec-deny-"));
+  const dir = makeTmpDir("astro-skexec-deny-");
   skillDir(projectSkillsRoot(dir, testEnv()), "deploy", SKILL.replace("name: commit", "name: deploy").replace("tools: [read_file, run_command]", "tools: [write_file]"));
   const cfgPath = writeRunConfig(dir, 1, ["read_file"]);
   await expect(runTask({ approveTool: () => true,
@@ -207,8 +208,8 @@ test("run resolve as raízes de skill pelo env do run, não pelo process.env", a
     }),
   });
   try {
-    const home = mkdtempSync(join(tmpdir(), "astro-skexec-env-home-"));
-    const dir = mkdtempSync(join(tmpdir(), "astro-skexec-env-"));
+    const home = makeTmpDir("astro-skexec-env-home-");
+    const dir = makeTmpDir("astro-skexec-env-");
     const env = { ...testEnv({ KEY_A: "dummy" }), ASTRO_HOME: home };
     expect(env.ASTRO_HOME).not.toBe(process.env.ASTRO_HOME);
     skillDir(projectSkillsRoot(dir, env), "commit", SKILL_SCRIPTS);
@@ -224,7 +225,7 @@ test("run resolve as raízes de skill pelo env do run, não pelo process.env", a
 });
 
 test("loadSkillsFromRoot recusa skill com sha256 divergente do sidecar", () => {
-  const root = mkdtempSync(join(tmpdir(), "astro-skhash-"));
+  const root = makeTmpDir("astro-skhash-");
   const dir = skillDir(root, "commit");
   writeFileSync(join(dir, ".sha256"), "0".repeat(64) + "\n", "utf8");
   const warnings: string[] = [];

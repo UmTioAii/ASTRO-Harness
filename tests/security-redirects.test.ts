@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { GitHubConfigRegistry } from "../src/config-share";
 import { validateConfig } from "../src/core/config";
@@ -11,6 +11,7 @@ import { startCodexLogin } from "../src/providers/codex-login";
 import { ProviderError, type CompletionRequest, type FetchLike } from "../src/providers/types";
 import { sendTelemetry, type TelemetryPayload } from "../src/telemetry";
 import { OtlpTracer, type SpanHandle } from "../src/tracing";
+import { makeTmpDir } from "./tmp";
 
 const req: CompletionRequest = { model: "m", messages: [{ role: "user", content: "oi" }] };
 const payload: TelemetryPayload = {
@@ -96,7 +97,7 @@ describe("redirect hardening (#442)", () => {
     try {
       const report = await runHealthCheck(
         configFor(`http://127.0.0.1:${hop.server.port}/v1`),
-        { P_KEY: apiKey, ASTRO_HOME: mkdtempSync(join(tmpdir(), "astro-redirect-")) },
+        { P_KEY: apiKey, ASTRO_HOME: makeTmpDir("astro-redirect-") },
         { timeoutMs: 2_000 },
       );
       const check = report.checks.find((entry) => entry.name === "provider:p")!;
@@ -117,7 +118,7 @@ describe("redirect hardening (#442)", () => {
     try {
       const report = await runHealthCheck(
         configFor(`http://127.0.0.1:${target.server.port}/v1`),
-        { P_KEY: "k", ASTRO_HOME: mkdtempSync(join(tmpdir(), "astro-redirect-")) },
+        { P_KEY: "k", ASTRO_HOME: makeTmpDir("astro-redirect-") },
         { timeoutMs: 2_000 },
       );
       expect(report.checks.find((entry) => entry.name === "provider:p")!.status).toBe("ok");

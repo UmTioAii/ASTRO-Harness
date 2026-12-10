@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { runTask } from "../src/core/app";
@@ -19,6 +19,7 @@ import { handoffTool } from "../src/tools/handoff";
 import { readFileTool } from "../src/tools/read-file";
 import { ToolExecutor } from "../src/tools/executor";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 interface Body {
   model?: string;
@@ -100,7 +101,7 @@ const unit = (p: Partial<CompletionResponse> = {}): CompletionResponse => ({
 
 describe("compactação na sessão (S-17, CMP-8)", () => {
   test("cruza o gatilho com histórico, resume sem tools e continua preservando o system", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-compaction-session-"));
+    const cwd = makeTmpDir("astro-compaction-session-");
     writeFileSync(join(cwd, "AGENTS.md"), "REGRAS DO PROJETO");
     const mock = server((calls) => ok(calls === 1 ? "resumo do histórico" : "concluído"));
     try {
@@ -147,7 +148,7 @@ describe("compactação na sessão (S-17, CMP-8)", () => {
   });
 
   test("breaker pausado não interrompe o run: compacta sem modelo", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-compaction-paused-"));
+    const cwd = makeTmpDir("astro-compaction-paused-");
     mkdirSync(join(cwd, ".astro"), { recursive: true });
     const ledger = new Ledger(join(cwd, ".astro", "ledger.jsonl"));
     for (let index = 0; index < 3; index++) recordCompactionFailure(ledger, "r-paused", "default");
@@ -179,7 +180,7 @@ describe("compactação na sessão (S-17, CMP-8)", () => {
   });
 
   test("pausa após handoff não grava handoff.failed (retomável)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-compaction-handoff-"));
+    const cwd = makeTmpDir("astro-compaction-handoff-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     for (let index = 0; index < 3; index++) recordCompactionFailure(ledger, "r1", "planner");
@@ -233,7 +234,7 @@ describe("compactação na sessão (S-17, CMP-8)", () => {
   });
 
   test("rejeição por tamanho compacta e retenta uma vez (CMP-7)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-compaction-overflow-"));
+    const cwd = makeTmpDir("astro-compaction-overflow-");
     const mock = server((calls) => {
       if (calls === 1) return Response.json({ error: { message: "maximum context length exceeded" } }, { status: 400 });
       if (calls === 2) return ok("resumo");
@@ -261,7 +262,7 @@ describe("compactação na sessão (S-17, CMP-8)", () => {
   });
 
   test("segunda rejeição por tamanho encerra com erro", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-compaction-overflow2-"));
+    const cwd = makeTmpDir("astro-compaction-overflow2-");
     const mock = server((calls) => calls === 2
       ? ok("resumo")
       : Response.json({ error: { message: "maximum context length exceeded" } }, { status: 400 }));
@@ -287,7 +288,7 @@ describe("compactação na sessão (S-17, CMP-8)", () => {
   });
 
   test("encerramento aguarda o prewarm e apaga artefato não consumido", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-compaction-close-"));
+    const cwd = makeTmpDir("astro-compaction-close-");
     writeFileSync(join(cwd, "nota.txt"), "conteúdo");
     const mock = server(async (calls, body) => {
       if (body.tools === undefined && body.messages?.[0]?.content?.includes("Summarize")) {
@@ -325,7 +326,7 @@ describe("compactação na sessão (S-17, CMP-8)", () => {
   });
 
   test("sucesso + resumo no close cruzando o teto falha por ceiling e audita", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-compaction-ceiling-ok-"));
+    const cwd = makeTmpDir("astro-compaction-ceiling-ok-");
     writeFileSync(join(cwd, "nota.txt"), "conteúdo");
     let completions = 0;
     const mock = server(async (_calls, body) => {
@@ -356,7 +357,7 @@ describe("compactação na sessão (S-17, CMP-8)", () => {
   });
 
   test("falha do provider + resumo no close preserva o erro terminal e audita ceiling", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-compaction-ceiling-fail-"));
+    const cwd = makeTmpDir("astro-compaction-ceiling-fail-");
     writeFileSync(join(cwd, "nota.txt"), "conteúdo");
     let completions = 0;
     const mock = server(async (_calls, body) => {
@@ -391,7 +392,7 @@ describe("compactação na sessão (S-17, CMP-8)", () => {
   });
 
   test("overflow cancela o resumo em background sem gravar usage", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-compaction-overflow-bg-"));
+    const cwd = makeTmpDir("astro-compaction-overflow-bg-");
     writeFileSync(join(cwd, "nota.txt"), "conteúdo");
     let completions = 0;
     let summaries = 0;
@@ -430,7 +431,7 @@ describe("compactação na sessão (S-17, CMP-8)", () => {
 
   for (const failure of [false, true]) {
     test(`multi-agent: resumo no close ${failure ? "preserva ProviderError" : "falha por ceiling"}`, async () => {
-      const cwd = mkdtempSync(join(tmpdir(), "astro-compaction-multi-ceiling-"));
+      const cwd = makeTmpDir("astro-compaction-multi-ceiling-");
       writeFileSync(join(cwd, "nota.txt"), "conteúdo");
       const audit = new Auditor(join(cwd, "audit.jsonl"));
       const ledger = new Ledger(join(cwd, "ledger.jsonl"));
@@ -485,7 +486,7 @@ describe("compactação na sessão (S-17, CMP-8)", () => {
 
 describe("modelo dedicado de resumo (CMP-13)", () => {
   test("summaryModel de outro provider recebe o resumo com o id nu do modelo", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-summary-model-cross-"));
+    const cwd = makeTmpDir("astro-summary-model-cross-");
     const main = server(() => ok("concluído"));
     const cheap = server(() => ok("resumo"));
     try {
@@ -521,7 +522,7 @@ describe("modelo dedicado de resumo (CMP-13)", () => {
   });
 
   test("summaryModel irrecuperável mantém o modelo ativo sem quebrar o run", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-summary-model-ghost-"));
+    const cwd = makeTmpDir("astro-summary-model-ghost-");
     const mock = server((calls) => ok(calls === 1 ? "resumo" : "concluído"));
     try {
       const configPath = writeConfig(cwd, mock.instance.port!, {
@@ -548,7 +549,7 @@ describe("modelo dedicado de resumo (CMP-13)", () => {
   });
 
   test("multi-agent: summaryModel de outro provider vai ao provider certo com id nu", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-summary-model-multi-"));
+    const cwd = makeTmpDir("astro-summary-model-multi-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const model: ModelEntry = {

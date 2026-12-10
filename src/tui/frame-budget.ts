@@ -31,7 +31,7 @@ export function frameBudget(input: FrameBudgetInput): number {
     toastLines: input.toasts.reduce((total, toast) => total + estimateRows(toastLine(toast), input.width), 0),
     extraLines: (input.queued > 0 ? estimateRows(`queue: ${input.queued} queued (sent at the end of the turn)`, input.width) : 0)
       + (input.hiddenEntries > 0 ? estimateRows(`… ${input.hiddenEntries} earlier messages`, input.width) : 0)
-      + (input.pendingQuestion === undefined ? 0 : questionPanelRows(input.pendingQuestion.question, input.width, true))
+      + (input.pendingQuestion === undefined ? 0 : questionPanelRows(input.pendingQuestion.question, input.width, true, { index: input.pendingQuestion.index, total: input.pendingQuestion.total }))
       + (input.banner === undefined ? 0 : estimateRows(input.banner, input.width)),
   });
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { callId, CallJournal } from "../src/call-id";
@@ -10,8 +10,9 @@ import type { ModelEntry } from "../src/core/registry";
 import { runSession, runMultiAgentSession, type SessionOptions, type MultiAgentSessionOptions } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor";
 import type { Tool, ToolResult } from "../src/tools/types";
+import { makeTmpDir } from "./tmp";
 
-const dir = () => mkdtempSync(join(tmpdir(), "astro-dedup-"));
+const dir = () => makeTmpDir("astro-dedup-");
 
 const model: ModelEntry = {
   provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 128000, status: "active",

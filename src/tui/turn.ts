@@ -83,6 +83,8 @@ export interface TuiTurn {
   toggleToolOutput(): void;
   toggleThinking(): void;
   finish(): void;
+  /** #910: aborts the in-flight turn WITHOUT exiting; the pending question is dismissed so ask() cannot hang. */
+  abort(): void;
 }
 
 export function useTurn(options: TuiTurnOptions): TuiTurn {
@@ -121,6 +123,12 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
   /** ctrl+t reveals the reasoning body in the timeline; no box is left to collapse (#729). */
   const toggleThinking = (): void => {
     setReasoningExpanded((current) => !current);
+  };
+
+  /** #910: abort the in-flight turn WITHOUT exiting; the bridge dismissal resolves ask() (I-19). */
+  const abort = (): void => {
+    options.questionBridge?.dismiss();
+    turn.current?.abort();
   };
 
   const finish = (): void => {
@@ -515,5 +523,6 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
     toggleToolOutput,
     toggleThinking,
     finish,
+    abort,
   };
 }

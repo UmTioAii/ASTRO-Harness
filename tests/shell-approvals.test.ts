@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { chatApprovers, toolChoice, toolPrompt } from "../src/chat/approvers";
@@ -11,12 +11,13 @@ import { approvalPattern } from "../src/tools/shell-policy";
 import { approvalSaveProblem } from "../src/tools/shell-approvals";
 import type { Tool, ToolContext } from "../src/tools/types";
 import { installNoDockerSpawnMock, isolatedRunCommand, type DockerMock } from "./helpers/docker-mock";
+import { makeTmpDir } from "./tmp";
 
 let mock: DockerMock | undefined;
 afterEach(() => { mock?.restore(); mock = undefined; });
 
 type Mod = Awaited<ReturnType<typeof isolatedRunCommand>>;
-const dirOf = (): string => mkdtempSync(join(tmpdir(), "astro-always-"));
+const dirOf = (): string => makeTmpDir("astro-always-");
 const ctxOf = (cwd: string): ToolContext => ({ cwd, run: "r1", agent: "coder", env: { ...process.env } });
 
 function auditEvents(path: string): Record<string, unknown>[] {

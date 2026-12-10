@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { Ledger, LEDGER_SCHEMA_VERSION } from "../src/ledger";
@@ -14,6 +14,7 @@ import {
   type CompactionIdentity,
 } from "../src/compaction/background";
 import { completeWithCompaction } from "../src/compaction/runtime";
+import { makeTmpDir } from "./tmp";
 
 const resp = (content = "ok"): CompletionResponse => ({
   content, toolCalls: [], usage: { inputTokens: 1, outputTokens: 1 },
@@ -28,7 +29,7 @@ const assistant = (content: string): ChatMessage => ({ role: "assistant", conten
 const ID: CompactionIdentity = { provider: "p", model: "m", window: 24_000, buffer: null };
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), "astro-compaction-bg-"));
+  const dir = makeTmpDir("astro-compaction-bg-");
   return { dir, ledger: new Ledger(join(dir, "ledger.jsonl")), audit: new Auditor(join(dir, "audit.jsonl")) };
 }
 

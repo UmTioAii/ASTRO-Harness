@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { readFileSync } from "node:fs";  import { join } from "node:path";
 import { Auditor } from "../src/audit"; import { Ledger } from "../src/ledger";
 import { HandoffError, type HandoffDraft } from "../src/handoff/types";
 import type { CompletionRequest, CompletionResponse, Provider } from "../src/providers/types";
@@ -7,6 +7,7 @@ import type { AgentEntry, ModelEntry } from "../src/core/registry";
 import { runMultiAgentSession, runSession } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor"; import { handoffTool } from "../src/tools/handoff";
 import { OtlpTracer } from "../src/tracing";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = { provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 128000, status: "active" };
 const resp = (p: Partial<CompletionResponse>): CompletionResponse => ({ content: "", toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 }, ...p });
@@ -20,7 +21,7 @@ describe("segurança F-23: segredo não chega ao ledger, audit nem prompt (I-03)
     const { NV, SK, BEARER } = secrets();
     const OPAQUE = "segredo-opaco-123";
     const TO = `coder-${NV}`, RUN = `run-${NV}`;
-    const cwd = mkdtempSync(join(tmpdir(), "astro-f23-sec-"));
+    const cwd = makeTmpDir("astro-f23-sec-");
     const audit = new Auditor(join(cwd, "audit.jsonl")), ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const list: Record<string, AgentEntry> = { planner: { model: "openai/gpt-4o-mini", maxSteps: 10, tools: ["handoff"] }, [TO]: { model: "openai/gpt-4o-mini", maxSteps: 10, tools: [] } };
     const requests: CompletionRequest[] = [];
@@ -45,7 +46,7 @@ describe("segurança F-23: segredo não chega ao ledger, audit nem prompt (I-03)
   test("single-agent nega destino fora da config e redige a mensagem", async () => {
     const { NV } = secrets();
     const TO = `ghost-${NV}`;
-    const cwd = mkdtempSync(join(tmpdir(), "astro-f23-single-"));
+    const cwd = makeTmpDir("astro-f23-single-");
     const audit = new Auditor(join(cwd, "audit.jsonl")), ledger = new Ledger(join(cwd, "ledger.jsonl"));
     const provider: Provider = { complete: async () => resp({ toolCalls: [{ id: "c1", name: "handoff", arguments: JSON.stringify({ to: TO, ...draft }) }] }) };
     const err = await runSession({ run: "r1", agent: "planner", credentialRef: "K", quotaDomain: "d", cwd, provider,

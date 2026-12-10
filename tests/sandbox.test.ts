@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runTask } from "../src/core/app";
 import { validateConfig, ConfigError } from "../src/core/config";
+import { DEFAULT_QUESTION_TIMEOUT_MS } from "../src/tools/question";
 import { realpathPreservingDots } from "../src/tools/paths";
 import { ToolError } from "../src/tools/types";
 import {
@@ -20,6 +21,7 @@ import {
   sanitizedEnv,
 } from "../src/tools/run-command";
 import { expectSandboxRefusal, installDockerSpawnMock, isolatedRunCommand } from "./helpers/docker-mock";
+import { makeTmpDir } from "./tmp";
 
 const ctx = (cwd: string) => ({ cwd, run: "r1", agent: "coder" });
 
@@ -76,6 +78,17 @@ describe("config tools.run_command.sandbox (F4-6, #474)", () => {
   });
 });
 
+describe("config tools.question.timeoutMs (#910)", () => {
+  test("default 600_000 e valor explícito aceito", () => {
+    const raw = structuredClone(baseConfig) as Record<string, unknown>;
+    raw.tools = { question: {} };
+    expect(validateConfig(raw).tools?.question?.timeoutMs).toBe(DEFAULT_QUESTION_TIMEOUT_MS);
+    const explicit = structuredClone(baseConfig) as Record<string, unknown>;
+    explicit.tools = { question: { timeoutMs: 5_000 } };
+    expect(validateConfig(explicit).tools?.question?.timeoutMs).toBe(5_000);
+  });
+});
+
 describe("erros e aviso do sandbox (ADR-0027, #391 slice 5b)", () => {
   test("SandboxRequiredForShellError tem code e modo, sem ecoar comando", () => {
     const error = new SandboxRequiredForShellError("sandbox:false");
@@ -92,7 +105,7 @@ describe("erros e aviso do sandbox (ADR-0027, #391 slice 5b)", () => {
   });
 
   test("runTask emite o aviso de sandbox:false no boot (review B F5)", { timeout: 30000 }, async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-sb-warn-"));
+    const cwd = makeTmpDir("astro-sb-warn-");
     const configPath = join(cwd, "astro.config.json");
     writeFileSync(configPath, JSON.stringify({
       ...baseConfig,
@@ -170,7 +183,7 @@ describe("run_command sandbox (F4-6)", () => {
     try {
       const mod = await isolatedRunCommand("s4b-refuse");
       mod.configureRunCommand({ sandbox: false });
-      const cwd = mkdtempSync(join(tmpdir(), "astro-sb-"));
+      const cwd = makeTmpDir("astro-sb-");
       const result = await mod.runCommandTool.execute({ command: "echo ok" }, ctx(cwd));
       expectSandboxRefusal(result, mock);
       expect(result.output).not.toContain("echo ok"); // recusa não traz conteúdo de comando (I-03)
@@ -184,7 +197,7 @@ describe("run_command sandbox (F4-6)", () => {
     try {
       const mod = await isolatedRunCommand("s4b-docker");
       mod.configureRunCommand({ sandbox: true });
-      const cwd = mkdtempSync(join(tmpdir(), "astro-sb-"));
+      const cwd = makeTmpDir("astro-sb-");
       const result = await mod.runCommandTool.execute({ command: "echo ok" }, ctx(cwd));
       expect(result.isError).toBeFalsy();
       expect(result.output).toContain("ok-docker");
@@ -198,7 +211,7 @@ describe("run_command sandbox (F4-6)", () => {
   test("sandbox=true sem Docker → recusa clara (sem downgrade silencioso)", async () => {
     const mod = await isolatedRunCommand("s4b-nodocker");
     mod.configureRunCommand({ sandbox: true });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-sb-"));
+    const cwd = makeTmpDir("astro-sb-");
     const docker = await mod.detectDockerAvailable();
     const result = await mod.runCommandTool.execute({ command: "echo ok" }, ctx(cwd));
     if (!docker) {
@@ -222,7 +235,7 @@ describe("run_command sandbox (F4-6)", () => {
   test("sandbox=true com Docker: comando malicioso não escapa", async () => {
     const mod = await isolatedRunCommand("s4b-escape");
     mod.configureRunCommand({ sandbox: true });
-    const cwd = mkdtempSync(join(tmpdir(), "astro-sb-"));
+    const cwd = makeTmpDir("astro-sb-");
     const docker = await mod.detectDockerAvailable();
     if (!docker) {
       // Windows CI sem Docker: teste de contenção é no-op aqui; coberto no Ubuntu
@@ -262,7 +275,7 @@ describe("run_command sandbox (F4-6)", () => {
 });
 
 describe("dockerArgv: máscaras do sandbox (ADR-0027, #391 slice 4a)", () => {
-  const argvCwd = (): string => mkdtempSync(join(tmpdir(), "astro-sb-argv-"));
+  const argvCwd = (): string => makeTmpDir("astro-sb-argv-");
   const created: string[][] = [];
   const rawDockerArgv = dockerArgv;
   const argvFor = (...args: Parameters<typeof dockerArgv>): string[] => {
@@ -352,7 +365,7 @@ describe("dockerArgv: máscaras do sandbox (ADR-0027, #391 slice 4a)", () => {
 
   test("ASTRO_ARTIFACT_ROOT é mascarado pelo realpath", () => {
     const cwd = argvCwd();
-    const art = mkdtempSync(join(tmpdir(), "astro-art-"));
+    const art = makeTmpDir("astro-art-");
     const argv = argvFor("sb-test", { cwd, env: { ASTRO_ARTIFACT_ROOT: art } }, "echo ok");
     const target = realpathPreservingDots(art, resolve(cwd));
     expect(hasRoMaskFor(argv, target)).toBe(true);
@@ -375,12 +388,12 @@ describe("dockerArgv: máscaras do sandbox (ADR-0027, #391 slice 4a)", () => {
   });
 
   test("cwd atrás de symlink/junction: .astro, protectedPaths e ASTRO_HOME léxicos viram máscara", () => {
-    const real = mkdtempSync(join(tmpdir(), "astro-sbl-real-"));
+    const real = makeTmpDir("astro-sbl-real-");
     mkdirSync(join(real, ".astro"));
     mkdirSync(join(real, "protected"));
     mkdirSync(join(real, "home"));
     writeFileSync(join(real, "protected", "x.txt"), "x");
-    const link = join(mkdtempSync(join(tmpdir(), "astro-sbl-")), "proj");
+    const link = join(makeTmpDir("astro-sbl-"), "proj");
     if (process.platform === "win32") {
       expect(Bun.spawnSync(["cmd", "/c", "mklink", "/J", link, real]).exitCode).toBe(0);
     } else symlinkSync(real, link, "dir");
@@ -401,7 +414,7 @@ describe("sandbox: fontes de máscara não vazam em tmpdir (#391)", () => {
     try {
       const mod = await isolatedRunCommand("s4a-mask-cleanup");
       mod.configureRunCommand({ sandbox: true });
-      const cwd = mkdtempSync(join(tmpdir(), "astro-sb-mask-clean-"));
+      const cwd = makeTmpDir("astro-sb-mask-clean-");
       writeFileSync(join(cwd, ".env"), "X=1");
       const suffix = `:${join(resolve(cwd), ".env")}:ro`;
       const maskSource = (): string | undefined => {

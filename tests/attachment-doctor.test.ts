@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { collectFacts, doctorJson, exitCode, renderReport, runChecks } from "../src/doctor";
 import { ArtifactStore } from "../src/attachments/store";
 import { FAKE_PRIVATE_ACL } from "./setup";
 import { runningAsRoot } from "./helpers/posix";
+import { makeTmpDir } from "./tmp";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -14,8 +15,8 @@ afterEach(() => {
 });
 
 function sandbox(): { base: string; projectCwd: string; astroHome: string; root: string } {
-  const base = mkdtempSync(join(tmpdir(), "astro-att-doctor-"));
-  const projectCwd = mkdtempSync(join(tmpdir(), "astro-att-project-"));
+  const base = makeTmpDir("astro-att-doctor-");
+  const projectCwd = makeTmpDir("astro-att-project-");
   dirs.push(base, projectCwd);
   const astroHome = join(base, "home");
   const root = join(base, "artifacts");

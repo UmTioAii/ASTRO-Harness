@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { CodexOAuthProvider } from "../src/providers/codex-oauth";
 import { ProviderError } from "../src/providers/types";
+import { makeTmpDir } from "./tmp";
 
 const jwt = (payload: object) =>
   ["e30", Buffer.from(JSON.stringify(payload)).toString("base64url"), "sig"].join(".");
@@ -15,7 +16,7 @@ const sse = (events: object[]) =>
   );
 
 const authPath = (exp: number) => {
-  const path = join(mkdtempSync(join(tmpdir(), "astro-codex-")), "auth.json");
+  const path = join(makeTmpDir("astro-codex-"), "auth.json");
   writeFileSync(path, JSON.stringify({ tokens: { access_token: jwt({ exp }), refresh_token: "r1", account_id: "acct_1" } }));
   return path;
 };

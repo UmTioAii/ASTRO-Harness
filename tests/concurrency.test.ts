@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { acquireAgentLock, activeLocks } from "../src/agent-lock";
 import { Auditor } from "../src/audit";
@@ -12,6 +12,7 @@ import { resetCandidateSnapshots } from "../src/model-choice";
 import { Registry } from "../src/core/registry";
 import { createSpawnAgentTool, SpawnRegistry } from "../src/spawn";
 import type { ToolContext } from "../src/tools/types";
+import { makeTmpDir } from "./tmp";
 
 function config(over: Record<string, unknown> = {}): AstroConfig {
   return validateConfig({
@@ -32,7 +33,7 @@ function config(over: Record<string, unknown> = {}): AstroConfig {
 }
 
 function setup(cfg: AstroConfig = config()) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-concurrency-"));
+  const cwd = makeTmpDir("astro-concurrency-");
   const ledger = new Ledger(join(cwd, "ledger.jsonl"));
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const registry = new Registry(cfg);

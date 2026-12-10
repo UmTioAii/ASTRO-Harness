@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor, type AuditEvent } from "../src/audit";
 import { maxRoundsMessage, runTask, type RunOptions } from "../src/core/app";
@@ -10,6 +10,7 @@ import { Metrics } from "../src/metrics";
 import { TurnCredentialGuard } from "../src/providers/attempt";
 import * as profiles from "../src/providers/profiles";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 async function withMockProvider(handler: (call: number) => unknown, fn: (baseUrl: string) => Promise<void>) {
   let call = 0;
@@ -66,7 +67,7 @@ test("happy path: tarefa com tool roda ponta a ponta", async () => {
       ? { choices: [{ message: { content: "", tool_calls: [{ id: "c1", type: "function", function: { name: "write_file", arguments: JSON.stringify({ path: "hello.txt", content: "oi" }) } }] } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }
       : { choices: [{ message: { content: "criei hello.txt" } }], usage: { prompt_tokens: 20, completion_tokens: 8 } },
     async (baseUrl) => {
-      const dir = mkdtempSync(join(tmpdir(), "astro-app-"));
+      const dir = makeTmpDir("astro-app-");
       const report = await runTask({ approveTool: () => true, configPath: writeConfig(dir, baseUrl), task: "crie hello.txt", cwd: dir, env: testEnv({ TEST_KEY: "test-key" }) });
       expect(report.final).toBe("criei hello.txt");
       expect(report.tokensIn).toBe(30);
@@ -84,13 +85,13 @@ test("happy path: tarefa com tool roda ponta a ponta", async () => {
 });
 
 test("chave ausente → mensagem clara e sem valor", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-app-"));
+  const dir = makeTmpDir("astro-app-");
   const err = (await runTask({ approveTool: () => true, configPath: writeConfig(dir, "http://127.0.0.1:1/v1"), task: "x", cwd: dir, env: testEnv({}) }).catch((e) => e as Error)) as Error;
   expect(String(err.message)).toContain("TEST_KEY");
 });
 
 test("tool desconhecida na config → erro claro", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-app-"));
+  const dir = makeTmpDir("astro-app-");
   const cfgPath = writeConfig(dir, "http://127.0.0.1:1/v1");
   const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
   cfg.agent.tools = ["ghost"];
@@ -110,7 +111,7 @@ test("agent com profile: startup resolve o modelo da pool (F-29)", async () => {
     },
   });
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-app-"));
+    const dir = makeTmpDir("astro-app-");
     const cfgPath = join(dir, "astro.config.json");
     writeFileSync(cfgPath, JSON.stringify({
       providers: { mock: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "TEST_KEY" } },
@@ -143,7 +144,7 @@ async function limitMessage(over: Record<string, unknown>): Promise<string> {
     },
   });
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-app-limit-"));
+    const dir = makeTmpDir("astro-app-limit-");
     const configPath = join(dir, "astro.config.json");
     writeFileSync(configPath, JSON.stringify({
       providers: { mock: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "TEST_KEY" } },
@@ -226,7 +227,7 @@ test("runTask uses an injected runtime", async () => {
   await withMockProvider(
     () => ({ choices: [{ message: { content: "injected" } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }),
     async (baseUrl) => {
-      const dir = mkdtempSync(join(tmpdir(), "astro-app-runtime-"));
+      const dir = makeTmpDir("astro-app-runtime-");
       const configPath = writeConfig(dir, baseUrl);
       const env = testEnv({ TEST_KEY: "test-key" });
       const effective = profiles.loadEffectiveConfig(configPath, { env });
@@ -274,7 +275,7 @@ test("frozen runtime keeps audit webhook fan-out", async () => {
         },
       });
       try {
-        const dir = mkdtempSync(join(tmpdir(), "astro-app-runtime-webhook-"));
+        const dir = makeTmpDir("astro-app-runtime-webhook-");
         const configPath = writeConfig(dir, baseUrl);
         const raw = JSON.parse(readFileSync(configPath, "utf8")) as Record<string, unknown>;
         raw.team = { auditWebhook: `http://127.0.0.1:${webhook.port}/audit` };
@@ -297,7 +298,7 @@ test("frozen runtime keeps ledger metrics fan-out", async () => {
   await withMockProvider(
     () => ({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }),
     async (baseUrl) => {
-      const dir = mkdtempSync(join(tmpdir(), "astro-app-runtime-metrics-"));
+      const dir = makeTmpDir("astro-app-runtime-metrics-");
       const configPath = writeConfig(dir, baseUrl);
       const env = testEnv({ TEST_KEY: "test-key" });
       const runtime = frozenRuntime(configPath, dir, env);
@@ -333,7 +334,7 @@ test("overlapping frozen runs isolate fan-out and restore shared methods", async
   const originalFetch = globalThis.fetch;
   const runs: Promise<unknown>[] = [];
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-app-runtime-overlap-"));
+    const dir = makeTmpDir("astro-app-runtime-overlap-");
     const configPath = writeConfig(dir, `http://127.0.0.1:${server.port}/v1`);
     const webhookUrl = "https://audit.test/events";
     const raw = JSON.parse(readFileSync(configPath, "utf8")) as Record<string, unknown>;
@@ -417,7 +418,7 @@ test("frozen runtime persists an always shell approval to approvalConfigPath", a
       ? { choices: [{ message: { content: "", tool_calls: [{ id: "c1", type: "function", function: { name: "run_command", arguments: JSON.stringify({ command: "echo ok" }) } }] } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }
       : { choices: [{ message: { content: "approved" } }], usage: { prompt_tokens: 5, completion_tokens: 2 } },
     async (baseUrl) => {
-      const dir = mkdtempSync(join(tmpdir(), "astro-app-runtime-approval-"));
+      const dir = makeTmpDir("astro-app-runtime-approval-");
       const configPath = writeConfig(dir, baseUrl);
       const raw = JSON.parse(readFileSync(configPath, "utf8")) as {
         agent: { tools: string[] };
@@ -448,7 +449,7 @@ test("runTask loads effective config once for direct run and resume", async () =
   await withMockProvider(
     () => ({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }),
     async (baseUrl) => {
-      const dir = mkdtempSync(join(tmpdir(), "astro-app-loads-"));
+      const dir = makeTmpDir("astro-app-loads-");
       const configPath = writeConfig(dir, baseUrl);
       const env = testEnv({ TEST_KEY: "test-key" });
       const loader = spyOn(profiles, "loadEffectiveConfig");
@@ -523,7 +524,7 @@ const delegatedReferenceCases = [
 
 for (const current of delegatedReferenceCases) {
   test(`delegated worker ${current.name} fails closed before its provider request`, async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-delegated-reference-"));
+    const cwd = makeTmpDir("astro-delegated-reference-");
     const requests: string[] = [];
     let plannerCalls = 0;
     const server = Bun.serve({
@@ -600,7 +601,7 @@ for (const current of delegatedReferenceCases) {
 }
 
 async function expectDelegatedInheritedModel(selection: "flag" | "store"): Promise<void> {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-delegated-inheritance-"));
+  const cwd = makeTmpDir("astro-delegated-inheritance-");
   const home = join(cwd, "home");
   mkdirSync(home, { recursive: true });
   const requests: Array<{ system: string; model: string }> = [];
@@ -693,7 +694,7 @@ test("RunReport mantém o model solicitado e expõe servedModels de quem atendeu
     },
   });
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-app-pl7-"));
+    const dir = makeTmpDir("astro-app-pl7-");
     const cfgPath = join(dir, "astro.config.json");
     writeFileSync(cfgPath, JSON.stringify({
       providers: {

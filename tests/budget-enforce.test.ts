@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, existsSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Auditor } from "../src/audit";
@@ -8,9 +8,10 @@ import { runTask } from "../src/core/app";
 import { BudgetExceededError, budgetStatus, effectiveBudget, enforceBudget, outstandingReservations } from "../src/budget";
 import type { BudgetConfig } from "../src/core/config";
 import { Ledger } from "../src/ledger";
+import { makeTmpDir } from "./tmp";
 
 function ledgerWith(costUsd: number | null): Ledger {
-  const dir = mkdtempSync(join(tmpdir(), "astro-budget-enf-"));
+  const dir = makeTmpDir("astro-budget-enf-");
   const path = join(dir, "ledger.jsonl");
   appendFileSync(path, `${JSON.stringify({
     schemaVersion: 1, ts: new Date().toISOString(), run: "r1", agent: "a", provider: "p", model: "m",
@@ -23,7 +24,7 @@ const budget = (extra: Partial<BudgetConfig> = {}): BudgetConfig =>
   ({ scope: "day", limitUsd: 1, warnAt: 0.8, onExceed: "ask", ...extra });
 
 function base(ledger: Ledger, extra: Record<string, unknown> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "astro-budget-enf-audit-"));
+  const dir = makeTmpDir("astro-budget-enf-audit-");
   return {
     budget: budget(), ledger, run: "r1", agent: "coder",
     audit: new Auditor(join(dir, "audit.jsonl")), ...extra,
@@ -254,7 +255,7 @@ interface RunOpts { usage?: number; priced?: boolean; final?: boolean; tool?: st
 /** Run com provider sintético: tool call (ou resposta final) e custo `usage` por chamada. */
 async function runWithBudget(budgetCfg: Record<string, unknown>, opts: RunOpts = {}) {
   const { usage = 1000, priced = true, final = false, tool = "ghost", agents = false, maxSteps = 4, finalAfter, context = 8192 } = opts;
-  const cwd = mkdtempSync(join(tmpdir(), "astro-budget-enf-run-"));
+  const cwd = makeTmpDir("astro-budget-enf-run-");
   let calls = 0;
   const server = Bun.serve({ port: 0, async fetch() {
     calls++;
@@ -454,7 +455,7 @@ describe("corte de budget no run (F-05, #132 parte 3)", () => {
   });
 
   test("dois processos com US$6 cada não commitam US$12 contra limite de US$10", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-budget-proc-"));
+    const dir = makeTmpDir("astro-budget-proc-");
     const ledgerPath = join(dir, "ledger.jsonl");
     const auditPath = join(dir, "audit.jsonl");
     const go = join(dir, "go");

@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exportPath, exportSession, renderMarkdown } from "../src/chat/export";
 import { AGENTS_TEMPLATE, initAgents } from "../src/chat/init";
 import type { SessionSnapshot } from "../src/chat/agent-session";
 import { xmlSafeJson } from "../src/subagents/types";
+import { makeTmpDir } from "./tmp";
 
 const snapshot = (overrides: Partial<SessionSnapshot> = {}): SessionSnapshot => ({
   id: "s1",
@@ -36,7 +37,7 @@ describe("export session to Markdown (T2, #63)", () => {
   });
 
   test("writes to .astro/exports with a stable name and restricted mode", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-export-"));
+    const cwd = makeTmpDir("astro-export-");
     const path = exportSession(snapshot(), cwd);
     expect(path).toContain(join(".astro", "exports"));
     expect(path.endsWith("2026-10-28T12-00-00-000Z-s1.md")).toBe(true);
@@ -80,7 +81,7 @@ describe("export session to Markdown (T2, #63)", () => {
   });
 
   test("accepts a relative path inside the cwd and refuses outside", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-export-rel-"));
+    const cwd = makeTmpDir("astro-export-rel-");
     const path = exportSession(snapshot(), cwd, "notas/transcript.md");
     expect(path).toBe(join(cwd, "notas", "transcript.md"));
     expect(existsSync(path)).toBe(true);
@@ -92,7 +93,7 @@ describe("export session to Markdown (T2, #63)", () => {
 
 describe("/init cria AGENTS.md sem sobrescrever (T2, #63)", () => {
   test("cria com o template e recusa a segunda vez", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-init-"));
+    const cwd = makeTmpDir("astro-init-");
     const path = initAgents(cwd);
     expect(path).toBe(join(cwd, "AGENTS.md"));
     expect(readFileSync(path, "utf8")).toBe(AGENTS_TEMPLATE);
@@ -100,7 +101,7 @@ describe("/init cria AGENTS.md sem sobrescrever (T2, #63)", () => {
   });
 
   test("não altera um AGENTS.md existente", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-init-keep-"));
+    const cwd = makeTmpDir("astro-init-keep-");
     const path = join(cwd, "AGENTS.md");
     writeFileSync(path, "meu conteúdo", "utf8");
     expect(() => initAgents(cwd)).toThrow(/already exists/);
@@ -108,8 +109,8 @@ describe("/init cria AGENTS.md sem sobrescrever (T2, #63)", () => {
   });
 });
 function supportsDirectoryLink(): boolean {
-  const root = mkdtempSync(join(tmpdir(), "astro-export-probe-"));
-  const target = mkdtempSync(join(tmpdir(), "astro-export-target-"));
+  const root = makeTmpDir("astro-export-probe-");
+  const target = makeTmpDir("astro-export-target-");
   try {
     symlinkSync(target, join(root, "link"), process.platform === "win32" ? "junction" : "dir");
     return true;
@@ -124,8 +125,8 @@ function supportsDirectoryLink(): boolean {
 describe("export confinement (T2, #63)", () => {
   test("refuses junction/symlink to outside and the sessions directory", () => {
     if (!supportsDirectoryLink()) return;
-    const cwd = mkdtempSync(join(tmpdir(), "astro-export-link-"));
-    const outside = mkdtempSync(join(tmpdir(), "astro-export-out-"));
+    const cwd = makeTmpDir("astro-export-link-");
+    const outside = makeTmpDir("astro-export-out-");
     symlinkSync(outside, join(cwd, "link"), process.platform === "win32" ? "junction" : "dir");
     expect(() => exportSession(snapshot(), cwd, "link/escape.md")).toThrow(/outside the cwd/);
     expect(existsSync(join(outside, "escape.md"))).toBe(false);
@@ -144,7 +145,7 @@ describe("export confinement (T2, #63)", () => {
   });
 
   test("does not overwrite an existing file and protects the harness state", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-export-safe-"));
+    const cwd = makeTmpDir("astro-export-safe-");
     writeFileSync(join(cwd, "README.md"), "original", "utf8");
     expect(() => exportSession(snapshot(), cwd, "README.md")).toThrow(/already exists/);
     expect(readFileSync(join(cwd, "README.md"), "utf8")).toBe("original");
@@ -156,7 +157,7 @@ describe("export confinement (T2, #63)", () => {
   });
   test("also reserves .astro in a different case on case-insensitive filesystems", () => {
     if (process.platform !== "win32" && process.platform !== "darwin") return;
-    const cwd = mkdtempSync(join(tmpdir(), "astro-export-case-"));
+    const cwd = makeTmpDir("astro-export-case-");
     expect(() => exportSession(snapshot(), cwd, ".ASTRO/sessions/fake.json")).toThrow(/reserved/);
     expect(() => exportSession(snapshot(), cwd, ".astro./sessions/fake.json")).toThrow(/reserved/);
     expect(() => exportSession(snapshot(), cwd, ".astro /sessions/fake.json")).toThrow(/reserved/);
@@ -174,7 +175,7 @@ describe("export confinement (T2, #63)", () => {
     expect(md).not.toContain(canary);
     expect(md).toContain("sub-9"); // ID/generation metadata survives
     expect(md).toContain("subagent");
-    const cwd = mkdtempSync(join(tmpdir(), "astro-export-t773-"));
+    const cwd = makeTmpDir("astro-export-t773-");
     const written = readFileSync(exportSession(snapshot({
       messages: [
         { role: "assistant", content: "", toolCalls: [{ id: "s1", name: "subagent", arguments: JSON.stringify({ agent: "coder", description: "d", prompt: canary, background: true }) }] },

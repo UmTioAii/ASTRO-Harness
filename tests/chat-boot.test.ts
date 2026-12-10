@@ -1,17 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { bootChat } from "../src/chat/boot";
 import { nodeReplIO } from "../src/chat/node-io";
 import { loadHomeState, saveHomeState } from "../src/home-state";
 import { TERMS_VERSION } from "../src/terms";
+import { makeTmpDir } from "./tmp";
 
 const ISO = "2026-11-20T12:00:00.000Z";
 
 function workdir(): string {
-  return mkdtempSync(join(tmpdir(), "astro-boot-"));
+  return makeTmpDir("astro-boot-");
 }
 
 describe("boot do chat: portão dos termos antes do I/O (#479)", () => {

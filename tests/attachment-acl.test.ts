@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, statSync } from "node:fs";
+
 import { join } from "node:path";
 import { defaultCheckPrivate, windowsAclIsPrivate } from "../src/attachments/acl";
+import { makeTmpDir } from "./tmp";
 
 /** SID do usuário que roda o teste (fixture, independente da máquina). */
 const USER = "S-1-5-21-4106146630-3323356226-4044041718-1001";
@@ -100,7 +101,7 @@ describe("windowsAclIsPrivate", () => {
 
 describe("defaultCheckPrivate", () => {
   test.skipIf(process.platform === "win32")("POSIX: raiz 0700 passa e ausente passa", () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-acl-"));
+    const dir = makeTmpDir("astro-acl-");
     try {
       expect(statSync(dir).mode & 0o077).toBe(0);
       expect(defaultCheckPrivate(dir)).toBe(true);

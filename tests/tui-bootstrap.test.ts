@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { AgentSession } from "../src/chat/agent-session";
 import { ProfileManager } from "../src/providers/profile-manager";
 import { NoProviderError, resolveEffectiveConfig } from "../src/providers/profiles";
 import { bootstrapTui, withProviderSetup } from "../src/tui/run";
 import { createShellRunner, type ShellRunner } from "../src/tui/shell";
+import { makeTmpDir } from "./tmp";
 
 test("config vazia sem env lança NoProviderError", () => {
   expect(() => resolveEffectiveConfig({
@@ -73,7 +74,7 @@ test("outro erro não abre o setup", async () => {
 });
 
 test("perfil adicionado e ativado permite abrir a sessão", () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-first-run-"));
+  const cwd = makeTmpDir("astro-first-run-");
   const env = { ASTRO_HOME: join(cwd, "home"), LOCAL_KEY: "x" };
   const manager = new ProfileManager({ project: undefined, env });
   manager.add({
@@ -145,7 +146,7 @@ test("setup cancelado não cria o shell (#tui)", async () => {
 });
 
 test("primeiro run: setup cria o perfil e só então o shell (#348)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-first-run-boot-"));
+  const cwd = makeTmpDir("astro-first-run-boot-");
   const env = { ASTRO_HOME: join(cwd, "home"), LOCAL_KEY: "x" };
   const manager = new ProfileManager({ project: undefined, env });
   let shells = 0;

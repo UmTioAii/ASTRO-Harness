@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { runTask } from "../src/core/app";
@@ -14,13 +14,14 @@ import {
 } from "../src/tools/todo-write";
 import type { ToolResult } from "../src/tools/types";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const SECRET = ["s", "k", "-"].join("") + "live-todo-secret-987654";
 const SECRET_TWO = ["s", "k", "-"].join("") + "live-todo-other-123456";
 const MARKER = "ITEM-NAO-PODE-IR-PARA-O-AUDIT";
 
 function setup() {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-todo-"));
+  const cwd = makeTmpDir("astro-todo-");
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const store = new TodoPlanStore();
   const tool = createTodoWriteTool({ audit, store });
@@ -268,7 +269,7 @@ describe("todo_write registrada no run (#539)", () => {
       },
     });
     try {
-      const dir = mkdtempSync(join(tmpdir(), "astro-todo-app-"));
+      const dir = makeTmpDir("astro-todo-app-");
       const configPath = join(dir, "astro.config.json");
       writeFileSync(configPath, JSON.stringify({
         providers: { mock: { kind: "openai-compat", baseUrl: `http://127.0.0.1:${server.port}/v1`, credentialRef: "TEST_KEY" } },

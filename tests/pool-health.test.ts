@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateConfig } from "../src/core/config";
 import { runPoolHealthCheck } from "../src/health";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -66,7 +67,7 @@ describe("pool health por profile (F-31)", () => {
   });
 
   test("bun src/cli.ts pool health imprime os profiles e sai 1 quando down", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "astro-pool-health-"));
+    const dir = makeTmpDir("astro-pool-health-");
     const cfgPath = join(dir, "astro.config.json");
     writeFileSync(cfgPath, JSON.stringify({
       ...base(),

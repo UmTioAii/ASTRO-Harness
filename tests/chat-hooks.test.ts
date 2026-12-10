@@ -1,15 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { runTask } from "../src/core/app";
 import { Auditor } from "../src/audit";
 import type { ChatMessage } from "../src/providers/types";
 import { Ledger } from "../src/ledger";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 function setup(agents = false) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-chat-hooks-"));
+  const cwd = makeTmpDir("astro-chat-hooks-");
   const bodies: Array<{ model?: string; messages?: ChatMessage[] }> = [];
   const server = Bun.serve({ port: 0, async fetch(req) {
     bodies.push((await req.json()) as { model?: string; messages?: ChatMessage[] });

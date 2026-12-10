@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { Ledger, LEDGER_SCHEMA_VERSION } from "../src/ledger";
@@ -12,6 +12,7 @@ import type { ToolContext } from "../src/tools/types";
 import { readFileTool } from "../src/tools/read-file";
 import { writeFileTool } from "../src/tools/write-file";
 import { handoffTool } from "../src/tools/handoff";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = {
   provider: "openai", id: "gpt-4o-mini", tags: ["writing-code"], context: 128000, status: "active",
@@ -22,7 +23,7 @@ const resp = (p: Partial<CompletionResponse>): CompletionResponse => ({
 });
 
 function setup(script: CompletionResponse[]) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-session-"));
+  const cwd = makeTmpDir("astro-session-");
   const requests: CompletionRequest[] = [];
   let i = 0;
   const provider: Provider = { complete: async (req) => { requests.push(req); return script[i++]; } };

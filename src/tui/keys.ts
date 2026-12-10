@@ -8,6 +8,7 @@ import { useRef, type RefObject } from "react";
 import type { SessionApi } from "../chat/session-api";
 import type { ChatSession } from "../chat/repl";
 import type { ApprovalBridge, ApprovalQuestion } from "./approvals";
+import type { PendingQuestion } from "./question-bridge";
 import type { Entry } from "./commands";
 import { applyCompletion, enterAction } from "./editor";
 import { indexFiles } from "./files";
@@ -24,11 +25,15 @@ export interface TuiKeyOptions {
   busy: boolean;
   /** Mirrors `busy` before the state commit, same guard as the old handler (#560). */
   busyRef: RefObject<boolean>;
+  /** #910: a pending question suspends the composer, but ctrl+c still aborts the turn. */
+  pendingQuestion?: PendingQuestion;
   dispatch(raw: string): Promise<void>;
   enqueue(raw: string): void;
   toggleToolOutput(): void;
   toggleThinking(): void;
   finish(): void;
+  /** #910: aborts the in-flight turn without exiting (pending-question ctrl+c). */
+  abort(): void;
   session: ChatSession;
   sessionApi?: SessionApi;
   theme: Theme;
@@ -56,8 +61,13 @@ export function useTuiKeys(options: TuiKeyOptions): void {
   };
 
   useInput((value, key) => {
-    if (options.suspended) return;
     const ctrl = key.ctrl === true;
+    // #910: a pending question suspends the composer, but ctrl+c still aborts the turn (no exit).
+    if (ctrl && value === "c" && options.pendingQuestion !== undefined) {
+      options.abort();
+      return;
+    }
+    if (options.suspended) return;
     if (ctrl && (value === "c" || value === "d")) {
       approvals?.answer("");
       options.finish();

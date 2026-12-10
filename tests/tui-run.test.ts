@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { ConfigError } from "../src/core/config";
 import { bootSession, declaredModelFor, openSession } from "../src/tui/run";
@@ -8,8 +8,9 @@ import { saveTuiConfig } from "../src/tui/theme";
 import { statusLine } from "../src/chat/repl";
 import type { TurnResult } from "../src/chat/agent-session";
 import { appendLog, laneLine, tailLog } from "../src/tui/log";
+import { makeTmpDir } from "./tmp";
 
-const tempCwd = (): string => mkdtempSync(join(tmpdir(), "astro-tui-boot-"));
+const tempCwd = (): string => makeTmpDir("astro-tui-boot-");
 
 describe("bootstrap da TUI (T2, #197)", () => {
   test("aplica o modelo gravado; inválido cai no default; outros erros propagam", () => {
@@ -37,7 +38,7 @@ describe("bootstrap da TUI (T2, #197)", () => {
   });
 
   test("agent.model declarado só na camada global também vence o lastModel (#497)", () => {
-    const home = mkdtempSync(join(tmpdir(), "astro-tui-home-"));
+    const home = makeTmpDir("astro-tui-home-");
     writeFileSync(join(home, "config.json"), JSON.stringify({
       providers: { p: { kind: "openai-compat", baseUrl: "https://p.example/v1", credentialRef: "KEY" } },
       models: [

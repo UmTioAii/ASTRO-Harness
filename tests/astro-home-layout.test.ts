@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Auditor } from "../src/audit";
@@ -19,8 +19,9 @@ import { runSkillsCommand } from "../src/skills/cli";
 import { resolveTaskSkill } from "../src/skills/executor";
 import { verifySkill } from "../src/skills/installer";
 import { loadTuiConfig, saveTuiConfig } from "../src/tui/theme";
+import { makeTmpDir } from "./tmp";
 
-const tempDir = (prefix: string): string => mkdtempSync(join(tmpdir(), prefix));
+const tempDir = (prefix: string): string => makeTmpDir(prefix);
 const tempHome = (): { home: string; env: Record<string, string> } => {
   const home = tempDir("astro-layout-home-");
   return { home, env: { ASTRO_HOME: home } };

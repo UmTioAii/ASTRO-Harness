@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { Ledger } from "../src/ledger";
@@ -8,6 +8,7 @@ import { ProviderError, type ChatMessage, type CompletionResponse, type ErrorCla
 import { compactionState, recordCompactionFailure } from "../src/compaction/breaker";
 import { completeWithCompaction, isContextOverflow } from "../src/compaction/runtime";
 import { registerTokenizer, unregisterTokenizer } from "../src/tokens";
+import { makeTmpDir } from "./tmp";
 
 const resp = (content = "ok"): CompletionResponse => ({
   content, toolCalls: [], usage: { inputTokens: 1, outputTokens: 1 },
@@ -31,7 +32,7 @@ const base = {
 };
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), "astro-compaction-runtime-"));
+  const dir = makeTmpDir("astro-compaction-runtime-");
   return {
     ledger: new Ledger(join(dir, "ledger.jsonl")),
     audit: new Auditor(join(dir, "audit.jsonl")),

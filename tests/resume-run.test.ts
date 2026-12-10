@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Auditor } from "../src/audit";
@@ -8,6 +8,7 @@ import { runTask } from "../src/core/app";
 import { Ledger, processAlive } from "../src/ledger";
 import { rebuildAgentTree } from "../src/resume";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -20,7 +21,7 @@ function deadPid(): number {
 
 /** Config com agents planner/coder e servidor HTTP que registra os modelos chamados. */
 function setup(coderModel = "m2") {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-resume-run-"));
+  const cwd = makeTmpDir("astro-resume-run-");
   const seen: string[] = [];
   const server = Bun.serve({
     port: 0,
@@ -177,7 +178,7 @@ describe("execução de resume (F-22, #131)", () => {
   });
 
   test("single-agent interrompido retoma no 'default' com o modelo gravado", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-resume-single-"));
+    const cwd = makeTmpDir("astro-resume-single-");
     const seen: string[] = [];
     let call = 0;
     const server = Bun.serve({ port: 0, async fetch(req) {

@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Ledger } from "../src/ledger";
 import { assertAgentQuota } from "../src/team";
 import { buildHandoffArtifact, handoffId, type HandoffDraft } from "../src/handoff/types";
+import { makeTmpDir } from "./tmp";
 
 // Segredos montados em runtime para não vazar literais no diff (G6)
 const NV = ["n", "v", "a", "p", "i", "-"].join("") + "abcdef1234567890";
@@ -19,7 +20,7 @@ const draft = (): HandoffDraft => ({
 
 describe("segurança F-23: segredo no handoff nunca chega ao ledger in natura (I-03)", () => {
   test("recordHandoff sanitiza o artefato antes de gravar e preserva budget", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "astro-f23-sec-")), "ledger.jsonl");
+    const path = join(makeTmpDir("astro-f23-sec-"), "ledger.jsonl");
     const artifact = buildHandoffArtifact({
       run: `run ${NV}`, from: `from ${SK}`, to: `to ${BEARER}`, sourceStep: 1,
       budgetSpent: { tokens: 42, usd: 0.5 }, draft: draft(),
@@ -33,7 +34,7 @@ describe("segurança F-23: segredo no handoff nunca chega ao ledger in natura (I
     expect(entry.handoff_id).toMatch(/^[0-9a-f]{64}$/);
   });
   test("assertAgentQuota casa o agent redigido no ledger", () => {
-    const ledger = new Ledger(join(mkdtempSync(join(tmpdir(), "astro-f23-q-")), "ledger.jsonl"));
+    const ledger = new Ledger(join(makeTmpDir("astro-f23-q-"), "ledger.jsonl"));
     const agent = `agent-${NV}`;
     ledger.record({ run: `run-${NV}`, agent, provider: "openai", model: "gpt-4o-mini", credentialRef: "K", quotaDomain: "d", tokensIn: 10, tokensOut: 5, callHashes: [] });
     expect(() => assertAgentQuota(ledger, { [agent]: { dailyTokens: 10 } }, agent)).toThrow(/agent quota "agent-\[REDACTED\]"/);

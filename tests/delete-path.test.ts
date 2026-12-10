@@ -1,13 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+
 import { join, resolve } from "node:path";
 import { Auditor } from "../src/audit";
 import { PATH_HARD_BLOCKED, type PermissionMode } from "../src/permissions";
 import { deletePathTool } from "../src/tools/delete-path";
 import { ToolExecutor } from "../src/tools/executor";
+import { makeTmpDir } from "./tmp";
 
-const dir = () => mkdtempSync(join(tmpdir(), "astro-delete-"));
+const dir = () => makeTmpDir("astro-delete-");
 const ctx = (cwd: string) => ({ cwd, run: "r1", agent: "a" });
 
 function escapeLink(cwd: string): string | null {

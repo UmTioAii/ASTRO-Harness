@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { acquireAgentLock } from "../src/agent-lock";
 import { Auditor } from "../src/audit";
@@ -10,6 +10,7 @@ import { listModelCandidates, resetCandidateSnapshots } from "../src/model-choic
 import { Registry } from "../src/core/registry";
 import { createSpawnAgentTool, SpawnRegistry } from "../src/spawn";
 import type { ToolContext } from "../src/tools/types";
+import { makeTmpDir } from "./tmp";
 
 function config(): AstroConfig {
   return validateConfig({
@@ -30,7 +31,7 @@ function config(): AstroConfig {
 }
 
 function setup(limit?: number) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-spawn-"));
+  const cwd = makeTmpDir("astro-spawn-");
   const cfg = config();
   const ledger = new Ledger(join(cwd, "ledger.jsonl"));
   const audit = new Auditor(join(cwd, "audit.jsonl"));
@@ -211,7 +212,7 @@ describe("tool spawn_agent (S-11, A1/A2/A3/A5)", () => {
   });
 
   test("#551: com 1 provider, o pai e um filho compartilham a conta; o segundo filho é recusado com erro claro", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-spawn-1p-"));
+    const cwd = makeTmpDir("astro-spawn-1p-");
     const cfg = validateConfig({
       providers: { p1: { kind: "openai-compat", baseUrl: "http://p1/v1", credentialRef: "KEY1" } },
       models: [{ provider: "p1", id: "m1", tags: ["writing-code", "tools"], context: 8192, capabilities: { tools: true } }],
@@ -241,7 +242,7 @@ describe("tool spawn_agent (S-11, A1/A2/A3/A5)", () => {
   });
 
   test("#551: o limite é por provider, não por conta declarada", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-spawn-clamp-"));
+    const cwd = makeTmpDir("astro-spawn-clamp-");
     const cfg = validateConfig({
       providers: {
         p1: { kind: "openai-compat", baseUrl: "http://p1/v1", credentialRef: "KEY1" },

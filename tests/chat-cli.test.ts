@@ -1,18 +1,19 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Auditor } from "../src/audit";
 import { SessionApi } from "../src/chat/session-api";
 import { projectDataDir } from "../src/home-layout";
 import { TERMS_UNATTENDED_NOTICE } from "../src/terms";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 test("bun src/cli.ts chat roda um turno e encerra com /exit", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-chat-cli-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-chat-cli-home-"));
+  const cwd = makeTmpDir("astro-chat-cli-");
+  const home = makeTmpDir("astro-chat-cli-home-");
   const env = { ASTRO_HOME: home };
   const server = Bun.serve({ port: 0, async fetch() {
     return Response.json({ choices: [{ message: { content: "ok do mock" } }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
@@ -66,8 +67,8 @@ test("bun src/cli.ts chat roda um turno e encerra com /exit", async () => {
 }, 20_000);
 
 test("chat continua com /exit quando o banco de sessões está corrompido", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-chat-cli-corrupt-sessions-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-chat-cli-corrupt-home-"));
+  const cwd = makeTmpDir("astro-chat-cli-corrupt-sessions-");
+  const home = makeTmpDir("astro-chat-cli-corrupt-home-");
   const env = { ASTRO_HOME: home };
   const astroDir = projectDataDir(cwd, env);
   mkdirSync(astroDir, { recursive: true });
@@ -98,7 +99,7 @@ test("chat continua com /exit quando o banco de sessões está corrompido", asyn
 }, 20_000);
 
 test("erro de provider não encerra o REPL e aceita /exit", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-chat-cli-err-"));
+  const cwd = makeTmpDir("astro-chat-cli-err-");
   const server = Bun.serve({ port: 0, async fetch() { return new Response("boom", { status: 500 }); } });
   try {
     const configPath = join(cwd, "astro.config.json");
@@ -122,7 +123,7 @@ test("erro de provider não encerra o REPL e aceita /exit", async () => {
 }, 20_000);
 
 test("chat sem --config inválido falha claro", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-chat-cli-bad-"));
+  const cwd = makeTmpDir("astro-chat-cli-bad-");
   const proc = Bun.spawn(["bun", "src/cli.ts", "chat", "--config", join(cwd, "nope.json"), "--cwd", cwd], {
     cwd: root, stdin: "pipe", stdout: "pipe", stderr: "pipe",
   });
@@ -132,8 +133,8 @@ test("chat sem --config inválido falha claro", async () => {
 }, 20_000);
 
 test("chat com --config inválido não imprime o aviso dos termos antes do erro de config (#591)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-chat-cli-terms-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-chat-cli-terms-home-"));
+  const dir = makeTmpDir("astro-chat-cli-terms-");
+  const home = makeTmpDir("astro-chat-cli-terms-home-");
   const configPath = join(dir, "astro.config.json");
   writeFileSync(configPath, "{ nope\n");
   const proc = Bun.spawn(["bun", "src/cli.ts", "chat", "--config", configPath, "--cwd", dir], {
@@ -150,7 +151,7 @@ test("chat com --config inválido não imprime o aviso dos termos antes do erro 
 
 /** `chat` sem TTY com mock que pede uma tool na 1ª chamada e responde texto na 2ª (#262). */
 async function chatToolTurn(opts: { prefix: string; tools: string[]; name: string; args: Record<string, unknown> }) {
-  const cwd = mkdtempSync(join(tmpdir(), opts.prefix));
+  const cwd = makeTmpDir(opts.prefix);
   let calls = 0;
   const server = Bun.serve({ port: 0, async fetch() {
     calls++;
@@ -211,7 +212,7 @@ test("chat sem TTY em ask nega execução com permission.pending e não roda o c
 }, 20_000);
 
 test("chat aceita --artifact-root e rejeita valor vazio (#392)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-chat-cli-root-"));
+  const cwd = makeTmpDir("astro-chat-cli-root-");
   const accepted = Bun.spawn(
     ["bun", "src/cli.ts", "chat", "--config", join(cwd, "nope.json"), "--cwd", cwd, "--artifact-root", join(cwd, "..", "artifacts")],
     { cwd: root, stdin: "pipe", stdout: "pipe", stderr: "pipe" },

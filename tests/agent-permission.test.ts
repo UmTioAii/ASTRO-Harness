@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { Ledger } from "../src/ledger";
@@ -17,6 +17,7 @@ import type { AgentEntry, ModelEntry } from "../src/core/registry";
 import { runMultiAgentSession, type MultiAgentSessionOptions } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor";
 import type { Tool, ToolClass } from "../src/tools/types";
+import { makeTmpDir } from "./tmp";
 
 function fakeTool(
   name: string,
@@ -98,7 +99,7 @@ describe("ToolExecutor enforcement by permission (#58)", () => {
       full: [...names],
     };
     for (const granted of AGENT_PERMISSIONS) {
-      const cwd = mkdtempSync(join(tmpdir(), "astro-agent-perm-"));
+      const cwd = makeTmpDir("astro-agent-perm-");
       const audit = new Auditor(join(cwd, "audit.jsonl"));
       const ex = executor(granted, makeTools(), audit);
       for (const name of names) {
@@ -153,7 +154,7 @@ describe("runMultiAgentSession applies the agent permission (#58)", () => {
     permission: AgentPermission | undefined,
     basePermission: AgentPermission = "full",
   ): Promise<{ writes: number; shells: number; audit: Auditor; final: string }> {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-agent-perm-session-"));
+    const cwd = makeTmpDir("astro-agent-perm-session-");
     const audit = new Auditor(join(cwd, "audit.jsonl"));
     const ledger = new Ledger(join(cwd, "ledger.jsonl"));
     let writes = 0;

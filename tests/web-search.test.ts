@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { validateConfig } from "../src/core/config";
 import { canonicalUrl, createWebSearchTool, searchCacheKey, webSearchSecretEnvNames, type WebSearchConfig, type WebSearchDeps } from "../src/tools/web-search";
+import { makeTmpDir } from "./tmp";
 
 const HOST_SECRET = ["s", "k", "-"].join("") + "host-secret-123456";
 const WEB_SECRET = "web-secret-value";
@@ -12,7 +13,7 @@ const WEB_SECRET = "web-secret-value";
 let seq = 0;
 function setup(config: WebSearchConfig, overrides: Partial<WebSearchDeps> = {}) {
   seq += 1;
-  const cwd = mkdtempSync(join(tmpdir(), `astro-web-search-${seq}-`));
+  const cwd = makeTmpDir(`astro-web-search-${seq}-`);
   const audit = new Auditor(join(cwd, "audit.jsonl"));
   const tool = createWebSearchTool({
     config,

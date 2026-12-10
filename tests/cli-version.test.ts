@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, mkdirSync, rmSync } from "node:fs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const cli = join(root, "src", "cli.ts");
@@ -47,7 +48,7 @@ test("flags sem comando abrem a TUI em vez de 'comando desconhecido'", async () 
 test("sem package.json legível a linha de versão diz 'unknown version' em inglês", async () => {
   // O módulo lê `../package.json` relativo a si mesmo: copiar só o módulo para
   // um diretório vazio reproduz o pacote cujo manifest não existe (ADR-0017).
-  const tmp = mkdtempSync(join(tmpdir(), "astro-version-"));
+  const tmp = makeTmpDir("astro-version-");
   try {
     mkdirSync(join(tmp, "src"), { recursive: true });
     copyFileSync(join(root, "src", "version.ts"), join(tmp, "src", "version.ts"));

@@ -1,12 +1,22 @@
 import { describe, expect, test } from "bun:test";
 import { render } from "ink-testing-library";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ReactElement } from "react";
 import {
   QuestionPanel,
   questionPanelRows,
   QUESTION_DISMISSED,
+  type QuestionPanelProps,
   type QuestionPanelQuestion,
   type QuestionAnswer,
 } from "../src/tui/question-panel";
+import { TuiApp } from "../src/tui/app";
+import { createQuestionBridge, QUESTION_DISMISSED_RESULT, type QuestionAnswer as BridgeAnswer } from "../src/tui/question-bridge";
+import type { QuestionRequest } from "../src/tools/question";
+import type { ChatSession } from "../src/chat/repl";
+import type { ProviderInfo, SessionSnapshot, TurnResult } from "../src/chat/agent-session";
 import { displayWidth } from "../src/tui/timeline";
 import { getThemeColors } from "../src/tui/theme";
 import { waitFor } from "./helpers/wait";
@@ -39,7 +49,7 @@ interface Harness {
   key(value: string): Promise<void>;
 }
 
-async function open(question: QuestionPanelQuestion, width = 80): Promise<Harness> {
+async function open(question: QuestionPanelQuestion, width = 80, extra: Partial<QuestionPanelProps> = {}): Promise<Harness> {
   const answers: QuestionAnswer[] = [];
   const dismissals: string[] = [];
   const tree = (
@@ -49,6 +59,7 @@ async function open(question: QuestionPanelQuestion, width = 80): Promise<Harnes
       colors={colors}
       onAnswer={(answer) => answers.push(answer)}
       onDismiss={() => dismissals.push(QUESTION_DISMISSED)}
+      {...extra}
     />
   );
   const instance = render(tree);
@@ -223,6 +234,151 @@ describe("question panel height and width (Q3, #833)", () => {
       expect(displayWidth(lines[0]!)).toBe(width);
       expect(displayWidth(lines[lines.length - 1]!)).toBe(width);
       expect(frame()).toMatchSnapshot(`panel-${width}`);
+    }
+  });
+});
+
+describe("pending question bounds (#910)", () => {
+  const threeQuestions = (): QuestionRequest[] => [
+    { id: "q0", header: "H0", question: "first?", options: [{ label: "a", description: "x" }, { label: "b", description: "y" }], multiple: false },
+    { id: "q1", header: "H1", question: "second?", options: [{ label: "a", description: "x" }, { label: "b", description: "y" }], multiple: false },
+    { id: "q2", header: "H2", question: "third?", options: [{ label: "a", description: "x" }, { label: "b", description: "y" }], multiple: false },
+  ];
+
+  test("the panel shows the remaining count and the exit keys", async () => {
+    const { frame } = await open(makeQuestion(), 80, { progress: { index: 0, total: 3 } });
+    const text = frame();
+    expect(text).toContain("3 remaining");
+    expect(text).toContain("esc dismiss");
+    expect(text).toContain("ctrl+c abort");
+  });
+
+  test("esc closes the whole 3-question call, not just the current question", async () => {
+    const bridge = createQuestionBridge();
+    const promise = bridge.ask(threeQuestions());
+    // Wire the panel exactly like AppFrame does: onDismiss resolves the current
+    // question with the classified dismissal result.
+    let pending = bridge.current();
+    const panel = (): ReactElement => pending === undefined
+      ? <></>
+      : (
+        <QuestionPanel
+          key={pending.question.id}
+          question={pending.question}
+          width={80}
+          colors={colors}
+          onAnswer={(answer) => pending?.resolve(answer)}
+          onDismiss={() => pending?.resolve(QUESTION_DISMISSED_RESULT)}
+        />
+      );
+    const instance = render(panel());
+    Object.defineProperty(instance.stdout, "columns", { get: () => 80, configurable: true });
+    Object.defineProperty(instance.stdout, "rows", { get: () => 40, configurable: true });
+    instance.rerender(panel());
+    const off = bridge.subscribe((next) => {
+      pending = next;
+      instance.rerender(panel());
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 60)); // let the panel's useInput register
+      instance.stdin.write(String.fromCharCode(27)); // esc
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      const outcome = await Promise.race([
+        promise.then((answers: readonly BridgeAnswer[]) => ({ answers: [...answers] })),
+        new Promise<{ stalled: true }>((resolve) => {
+          setTimeout(() => resolve({ stalled: true }), 1_500);
+        }),
+      ]);
+      expect("stalled" in outcome).toBe(false);
+      if (!("stalled" in outcome)) {
+        expect(outcome.answers).toEqual([
+          QUESTION_DISMISSED_RESULT,
+          QUESTION_DISMISSED_RESULT,
+          QUESTION_DISMISSED_RESULT,
+        ]);
+      }
+      expect(bridge.current()).toBeUndefined();
+    } finally {
+      off();
+      instance.unmount();
+    }
+  });
+
+  /** Minimal session whose turn parks until the abort signal fires, so the test can observe the abort. */
+  class AbortableSession implements ChatSession {
+    readonly model = "p/m1";
+    readonly sent: string[] = [];
+    aborted = false;
+    async send(prompt: string, signal?: AbortSignal): Promise<TurnResult> {
+      this.sent.push(prompt);
+      await new Promise<void>((_resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("turn outlived the test")), 10_000);
+        signal?.addEventListener("abort", () => {
+          this.aborted = true;
+          clearTimeout(timer);
+          reject(new Error("turn aborted"));
+        });
+      });
+      throw new Error("unreachable");
+    }
+    compact(): Promise<string> { return Promise.resolve(""); }
+    clear(): Promise<void> { return Promise.resolve(); }
+    resume(_snapshot: SessionSnapshot): Promise<void> { return Promise.resolve(); }
+    setModel(ref: string): string { return ref; }
+    listModels(): string[] { return ["p/m1"]; }
+    listProviders(): ProviderInfo[] {
+      return [{ name: "p", kind: "openai-compat", credentialRef: "KEY", quotaDomain: "default", models: ["m1"] }];
+    }
+    setProvider(name: string): string { return `${name}/m1`; }
+    snapshot(): SessionSnapshot {
+      return {
+        id: "s1", startedAt: "2026-12-10T12:00:00.000Z", model: this.model,
+        messages: [{ role: "user", content: "x" }], turns: this.sent.length,
+        tokensIn: 0, tokensOut: 0, costUsd: 0,
+      };
+    }
+    close(): Promise<void> { return Promise.resolve(); }
+  }
+
+  test("a pending question plus ctrl+c aborts the turn through useTurn.abort, without exiting", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "astro-tui-question-ctrlc-"));
+    const session = new AbortableSession();
+    const bridge = createQuestionBridge();
+    let exits = 0;
+    const instance = render(<TuiApp session={session} cwd={cwd} questionBridge={bridge} onExit={() => { exits++; }} />);
+    try {
+      instance.stdin.write("run the tests");
+      instance.stdin.write("\r");
+      await waitFor(() => session.sent.length === 1, "turn started", 15_000, () => instance.lastFrame() ?? "");
+      const askPromise = bridge.ask([{
+        id: "q0",
+        header: "Runtime",
+        question: "Use Docker?",
+        options: [{ label: "yes", description: "x" }, { label: "no", description: "y" }],
+        multiple: false,
+      }]);
+      await waitFor(
+        () => (instance.lastFrame() ?? "").includes("Use Docker?"),
+        "question panel over the parked turn",
+        15_000,
+        () => (instance.lastFrame() ?? "").replace(/\s+/g, " ").trim(),
+      );
+      // The panel mounts from a bridge update outside React's input path: let its useInput register.
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      instance.stdin.write("\u0003"); // ctrl+c — while the question is pending the composer is suspended
+      await waitFor(
+        () => session.aborted === true,
+        "ctrl+c aborts the turn while a question is pending",
+        8_000,
+        () => (instance.lastFrame() ?? "").replace(/\s+/g, " ").trim(),
+      );
+      // abort(), not finish(): the app must not exit on a single ctrl+c.
+      expect(exits).toBe(0);
+      // Cleanup: release the question so no promise dangles (a no-op if the abort dismissed it).
+      bridge.current()?.resolve({ choice: ["yes"], text: "" });
+      await askPromise.catch(() => undefined);
+    } finally {
+      instance.unmount();
     }
   });
 });

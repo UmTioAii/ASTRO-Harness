@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { listDirTool, entryCost } from "../src/tools/list-dir";
 import { outputCeilingChars } from "../src/tools/contract";
+import { makeTmpDir } from "./tmp";
 
 interface DirNode {
   name: string;
@@ -12,7 +13,7 @@ interface DirNode {
 }
 
 function setupNested(levels: number): string {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-listdir-"));
+  const cwd = makeTmpDir("astro-listdir-");
   let current = cwd;
   for (let i = 0; i < levels; i++) {
     const dirName = `level${i}`;
@@ -152,7 +153,7 @@ describe("list_dir output contract (S6, #603)", () => {
   });
 
   test("a directory-heavy tree stays inside the declared ceiling", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-listdir-dirs-"));
+    const cwd = makeTmpDir("astro-listdir-dirs-");
     for (let i = 0; i < 700; i++) mkdirSync(join(cwd, `dir-${String(i).padStart(4, "0")}`));
     const result = await listDirTool.execute({}, ctx(cwd));
     expect(result.isError).toBeFalsy();
@@ -165,7 +166,7 @@ describe("list_dir output contract (S6, #603)", () => {
   });
 
   test("emitted order is code-unit based, not locale dependent", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-listdir-order-"));
+    const cwd = makeTmpDir("astro-listdir-order-");
     for (const name of ["a.txt", "B.txt", "c.txt"]) writeFileSync(join(cwd, name), "x");
     const tree = JSON.parse((await listDirTool.execute({}, ctx(cwd))).output) as DirNode;
     expect(tree.children!.map((c) => c.name)).toEqual(["B.txt", "a.txt", "c.txt"]);
@@ -179,7 +180,7 @@ describe("list_dir output contract (S6, #603)", () => {
   });
 
   test("tree above the ceiling is cut with an explicit marker and a structured field", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-listdir-cap-"));
+    const cwd = makeTmpDir("astro-listdir-cap-");
     mkdirSync(join(cwd, "many"));
     for (let i = 0; i < 500; i++) {
       writeFileSync(join(cwd, "many", `file-${String(i).padStart(4, "0")}-${"x".repeat(40)}.txt`), "x");
@@ -197,7 +198,7 @@ describe("list_dir output contract (S6, #603)", () => {
   });
 
   test("a secret in a name is redacted before it reaches the result (I-03)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-listdir-secret-"));
+    const cwd = makeTmpDir("astro-listdir-secret-");
     writeFileSync(join(cwd, SECRET), "x");
     const result = await listDirTool.execute({}, ctx(cwd));
     expect(result.isError).toBeFalsy();
@@ -206,7 +207,7 @@ describe("list_dir output contract (S6, #603)", () => {
   });
 
   test("a secret in a directory name is redacted at root and nested (I-03)", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-listdir-secret-dir-"));
+    const cwd = makeTmpDir("astro-listdir-secret-dir-");
     mkdirSync(join(cwd, "outer", SECRET), { recursive: true });
     writeFileSync(join(cwd, "outer", SECRET, "inner.txt"), "x");
 
@@ -224,7 +225,7 @@ describe("list_dir output contract (S6, #603)", () => {
   });
 
   test("cut landing on a directory reports the exact number of hidden entries", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-listdir-count-"));
+    const cwd = makeTmpDir("astro-listdir-count-");
     // A fixed root name ("tree") keeps the charged budget independent of the tmp suffix.
     mkdirSync(join(cwd, "tree", "alpha"), { recursive: true });
     writeFileSync(join(cwd, "tree", "alpha", "a.txt"), "x");

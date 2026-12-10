@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+
 import { dirname, join } from "node:path";
 import { resolvePowerShell } from "../src/vault";
+import { makeTmpDir } from "./tmp";
 
 const EXE = join("System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 const roots: string[] = [];
@@ -11,7 +12,7 @@ afterAll(() => {
 });
 
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), "astro-powershell-"));
+  const root = makeTmpDir("astro-powershell-");
   roots.push(root);
   const systemRoot = join(root, "windows");
   const exe = join(systemRoot, EXE);

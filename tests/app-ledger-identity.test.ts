@@ -1,10 +1,11 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { runTask } from "../src/core/app";
 import { Ledger } from "../src/ledger";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 interface AuditRow { run: string; tipo: string; payload: Record<string, unknown> }
 interface UsageRow {
@@ -77,7 +78,7 @@ test("fallback de profile grava trilha e identidade efetiva no ledger", async ()
   const seen: string[] = [];
   const up = mockServer(200, "do-b", seen);
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-f31d-"));
+    const dir = makeTmpDir("astro-f31d-");
     const cfgPath = writeConfig(dir, {
       ...profileConfig(),
       providers: {
@@ -117,7 +118,7 @@ test("quota esgotada no profile de origem não impede o fallback para domínio s
   const down = mockServer(503, "fora", downSeen);
   const up = mockServer(200, "do-b");
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-f31d-"));
+    const dir = makeTmpDir("astro-f31d-");
     seedUsage(dir, "dom-a", 100);
     const cfgPath = writeConfig(dir, {
       ...profileConfig(),
@@ -147,7 +148,7 @@ test("quota esgotada no domínio de destino bloqueia antes de chamar o provider"
   const down = mockServer(503, "fora");
   const up = mockServer(200, "do-b", upSeen);
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-f31d-"));
+    const dir = makeTmpDir("astro-f31d-");
     seedUsage(dir, "dom-b", 100);
     const cfgPath = writeConfig(dir, {
       ...profileConfig(),
@@ -183,7 +184,7 @@ function singleConfig(server: { port?: number }, modelId: string, pricing: Recor
 test("#476 entrada histórica sem preço não torna n/d o custo de um run precificado", async () => {
   const server = mockServer(200, "ok");
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-f476-a-"));
+    const dir = makeTmpDir("astro-f476-a-");
     mkdirSync(join(dir, ".astro"), { recursive: true });
     new Ledger(join(dir, ".astro", "ledger.jsonl"), { warn: () => {} }).record({
       run: "old", agent: "old", provider: "old", model: "sem-preco",
@@ -201,7 +202,7 @@ test("#476 entrada histórica sem preço não torna n/d o custo de um run precif
 test("#476 modelo FREE sem preço curado reporta custo 0, nunca n/d", async () => {
   const server = mockServer(200, "ok");
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-f476-b-"));
+    const dir = makeTmpDir("astro-f476-b-");
     const cfgPath = writeConfig(dir, singleConfig(server, "llama3:free"));
     const report = await runTask({ configPath: cfgPath, task: "x", cwd: dir, env: testEnv({ KEY_P: "k" }) });
     expect(report.costUsd).toBe(0);
@@ -211,7 +212,7 @@ test("#476 modelo FREE sem preço curado reporta custo 0, nunca n/d", async () =
 });
 
 test("#476 custo do run ignora entrada de outro run gravada na mesma janela", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-f476-c-"));
+  const dir = makeTmpDir("astro-f476-c-");
   mkdirSync(join(dir, ".astro"), { recursive: true });
   const ledgerPath = join(dir, ".astro", "ledger.jsonl");
   const server = Bun.serve({
@@ -241,7 +242,7 @@ test("#476 aviso de preço ausente é único entre turnos com o mesmo Set", asyn
     warns.push(String(message));
   });
   try {
-    const dir = mkdtempSync(join(tmpdir(), "astro-f476-d-"));
+    const dir = makeTmpDir("astro-f476-d-");
     const cfgPath = writeConfig(dir, singleConfig(server, "m1"));
     const warned = new Set<string>();
     await runTask({ configPath: cfgPath, task: "a", cwd: dir, env: testEnv({ KEY_P: "k" }), warnedNoPrice: warned });

@@ -1,18 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import {
   probeActiveCredential, recoverActiveCredential, writeRecoveredCredentialRef, type MissingActiveCredential,
 } from "../src/tui/credential-boot";
 import { Vault, type VaultBackend } from "../src/vault";
+import { makeTmpDir } from "./tmp";
 
 // Sentinel built at runtime so the secret gate does not match the fixture.
 const plain: VaultBackend = { scheme: "plain", protect: (s) => s, unprotect: (s) => s };
 const SECRET = ["s", "k", "-"].join("") + "live-abcdef12345";
 
 function workdir() {
-  const root = mkdtempSync(join(tmpdir(), "astro-tui-credential-"));
+  const root = makeTmpDir("astro-tui-credential-");
   const home = join(root, "home");
   return { root, home, configPath: join(root, "astro.config.json"), env: { ASTRO_HOME: home } as NodeJS.ProcessEnv };
 }

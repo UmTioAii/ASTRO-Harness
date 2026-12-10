@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+
+
 import { join } from "node:path";
 import {
   AccountLockedError,
@@ -15,9 +15,10 @@ import {
 import { Auditor } from "../src/audit";
 import { Ledger } from "../src/ledger";
 import { assertWithinQuota } from "../src/quota";
+import { makeTmpDir } from "./tmp";
 
 function setup(): { ledger: Ledger; audit: Auditor } {
-  const dir = mkdtempSync(join(tmpdir(), "astro-lock-"));
+  const dir = makeTmpDir("astro-lock-");
   return { ledger: new Ledger(join(dir, "ledger.jsonl")), audit: new Auditor(join(dir, "audit.jsonl")) };
 }
 

@@ -10,8 +10,8 @@
  */
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { AgentSession, type SessionSnapshot } from "../src/chat/agent-session";
@@ -29,6 +29,7 @@ import {
 } from "../src/subagents/runtime";
 import { xmlSafeJson, type ParentSubagentRuntime, type SubagentResult } from "../src/subagents/types";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 const CANARY_PROMPT = "CANARY-Prompt-7f3a9-segredo";
@@ -37,7 +38,7 @@ const CANARY_NOTIFY = "CANARY-Notify-4d5e6";
 const CANARY_DESC = "CANARY-Desc-1a2b3";
 const CANARIES = [CANARY_PROMPT, CANARY_OUTPUT, CANARY_NOTIFY, CANARY_DESC];
 
-const dir = () => mkdtempSync(join(tmpdir(), "astro-t773-"));
+const dir = () => makeTmpDir("astro-t773-");
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 };

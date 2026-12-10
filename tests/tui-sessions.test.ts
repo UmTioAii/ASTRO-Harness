@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { linkSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { linkSync, readFileSync, statSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { SessionStore, sessionSummaryLine } from "../src/chat/store";
+import { makeTmpDir } from "./tmp";
 
-const store = (): SessionStore => new SessionStore(mkdtempSync(join(tmpdir(), "astro-session-name-")));
+const store = (): SessionStore => new SessionStore(makeTmpDir("astro-session-name-"));
 const snapshot = (id: string) => ({
   id, startedAt: "2026-10-01T10:00:00.000Z", model: "p/m1",
   messages: [{ role: "user" as const, content: "velho" }], turns: 1, tokensIn: 10, tokensOut: 5, costUsd: 0.001,
@@ -137,7 +138,7 @@ describe("rename de sessão (#64)", () => {
     const snap = snapshot("abc");
     sessions.write(snap);
     const path = sessions.list()[0]!.path;
-    const outside = join(mkdtempSync(join(tmpdir(), "astro-session-outside-")), "alvo.txt");
+    const outside = join(makeTmpDir("astro-session-outside-"), "alvo.txt");
     writeFileSync(outside, "intacto", "utf8");
     linkSync(outside, `${path}.tmp`); // repositório malicioso planta o irmão do arquivo
     expect(sessions.rename("abc", "parser").name).toBe("parser");

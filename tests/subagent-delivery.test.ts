@@ -1,12 +1,13 @@
 /** Atomic outcome delivery, bounded notifications and runtime integration (#708, Task 4 of #680). */
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { Auditor, type AuditEvent } from "../src/audit";
 import { createSubagentRuntime, type ChildGeneration, type ChildTurn, type OpenGenerationRequest } from "../src/subagents/runtime";
 import type { SubagentCallContext, SubagentResult } from "../src/subagents/types";
 import type { OutcomeRecord, ParentInbox } from "../src/subagents/delivery";
+import { makeTmpDir } from "./tmp";
 
 const loadDelivery = () => import("../src/subagents/delivery");
 const flush = async (): Promise<void> => {
@@ -363,7 +364,7 @@ const CONTEXT: SubagentCallContext = {
 const CREATE = { agent: "explore", description: "map", prompt: "inspect", background: true };
 
 function runtimeHarness(workers: Worker[], onEvent?: (event: AuditEvent) => void, onOpen?: (request: OpenGenerationRequest) => void) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-subagent-delivery-"));
+  const cwd = makeTmpDir("astro-subagent-delivery-");
   const auditor = new Auditor(join(cwd, "audit.jsonl"), { onEvent });
   const requests: OpenGenerationRequest[] = [];
   const runtime = createSubagentRuntime({

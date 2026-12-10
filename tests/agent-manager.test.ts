@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Auditor } from "../src/audit";
@@ -9,6 +9,7 @@ import { Ledger } from "../src/ledger";
 import { Registry } from "../src/core/registry";
 import { AgentManager, formatAgentsList } from "../src/agent-manager";
 import { assertAgentQuota } from "../src/team";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -31,7 +32,7 @@ const cfgRaw = (over: Record<string, unknown> = {}): Record<string, unknown> => 
   ...over,
 });
 
-const dir = () => mkdtempSync(join(tmpdir(), "astro-agentmgr-"));
+const dir = () => makeTmpDir("astro-agentmgr-");
 
 describe("AgentManager (F-28)", () => {
   test("create/list/destroy com eventos agent.created e agent.destroyed no audit", () => {

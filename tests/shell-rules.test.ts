@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Auditor } from "../src/audit";
@@ -8,11 +8,12 @@ import { ToolExecutor } from "../src/tools/executor";
 import { SHELL_UNPARSABLE, evaluateShellPolicy, scanShellCommand, type ShellRule } from "../src/tools/shell-policy";
 import type { ToolContext } from "../src/tools/types";
 import { installNoDockerSpawnMock, isolatedRunCommand, type DockerMock } from "./helpers/docker-mock";
+import { makeTmpDir } from "./tmp";
 
 let mock: DockerMock | undefined;
 afterEach(() => { mock?.restore(); mock = undefined; });
 type Mod = Awaited<ReturnType<typeof isolatedRunCommand>>;
-const cwdOf = (): string => mkdtempSync(join(tmpdir(), "astro-rules-"));
+const cwdOf = (): string => makeTmpDir("astro-rules-");
 const ctxOf = (cwd: string, extra: Partial<ToolContext> = {}): ToolContext =>
   ({ cwd, run: "r1", agent: "coder", env: { ...process.env }, ...extra });
 const base = {
@@ -126,7 +127,7 @@ describe("ordered rules and external_directory (#599)", () => {
   test("symlink escapes are external and a symlinked project root stays inside", () => {
     const rules: ShellRule[] = [{ match: "cat *", effect: "allow" }];
     const policy = { rules, externalDirectory: "deny" as const };
-    const root = mkdtempSync(join(tmpdir(), "astro-rules-link-"));
+    const root = makeTmpDir("astro-rules-link-");
     const real = join(root, "project");
     mkdirSync(join(real, "sub"), { recursive: true });
     writeFileSync(join(real, "sub", "a.txt"), "x");

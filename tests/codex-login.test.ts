@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
+
 import { join } from "node:path";
 import { AgentSession } from "../src/chat/agent-session";
 import { readCodexAuth } from "../src/providers/codex-auth";
 import { saveCodexAuth, startCodexLogin } from "../src/providers/codex-login";
+import { makeTmpDir } from "./tmp";
 
 const jwt = (claims: Record<string, unknown>): string =>
   `x.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.y`;
@@ -110,8 +111,8 @@ test("device login classifica 429 como rate limit e recusa user_code inválido",
 });
 
 test("cancelar durante o request não altera o auth.json existente", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-codex-cwd-"));
-  const authPath = join(mkdtempSync(join(tmpdir(), "astro-codex-auth-")), "auth.json");
+  const cwd = makeTmpDir("astro-codex-cwd-");
+  const authPath = join(makeTmpDir("astro-codex-auth-"), "auth.json");
   writeFileSync(authPath, "old-auth-content", "utf8");
   const configPath = join(cwd, "astro.config.json");
   writeFileSync(configPath, JSON.stringify({
@@ -137,7 +138,7 @@ test("cancelar durante o request não altera o auth.json existente", async () =>
 });
 
 test("loginCodex recusa credentialsPath relativo antes de tocar a rede", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-codex-path-"));
+  const dir = makeTmpDir("astro-codex-path-");
   const configPath = join(dir, "astro.config.json");
   writeFileSync(configPath, JSON.stringify({
     providers: { c: { kind: "codex-oauth", credentialsPath: "auth.json" } },
@@ -178,7 +179,7 @@ test("stalled body é interrompido pelo deadline", async () => {
 });
 
 test("saveCodexAuth substitui o arquivo existente sem deixar lixo", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-codex-replace-"));
+  const dir = makeTmpDir("astro-codex-replace-");
   const path = join(dir, "auth.json");
   writeFileSync(path, "old-content", "utf8");
   const accessToken = jwt({ exp: Math.floor(Date.now() / 1000) + 3600 });
@@ -187,7 +188,7 @@ test("saveCodexAuth substitui o arquivo existente sem deixar lixo", () => {
 });
 
 test("saveCodexAuth grava o formato lido por readCodexAuth com modo 0600", () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-codex-login-"));
+  const dir = makeTmpDir("astro-codex-login-");
   const path = join(dir, "auth.json");
   const accessToken = jwt({ exp: Math.floor(Date.now() / 1000) + 3600 });
   const idToken = jwt({ "https://api.openai.com/auth": { chatgpt_account_id: "acct-1" } });
