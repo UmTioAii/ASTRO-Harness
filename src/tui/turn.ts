@@ -444,9 +444,11 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
         else contextInlineRef.current = true;
       }
       const timelineEntry = commitTimeline("done");
+      const finalText = sanitizeBlockText(result.final);
       options.append([
         timelineEntry,
-        { kind: "assistant", text: sanitizeBlockText(result.final) },
+        // #909: a turn always renders a visible line, even when the final text is empty.
+        { kind: "assistant", text: finalText.trim() === "" ? "(empty completion)" : finalText },
         // A warning that changes the answer stays inline once; repetition is state (#480).
         ...(contextNote === undefined ? [] : [{ kind: "info" as const, state: true, text: contextNote }]),
         ...(result.trimmed ? [{ kind: "info" as const, state: true, text: "older turn discarded" }] : []),
