@@ -102,6 +102,7 @@ export function overrideNotes(card: CardFacts): OverrideNote[] {
   add("context", String(card.context), String(base.context));
   add("maxOutput", String(card.maxOutput), String(base.maxOutput));
   add("reasoning", String(card.reasoning), String(base.reasoning));
+  add("reasoningOff", String(card.reasoningOffAllowed), String(base.reasoningOffAllowed));
   add("efforts", list(card.efforts), list(base.efforts));
   add("tools", String(card.tools), String(base.tools));
   add("modalities", modalities(card.modalities), modalities(base.modalities));

@@ -36,6 +36,8 @@ interface CodexOAuthProviderOptions {
   call?: CallConfig;
   /** Model card declares reasoning (#661); absent = never expose the summaries. */
   reasoning?: boolean;
+  /** Model card allows turning reasoning off (#754); absent = allowed. */
+  reasoningOffAllowed?: boolean;
   /** Turn-scoped credential guard (PL-3); absent = a private guard for this instance. */
   credentialGuard?: TurnCredentialGuard;
   /** Observador de cada tentativa (audit `provider.attempt`); sem conteúdo de prompt (I-03). */
@@ -419,6 +421,7 @@ export class CodexOAuthProvider implements Provider {
   private readonly streamTimeoutMs: number | undefined;
   private readonly providerName: string | undefined;
   private readonly reasoningDeclared: boolean;
+  private readonly reasoningOffAllowed: boolean;
   private readonly onAttempt: ProviderAttemptObserver | undefined;
 
   constructor(opts: CodexOAuthProviderOptions) {
@@ -434,10 +437,12 @@ export class CodexOAuthProvider implements Provider {
     this.streamTimeoutMs = opts.streamTimeoutMs;
     this.providerName = opts.providerName;
     this.reasoningDeclared = opts.reasoning === true;
+    this.reasoningOffAllowed = opts.reasoningOffAllowed !== false;
     this.onAttempt = opts.onAttempt;
   }
 
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
+    this.assertReasoningOffAllowed(req);
     const attemptStartedAt = Date.now();
     try {
       const tokens = await this.validTokens(signal);
@@ -642,6 +647,15 @@ export class CodexOAuthProvider implements Provider {
     headers.set("authorization", `Bearer ${tokens.accessToken}`);
     headers.set("chatgpt-account-id", tokens.accountId);
     return headers;
+  }
+
+  /** A card that never turns reasoning off rejects a toggle-off request before credentials/network (#754). */
+  private assertReasoningOffAllowed(req: CompletionRequest): void {
+    if (this.reasoningOffAllowed || req.call?.thinking !== "off" || this.call?.thinking?.mode !== "toggle") return;
+    throw new ProviderError(
+      "invalid_request",
+      `model "${req.model}" cannot be used with reasoning disabled (it rejects none)`,
+    );
   }
 
   private bodyFor(req: CompletionRequest): { body: ResponsesRequestBody; call: AppliedCallProfile } {

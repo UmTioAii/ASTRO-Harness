@@ -64,6 +64,7 @@ export function effectiveCard(offer: ProviderModel): ModelCard {
     context: merged.context,
     maxOutput,
     reasoning: merged.reasoning,
+    reasoningOffAllowed: merged.reasoningOffAllowed,
     efforts: [...merged.efforts],
     tools: merged.tools,
     modalities: { input: [...merged.modalities.input], output: [...merged.modalities.output] },

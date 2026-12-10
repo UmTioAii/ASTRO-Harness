@@ -20,6 +20,8 @@ export interface ModelFacts {
   /** Maximum output tokens per response, ≤ `context`. */
   readonly maxOutput: number;
   readonly reasoning: boolean;
+  /** Whether reasoning can be turned off; `false` = the model always reasons. */
+  readonly reasoningOffAllowed: boolean;
   /** Effort levels accepted; empty when `reasoning` is false. */
   readonly efforts: readonly EffortLevel[];
   readonly tools: boolean;
@@ -30,17 +32,55 @@ export interface ModelFacts {
 
 export const MODEL_FACTS = {
   "meta/llama-3.3-70b-instruct": {
-    context: 131072, maxOutput: 4096, reasoning: false, efforts: [], tools: true,
+    context: 131072, maxOutput: 4096, reasoning: false, reasoningOffAllowed: true, efforts: [], tools: true,
     modalities: { input: ["text"], output: ["text"] },
     tags: ["writing-code", "tools", "long-context"],
   },
+  // Codex OAuth preset (#754): facts confirmed for the ChatGPT-login path on
+  // 2026-12-01. `gpt-5.5` was retired from that path on 2026-10-14; the offer
+  // stays deprecated so a live reference fails instead of silently falling back.
   "gpt-5.5": {
-    context: 400000, maxOutput: 128000, reasoning: true, efforts: ["1", "2", "3"], tools: true,
+    context: 272000, maxOutput: 128000, reasoning: true, reasoningOffAllowed: true, efforts: ["0", "1", "2", "3"], tools: true,
     modalities: { input: ["text", "image"], output: ["text"] },
-    tags: ["writing-code", "tools", "reasoning"],
+    tags: ["writing-code", "tools", "reasoning", "long-context"],
+  },
+  "gpt-6.2-astra": {
+    context: 272000, maxOutput: 128000, reasoning: true, reasoningOffAllowed: false, efforts: ["0", "1", "2", "3", "4"], tools: true,
+    modalities: { input: ["text", "image"], output: ["text"] },
+    tags: ["writing-code", "tools", "reasoning", "long-context"],
+  },
+  "gpt-6.2-sol": {
+    context: 500000, maxOutput: 128000, reasoning: true, reasoningOffAllowed: false, efforts: ["0", "1", "2", "3", "4"], tools: true,
+    modalities: { input: ["text", "image"], output: ["text"] },
+    tags: ["writing-code", "tools", "reasoning", "long-context"],
+  },
+  "gpt-6-astra": {
+    context: 272000, maxOutput: 128000, reasoning: true, reasoningOffAllowed: false, efforts: ["0", "1", "2", "3", "4"], tools: true,
+    modalities: { input: ["text", "image"], output: ["text"] },
+    tags: ["writing-code", "tools", "reasoning", "long-context"],
+  },
+  "gpt-6.1-sol": {
+    context: 500000, maxOutput: 128000, reasoning: true, reasoningOffAllowed: false, efforts: ["0", "1", "2", "3", "4"], tools: true,
+    modalities: { input: ["text", "image"], output: ["text"] },
+    tags: ["writing-code", "tools", "reasoning", "long-context"],
+  },
+  "gpt-6.1-terra": {
+    context: 500000, maxOutput: 128000, reasoning: true, reasoningOffAllowed: true, efforts: ["0", "1", "2", "3", "4"], tools: true,
+    modalities: { input: ["text", "image"], output: ["text"] },
+    tags: ["writing-code", "tools", "reasoning", "long-context"],
+  },
+  "gpt-6-sol": {
+    context: 272000, maxOutput: 128000, reasoning: true, reasoningOffAllowed: true, efforts: ["0", "1", "2", "3", "4"], tools: true,
+    modalities: { input: ["text", "image"], output: ["text"] },
+    tags: ["writing-code", "tools", "reasoning", "long-context"],
+  },
+  "gpt-6-luna": {
+    context: 272000, maxOutput: 128000, reasoning: true, reasoningOffAllowed: true, efforts: ["0", "1", "2", "3", "4"], tools: true,
+    modalities: { input: ["text", "image"], output: ["text"] },
+    tags: ["writing-code", "tools", "reasoning", "long-context", "fast"],
   },
   "openai/gpt-4o-mini": {
-    context: 128000, maxOutput: 16384, reasoning: false, efforts: [], tools: true,
+    context: 128000, maxOutput: 16384, reasoning: false, reasoningOffAllowed: true, efforts: [], tools: true,
     modalities: { input: ["text", "image"], output: ["text"] },
     tags: ["writing-code", "tools", "fast"],
   },
@@ -50,52 +90,52 @@ export const MODEL_FACTS = {
   // `minimal` is legacy and not exposed, `none` stays the thinking toggle, and
   // a toggle-only model stays fixed at its documented default (level 2).
   "nvidia/nemotron-3-ultra-550b-a55b:free": {
-    context: 1000000, maxOutput: 65536, reasoning: true, efforts: ["1", "2"], tools: true,
+    context: 1000000, maxOutput: 65536, reasoning: true, reasoningOffAllowed: true, efforts: ["1", "2"], tools: true,
     modalities: { input: ["text"], output: ["text"] },
     tags: ["tools", "reasoning", "long-context"],
   },
   "baidu/ernie-5.5-flash-preview:free": {
-    context: 1024000, maxOutput: 921600, reasoning: true, efforts: ["0", "1", "2"], tools: true,
+    context: 1024000, maxOutput: 921600, reasoning: true, reasoningOffAllowed: true, efforts: ["0", "1", "2"], tools: true,
     modalities: { input: ["text"], output: ["text"] },
     tags: ["writing-text", "tools", "reasoning", "long-context", "fast"],
   },
   "nvidia/nemotron-3.5-super-vl:free": {
-    context: 1000000, maxOutput: 131072, reasoning: true, efforts: ["2"], tools: true,
+    context: 1000000, maxOutput: 131072, reasoning: true, reasoningOffAllowed: true, efforts: ["2"], tools: true,
     modalities: { input: ["text", "image", "video"], output: ["text"] },
     tags: ["tools", "reasoning", "long-context", "vision"],
   },
   "particle-ai/particle-1:free": {
-    context: 1048576, maxOutput: 943718, reasoning: true, efforts: ["0", "1", "2", "3", "4"], tools: true,
+    context: 1048576, maxOutput: 943718, reasoning: true, reasoningOffAllowed: true, efforts: ["0", "1", "2", "3", "4"], tools: true,
     modalities: { input: ["text", "image"], output: ["text"] },
     tags: ["tools", "reasoning", "long-context", "vision"],
   },
   "nvidia/nemotron-3.5-lightning:free": {
-    context: 1000000, maxOutput: 65536, reasoning: true, efforts: ["2"], tools: true,
+    context: 1000000, maxOutput: 65536, reasoning: true, reasoningOffAllowed: true, efforts: ["2"], tools: true,
     modalities: { input: ["text"], output: ["text"] },
     tags: ["tools", "reasoning", "long-context", "fast"],
   },
   "deepseek/deepseek-v4.1-flash-1017": {
-    context: 1048576, maxOutput: 384000, reasoning: true, efforts: ["0", "2", "4"], tools: true,
+    context: 1048576, maxOutput: 384000, reasoning: true, reasoningOffAllowed: true, efforts: ["0", "2", "4"], tools: true,
     modalities: { input: ["text", "image"], output: ["text"] },
     tags: ["writing-code", "tools", "reasoning", "long-context", "vision"],
   },
   "deepseek/deepseek-v4.1-flash": {
-    context: 1048576, maxOutput: 943718, reasoning: true, efforts: ["0", "2", "4"], tools: true,
+    context: 1048576, maxOutput: 943718, reasoning: true, reasoningOffAllowed: true, efforts: ["0", "2", "4"], tools: true,
     modalities: { input: ["text", "image"], output: ["text"] },
     tags: ["writing-code", "tools", "reasoning", "long-context", "vision", "fast"],
   },
   "tencent/hy4-flash": {
-    context: 1048576, maxOutput: 65536, reasoning: true, efforts: ["2"], tools: true,
+    context: 1048576, maxOutput: 65536, reasoning: true, reasoningOffAllowed: true, efforts: ["2"], tools: true,
     modalities: { input: ["text", "image"], output: ["text"] },
     tags: ["tools", "reasoning", "long-context", "vision", "fast"],
   },
   "z-ai/glm-5.3-flash": {
-    context: 1048576, maxOutput: 131072, reasoning: true, efforts: ["0", "2", "4"], tools: true,
+    context: 1048576, maxOutput: 131072, reasoning: true, reasoningOffAllowed: true, efforts: ["0", "2", "4"], tools: true,
     modalities: { input: ["text", "image", "video"], output: ["text"] },
     tags: ["tools", "reasoning", "long-context", "vision"],
   },
   "openai/gpt-6-luna": {
-    context: 1050000, maxOutput: 128000, reasoning: true, efforts: ["0", "1", "2", "3", "4"], tools: true,
+    context: 1050000, maxOutput: 128000, reasoning: true, reasoningOffAllowed: true, efforts: ["0", "1", "2", "3", "4"], tools: true,
     modalities: { input: ["text", "image", "file"], output: ["text"] },
     tags: ["writing-code", "tools", "reasoning", "long-context", "vision"],
   },

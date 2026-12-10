@@ -634,12 +634,12 @@ test("model check shows a provider override next to the catalog value (#625)", (
   const report = runChecks(facts({
     model: {
       ref: "codex/gpt-5.5",
-      overrides: [{ field: "context", effective: "64000", catalog: "400000" }],
+      overrides: [{ field: "context", effective: "64000", catalog: "272000" }],
     },
   }));
   const check = report.checks.find((item) => item.name === "model");
   expect(check?.level).toBe("ok");
-  expect(check?.detail).toContain("context 64000 (catalog 400000)");
+  expect(check?.detail).toContain("context 64000 (catalog 272000)");
   expect(exitCode(report)).toBe(0);
 });
 
@@ -662,7 +662,7 @@ test("each recorded malformed offer is one fail check, active or not (#638)", ()
   const report = runChecks(facts({
     model: {
       ref: "codex/gpt-5.5",
-      overrides: [{ field: "context", effective: "64000", catalog: "400000" }],
+      overrides: [{ field: "context", effective: "64000", catalog: "272000" }],
     },
     modelErrors: [
       { ref: "nvidia/gpt-5.5", field: "efforts", reason: "reasoning requires at least one effort level", source: "override" },
@@ -707,7 +707,7 @@ test("collectFacts carries the active model overrides from the composed catalog 
     checkPrivate: () => true,
   });
   expect(collected.model?.ref).toBe("demo/gpt-5.5");
-  expect(collected.model?.overrides[0]).toEqual({ field: "context", effective: "64000", catalog: "400000" });
+  expect(collected.model?.overrides[0]).toEqual({ field: "context", effective: "64000", catalog: "272000" });
 });
 
 test("collectFacts reports a malformed offer that is not the active model (#638)", () => {
@@ -749,7 +749,7 @@ test("modelFactFor reads the active model card from the composed catalog (#625)"
     ],
   });
   const fact = modelFactFor("demo/gpt-5.5", [entry]);
-  expect(fact?.overrides[0]).toEqual({ field: "context", effective: "64000", catalog: "400000" });
+  expect(fact?.overrides[0]).toEqual({ field: "context", effective: "64000", catalog: "272000" });
   expect(modelFactFor("demo/meta/llama-3.3-70b-instruct", [entry])).toBeUndefined();
   expect(modelFactFor("unknown/gpt-5.5", [entry])).toBeUndefined();
 });

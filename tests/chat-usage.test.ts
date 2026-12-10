@@ -109,7 +109,7 @@ describe("model override in /usage (#625)", () => {
   test("shows the effective and catalog value for the active model", () => {
     expect(usageLines({ ...snapshot, model: "demo/gpt-5.5" }, undefined, [demo])).toEqual([
       "session usage: in 100 / out 50 tokens · cost US$ 0.001000",
-      "model demo/gpt-5.5: context 64000 (catalog 400000) · maxOutput 64000 (catalog 128000)",
+      "model demo/gpt-5.5: context 64000 (catalog 272000) · maxOutput 64000 (catalog 128000)",
     ]);
   });
 

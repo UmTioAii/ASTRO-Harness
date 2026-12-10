@@ -32,7 +32,7 @@ No provider fetch follows redirects: completion, health, refresh and login use `
 | Key | Kind | Endpoint / credential | Models |
 |---|---|---|---|
 | `nvidia` | `openai-compat` | `https://integrate.api.nvidia.com/v1` · `NVIDIA_API_KEY` | `meta/llama-3.3-70b-instruct` |
-| `codex` | `codex-oauth` | `~/.codex/auth.json` | `gpt-5.5` |
+| `codex` | `codex-oauth` | `~/.codex/auth.json` | `gpt-6.2-astra` (`gpt-5.5` is deprecated: retired from OAuth on 2026-10-14) |
 | `openrouter` | `openai-compat` | `https://openrouter.ai/api/v1` · `OPENROUTER_API_KEY` | 11 offers: `openai/gpt-4o-mini` plus the 10 models of the 7-day ranking verified on 2026-12-01 (#753); cards in `docs/provider-cards.md` |
 | `openai-compatible` | `openai-compat` | set in the wizard (no fixed endpoint or key) | empty (custom model) |
 
@@ -157,7 +157,7 @@ Plugin providers do not receive `models[].call`; the plugin factory must read th
 | Provider | Effort | Thinking | Source |
 |---|---|---|---|
 | Anthropic (4.6+) | `output_config.effort`: `low`, `medium`, `high`, `max`; default `high` (Opus/Haiku 5.5: `medium`) | `thinking.type: "adaptive"`; `enabled`+`budget_tokens` is legacy and 4.7+ rejects it | `docs.claude.com` (extended thinking / effort) |
-| OpenAI (gpt-5.5/gpt-6) | `reasoning.effort`: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`; gpt-5.5 default `medium` | no toggle; reasoning is model-owned | `platform.openai.com` (reasoning guide) |
+| OpenAI (gpt-6.x) | `reasoning.effort`: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`; default `medium` | no toggle; reasoning is model-owned. `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra` and `gpt-6.1-sol` reject `none`; the card sets `reasoningOffAllowed: false` and a toggle-off request fails before the wire (#754) | `platform.openai.com` (reasoning guide) |
 | DeepSeek | top-level `reasoning_effort` (official example: `high`) | `thinking.type: "enabled" \| "disabled"` | `api-docs.deepseek.com` |
 | Kimi K3 (`kimi-k3.1-pro`) | top-level `reasoning_effort`: `low`, `high`, `max`; default `max` | always on, no toggle | `platform.kimi.ai` (chat completions) |
 | Kimi K2.6 | — | `thinking.type: "enabled" \| "disabled"` | same |
@@ -228,7 +228,7 @@ Automated tests never call real providers. To validate real credentials, once pe
 |---|---|---|---|
 | NVIDIA NIM | export `NVIDIA_API_KEY` | `bun src/cli.ts run "diga oi"` | `nvidia/meta/llama-3.3-70b-instruct` |
 | OpenRouter | export `OPENROUTER_API_KEY` | same | `openrouter/openai/gpt-4o-mini` |
-| Codex OAuth | authenticated session in `~/.codex/auth.json` | same (no key export) | `codex/gpt-5.5` |
+| Codex OAuth | authenticated session in `~/.codex/auth.json` | same (no key export) | `codex/gpt-6.2-astra` |
 
 Missing variable: fails before any call, with typed error `credential_missing` (#510) - `error: credential_missing: set <VARIABLE_NAME> in the environment (provider "<id>") · export the variable in the shell or save the credential in the vault (astro providers vault-import; /provider in the TUI)` (live error message). The message cites the name, never the value. A missing vault id follows the same rule: the message cites only `vault:<credentialId>` and the next step is saving to the vault.
 
