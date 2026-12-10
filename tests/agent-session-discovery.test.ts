@@ -119,6 +119,26 @@ describe("AgentSession available models (#921)", () => {
     }
   });
 
+  test("the turn hydration follows the freshly loaded provider config", async () => {
+    const { session, configPath } = setup();
+    const chat = session();
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => completion()) as unknown as typeof fetch;
+    try {
+      writeFileSync(configPath, JSON.stringify({
+        ...CONFIG,
+        providers: {
+          nvidia: { kind: "openai-compat", baseUrl: "https://custom.example/v1", credentialRef: "NVIDIA_API_KEY" },
+        },
+      }));
+      await chat.send("hi");
+      expect(chat.listModelInfo().map((model) => model.ref)).toEqual(["nvidia/existing"]);
+    } finally {
+      globalThis.fetch = originalFetch;
+      await chat.close();
+    }
+  });
+
   test("a custom provider reusing the catalog key does not inherit the cards", async () => {
     const custom = {
       ...CONFIG,
