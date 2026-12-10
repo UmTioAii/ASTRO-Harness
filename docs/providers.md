@@ -42,6 +42,10 @@ No provider fetch follows redirects: completion, health, refresh and login use `
 
 The session adds the curated catalog of every configured provider as transient models; `/model` merges them with `config.models`, and `config.models` wins on the same ref. Selecting a transient model switches the session without writing the config. A transient catalog model carries the card facts (context, tags, tools and price). A `pricing` key may also name an active catalog model of a configured provider; the override wins over the card price.
 
+### Provider model discovery (#921)
+
+`src/providers/discovery.ts` reads `GET <baseUrl>/models` for an openai-compatible provider through the configured credential, with a 3s timeout and a 5min cache; Codex uses the curated list and plugin kinds fail closed with `discovery_invalid`. Failures are typed (`discovery_unavailable`, `discovery_timeout`, `discovery_invalid`) and never expose the credential or the raw provider body. The session/TUI integration lands in the following slices.
+
 The shared `/provider add|edit` core (#629) serves the REPL, `astro setup`, and the TUI. The flow is catalog, name, endpoint, models and key; a pasted key is masked, kept out of React state and TTY history, and written through the same save/discard vault handler pair with rollback and redacted errors, while `codex-oauth` asks for the credentials file instead. In the TUI, Enter preserves the existing credential reference and explicitly emptying the field removes it; the REPL keeps its empty-input fallback.
 
 ## Global profiles and `--provider` (#201)
