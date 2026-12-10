@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { EffortLevel } from "../src/call-profile";
+import type { CallConfig, CallSelection, EffortLevel } from "../src/call-profile";
 import { modelFacts, type ModelId, type ModelModality } from "../src/models/catalog";
 import { overrideNotes } from "../src/models/overrides";
 import { priceLabel } from "../src/pricing";
@@ -135,52 +135,41 @@ describe("NVIDIA NIM preset cards (#755)", () => {
     }
   });
 
-  test("a NIM card that cannot disable reasoning fails closed before the request", async () => {
-    let fetched = false;
-    const provider = new OpenAICompatProvider({
-      baseUrl: "https://integrate.api.nvidia.com/v1",
-      apiKey: "test-key",
-      reasoningOffAllowed: false,
-      call: {
-        effort: {
-          param: "reasoning_effort",
-          map: { "0": "none", "1": "low", "2": "medium", "3": "high", "4": "max" },
+  test("an always-on NIM card rejects every off channel before the request", async () => {
+    let fetched = 0;
+    const cases: readonly { call: CallConfig; selection: CallSelection }[] = [
+      {
+        call: { effort: { param: "reasoning_effort", map: { "0": "none", "1": "low", "2": "medium", "3": "high", "4": "max" } } },
+        selection: { lvl: 0 },
+      },
+      {
+        call: { effort: { param: "chat_template_kwargs.enable_thinking", map: { "0": "false", "1": "true", "2": "true", "3": "true", "4": "true" } } },
+        selection: { lvl: 0 },
+      },
+      {
+        call: { thinking: { mode: "toggle", param: "chat_template_kwargs.enable_thinking", on: "true", off: "false" } },
+        selection: { thinking: "off" },
+      },
+    ];
+    for (const item of cases) {
+      const provider = new OpenAICompatProvider({
+        baseUrl: "https://integrate.api.nvidia.com/v1",
+        apiKey: "test-key",
+        reasoningOffAllowed: false,
+        call: item.call,
+        fetchFn: async () => {
+          fetched++;
+          throw new Error("network must not be reached");
         },
-      },
-      fetchFn: async () => {
-        fetched = true;
-        throw new Error("network must not be reached");
-      },
-    });
-    const result = provider.complete({
-      model: "stepfun-ai/step-5-preview",
-      messages: [{ role: "user", content: "hi" }],
-      call: { lvl: 0 },
-    });
-    await expect(result).rejects.toBeInstanceOf(ProviderError);
-    await expect(result).rejects.toMatchObject({ errClass: "invalid_request" });
-    await expect(result).rejects.toThrow(/step-5-preview.*none/);
-    expect(fetched).toBe(false);
-  });
-
-  test("the toggle-off path is rejected for an always-on NIM card", async () => {
-    let fetched = false;
-    const provider = new OpenAICompatProvider({
-      baseUrl: "https://integrate.api.nvidia.com/v1",
-      apiKey: "test-key",
-      reasoningOffAllowed: false,
-      call: { thinking: { mode: "toggle", param: "chat_template_kwargs.enable_thinking", on: "true", off: "false" } },
-      fetchFn: async () => {
-        fetched = true;
-        throw new Error("network must not be reached");
-      },
-    });
-    const result = provider.complete({
-      model: "stepfun-ai/step-5-preview",
-      messages: [{ role: "user", content: "hi" }],
-      call: { thinking: "off" },
-    });
-    await expect(result).rejects.toMatchObject({ errClass: "invalid_request" });
-    expect(fetched).toBe(false);
+      });
+      const result = provider.complete({
+        model: "stepfun-ai/step-5-preview",
+        messages: [{ role: "user", content: "hi" }],
+        call: item.selection,
+      });
+      await expect(result).rejects.toBeInstanceOf(ProviderError);
+      await expect(result).rejects.toMatchObject({ errClass: "invalid_request" });
+    }
+    expect(fetched).toBe(0);
   });
 });

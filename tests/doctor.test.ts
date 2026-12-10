@@ -665,7 +665,7 @@ test("each recorded malformed offer is one fail check, active or not (#638)", ()
       overrides: [{ field: "context", effective: "64000", catalog: "272000" }],
     },
     modelErrors: [
-      { ref: "nvidia/gpt-5.5", field: "efforts", reason: "reasoning requires at least one effort level", source: "override" },
+      { ref: "nvidia/gpt-5.5", field: "maxOutput", reason: "must be a positive integer (got 0)", source: "override" },
       { ref: "openrouter/openai/gpt-4o-mini", field: "maxOutput", reason: "cannot exceed context 4000", source: "override" },
     ],
   }));
