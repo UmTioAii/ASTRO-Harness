@@ -8,7 +8,7 @@ import { EntryLine } from "./entries";
 import { FooterView } from "./footer-view";
 import { modeColor } from "./footer";
 import { QuestionPanel } from "./question-panel";
-import { QUESTION_DISMISSED_RESULT, type PendingQuestion } from "./question-bridge";
+import type { PendingQuestion } from "./question-bridge";
 import type { ThemeColors, TimelineVerbosity } from "./theme";
 import type { TimelineView } from "./timeline";
 import { TimelineZone } from "./timeline-zones";
@@ -73,8 +73,9 @@ export function AppFrame({
               question={pendingQuestion.question}
               width={width}
               colors={colors}
+              progress={{ index: pendingQuestion.index, total: pendingQuestion.total }}
               onAnswer={(answer) => pendingQuestion.resolve(answer)}
-              onDismiss={() => pendingQuestion.resolve(QUESTION_DISMISSED_RESULT)}
+              onDismiss={() => pendingQuestion.dismiss()}
             />
           )}
           {/* #784: when the dynamic chrome alone fills the viewport the live zone is dropped (contract in viewport.ts). */}

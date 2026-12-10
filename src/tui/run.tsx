@@ -1,7 +1,8 @@
 /** Bootstrap da TUI: Ink é carregado por import dinâmico só neste comando. */
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
-import { ConfigError } from "../core/config";
+import { ConfigError, DEFAULT_PATHS } from "../core/config";
+import { Auditor } from "../audit";
 import { ProfileManager } from "../providers/profile-manager";
 import { NoProviderError, NO_PROVIDER_MESSAGE, loadEffectiveConfig, loadProjectConfig, projectLayerRefs } from "../providers/profiles";
 import { redactSecrets } from "../sanitize-external";
@@ -269,12 +270,17 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
     const cwd = resolve(opts.cwd);
     const approvals = createApprovalBridge();
     const consentBridge = createConsentBridge();
-    // Q4 (#838): the question tool pauses on the panel, which resolves this bridge.
-    const questionBridge = createQuestionBridge();
     // Chave digitada no setup vai para o cofre (ADR-0019); o perfil guarda só o ref.
     const vault = new Vault(vaultPath(opts.env ?? process.env));
     const { saveSecret, discardSecret } = createSecretHandlers(vault);
     const project = loadProjectConfig(configPath, { env: opts.env });
+    // Q4 (#838): the question tool pauses on the panel, which resolves this bridge.
+    // #910: bounded by tools.question.timeoutMs; dismissal/timeout audit metadata only (I-04).
+    const questionBridge = createQuestionBridge({
+      timeoutMs: project?.tools?.question?.timeoutMs,
+      audit: new Auditor(resolve(cwd, project?.paths?.audit ?? DEFAULT_PATHS.audit)),
+      run: "tui",
+    });
     const manager = new ProfileManager({
       project,
       projectRefs: projectLayerRefs(configPath),

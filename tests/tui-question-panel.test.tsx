@@ -259,8 +259,8 @@ describe("pending question bounds (#910)", () => {
     // Wire the panel exactly like AppFrame does: onDismiss resolves the current
     // question with the classified dismissal result.
     let pending = bridge.current();
-    const panel = (): ReactElement | null => pending === undefined
-      ? null
+    const panel = (): ReactElement => pending === undefined
+      ? <></>
       : (
         <QuestionPanel
           key={pending.question.id}

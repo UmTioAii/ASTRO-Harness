@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runTask } from "../src/core/app";
 import { validateConfig, ConfigError } from "../src/core/config";
+import { DEFAULT_QUESTION_TIMEOUT_MS } from "../src/tools/question";
 import { realpathPreservingDots } from "../src/tools/paths";
 import { ToolError } from "../src/tools/types";
 import {
@@ -73,6 +74,17 @@ describe("config tools.run_command.sandbox (F4-6, #474)", () => {
     const raw = structuredClone(baseConfig) as Record<string, unknown>;
     raw.tools = { run_command: { sandbox: "yes" } };
     expect(() => validateConfig(raw)).toThrow(ConfigError);
+  });
+});
+
+describe("config tools.question.timeoutMs (#910)", () => {
+  test("default 600_000 e valor explícito aceito", () => {
+    const raw = structuredClone(baseConfig) as Record<string, unknown>;
+    raw.tools = { question: {} };
+    expect(validateConfig(raw).tools?.question?.timeoutMs).toBe(DEFAULT_QUESTION_TIMEOUT_MS);
+    const explicit = structuredClone(baseConfig) as Record<string, unknown>;
+    explicit.tools = { question: { timeoutMs: 5_000 } };
+    expect(validateConfig(explicit).tools?.question?.timeoutMs).toBe(5_000);
   });
 });
 
