@@ -29,6 +29,8 @@ import { ArtifactStore, resolveArtifactRoot } from "../attachments/store";
 import { prepareTurnAttachments, type AttachmentApprover } from "../attachments/turn";
 import { effectiveOutputCap } from "../output-limit";
 import { Registry, type ModelEntry } from "../core/registry";
+import { catalogEntry } from "../providers/catalog";
+import type { ModelSource } from "../models/source";
 import { Ledger } from "../ledger";
 import { isPermissionMode, resolveAstroHome, resolvePermissionMode, type PermissionMode } from "../permissions";
 import { canonicalize } from "../tools/paths";
@@ -162,6 +164,8 @@ export interface ModelInfo {
   context: number;
   status: string;
   price?: { inputPerM: number; outputPerM: number; fonte: string; verificado: boolean };
+  /** Where the model came from (#921); absent on older callers means config. */
+  source?: ModelSource;
 }
 
 export interface TurnResult {
@@ -254,6 +258,8 @@ export class AgentSession {
   readonly #providerFlag: string | undefined;
   readonly #warnings: string[];
   #registry: Registry;
+  /** Provenance of session-only models (#921); config models stay absent. */
+  readonly #modelSources = new Map<string, ModelSource>();
   #auditPath: string;
   #ledger: Ledger;
   readonly #systemPrompt: string;
@@ -328,6 +334,7 @@ export class AgentSession {
     this.#allowMissing = opts.allowMissingConfig === true;
     this.#providerFlag = opts.provider;
     this.#registry = new Registry(this.#config);
+    this.#hydrateCatalogModels();
     this.#auditPath = resolvePath(this.#cwd, this.#config.paths.audit);
     this.#ledger = new Ledger(resolvePath(this.#cwd, this.#config.paths.ledger), {
       warnedNoPrice: this.#warnedNoPrice,
@@ -759,6 +766,7 @@ export class AgentSession {
     });
     this.#config = effective.config;
     this.#registry = new Registry(this.#config);
+    this.#hydrateCatalogModels();
     if (followDefault) this.#modelRef = effective.config.agent.model;
     // Preserve an explicit selection; the next turn's frozen preflight rejects it if it vanished.
     const selected = this.#registry.get(this.#modelRef);
@@ -777,17 +785,45 @@ export class AgentSession {
     return this.#registry.list().map((model) => `${model.provider}/${model.id}`);
   }
 
-  /** Modelos ativos com metadados para o seletor da TUI. */
+  /** Adds the curated cards of configured providers as session-only models. */
+  #hydrateCatalogModels(): void {
+    for (const provider of Object.keys(this.#config.providers)) {
+      const entry = catalogEntry(provider);
+      const config = this.#config.providers[provider];
+      if (entry === undefined || config === undefined || entry.kind !== config.kind) continue;
+      if (entry.baseUrl !== undefined && config.baseUrl !== undefined && entry.baseUrl !== config.baseUrl) continue;
+      for (const card of entry.cards) {
+        if (card.status !== "active") continue;
+        const ref = `${provider}/${card.id}`;
+        const added = this.#registry.addModel({
+          provider,
+          id: card.id,
+          tags: [...card.tags],
+          context: card.context,
+          status: card.status,
+          capabilities: { tools: card.tools },
+          ...(card.price === null ? {} : { price: card.price }),
+        });
+        if (added) this.#modelSources.set(ref, "catalog");
+      }
+    }
+  }
+
+  /** Active models with metadata for the TUI selector; `source` names provenance. */
   listModelInfo(): ModelInfo[] {
-    return this.#registry.list().map((model) => ({
-      ref: `${model.provider}/${model.id}`,
-      provider: model.provider,
-      id: model.id,
-      tags: model.tags,
-      context: model.context,
-      status: model.status,
-      ...(model.price === undefined ? {} : { price: model.price }),
-    }));
+    return this.#registry.list().map((model) => {
+      const ref = `${model.provider}/${model.id}`;
+      return {
+        ref,
+        provider: model.provider,
+        id: model.id,
+        tags: model.tags,
+        context: model.context,
+        status: model.status,
+        ...(model.price === undefined ? {} : { price: model.price }),
+        source: this.#modelSources.get(ref) ?? "config",
+      };
+    });
   }
 
   listProviders(): ProviderInfo[] {

@@ -36,7 +36,11 @@ No provider fetch follows redirects: completion, health, refresh and login use `
 | `openrouter` | `openai-compat` | `https://openrouter.ai/api/v1` · `OPENROUTER_API_KEY` | 11 offers: `openai/gpt-4o-mini` plus the 10 models of the 7-day ranking verified on 2026-12-01 (#753); cards in `docs/provider-cards.md` |
 | `openai-compatible` | `openai-compat` | set in the wizard (no fixed endpoint or key) | empty (custom model) |
 
-`astro models list [--config <path>] [--seeds] [--json]` lists the models of the effective config (project/global/env union; the project wins on the same `provider/id`) with origin, status, tags, context and price, without reading the credential value (I-03). `--seeds` adds the four seeds; `--json` prints a single `{ models, seeds? }` payload. Discovery `GET /models` on the endpoint is a separate delivery, outside this front.
+`astro models list [--config <path>] [--seeds] [--json]` lists the models of the effective config (project/global/env union; the project wins on the same `provider/id`) with origin, status, tags, context and price, without reading the credential value (I-03). `--seeds` adds the four seeds; `--json` prints a single `{ models, seeds? }` payload.
+
+### Available models in the TUI (#921)
+
+The session adds the curated catalog of every configured provider as transient models; `/model` merges them with `config.models`, and `config.models` wins on the same ref. Selecting a transient model switches the session without writing the config. A transient catalog model carries the card facts (context, tags, tools and price).
 
 The shared `/provider add|edit` core (#629) serves the REPL, `astro setup`, and the TUI. The flow is catalog, name, endpoint, models and key; a pasted key is masked, kept out of React state and TTY history, and written through the same save/discard vault handler pair with rollback and redacted errors, while `codex-oauth` asks for the credentials file instead. In the TUI, Enter preserves the existing credential reference and explicitly emptying the field removes it; the REPL keeps its empty-input fallback.
 

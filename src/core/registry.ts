@@ -40,6 +40,17 @@ export class Registry {
     return this.#models.get(key);
   }
 
+  /**
+   * Adds a session-only model (#921): a configured model with the same ref
+   * always wins, and nothing is written to the config file.
+   */
+  addModel(model: ModelEntry): boolean {
+    const key = `${model.provider}/${model.id}`;
+    if (this.#models.has(key)) return false;
+    this.#models.set(key, { ...model });
+    return true;
+  }
+
   /** Devolve o modelo apenas se estiver ativo E atender às capabilities exigidas; caso contrário lança ConfigError. */
   require(key: string, required?: readonly Capability[]): ModelEntry {
     const model = this.#models.get(key);
