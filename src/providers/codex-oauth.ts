@@ -1,5 +1,5 @@
 import { isAbortError, throwIfAborted } from "../abort";
-import { applyCallToBody, type AppliedCallProfile, type CallConfig } from "../call-profile";
+import { applyCallToBody, resolveCallProfile, type AppliedCallProfile, type CallConfig } from "../call-profile";
 import { CredentialChangedError, TurnCredentialGuard } from "./attempt";
 import type { CodexTokens } from "./codex-auth";
 import { codexAccountId, readCodexAuth, refreshCodexTokens } from "./codex-auth";
@@ -442,9 +442,9 @@ export class CodexOAuthProvider implements Provider {
   }
 
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
-    this.assertReasoningOffAllowed(req);
     const attemptStartedAt = Date.now();
     try {
+      this.assertReasoningOffAllowed(req);
       const tokens = await this.validTokens(signal);
       // PL-3: recapture the account identity at every logical-call boundary; an
       // external auth-file change rejects before the request instead of being
@@ -649,9 +649,17 @@ export class CodexOAuthProvider implements Provider {
     return headers;
   }
 
-  /** A card that never turns reasoning off rejects a toggle-off request before credentials/network (#754). */
+  /**
+   * A card that never turns reasoning off rejects the resolved off channel
+   * before credentials/network (#754): the toggle (`thinking: "off"`) and the
+   * wire value `none` (`effort.map` or `thinking.on`/`off`).
+   */
   private assertReasoningOffAllowed(req: CompletionRequest): void {
-    if (this.reasoningOffAllowed || req.call?.thinking !== "off" || this.call?.thinking?.mode !== "toggle") return;
+    if (this.reasoningOffAllowed) return;
+    const applied = resolveCallProfile(this.call, req.call);
+    const toggleOff = this.call?.thinking?.mode === "toggle" && req.call?.thinking === "off";
+    const wireNone = applied.effort === "none" || applied.thinking === "none";
+    if (!toggleOff && !wireNone) return;
     throw new ProviderError(
       "invalid_request",
       `model "${req.model}" cannot be used with reasoning disabled (it rejects none)`,

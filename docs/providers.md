@@ -32,7 +32,7 @@ No provider fetch follows redirects: completion, health, refresh and login use `
 | Key | Kind | Endpoint / credential | Models |
 |---|---|---|---|
 | `nvidia` | `openai-compat` | `https://integrate.api.nvidia.com/v1` · `NVIDIA_API_KEY` | `meta/llama-3.3-70b-instruct` |
-| `codex` | `codex-oauth` | `~/.codex/auth.json` | `gpt-6.2-astra` (`gpt-5.5` is deprecated: retired from OAuth on 2026-10-14) |
+| `codex` | `codex-oauth` | `~/.codex/auth.json` | `gpt-6.2-astra` (`gpt-5.5` is deprecated: retired from OAuth on 2026-10-14; a live reference fails closed with a typed error naming the date and the substitute `gpt-6.2-astra`) |
 | `openrouter` | `openai-compat` | `https://openrouter.ai/api/v1` · `OPENROUTER_API_KEY` | 11 offers: `openai/gpt-4o-mini` plus the 10 models of the 7-day ranking verified on 2026-12-01 (#753); cards in `docs/provider-cards.md` |
 | `openai-compatible` | `openai-compat` | set in the wizard (no fixed endpoint or key) | empty (custom model) |
 
@@ -128,7 +128,7 @@ The ledger (F-31d) records the effective identity that served — `provider`, `m
 
 ## Call profile per model (E1-E8, ADR-0012)
 
-`models[].call` binds the uniform `lvl` scale 0 (low) … 4 (ultra) to each provider's parameter, without hardcoding:
+`models[].call` binds the uniform numeric `lvl` scale 0 (lowest) … 4 (highest) to each provider's parameter, without hardcoding. The number is the contract; the display label and wire value are provider-specific (ADR-0024), for example Codex maps 0..4 to `low`/`medium`/`high`/`xhigh`/`max` and excludes `ultra` — it is Codex subagent delegation, not an API effort value (#754):
 
 ```json
 {

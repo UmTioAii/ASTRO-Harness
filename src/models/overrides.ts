@@ -20,7 +20,7 @@ export interface OverrideNote {
 }
 
 /** Fields an override can make malformed; named in the error for the failed resolution. */
-export type OverrideField = "context" | "maxOutput" | "efforts";
+export type OverrideField = "context" | "maxOutput" | "efforts" | "reasoningOffAllowed";
 
 /** Layer that supplied the malformed fact, so the error does not blame the wrong file. */
 export type FactSource = "catalog" | "override";
@@ -68,7 +68,9 @@ export function validateFacts(
     throw new ModelOverrideError(ref, "maxOutput", `cannot exceed context ${facts.context}`, "override");
   }
   // Either half of the pair can be the override; the layer that touched it is at fault.
-  const reasoningSource = declared("reasoning") === "override" || declared("efforts") === "override"
+  const reasoningSource = declared("reasoning") === "override"
+    || declared("efforts") === "override"
+    || declared("reasoningOffAllowed") === "override"
     ? "override"
     : "catalog";
   if (!facts.reasoning && facts.efforts.length > 0) {
@@ -81,6 +83,14 @@ export function validateFacts(
   }
   if (facts.reasoning && facts.efforts.length === 0) {
     throw new ModelOverrideError(ref, "efforts", "reasoning requires at least one effort level", reasoningSource);
+  }
+  if (!facts.reasoning && !facts.reasoningOffAllowed) {
+    throw new ModelOverrideError(
+      ref,
+      "reasoningOffAllowed",
+      "reasoning false requires reasoningOffAllowed true (there is no reasoning to disable)",
+      reasoningSource,
+    );
   }
 }
 

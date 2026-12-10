@@ -13,6 +13,7 @@ import { looksLikeSecret } from "../secrets";
 import { redactSecrets } from "../sanitize-external";
 import { join } from "node:path";
 import { loadProfileStore, profileStoreFromConfig, resolveEffectiveConfig } from "./profiles";
+import { PROVIDER_CATALOG } from "./catalog";
 
 export type ReferenceKind = "model" | "provider" | "credential" | "profile";
 export type ReferenceLayer = "project" | "global" | "store";
@@ -93,9 +94,33 @@ function safePointer(...segments: readonly (string | number)[]): string {
   return `/${safe.join("/")}`;
 }
 
+/**
+ * A deprecated seed offer owns the retirement of the id it curates (#754): the
+ * config entry defaults to `active`, so the card is the authority that makes a
+ * live reference fail closed, naming the retirement date and the substitute.
+ */
+function retiredSeedCard(ref: string | undefined): {
+  readonly retiredAt?: string;
+  readonly replacement?: string;
+} | undefined {
+  if (ref === undefined) return undefined;
+  const safe = safeReferenceDisplay(ref);
+  if (safe === undefined) return undefined;
+  const slash = safe.indexOf("/");
+  if (slash <= 0 || slash === safe.length - 1) return undefined;
+  const entry = PROVIDER_CATALOG.find((item) => item.key === safe.slice(0, slash));
+  const card = entry?.cards.find((item) => item.id === safe.slice(slash + 1));
+  return card === undefined || card.status === "active" ? undefined : card;
+}
+
 function brokenMessage(input: ReferenceDescriptor & { readonly reason: ReferenceReason }): string {
   const ref = input.displayRef === undefined ? "value suppressed" : `"${input.displayRef}"`;
-  return `broken ${input.kind} reference ${ref} at ${input.source}#${input.pointer}: ${input.reason}; restore, switch, or migrate explicitly`;
+  const retired = input.kind === "model" ? retiredSeedCard(input.displayRef) : undefined;
+  const retirement = retired === undefined
+    ? ""
+    : `${retired.retiredAt === undefined ? "" : `; retired on ${retired.retiredAt}`}` +
+      `${retired.replacement === undefined ? "" : `; use ${retired.replacement}`}`;
+  return `broken ${input.kind} reference ${ref} at ${input.source}#${input.pointer}: ${input.reason}; restore, switch, or migrate explicitly${retirement}`;
 }
 
 export class BrokenReferenceError extends ConfigError {
@@ -318,7 +343,8 @@ export function inventoryReferences(sources: ReferenceSourceSet): ReferenceInven
   const modelReason = (ref: string): ReferenceReason | undefined => {
     const entry = record(modelByKey.get(ref));
     if (entry === undefined) return "missing";
-    return (entry.status ?? "active") === "active" ? undefined : "inactive";
+    if ((entry.status ?? "active") !== "active") return "inactive";
+    return retiredSeedCard(ref) === undefined ? undefined : "inactive";
   };
   const providerReason = (name: string): ReferenceReason | undefined => Object.hasOwn(providers, name) ? undefined : "missing";
   const profileReason = (name: string): ReferenceReason | undefined => Object.hasOwn(pools, name) ? undefined : "missing";

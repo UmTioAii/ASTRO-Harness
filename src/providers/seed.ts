@@ -22,6 +22,10 @@ export interface ProviderModel {
   free: boolean;
   /** State in this provider's offer; default `active`. */
   status?: ModelStatus;
+  /** Retirement date (ISO) named by the typed reference error when this offer is deprecated. */
+  retiredAt?: string;
+  /** Replacement model id named by the typed reference error when this offer is deprecated. */
+  replacement?: ModelId;
   /** Endpoint used by the adapter; default `chat-completions`. */
   callMethod?: CallMethod;
   /** Facts this gateway changes; precedence override > catalog fact. */
@@ -32,6 +36,8 @@ export interface ProviderModel {
 export interface ModelCard extends ModelFacts {
   readonly id: ModelId;
   readonly status: ModelStatus;
+  readonly retiredAt?: string;
+  readonly replacement?: ModelId;
   readonly callMethod: CallMethod;
   readonly price: PriceConfig | null;
   readonly free: boolean;
@@ -70,6 +76,8 @@ export function effectiveCard(offer: ProviderModel): ModelCard {
     modalities: { input: [...merged.modalities.input], output: [...merged.modalities.output] },
     tags: [...merged.tags],
     status: offer.status ?? "active",
+    ...(offer.retiredAt === undefined ? {} : { retiredAt: offer.retiredAt }),
+    ...(offer.replacement === undefined ? {} : { replacement: offer.replacement }),
     callMethod: offer.callMethod ?? DEFAULT_CALL_METHOD,
     price: offer.price,
     free: offer.free,

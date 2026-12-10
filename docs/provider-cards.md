@@ -5,8 +5,8 @@ Each provider folder holds the adapter (endpoint/credential) and an offer file; 
 | File | Owns | Does not own |
 |---|---|---|
 | `src/providers/<provider>/adapter.ts` | `key`, `name`, `kind`, `baseUrl`/`credentialsPath`, `credentialRef`, `quotaDomain` | model facts, price, secret |
-| `src/providers/<provider>/<provider>_models.ts` | offers: `ref`, `price`, `free`, `status`, `callMethod`, `overrides` | context, reasoning, efforts, tags |
-| `src/models/catalog.ts` | facts: `context`, `maxOutput`, `reasoning`, `efforts`, `tools`, modalities, `tags`; `ModelId` | price, status, endpoint |
+| `src/providers/<provider>/<provider>_models.ts` | offers: `ref`, `price`, `free`, `status`, `retiredAt`, `replacement`, `callMethod`, `overrides` | context, reasoning, efforts, tags |
+| `src/models/catalog.ts` | facts: `context`, `maxOutput`, `reasoning`, `reasoningOffAllowed`, `efforts`, `tools`, modalities, `tags`; `ModelId` | price, status, endpoint |
 | `src/providers/seed.ts` | `ProviderModel`/`ModelCard`/`ProviderAdapterSeed`, `effectiveCard`, `profileModelsFor` | provider-specific data |
 | `src/providers/catalog.ts` | composes offers into `PROVIDER_CATALOG` | inline model data |
 
@@ -19,7 +19,9 @@ Precedence: provider override > catalog fact > code default. Editing a fact in `
 | `ref` | `ModelId` | Curated id in `src/models/catalog.ts`; unknown or misspelled ids do not compile |
 | `price` | `PriceConfig \| null` | `null` = uncurated (`n/d`, D-10); `verificado: false` until checked at the source |
 | `free` | boolean | Declared free; when `true`, price 0/0 or `null` |
-| `status` | `active`/`deprecated`/`disabled` | State in this offer; default `active` |
+| `status` | `active`/`deprecated`/`disabled` | State in this offer; default `active`. A non-active seed card makes a live reference fail closed even when the config entry defaults to active (#754) |
+| `retiredAt` | ISO date | Retirement date named by the typed reference error for a deprecated offer |
+| `replacement` | `ModelId` | Substitute named by the typed reference error for a deprecated offer |
 | `callMethod` | `chat-completions`/`responses` | Adapter endpoint; default `chat-completions` |
 | `overrides` | `Partial<ModelFacts>` | Only what the gateway changes; wins over the catalog |
 
@@ -40,7 +42,7 @@ Precedence: provider override > catalog fact > code default. Editing a fact in `
 
 ## Overrides in `doctor` and `/usage` (#625)
 
-`effectiveCard` validates the merged facts at resolution: `context` and `maxOutput` are positive integers, a declared `maxOutput` cannot exceed the context, `reasoning: true` requires at least one effort and `reasoning: false` requires an empty list. A violation throws `ModelOverrideError` naming `ref.field` and whether the catalog fact or the provider override is at fault; `PROVIDER_CATALOG` drops that offer's card and records the error instead of crashing startup, and `astro doctor` reports one `fail` per recorded error, including an offer that is not the active model.
+`effectiveCard` validates the merged facts at resolution: `context` and `maxOutput` are positive integers, a declared `maxOutput` cannot exceed the context, `reasoning: true` requires at least one effort, `reasoning: false` requires an empty list, and `reasoning: false` requires `reasoningOffAllowed: true` (there is no reasoning to disable). A violation throws `ModelOverrideError` naming `ref.field` and whether the catalog fact or the provider override is at fault; `PROVIDER_CATALOG` drops that offer's card and records the error instead of crashing startup, and `astro doctor` reports one `fail` per recorded error, including an offer that is not the active model.
 
 When an override changes a fact, `astro doctor` and `/usage` show the effective value next to the catalog value for the active model, for example `context 64000 (catalog 400000)`; `reasoningOffAllowed` appears as `reasoningOff` when it changes. Without an override both outputs are unchanged. `price`, `free` and `status` stay offer-owned, so they are not overridable facts; `price: null` on a paid offer stays `n/d`, never zero.
 

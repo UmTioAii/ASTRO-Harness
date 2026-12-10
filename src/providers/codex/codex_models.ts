@@ -5,7 +5,17 @@
  * on 2026-10-14 (API-key only). The wizard/setup picks the first offer, so the
  * retired model is never the default.
  */
+import type { EffortLevel } from "../../call-profile";
 import type { ProviderModel } from "../seed";
+
+/** ASTRO lvl 0..4 → Codex wire labels; `ultra` is a delegation mode, not a wire value (#754). */
+export const CODEX_EFFORT_MAP: Record<EffortLevel, string> = {
+  "0": "low",
+  "1": "medium",
+  "2": "high",
+  "3": "xhigh",
+  "4": "max",
+};
 
 export const CODEX_MODELS: readonly ProviderModel[] = [
   {
@@ -58,6 +68,8 @@ export const CODEX_MODELS: readonly ProviderModel[] = [
     // fail an inactive reference before the request instead of falling back.
     callMethod: "responses",
     status: "deprecated",
+    retiredAt: "2026-10-14",
+    replacement: "gpt-6.2-astra",
     price: { inputPerM: 5, outputPerM: 30, fonte: "https://learn.chatgpt.com/codex/pricing", verificado: true },
     free: false,
   },
