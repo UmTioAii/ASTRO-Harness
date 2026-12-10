@@ -9,7 +9,7 @@
 
 The TUI only accepts `credentialRef` (environment variable name) and has nowhere to store a typed key (`src/chat/provider-wizard.ts:100-113`, `src/provider/profiles.ts:117-122`). `providerAccountRefFor` already uses the `credentialRef` as the account for `openai-compat` (`src/config.ts:319-333`), so distinct variable names are already distinct accounts; two credentials of the same provider only become distinct accounts when the account becomes the credential. The local precedent is `saveCodexAuth` (`src/provider/codex-login.ts:263-282`): atomic write, 0600, `flag: "wx"`.
 
-OpenCode stores credentials in 0600 SQLite without encryption; OpenClaude encrypts at OS level (DPAPI on Windows, Keychain on macOS, libsecret on Linux) and falls back to 0600 plaintext with a warning. ASTRO runs on cross-platform Bun (ADR-0017/0018), but the beta is validated on Windows first.
+An external reference stores credentials in 0600 SQLite without encryption; another encrypts at OS level (DPAPI on Windows, Keychain on macOS, libsecret on Linux) and falls back to 0600 plaintext with a warning. ASTRO runs on cross-platform Bun (ADR-0017/0018), but the beta is validated on Windows first.
 
 ## Decision
 
@@ -39,6 +39,6 @@ OpenCode stores credentials in 0600 SQLite without encryption; OpenClaude encryp
 ## Rejected alternatives
 
 - Environment variable only: does not cover model creation from the TUI.
-- 0600 SQLite without encryption (OpenCode's model): simpler, but does not qualify as "secure at rest".
+- 0600 SQLite without encryption (an external reference's model): simpler, but does not qualify as "secure at rest".
 - Native Keychain as the only backend: more code per platform and the same user can still read it; kept as an evolution.
 - Passphrase encryption: adds a dependency and a per-session prompt.

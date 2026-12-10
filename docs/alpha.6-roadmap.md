@@ -1,6 +1,6 @@
 # Roadmap alpha.6 — provider, model and credential lifecycle
 
-One-line summary: the lifecycle half shipped on `main` (ADR-0041, #783) and what remains makes the model card the single source the runtime consults; the card half stays planning-only until alpha.5 ships.
+One-line summary: the lifecycle half shipped on `main` (ADR-0041, #783) and what remains makes the model card the single source the runtime consults; alpha.5 shipped in #903, so the card half is the active plan.
 
 | Covers | Does not cover |
 |---|---|
@@ -16,9 +16,9 @@ ASTRO's differentiator is governance: cost, quota, approval and audit under cont
 |---|---|---|---|---|
 | Lifecycle PL-1..PL-8 (turn boundary, typed references, attempt snapshot, retry matrix, removal, doctor, served model, export) | #668 | **implemented** — ADR-0041 + spec + plan + code (`f9dae5a`, #783) | — | `0041-provider-model-credential-lifecycle.md`, `2026-11-27-provider-lifecycle-design.md` |
 | Credential export policy (PL-8) | #668 | **merged** — ADR-0040 (`810f2df4`) | — | `0040-credential-export-policy.md` |
-| OpenRouter preset cards (10 models, data verified 2026-12-01) | #753 | **ready** — code complete in PR #771 (open draft, parked, CI green); resumes when alpha.5 ships | — | issue |
-| Codex OAuth preset cards (7 models + gpt-5.5 deprecated) | #754 | **planned** — data verified 2026-12-01 | — | issue |
-| NVIDIA NIM preset cards (10 models, conflict policy) | #755 | **planned** — data verified 2026-12-01 | — | issue |
+| OpenRouter preset cards (10 models, data verified 2026-12-01) | #753 | **done** — shipped in #905/#906 after alpha.5 (#903) | — | issue |
+| Codex OAuth preset cards (7 models + gpt-5.5 deprecated) | #754 | **done** — shipped in #905 after alpha.5 (#903) | — | issue |
+| NVIDIA NIM preset cards (10 models, conflict policy) | #755 | **done** — shipped in #906 after alpha.5 (#903) | — | issue |
 | The eleven graph edges — the card-governance half: fact provenance, one resolver, capabilities, effort map, price origin, retry knobs | #766 | **spec merged**, implementation pending; the lifecycle half shipped in #783 | #753/#754/#755 for card content | `2026-12-01-model-cards-runtime-authority.md` |
 | Credential pools and rotation (decision 6) | #668 | **deferred by design** — ADR-0041's own scope excludes them | — | ADR-0041 scope |
 
@@ -33,7 +33,7 @@ ASTRO's differentiator is governance: cost, quota, approval and audit under cont
 
 ## 4. Decisions open
 
-1. **Recorded picks** — two model picks happen without audit today: the effective-model fallback (`src/providers/profiles.ts:1050`) and the provider-switch re-pick (`src/chat/agent-session.ts:692-704`). They are permitted (OpenCode's no-selection rule) but must be **recorded**, so a store update or a switch that changes the pick is visible in the audit instead of silently moving cost, data destination and billed account; nothing is silently swapped — the reload `followDefault` swap (`src/chat/agent-session.ts:587,597`) dies. Owned by the card half (spec slices 8–9).
+1. **Recorded picks** — two model picks happen without audit today: the effective-model fallback (`src/providers/profiles.ts:1050`) and the provider-switch re-pick (`src/chat/agent-session.ts:692-704`). They are permitted (the external reference's no-selection rule) but must be **recorded**, so a store update or a switch that changes the pick is visible in the audit instead of silently moving cost, data destination and billed account; nothing is silently swapped — the reload `followDefault` swap (`src/chat/agent-session.ts:587,597`) dies. Owned by the card half (spec slices 8–9).
 2. **Substitute naming in the typed error** — PL-2 delivers restore/switch/migrate; naming the substitute for a retired reference (the `codex/gpt-5.5` case) belongs to the card half (spec slice 9).
 3. **Content-hash check** — today's per-turn cost is the `TurnSnapshot` capture (`src/chat/agent-session.ts:311-318`, called at `:902`); the proposal is a hash of the feeding files to skip the re-capture, still to validate. The `!cmd` shell gate keeps its per-command re-read from #650 either way (`src/tui/shell.ts:156,171-172,188-195`): a failed read denies with `config_unreadable`, never reusing the previous view, and removing `run_command` from `agent.tools` disables the channel immediately.
 4. **The card-governance slices of #766** — provenance, one resolver, capabilities, effort map, price origin, retry knobs; they land with the cards.
@@ -41,7 +41,7 @@ ASTRO's differentiator is governance: cost, quota, approval and audit under cont
 
 ## 5. Delivery constraints
 
-- The lifecycle half shipped in #783; the card half stays planning-only until alpha.5 ships: issues, specs, ADRs and verified data — no runtime implementation.
+- The lifecycle half shipped in #783 and alpha.5 shipped in #903; the card half is now the active plan: issues, specs, ADRs and verified data — the runtime implementation of card governance is the remaining work (#766).
 - At most two issues in progress at once; the next pair starts only after both are merged.
 - The merge gate in `AGENTS.md` applies to every PR: issue, RED before GREEN (or a stated docs-only reason), two `Review: APPROVE` verdicts recorded in the PR, CI green on the approved commit, then squash merge with the revert instruction registered.
 - Every PR targets 200 changed lines; above 400 needs the maintainer's waiver recorded in the issue.

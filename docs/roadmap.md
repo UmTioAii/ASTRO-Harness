@@ -1,6 +1,6 @@
 # Roadmap — completed phases
 
-> History, not the current plan. F0–F7 are closed; the active plan is `docs/alpha.5-roadmap.md`.
+> History, not the current plan. F0–F7 are closed; alpha.5 shipped (#903); the active plan is `docs/alpha.6-roadmap.md`.
 
 Purpose: a verifiable record of phases F0–F7, with issue, PR and closing commit.
 
