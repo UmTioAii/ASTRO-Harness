@@ -296,6 +296,20 @@ export class MaxTurnsError extends Error {
 }
 
 /**
+ * Typed stop (#909): the completion stayed empty (no text, no tool calls) after the
+ * single inline retry. The run is stopped, never completed; the message is the
+ * visible line the TUI renders for the turn.
+ */
+export class EmptyCompletionError extends Error {
+  readonly code = "empty_completion";
+  readonly action = "check the model/provider or rephrase the task";
+  constructor(readonly step: number) {
+    super(`stopped here: the model returned an empty completion twice (step ${step}; no text, no tool calls); the run is stopped, not completed`);
+    this.name = "EmptyCompletionError";
+  }
+}
+
+/**
  * Identidade de quem atendeu (F-31d): o resolver do app mapeia provider/model
  * para credencial, domínio de quota e preço; sem resolver, mantém a identidade
  * base (compatibilidade dos testes e chamadas diretas de sessão).
@@ -651,7 +665,9 @@ export async function runSession(
         { model: opts.model.id, provider: opts.model.provider },
         stepSpan ?? rootSpan,
       );
-      const response = await completeWithCompaction(messages, {
+      // #909: an empty completion is retried once inline, in the same step, with the
+      // identical request (nothing injected into `messages`, no extra step consumed).
+      const completeStep = (): Promise<CompletionResponse> => completeWithCompaction(messages, {
         ledger: opts.ledger,
         audit: opts.audit,
         run: opts.run,
@@ -698,6 +714,14 @@ export async function runSession(
         releaseReserve();
         throw error;
       });
+      let response = await completeStep();
+      // #909: empty completion = blank content and no tool calls. The spent call still
+      // counts (ledger), the single retry is audited, and history is not touched.
+      if (response.toolCalls.length === 0 && response.content.trim() === "") {
+        recordAuxUsage(response, opts.model, opts.agent);
+        opts.audit.append({ run: opts.run, agent: opts.agent, tipo: "turn.empty_retry", payload: { step } });
+        response = await completeStep();
+      }
       tracer?.end(providerSpan, {
         "tokens.in": response.usage.inputTokens,
         "tokens.out": response.usage.outputTokens,
@@ -768,6 +792,16 @@ export async function runSession(
       }
 
       if (response.toolCalls.length === 0) {
+        // #909: still empty after the single inline retry — checked before the judge.
+        // The run stops here and is never recorded as completed (I-04/I-19).
+        if (response.content.trim() === "") {
+          opts.audit.append({ run: opts.run, agent: opts.agent, tipo: "judge.skipped",
+            payload: { step, reason: "empty_completion" } });
+          opts.audit.append({ run: opts.run, agent: opts.agent, tipo: "run.stopped",
+            payload: { reason: "empty_completion" } });
+          tracer?.end(stepSpan, { "tool.calls": 0, stop: "empty_completion" });
+          throw new EmptyCompletionError(step);
+        }
         // L4 (#450): juiz antes de declarar sucesso; falha volta ao caminho normal.
         const verdict = await judgeGoal(response.content, step);
         if (verdict?.verdict === "stop") {
@@ -969,6 +1003,7 @@ function interruptReason(error: unknown, signal?: AbortSignal): string {
   if (error instanceof NoProgressError) return "no_progress";
   if (error instanceof JudgeStopError) return "judge_stop";
   if (error instanceof JudgeContinueError) return "judge_continue_exhausted";
+  if (error instanceof EmptyCompletionError) return "empty_completion";
   return error instanceof Error ? error.name : String(error);
 }
 
