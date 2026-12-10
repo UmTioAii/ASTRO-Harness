@@ -31,7 +31,7 @@ import { cardFor } from "../models/overrides";
 import { PROVIDER_CATALOG } from "../providers/catalog";
 import type { AuditEvent } from "../audit";
 import { budgetStatus, effectiveBudget, raiseDeniedLabel, restrictBudget, BudgetExceededError, type BudgetDecider, type BudgetStatus } from "../budget";
-import { MaxRoundsError, runSession, runMultiAgentSession, type EffectiveIdentity, type IdentityResolver, type MultiAgentSessionOptions } from "./session";
+import { EmptyCompletionError, MaxRoundsError, runSession, runMultiAgentSession, type EffectiveIdentity, type IdentityResolver, type MultiAgentSessionOptions } from "./session";
 import { assertResumeIdentity, planResume, ReplayIncompleteError } from "../resume";
 import { accountHasCapacity, activeLocks, moveAgentLock, recoverCrashedAgents, recoverDeadAgentLocks, AccountLockedError } from "../agent-lock";
 import { NoProgressError } from "../loop-guard";
@@ -2020,6 +2020,10 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
       appendStopped(error.request.agent ?? activeAgent.name, { reason: "swap_denied", from: error.request.from, to: error.request.to });
       throw new Error(`swap not approved (${error.decision}); run stopped at a safe point`, { cause: error });
     }
+
+    // #909: the session already audited `run.stopped {reason: "empty_completion"}`;
+    // one terminal event per run (#859), so the classified error goes up unchanged.
+    if (error instanceof EmptyCompletionError) throw error;
 
     // Falha terminal: auditar reason e classe do erro (I-04), sem segredo (I-03)
     appendStopped(AGENT_NAME, {

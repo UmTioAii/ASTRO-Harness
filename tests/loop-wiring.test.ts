@@ -15,7 +15,7 @@ import {
 } from "../src/loop-guard";
 import type { CompletionRequest, CompletionResponse, Provider } from "../src/providers/types";
 import type { ModelEntry } from "../src/core/registry";
-import { runSession, MaxRoundsError, type SessionOptions } from "../src/core/session";
+import { runSession, EmptyCompletionError, MaxRoundsError, type SessionOptions } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor";
 import { writeFileTool } from "../src/tools/write-file";
 
@@ -215,14 +215,16 @@ describe("wiring no runSession (#135 fatia B)", () => {
     const TASK_MARKER = "PEDIDO-PRIVADO-DO-USUARIO-9999";
     const s = setup([
       resp({ toolCalls: [tc("c1", "a.txt")] }),
-      resp({ content: "" }), // turno do checkpoint (maxSteps 4, checkpointAt 0.5 → turno 2) sem texto
+      resp({ content: "" }), // checkpoint turn (maxSteps 4, checkpointAt 0.5 → step 2) with no text
+      resp({ content: "" }), // #909: inline retry of the empty completion; still empty → stop
     ]);
     s.opts.maxSteps = 4;
     s.opts.checkpointAt = 0.5;
     s.opts.taskHash = "hash123";
-    await runSession(s.opts, TASK_MARKER);
+    const err = await runSession(s.opts, TASK_MARKER).catch((e) => e as Error);
+    expect(err).toBeInstanceOf(EmptyCompletionError); // #909: an empty completion is not a success
     const raw = readFileSync(checkpointPath(s.cwd, "r1", "default"), "utf8");
-    expect(raw).not.toContain(TASK_MARKER); // prompt do usuário não é persistido, só taskHash
+    expect(raw).not.toContain(TASK_MARKER); // the user prompt is never persisted, only taskHash
     expect(raw).toContain("hash123");
   });
 
