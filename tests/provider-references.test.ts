@@ -539,3 +539,35 @@ test("reload never substitutes a vanished selected model", async () => {
     server.stop(true);
   }
 });
+
+test("a deprecated seed card fails closed and names the retirement and substitute (#754)", async () => {
+  const { assertExecutableReferences, BrokenReferenceError, inventoryReferences, readReferenceSources } =
+    await import("../src/providers/references");
+  const { home, configPath } = layout("astro-deprecated-card-");
+  const config: RawConfig = {
+    providers: { codex: { kind: "codex-oauth", credentialsPath: "~/.codex/auth.json" } },
+    models: [model("codex", "gpt-5.5")],
+    agent: { model: "codex/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  };
+  writeFileSync(configPath, JSON.stringify(config), "utf8");
+  const inventory = inventoryReferences(readReferenceSources({
+    configPath,
+    env: testEnv({ ASTRO_HOME: home }),
+  }));
+  const descriptor = inventory.descriptors.find(
+    (entry) => entry.kind === "model" && entry.displayRef === "codex/gpt-5.5",
+  );
+  // The config entry defaults to active; the card owns the retirement and must win.
+  expect(descriptor).toMatchObject({ reason: "inactive", executable: true });
+  const error = syncFailure(() => assertExecutableReferences(inventory));
+  expect(error).toBeInstanceOf(BrokenReferenceError);
+  expect(error).toMatchObject({
+    code: "broken_reference",
+    kind: "model",
+    displayRef: "codex/gpt-5.5",
+    reason: "inactive",
+  });
+  expect((error as Error).message).toContain("2026-10-14");
+  expect((error as Error).message).toContain("gpt-6.2-astra");
+});

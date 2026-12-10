@@ -331,6 +331,11 @@ function cardDeclaresReasoning(model: ModelEntry): boolean {
   return cardFor(`${model.provider}/${model.id}`, PROVIDER_CATALOG)?.reasoning === true;
 }
 
+/** A card that says reasoning cannot be turned off fails a toggle-off request (#754). */
+function cardAllowsReasoningOff(model: ModelEntry): boolean {
+  return cardFor(`${model.provider}/${model.id}`, PROVIDER_CATALOG)?.reasoningOffAllowed !== false;
+}
+
 /**
  * Instancia o provider do modelo pelo `kind`. Segredos vêm do ambiente
  * (`env[credentialRef]`) ou do cofre local (`vault:<credentialId>`), sempre em
@@ -398,6 +403,7 @@ export function createProvider(
         providerName: model.provider,
         ...(model.call === undefined ? {} : { call: model.call }),
         reasoning: cardDeclaresReasoning(model),
+        reasoningOffAllowed: cardAllowsReasoningOff(model),
         ...(onAttempt === undefined ? {} : { onAttempt }),
         ...(credentialGuard === undefined ? {} : { credentialGuard }),
       }),

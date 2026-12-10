@@ -38,9 +38,9 @@
     },
     {
       "provider": "codex",
-      "id": "gpt-5.5",
-      "tags": ["writing-code", "tools", "reasoning"],
-      "context": 400000
+      "id": "gpt-6.2-astra",
+      "tags": ["writing-code", "tools", "reasoning", "long-context"],
+      "context": 272000
     }
   ],
   "agent": {

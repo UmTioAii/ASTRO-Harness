@@ -1,5 +1,5 @@
 import { isAbortError, throwIfAborted } from "../abort";
-import { applyCallToBody, type AppliedCallProfile, type CallConfig } from "../call-profile";
+import { applyCallToBody, resolveCallProfile, type AppliedCallProfile, type CallConfig } from "../call-profile";
 import { CredentialChangedError, TurnCredentialGuard } from "./attempt";
 import type { CodexTokens } from "./codex-auth";
 import { codexAccountId, readCodexAuth, refreshCodexTokens } from "./codex-auth";
@@ -36,6 +36,8 @@ interface CodexOAuthProviderOptions {
   call?: CallConfig;
   /** Model card declares reasoning (#661); absent = never expose the summaries. */
   reasoning?: boolean;
+  /** Model card allows turning reasoning off (#754); absent = allowed. */
+  reasoningOffAllowed?: boolean;
   /** Turn-scoped credential guard (PL-3); absent = a private guard for this instance. */
   credentialGuard?: TurnCredentialGuard;
   /** Observador de cada tentativa (audit `provider.attempt`); sem conteúdo de prompt (I-03). */
@@ -419,6 +421,7 @@ export class CodexOAuthProvider implements Provider {
   private readonly streamTimeoutMs: number | undefined;
   private readonly providerName: string | undefined;
   private readonly reasoningDeclared: boolean;
+  private readonly reasoningOffAllowed: boolean;
   private readonly onAttempt: ProviderAttemptObserver | undefined;
 
   constructor(opts: CodexOAuthProviderOptions) {
@@ -434,12 +437,14 @@ export class CodexOAuthProvider implements Provider {
     this.streamTimeoutMs = opts.streamTimeoutMs;
     this.providerName = opts.providerName;
     this.reasoningDeclared = opts.reasoning === true;
+    this.reasoningOffAllowed = opts.reasoningOffAllowed !== false;
     this.onAttempt = opts.onAttempt;
   }
 
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
     const attemptStartedAt = Date.now();
     try {
+      this.assertReasoningOffAllowed(req);
       const tokens = await this.validTokens(signal);
       // PL-3: recapture the account identity at every logical-call boundary; an
       // external auth-file change rejects before the request instead of being
@@ -642,6 +647,23 @@ export class CodexOAuthProvider implements Provider {
     headers.set("authorization", `Bearer ${tokens.accessToken}`);
     headers.set("chatgpt-account-id", tokens.accountId);
     return headers;
+  }
+
+  /**
+   * A card that never turns reasoning off rejects the resolved off channel
+   * before credentials/network (#754): the toggle (`thinking: "off"`) and the
+   * wire value `none` (`effort.map` or `thinking.on`/`off`).
+   */
+  private assertReasoningOffAllowed(req: CompletionRequest): void {
+    if (this.reasoningOffAllowed) return;
+    const applied = resolveCallProfile(this.call, req.call);
+    const toggleOff = this.call?.thinking?.mode === "toggle" && req.call?.thinking === "off";
+    const wireNone = applied.effort === "none" || applied.thinking === "none";
+    if (!toggleOff && !wireNone) return;
+    throw new ProviderError(
+      "invalid_request",
+      `model "${req.model}" cannot be used with reasoning disabled (it rejects none)`,
+    );
   }
 
   private bodyFor(req: CompletionRequest): { body: ResponsesRequestBody; call: AppliedCallProfile } {

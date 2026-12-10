@@ -100,6 +100,12 @@ describe("override notes (#625)", () => {
       .toEqual([]);
   });
 
+  test("a non-reasoning card cannot claim reasoning cannot be disabled", () => {
+    const error = rejected(() => card({ reasoning: false, efforts: [], reasoningOffAllowed: false }));
+    expect(error).toMatchObject({ code: "config_invalid_model_facts", field: "reasoningOffAllowed" });
+    expect(error.message).toContain("reasoningOffAllowed");
+  });
+
   test("a malformed offer is recorded at composition instead of crashing startup", () => {
     const seed: ProviderAdapterSeed = {
       key: "demo",
