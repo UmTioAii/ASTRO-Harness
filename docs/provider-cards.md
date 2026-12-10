@@ -10,7 +10,7 @@ Each provider folder holds the adapter (endpoint/credential) and an offer file; 
 | `src/providers/seed.ts` | `ProviderModel`/`ModelCard`/`ProviderAdapterSeed`, `effectiveCard`, `profileModelsFor` | provider-specific data |
 | `src/providers/catalog.ts` | composes offers into `PROVIDER_CATALOG` | inline model data |
 
-Precedence: provider override > catalog fact > code default. Editing a fact in `src/models/catalog.ts` changes every offer that points at that `ref`; a gateway divergence becomes an explicit `overrides` entry instead of a copy of the other facts. `effectiveCard` clamps `maxOutput` to the effective `context`.
+Precedence: provider override > catalog fact > code default. Editing a fact in `src/models/catalog.ts` changes every offer that points at that `ref`; a gateway divergence becomes an explicit `overrides` entry instead of a copy of the other facts. `effectiveCard` clamps `maxOutput` to the effective `context`. A session may add catalog cards for configured providers as transient models (#921); `config.models` still wins on the same ref.
 
 ## Offer (`ProviderModel`)
 

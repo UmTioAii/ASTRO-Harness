@@ -15,8 +15,10 @@ export class Registry {
   readonly #models = new Map<string, ModelEntry>();
   readonly #agents = new Map<string, AgentEntry>();
   readonly #profiles = new Map<string, ProfileConfig>();
+  readonly #providers = new Set<string>();
 
   constructor(config: AstroConfig) {
+    for (const provider of Object.keys(config.providers)) this.#providers.add(provider);
     for (const model of config.models) {
       const key = `${model.provider}/${model.id}`;
       // C6: a tabela global de preços sobrescreve model.price — uma só fonte para todos os consumidores (D-10)
@@ -38,6 +40,17 @@ export class Registry {
   /** Devolve o modelo com a chave informada, qualquer que seja o status. */
   get(key: string): ModelEntry | undefined {
     return this.#models.get(key);
+  }
+
+  /**
+   * Adds a session-only model (#921): a configured model with the same ref
+   * always wins, and nothing is written to the config file.
+   */
+  addModel(model: ModelEntry): boolean {
+    const key = `${model.provider}/${model.id}`;
+    if (this.#models.has(key) || !this.#providers.has(model.provider) || model.status !== "active") return false;
+    this.#models.set(key, { ...model });
+    return true;
   }
 
   /** Devolve o modelo apenas se estiver ativo E atender às capabilities exigidas; caso contrário lança ConfigError. */

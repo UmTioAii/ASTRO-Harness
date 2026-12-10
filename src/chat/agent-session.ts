@@ -29,6 +29,8 @@ import { ArtifactStore, resolveArtifactRoot } from "../attachments/store";
 import { prepareTurnAttachments, type AttachmentApprover } from "../attachments/turn";
 import { effectiveOutputCap } from "../output-limit";
 import { Registry, type ModelEntry } from "../core/registry";
+import { catalogEntry } from "../providers/catalog";
+import type { ModelSource } from "../models/source";
 import { Ledger } from "../ledger";
 import { isPermissionMode, resolveAstroHome, resolvePermissionMode, type PermissionMode } from "../permissions";
 import { canonicalize } from "../tools/paths";
@@ -45,7 +47,7 @@ import type { ParentSubagentHandle, SubagentRuntime } from "../subagents/runtime
 import { runHealthCheck, testProvider as probeProvider, type HealthCheck, type HealthReport } from "../health";
 import { boundHookToolResult, emitHook, sanitizeHookMessage, sanitizeHookText, type SessionMessageHook, type SessionToolResultHook } from "./hooks";
 import type { TurnObserver } from "./turn-events";
-import { assertExecutableReferences, readReferenceSources } from "../providers/references";
+import { assertExecutableReferences, inventoryReferences, readReferenceSources } from "../providers/references";
 import type { RemovalSupport } from "../providers/removal";
 import { globalConfigPath } from "../astro-home";
 import { activeLocks } from "../agent-lock";
@@ -162,6 +164,8 @@ export interface ModelInfo {
   context: number;
   status: string;
   price?: { inputPerM: number; outputPerM: number; fonte: string; verificado: boolean };
+  /** Where the model came from (#921); absent on older callers means config. */
+  source?: ModelSource;
 }
 
 export interface TurnResult {
@@ -254,6 +258,8 @@ export class AgentSession {
   readonly #providerFlag: string | undefined;
   readonly #warnings: string[];
   #registry: Registry;
+  /** Provenance of session-only models (#921); config models stay absent. */
+  readonly #modelSources = new Map<string, ModelSource>();
   #auditPath: string;
   #ledger: Ledger;
   readonly #systemPrompt: string;
@@ -328,6 +334,7 @@ export class AgentSession {
     this.#allowMissing = opts.allowMissingConfig === true;
     this.#providerFlag = opts.provider;
     this.#registry = new Registry(this.#config);
+    this.#hydrateCatalogModels();
     this.#auditPath = resolvePath(this.#cwd, this.#config.paths.audit);
     this.#ledger = new Ledger(resolvePath(this.#cwd, this.#config.paths.ledger), {
       warnedNoPrice: this.#warnedNoPrice,
@@ -397,9 +404,24 @@ export class AgentSession {
     });
     const config = effective.config;
     const registry = new Registry(config);
+    this.#hydrateCatalogModels(registry, config);
     const modelRef = this.#modelRef;
-    assertExecutableReferences(effective.references);
-    const identity = providerIdentityFor(effective, registry.require(modelRef).provider);
+    const sessionModels = [...this.#modelSources.keys()].flatMap((ref) => {
+      const model = registry.get(ref);
+      return model === undefined
+        ? []
+        : [{ provider: model.provider, id: model.id, status: model.status, tags: model.tags, context: model.context }];
+    });
+    const runtime = effective.references.sources.runtime;
+    const references = sessionModels.length === 0
+      ? effective.references
+      : inventoryReferences({
+        ...effective.references.sources,
+        runtime: { providers: runtime?.providers ?? {}, models: [...(runtime?.models ?? []), ...sessionModels] },
+      });
+    assertExecutableReferences(references);
+    const effectiveWithSession = references === effective.references ? effective : { ...effective, references };
+    const identity = providerIdentityFor(effectiveWithSession, registry.require(modelRef).provider);
     const auditPath = resolvePath(this.#cwd, config.paths.audit);
     const ledgerPath = resolvePath(this.#cwd, config.paths.ledger);
     const cachedImageStore = this.#imageStoreInstance;
@@ -408,7 +430,7 @@ export class AgentSession {
       ? cachedImageStore.store
       : undefined;
     const snapshot: TurnSnapshot = {
-      effective,
+      effective: effectiveWithSession,
       registry,
       audit: new Auditor(auditPath),
       ledger: new Ledger(ledgerPath, { warnedNoPrice: this.#warnedNoPrice }),
@@ -759,6 +781,7 @@ export class AgentSession {
     });
     this.#config = effective.config;
     this.#registry = new Registry(this.#config);
+    this.#hydrateCatalogModels();
     if (followDefault) this.#modelRef = effective.config.agent.model;
     // Preserve an explicit selection; the next turn's frozen preflight rejects it if it vanished.
     const selected = this.#registry.get(this.#modelRef);
@@ -777,17 +800,51 @@ export class AgentSession {
     return this.#registry.list().map((model) => `${model.provider}/${model.id}`);
   }
 
-  /** Modelos ativos com metadados para o seletor da TUI. */
+  /** Adds the curated cards of configured providers as session-only models. */
+  #hydrateCatalogModels(target: Registry = this.#registry, config = this.#config): void {
+    // A model that becomes a config entry on reload must stop reporting the old source.
+    for (const [ref, source] of this.#modelSources) {
+      if (source === "catalog") this.#modelSources.delete(ref);
+    }
+    for (const provider of Object.keys(config.providers)) {
+      const entry = catalogEntry(provider);
+      const providerConfig = config.providers[provider];
+      if (entry === undefined || providerConfig === undefined || entry.kind !== providerConfig.kind) continue;
+      if (entry.baseUrl !== undefined && providerConfig.baseUrl !== undefined && entry.baseUrl !== providerConfig.baseUrl) continue;
+      for (const card of entry.cards) {
+        if (card.status !== "active") continue;
+        const ref = `${provider}/${card.id}`;
+        // D-10: a pricing override wins over the card price, as in the Registry constructor.
+        const price = config.pricing?.[ref] ?? card.price ?? undefined;
+        const added = target.addModel({
+          provider,
+          id: card.id,
+          tags: [...card.tags],
+          context: card.context,
+          status: card.status,
+          capabilities: { tools: card.tools },
+          ...(price === undefined ? {} : { price }),
+        });
+        if (added) this.#modelSources.set(ref, "catalog");
+      }
+    }
+  }
+
+  /** Active models with metadata for the TUI selector; `source` names provenance. */
   listModelInfo(): ModelInfo[] {
-    return this.#registry.list().map((model) => ({
-      ref: `${model.provider}/${model.id}`,
-      provider: model.provider,
-      id: model.id,
-      tags: model.tags,
-      context: model.context,
-      status: model.status,
-      ...(model.price === undefined ? {} : { price: model.price }),
-    }));
+    return this.#registry.list().map((model) => {
+      const ref = `${model.provider}/${model.id}`;
+      return {
+        ref,
+        provider: model.provider,
+        id: model.id,
+        tags: model.tags,
+        context: model.context,
+        status: model.status,
+        ...(model.price === undefined ? {} : { price: model.price }),
+        source: this.#modelSources.get(ref) ?? "config",
+      };
+    });
   }
 
   listProviders(): ProviderInfo[] {
