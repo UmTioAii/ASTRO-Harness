@@ -404,7 +404,7 @@ export class AgentSession {
     });
     const config = effective.config;
     const registry = new Registry(config);
-    this.#hydrateCatalogModels(registry);
+    this.#hydrateCatalogModels(registry, config);
     const modelRef = this.#modelRef;
     const sessionModels = [...this.#modelSources.keys()].flatMap((ref) => {
       const model = registry.get(ref);
@@ -801,21 +801,21 @@ export class AgentSession {
   }
 
   /** Adds the curated cards of configured providers as session-only models. */
-  #hydrateCatalogModels(target: Registry = this.#registry): void {
+  #hydrateCatalogModels(target: Registry = this.#registry, config = this.#config): void {
     // A model that becomes a config entry on reload must stop reporting the old source.
     for (const [ref, source] of this.#modelSources) {
       if (source === "catalog") this.#modelSources.delete(ref);
     }
-    for (const provider of Object.keys(this.#config.providers)) {
+    for (const provider of Object.keys(config.providers)) {
       const entry = catalogEntry(provider);
-      const config = this.#config.providers[provider];
-      if (entry === undefined || config === undefined || entry.kind !== config.kind) continue;
-      if (entry.baseUrl !== undefined && config.baseUrl !== undefined && entry.baseUrl !== config.baseUrl) continue;
+      const providerConfig = config.providers[provider];
+      if (entry === undefined || providerConfig === undefined || entry.kind !== providerConfig.kind) continue;
+      if (entry.baseUrl !== undefined && providerConfig.baseUrl !== undefined && entry.baseUrl !== providerConfig.baseUrl) continue;
       for (const card of entry.cards) {
         if (card.status !== "active") continue;
         const ref = `${provider}/${card.id}`;
         // D-10: a pricing override wins over the card price, as in the Registry constructor.
-        const price = this.#config.pricing?.[ref] ?? card.price ?? undefined;
+        const price = config.pricing?.[ref] ?? card.price ?? undefined;
         const added = target.addModel({
           provider,
           id: card.id,

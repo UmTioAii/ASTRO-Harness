@@ -40,7 +40,7 @@ No provider fetch follows redirects: completion, health, refresh and login use `
 
 ### Available models in the TUI (#921)
 
-The session adds the curated catalog of every configured provider as transient models; `/model` merges them with `config.models`, and `config.models` wins on the same ref. Selecting a transient model switches the session without writing the config. A transient catalog model carries the card facts (context, tags, tools and price).
+The session adds the curated catalog of every configured provider as transient models; `/model` merges them with `config.models`, and `config.models` wins on the same ref. Selecting a transient model switches the session without writing the config. A transient catalog model carries the card facts (context, tags, tools and price). A `pricing` key may also name an active catalog model of a configured provider; the override wins over the card price.
 
 The shared `/provider add|edit` core (#629) serves the REPL, `astro setup`, and the TUI. The flow is catalog, name, endpoint, models and key; a pasted key is masked, kept out of React state and TTY history, and written through the same save/discard vault handler pair with rollback and redacted errors, while `codex-oauth` asks for the credentials file instead. In the TUI, Enter preserves the existing credential reference and explicitly emptying the field removes it; the REPL keeps its empty-input fallback.
 

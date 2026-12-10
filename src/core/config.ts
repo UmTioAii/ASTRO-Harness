@@ -9,6 +9,7 @@ import { PROTECTED_FORBIDDEN_ROOTS, DEFAULT_EFFORT_ESCALATION, MAX_AUTO_JUMP, MA
 import { DEFAULT_OUTPUT_LIMIT, type OutputLimitConfig } from "../output-limit";
 import { DEFAULT_COMPACTION_CONFIG, type CompactionConfig } from "../compaction/engine";
 import type { ModelRouting } from "../providers/model-routing";
+import { PROVIDER_CATALOG } from "../providers/catalog";
 import { MAX_TIMEOUT_MS } from "../providers/network";
 import { DEFAULT_RUN_TESTS_TIMEOUT_MS, MAX_RUN_TESTS_TIMEOUT_MS, type RunTestsConfig } from "../tools/run-command";
 import { HOST_SHELLS, isHostShell } from "../tools/host-shell";
@@ -2682,7 +2683,15 @@ export function validateConfig(raw: unknown, options: { source?: string; aliases
     const table: Record<string, PriceConfig> = Object.create(null);
     for (const [key, priceRaw] of Object.entries(pricingRaw)) {
       if (checkReferences && !seenModels.has(key)) {
-        fail(`invalid config: "pricing.${key}" does not match a model declared in "models"`);
+        const slash = key.indexOf("/");
+        const provider = slash > 0 ? key.slice(0, slash) : "";
+        const id = slash > 0 ? key.slice(slash + 1) : "";
+        const catalogModel = provider.length > 0 && Object.hasOwn(providers, provider)
+          && PROVIDER_CATALOG.some((entry) => entry.key === provider
+            && entry.cards.some((card) => card.id === id && card.status === "active"));
+        if (!catalogModel) {
+          fail(`invalid config: "pricing.${key}" does not match a model declared in "models"`);
+        }
       }
       table[key] = validatePrice(priceRaw, `pricing.${key}`);
     }
