@@ -7,10 +7,10 @@ import { modelFacts, type ModelId, type ModelModality } from "../src/models/cata
 import { overrideNotes } from "../src/models/overrides";
 import { priceLabel } from "../src/pricing";
 import { CodexOAuthProvider } from "../src/providers/codex-oauth";
-import { CODEX_MODELS } from "../src/providers/codex/codex_models";
+import { CODEX_EFFORT_MAP, CODEX_MODELS } from "../src/providers/codex/codex_models";
 import { effectiveCard, type ProviderModel } from "../src/providers/seed";
 import { isKnownTag, type Tag } from "../src/tags";
-import { ProviderError } from "../src/providers/types";
+import { ProviderError, type ProviderAttempt } from "../src/providers/types";
 
 /**
  * Codex OAuth preset cards (#754): the seven models confirmed for the
@@ -38,8 +38,7 @@ const CARDS: readonly {
 
 const MODALITIES: readonly ModelModality[] = ["text", "image"];
 
-/** The Codex label each ASTRO level must reach; `ultra` never appears here. */
-const EFFORT_MAP = { "0": "low", "1": "medium", "2": "high", "3": "xhigh", "4": "max" } as const;
+
 
 function offer(ref: string): ProviderModel {
   const found = CODEX_MODELS.find((model) => model.ref === ref);
@@ -58,6 +57,8 @@ describe("Codex OAuth preset cards (#754)", () => {
     expect(effectiveCard(offer("gpt-6.2-astra")).status).toBe("active");
     const retired = effectiveCard(offer("gpt-5.5"));
     expect(retired.status).toBe("deprecated");
+    expect(retired.retiredAt).toBe("2026-10-14");
+    expect(retired.replacement).toBe("gpt-6.2-astra");
     expect(retired.callMethod).toBe("responses");
   });
 
@@ -101,17 +102,18 @@ describe("Codex OAuth preset cards (#754)", () => {
     expect(retired.price!.outputPerM).toBe(30);
   });
 
-  test("every documented label round-trips through the ASTRO level to the wire value", () => {
-    const call = { effort: { param: "reasoning.effort", map: { ...EFFORT_MAP } } };
+  test("the preset map round-trips every documented label to the wire value", () => {
+    const call = { effort: { param: "reasoning.effort", map: { ...CODEX_EFFORT_MAP } } };
     for (const card of CARDS) {
       for (const level of card.efforts) {
         const applied = resolveCallProfile(call, { lvl: Number(level) });
         expect(applied.lvl).toBe(Number(level));
-        expect(applied.effort).toBe(EFFORT_MAP[level]);
+        expect(applied.effort).toBe(CODEX_EFFORT_MAP[level]);
       }
     }
-    // Ultra is a Codex subagent mode, not an effort label the card may emit.
-    expect(new Set(Object.values(EFFORT_MAP))).not.toContain("ultra");
+    // Five slots exactly; ultra is a Codex subagent mode, not a wire effort value.
+    expect(Object.keys(CODEX_EFFORT_MAP)).toEqual(["0", "1", "2", "3", "4"]);
+    expect(new Set(Object.values(CODEX_EFFORT_MAP))).not.toContain("ultra");
   });
 
   test("a model that rejects none fails closed before any request when reasoning is disabled", async () => {
@@ -135,6 +137,39 @@ describe("Codex OAuth preset cards (#754)", () => {
     await expect(result).rejects.toMatchObject({ errClass: "invalid_request" });
     await expect(result).rejects.toThrow(/gpt-6\.2-astra.*reasoning.*disabled/);
     expect(fetched).toBe(false);
+  });
+
+  test("the none rejection also covers the effort map and records the audit attempt", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "astro-codex-none-"));
+    let fetched = false;
+    const attempts: ProviderAttempt[] = [];
+    const provider = new CodexOAuthProvider({
+      credentialsPath: join(dir, "missing-auth.json"),
+      reasoningOffAllowed: false,
+      call: {
+        effort: {
+          param: "reasoning.effort",
+          map: { "0": "none", "1": "low", "2": "medium", "3": "high", "4": "xhigh" },
+        },
+      },
+      onAttempt: (attempt) => attempts.push(attempt),
+      fetchFn: async () => {
+        fetched = true;
+        throw new Error("network must not be reached");
+      },
+    });
+    const result = provider.complete({
+      model: "gpt-6.2-astra",
+      messages: [{ role: "user", content: "hi" }],
+      call: { lvl: 0 },
+    });
+    await expect(result).rejects.toBeInstanceOf(ProviderError);
+    await expect(result).rejects.toMatchObject({ errClass: "invalid_request" });
+    await expect(result).rejects.toThrow(/gpt-6\.2-astra.*none/);
+    expect(fetched).toBe(false);
+    expect(attempts).toEqual([
+      { attempt: 1, durationMs: expect.any(Number), outcome: "error", errorClass: "invalid_request" },
+    ]);
   });
 
   test("a model that accepts none keeps the toggle path", async () => {
