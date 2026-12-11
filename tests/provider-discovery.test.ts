@@ -306,6 +306,58 @@ describe("provider discovery hardening (#931)", () => {
     expect(result.models).toEqual([{ id: "a", context: 64_000 }]);
   });
 
+  test("a credential with a control character fails closed without echoing it", async () => {
+    const result = await discoverProviderModels("p", openai, {
+      apiKey: "sk-abc\ndef",
+      fetchFn: async () => Response.json({ data: [{ id: "a" }] }),
+    });
+
+    expect(result).toEqual({ provider: "p", models: [], source: "local", error: "discovery_invalid" });
+    expect(JSON.stringify(result)).not.toContain("sk-abc");
+  });
+
+  test("a configured header with a control character fails closed without echoing it", async () => {
+    const result = await discoverProviderModels(
+      "p",
+      { ...openai, headers: { "x-tenant": "bad\nvalue" } },
+      { fetchFn: async () => Response.json({ data: [{ id: "a" }] }) },
+    );
+
+    expect(result).toEqual({ provider: "p", models: [], source: "local", error: "discovery_invalid" });
+    expect(JSON.stringify(result)).not.toContain("bad");
+  });
+
+  test("a non-OK response cancels its body", async () => {
+    let cancelled = false;
+    const body = new ReadableStream({
+      start() {},
+      cancel() {
+        cancelled = true;
+      },
+    });
+
+    const result = await discoverProviderModels("p", openai, {
+      fetchFn: async () => new Response(body, { status: 500 }),
+    });
+
+    expect(result.error).toBe("discovery_unavailable");
+    expect(cancelled).toBe(true);
+  });
+
+  test("an authorization supplied as a header partitions the cache", async () => {
+    let calls = 0;
+    const fetchFn = async () => {
+      calls++;
+      return Response.json({ data: [{ id: `model-${calls}` }] });
+    };
+
+    await discoverProviderModels("p", { ...openai, headers: { authorization: "Bearer one" } }, { fetchFn });
+    const other = await discoverProviderModels("p", { ...openai, headers: { authorization: "Bearer two" } }, { fetchFn });
+
+    expect(calls).toBe(2);
+    expect(other.models.map((model) => model.id)).toEqual(["model-2"]);
+  });
+
   test("a backward clock jump does not keep a stale entry alive", async () => {
     let calls = 0;
     let now = 1_000_000;
