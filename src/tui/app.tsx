@@ -234,7 +234,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
 
   const { budget } = useAlarms({ session, status, log: logLine, toast: addToast });
   const timelineExpanded: TimelineView["expanded"] = { tools: turn.toolsExpanded, reasoning: turn.reasoningExpanded };
-  const pager = usePager({ entries, expanded: timelineExpanded, verbosity, width, push: pushEntries });
+  const pager = usePager({ entries, verbosity, width, push: pushEntries });
   openPagerRef.current = pager.open;
 
   const place = branch === undefined ? cwd : `${cwd} (${branch})`;

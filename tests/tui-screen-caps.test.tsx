@@ -13,10 +13,13 @@ import { modelLines, modelLinesWindow, type ModelOption } from "../src/tui/model
 import { PrintScreen } from "../src/tui/print-screen";
 import { ProviderScreen } from "../src/tui/provider-screen";
 import { getThemeColors } from "../src/tui/theme";
+import { clipLine, displayWidth } from "../src/tui/viewport";
 
 const colors = getThemeColors("dark");
 const frameOf = (instance: ReturnType<typeof render>): string => instance.lastFrame() ?? "";
 const rowsOf = (instance: ReturnType<typeof render>): number => frameOf(instance).split("\n").length;
+const widestLine = (instance: ReturnType<typeof render>): number =>
+  Math.max(...frameOf(instance).split("\n").map((line) => displayWidth(line)));
 const model = (index: number): ModelOption => ({
   ref: `p/m${index}`, provider: "p", id: `m${index}`, tags: [], context: 8192, status: "active",
 });
@@ -24,6 +27,7 @@ const summary: ConfigSummary = { configPath: "astro.config.json", maxSteps: 2, p
 
 test("the model list stays inside the viewport and marks the hidden rows (#928)", () => {
   const models = Array.from({ length: 60 }, (_, index) => model(index));
+  models[3] = { ...model(3), ref: `p/${"x".repeat(300)}` };
   const lines = modelLines([{ provider: "p", models }]);
   expect(lines).toHaveLength(61);
   const window = modelLinesWindow(lines, "p/m0", 14);
@@ -38,7 +42,15 @@ test("the model list stays inside the viewport and marks the hidden rows (#928)"
   expect(frame).toContain("below");
   expect(frame).toContain("p/m0");
   expect(frame).not.toContain("p/m59");
+  expect(widestLine(instance)).toBeLessThanOrEqual(104);
   instance.unmount();
+});
+
+test("a long line is clipped to the content width (#928)", () => {
+  const clipped = clipLine("x".repeat(300), 76);
+  expect(displayWidth(clipped)).toBeLessThanOrEqual(76);
+  expect(clipped.endsWith("…")).toBe(true);
+  expect(clipLine("short", 76)).toBe("short");
 });
 
 test("the log screen shows the tail without passing the viewport (#928)", () => {
@@ -84,15 +96,19 @@ test("the provider screen caps a long provider list (#928)", () => {
 });
 
 test("the pager shows a committed body in full across pages (#928)", async () => {
-  const lines = Array.from({ length: 100 }, (_, index) => `body-${index}`);
+  const lines = Array.from({ length: 100 }, (_, index) => `${index}:${"y".repeat(300)}`);
   const instance = render(<PrintScreen title="report" lines={lines} colors={colors} onClose={() => undefined} />);
   expect(rowsOf(instance)).toBeLessThanOrEqual(24);
-  expect(frameOf(instance)).toContain("body-0");
+  expect(widestLine(instance)).toBeLessThanOrEqual(104);
+  expect(frameOf(instance)).toContain("0:");
+  instance.stdin.write("j");
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(frameOf(instance)).toContain("1:");
   instance.stdin.write("G");
   await new Promise((resolve) => setTimeout(resolve, 30));
-  expect(frameOf(instance)).toContain("body-99");
+  expect(frameOf(instance)).toContain("99:");
   instance.stdin.write("g");
   await new Promise((resolve) => setTimeout(resolve, 30));
-  expect(frameOf(instance)).toContain("body-0");
+  expect(frameOf(instance)).toContain("0:");
   instance.unmount();
 });

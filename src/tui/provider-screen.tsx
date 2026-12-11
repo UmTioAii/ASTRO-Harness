@@ -10,7 +10,7 @@ import { redactSecrets } from "../sanitize-external";
 import { isEnvName, isVaultCredentialRef, looksLikeSecret } from "../secrets";
 import { formatProviderCheck } from "./health";
 import type { ModelOption } from "./models";
-import { listRows, listWindow } from "./viewport";
+import { listRows, listWindow, clipLine } from "./viewport";
 import type { ThemeColors } from "./theme";
 import { ProviderWizardForm } from "./provider-wizard-form";
 
@@ -80,7 +80,8 @@ export function listActions(opts: {
 export function ProviderScreen({
   manager, colors, tint, currentModel, initial, onClose, onActivate, onChanged, modelInfo, onSelectModel, onTest, onLogin, onSaveSecret, onDiscardSecret, onCredentialRef,
 }: ProviderScreenProps): ReactElement {
-  const { rows } = useWindowSize();
+  const { columns, rows } = useWindowSize();
+  const content = Math.max(10, (columns ?? 80) - 4);
   const initialList = manager.list();
   const initialTarget = initial?.target === undefined
     ? undefined
@@ -611,7 +612,7 @@ export function ProviderScreen({
   if (view === "models" && modelsProvider !== undefined) {
     const models = modelsOf(modelsProvider.id);
     const cursor = Math.min(modelIndex, Math.max(models.length - 1, 0));
-    const visible = listWindow(models.length, cursor, listRows(rows, 6));
+    const visible = listWindow(models.length, cursor, listRows(rows, 7));
     return (
       <Box flexDirection="column" borderStyle="round" paddingX={1}>
         <Text bold>Models for {modelsProvider.name} ({modelsProvider.id})</Text>
@@ -621,8 +622,7 @@ export function ProviderScreen({
           const index = visible.start + offset;
           return (
             <Text key={model.ref} color={index === cursor ? colors.accent : undefined}>
-              {index === cursor ? "> " : "  "}
-              {model.ref} {model.status} context {model.context ?? "?"} · {priceLabel(model.ref, model.price)}
+              {clipLine(`${index === cursor ? "> " : "  "}${model.ref} ${model.status} context ${model.context ?? "?"} · ${priceLabel(model.ref, model.price)}`, content)}
             </Text>
           );
         })}
@@ -632,7 +632,7 @@ export function ProviderScreen({
     );
   }
 
-  const providers = listWindow(list.length, selected, listRows(rows, menuOpen ? 16 : 9));
+  const providers = listWindow(list.length, selected, listRows(rows, menuOpen ? 18 : 9));
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1}>
       <Text bold>Providers</Text>
@@ -644,10 +644,7 @@ export function ProviderScreen({
         const identity = tint?.(profile.id);
         return (
         <Text key={profile.id} color={index === selected ? colors.accent : identity}>
-          {index === selected ? "> " : "  "}
-          {profile.source === "env" ? "◐" : profile.active ? "●" : "○"} {profile.name} ({profile.id}){" "}
-          {profile.kind} {profile.baseUrl ?? profile.credentialsPath ?? "-"}{" "}
-          cred={profile.credentialRef ?? "no key"} [{profile.source}]
+          {clipLine(`${index === selected ? "> " : "  "}${profile.source === "env" ? "◐" : profile.active ? "●" : "○"} ${profile.name} (${profile.id}) ${profile.kind} ${profile.baseUrl ?? profile.credentialsPath ?? "-"} cred=${profile.credentialRef ?? "no key"} [${profile.source}]`, content)}
         </Text>
         );
       })}

@@ -7,7 +7,7 @@ import {
   filterModels, groupModels, modelDetail, modelLines, modelLinesWindow, orderModels, toggleFavorite, type ModelOption,
 } from "./models";
 import type { ThemeColors } from "./theme";
-import { listRows } from "./viewport";
+import { listRows, clipLine } from "./viewport";
 
 /** Border, title, search, detail, hint and up to two hidden-row markers. */
 const PICKER_CHROME = 8;
@@ -32,7 +32,8 @@ export function ModelPicker({
 }: ModelPickerProps): ReactElement {
   const [query, setQuery] = useState("");
   const [selectedRef, setSelectedRef] = useState<string | undefined>(undefined);
-  const { rows } = useWindowSize();
+  const { columns, rows } = useWindowSize();
+  const content = Math.max(10, (columns ?? 80) - 4);
   const windowRows = listRows(rows, PICKER_CHROME);
   const ordered = orderModels(filterModels(models, query), favorites, recents);
   const found = ordered.findIndex((model) => model.ref === selectedRef);
@@ -93,16 +94,16 @@ export function ModelPicker({
       {visible.start > 0 ? <Text dimColor>… {visible.start} above</Text> : null}
       {visible.lines.map((line) => {
         if (line.kind === "provider") {
-          return <Text key={`p:${line.provider}`} bold>{line.provider} · {line.count}</Text>;
+          return <Text key={`p:${line.provider}`} bold>{clipLine(`${line.provider} · ${line.count}`, content)}</Text>;
         }
         const model = line.model;
         const index = indexOfRef.get(model.ref) ?? -1;
         const identity = tint?.(model.ref);
+        const text = `${index === selected ? "> " : "  "}${favorites.includes(model.ref) ? "* " : "  "}`
+          + `${sanitizeOneLine(model.ref)} ${model.status} context ${model.context ?? "n/d"} · ${priceLabel(model.ref, model.price)}`;
         return (
           <Text key={model.ref} color={index === selected ? colors.accent : identity}>
-            {index === selected ? "> " : "  "}
-            {favorites.includes(model.ref) ? "* " : "  "}
-            {sanitizeOneLine(model.ref)} {model.status} context {model.context ?? "n/d"} · {priceLabel(model.ref, model.price)}
+            {clipLine(text, content)}
           </Text>
         );
       })}

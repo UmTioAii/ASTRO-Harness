@@ -1,8 +1,10 @@
 /** Pager state for the last committed entry (#928), kept out of app.tsx's budget. */
-import { useState } from "react";
+import { Box, Text, useInput, useWindowSize } from "ink";
+import { useState, type ReactElement } from "react";
 import type { Entry } from "./commands";
 import { entryTextOf } from "./entries";
 import type { TimelineView } from "./timeline";
+import { clipLines } from "./viewport";
 
 export interface PagerContent {
   title: string;
@@ -11,7 +13,6 @@ export interface PagerContent {
 
 export interface UsePagerOptions {
   entries: readonly Entry[];
-  expanded: TimelineView["expanded"];
   verbosity: TimelineView["verbosity"];
   width: number;
   push(entries: Entry[]): void;
@@ -24,16 +25,19 @@ export interface UsePager {
   close: () => void;
 }
 
-/** Opens the full text of the last committed entry; nothing committed shows an inline hint. */
-export function usePager({ entries, expanded, verbosity, width, push }: UsePagerOptions): UsePager {
+/** Opens the full text of the last committed non-prompt entry; nothing to show gets a hint. */
+export function usePager({ entries, verbosity, width, push }: UsePagerOptions): UsePager {
   const [pager, setPager] = useState<PagerContent | undefined>(undefined);
   const open = (): void => {
-    const entry = entries.at(-1);
+    // The user prompt is never reprinted (#928, I-03): only harness/assistant output.
+    const entry = [...entries].reverse().find((item) => item.kind !== "user");
     if (entry === undefined) {
       push([{ kind: "info", text: "nothing to print yet" }]);
       return;
     }
-    setPager({ title: `print: ${entry.kind}`, lines: entryTextOf(entry, expanded, verbosity, width).split("\n") });
+    // A committed entry may be collapsed; the pager is the place to read it in full.
+    const text = entryTextOf(entry, { tools: true, reasoning: true }, verbosity, Math.max(10, width - 4));
+    setPager({ title: `print: ${entry.kind}`, lines: clipLines(text.split("\n"), Math.max(10, width - 4)) });
   };
   return {
     state: pager === undefined ? {} : { pager },

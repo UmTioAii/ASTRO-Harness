@@ -6,10 +6,10 @@ import { configLines, type ConfigSummary } from "../chat/config-summary";
 import { CONTROL_ENTRY_WARNING, type EditableConfigKey } from "../core/config-edit";
 import { redactSecrets } from "../sanitize-external";
 import type { ThemeColors } from "./theme";
-import { listRows, listWindow } from "./viewport";
+import { listRows, listWindow, clipLine } from "./viewport";
 
-/** Border, title, message and hint around the config body. */
-const CONFIG_CHROME = 5;
+/** Border, title, view label, message and up to two markers. */
+const CONFIG_CHROME = 7;
 
 export interface ConfigScreenProps {
   colors: ThemeColors;
@@ -157,7 +157,8 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
   });
 
   const shown: ConfigSummary = { ...summary, permissionMode: mode };
-  const { rows } = useWindowSize();
+  const { columns, rows } = useWindowSize();
+  const content = Math.max(10, (columns ?? 80) - 4);
   const configRows = listRows(rows, CONFIG_CHROME);
   const all = configLines(shown, folders);
   const main = listWindow(all.length, 0, configRows);
@@ -167,7 +168,7 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
       <Text bold color={colors.accent}>Configuration</Text>
       {view === "main" ? (
         <>
-          {all.slice(main.start, main.end).map((line) => <Text key={line}>{line}</Text>)}
+          {all.slice(main.start, main.end).map((line) => <Text key={line}>{clipLine(line, content)}</Text>)}
           {main.end < all.length ? <Text dimColor>… {all.length - main.end} more</Text> : null}
           {message === undefined ? null : (
             <Text color={message.ok ? colors.accent : colors.error}>{message.text}</Text>
@@ -200,7 +201,7 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
             const index = revokeWindow.start + offset;
             return (
               <Text key={folder} color={index === revokeCursor ? colors.accent : undefined}>
-                {index === revokeCursor ? "→" : " "} {folder}
+                {clipLine(`${index === revokeCursor ? "→" : " "} ${folder}`, content)}
               </Text>
             );
           })}
@@ -213,7 +214,7 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
           <Text>editable knob (current value):</Text>
           {summary.knobs.map((knob, index) => (
             <Text key={knob.key} color={index === knobCursor ? colors.accent : undefined}>
-              {index === knobCursor ? "→" : " "} {knob.key}: {knob.value}
+              {clipLine(`${index === knobCursor ? "→" : " "} ${knob.key}: ${knob.value}`, content)}
             </Text>
           ))}
           <Text dimColor>↑/↓: choose · enter: edit value · esc: back</Text>
