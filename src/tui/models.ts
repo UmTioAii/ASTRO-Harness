@@ -1,5 +1,6 @@
 /** Helpers puros do seletor de modelos (#227): filtro, ordem, favoritos e detalhe. */
 import { priceLabel } from "../pricing";
+import type { ModelSource } from "../models/source";
 import { sanitizeOneLine } from "../sanitize-external";
 
 export interface ModelOption {
@@ -11,7 +12,7 @@ export interface ModelOption {
   status: string;
   price?: { inputPerM: number; outputPerM: number; fonte: string; verificado: boolean };
   /** Where the row came from (#921): `config`, `catalog` or `discovered`. */
-  source?: string;
+  source?: ModelSource;
 }
 
 const MAX_RECENT = 10;
