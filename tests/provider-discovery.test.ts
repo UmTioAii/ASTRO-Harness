@@ -236,6 +236,27 @@ describe("provider discovery hardening (#931)", () => {
     expect(urls).toEqual(["https://provider.example/v1/models", "https://provider.example/v1/models"]);
   });
 
+  test("the same provider reaches one endpoint for /v1 and /v1/models", async () => {
+    let calls = 0;
+    const urls: string[] = [];
+    const fetchFn = async (url: string | URL | Request) => {
+      calls++;
+      urls.push(String(url));
+      return Response.json({ data: [{ id: "a" }] });
+    };
+
+    await discoverProviderModels("p", { kind: "openai-compat", baseUrl: "https://provider.example/v1" }, { fetchFn });
+    const second = await discoverProviderModels(
+      "p",
+      { kind: "openai-compat", baseUrl: "https://provider.example/v1/models" },
+      { fetchFn },
+    );
+
+    expect(calls).toBe(1);
+    expect(second.source).toBe("cache");
+    expect(urls).toEqual(["https://provider.example/v1/models"]);
+  });
+
   test("a body timeout cancels the response body", async () => {
     let cancelled = false;
     const body = new ReadableStream({
@@ -346,6 +367,24 @@ describe("provider discovery hardening (#931)", () => {
 
     expect(result).toEqual({ provider: "p", models: [], source: "local", error: "discovery_invalid" });
     expect(JSON.stringify(result)).not.toContain("sk-live");
+  });
+
+  test("a non-OK body whose cancel never settles still respects the deadline", async () => {
+    const body = new ReadableStream({
+      start() {},
+      cancel() {
+        return new Promise<void>(() => undefined);
+      },
+    });
+
+    const started = Date.now();
+    const result = await discoverProviderModels("p", openai, {
+      timeoutMs: 20,
+      fetchFn: async () => new Response(body, { status: 500 }),
+    });
+
+    expect(result.error).toBe("discovery_unavailable");
+    expect(Date.now() - started).toBeLessThan(1_000);
   });
 
   test("a non-OK response cancels its body", async () => {
