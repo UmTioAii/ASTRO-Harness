@@ -3,8 +3,7 @@
 One-line summary: four prompt layers, a metadata-only skill catalog, a bounded argument path and durable skill intent, with the parser gap stated openly.
 
 - Status: accepted (design; runtime slices follow)
-- Date: 2026-12-11
-- Issue: #929
+- 2026-12-11 · Issue: #929
 - Related decisions: ADR-0036, ADR-0035, D-24
 
 ## Context
@@ -22,7 +21,7 @@ Four instruction layers share the prompt: `AGENTS.md` (always on, capped), `memo
 | `agents.<name>` | human, config | `when` / `spawn_agent` | config + artifact | one role |
 | `SKILL.md` | human, `/name` | explicit | file | body on demand |
 
-`AGENTS.md` constraints > `memory.md` facts > agent role > skill procedure; a skill or agent never widens `agent.tools`, approvals or paths (I-01/I-11/I-14). Today `src/core/app.ts` assembles role first and a declared child's `systemPrompt` replaces the base (a spawned child appends), so S1 changes the assembly to base-then-role and tests the order; project memory loads only for a trusted cwd.
+`AGENTS.md` constraints > `memory.md` facts > agent role > skill procedure; a skill or agent never widens `agent.tools`, approvals or paths (I-01/I-11/I-14). Today `src/core/app.ts` assembles role first and a declared child's `systemPrompt` replaces the base (a spawned child appends), so S1 changes the assembly to base-then-role, gates project memory on a trusted cwd (today it is only confined to the cwd), and tests the order.
 
 ### D-S2 — Catalog in the system prompt (metadata only)
 
@@ -50,11 +49,12 @@ The real pattern is `/^\/((?:project|user)\/[a-z0-9][a-z0-9_-]*|[a-z0-9][a-z0-9_
 
 | Slice (each with its own issue, RED and review cycle) | Acceptance |
 |---|---|
-| S1 layers + catalog | base-then-role tested, including a declared child with its own prompt; metadata only and bounded at 4 KiB |
+| S1 layers + catalog | base-then-role tested, including a declared child with its own prompt; project memory gated on trust; metadata only and bounded at 4 KiB |
 | S2 arguments | 4 KiB cap, named-argument schema, typed errors |
 | S3 compaction | `SkillIntent` survives, body once, restore audited |
 | S4 composition/assets | `requires` resolution, composed skills validated/audited |
 | S5 parser | `/etc/passwd` and an unresolved `/word args` both reach the model as prompts |
 
 ## Consequences
+
 The prompt stops growing with the library and skills keep I-01/I-03/I-04 because tools, sanitization and audit do not change. The cost is a metadata line per skill and one manifest field (`requires`); the layer table removes the AGENTS.md/memory/agent/skill ambiguity.
