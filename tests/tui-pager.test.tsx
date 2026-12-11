@@ -55,6 +55,25 @@ test("the pager text path never carries the prompt at any width (#928)", () => {
   }
 });
 
+test("the pager handles an empty body and skips the prompt-only history (#928)", async () => {
+  const empty = render(<PrintScreen title="report" lines={[]} colors={colors} onClose={() => undefined} />);
+  expect(frameOf(empty)).toContain("0 / 0");
+  empty.unmount();
+
+  const pushed: Entry[] = [];
+  function Harness() {
+    const pager = usePager({ entries: [{ kind: "user", text: "my prompt" }], verbosity: "standard", width: 80, push: (added) => { pushed.push(...added); } });
+    useEffect(() => { pager.open(); }, []);
+    return <Text>{pager.state.pager === undefined ? "closed" : "open"}</Text>;
+  }
+  const instance = render(<Harness />);
+  await settle();
+  expect(frameOf(instance)).toContain("closed");
+  expect(pushed.at(-1)?.text).toContain("nothing to print");
+  expect(pushed.at(-1)?.text).not.toContain("my prompt");
+  instance.unmount();
+});
+
 test("the pager expands a committed shell body instead of the 6-row preview (#928)", async () => {
   const output = Array.from({ length: 100 }, (_, index) => `out-${index}`).join("\n");
   const entry: Entry = {

@@ -1,6 +1,5 @@
 /** Pager state for the last committed entry (#928), kept out of app.tsx's budget. */
-import { Box, Text, useInput, useWindowSize } from "ink";
-import { useState, type ReactElement } from "react";
+import { useState } from "react";
 import type { Entry } from "./commands";
 import { entryTextOf } from "./entries";
 import type { TimelineView } from "./timeline";
