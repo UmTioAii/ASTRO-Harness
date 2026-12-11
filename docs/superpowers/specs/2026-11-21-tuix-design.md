@@ -123,9 +123,10 @@ Existing components keep their contract: `markdown.tsx`, `diff-viewer.tsx`, `the
 ## 9. Keybindings
 
 `ctrl+o` expand the last tool (control profile: all tools in the turn) · `ctrl+t` expand
-reasoning · `esc` cancel the turn and mark running entries as failed · `ctrl+c` twice to
-exit · `!cmd` shell · `/` commands. No new binding outside this list; all of them appear in
-`/help`.
+reasoning · `ctrl+c`/`ctrl+d` cancel the turn and mark running entries as failed (a second
+`ctrl+c` exits without waiting) · `esc` only closes screens/overlays · `!cmd` shell · `/`
+commands. No new binding outside this list; all of them appear in
+`/help`. The binding table in `docs/tui-layout.md` is the authority.
 
 ## 10. Acceptance
 
