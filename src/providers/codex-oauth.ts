@@ -86,6 +86,18 @@ interface ResponsesRequestBody {
   input: ResponsesInputItem[];
   instructions?: string;
   tools?: WireTool[];
+  /**
+   * Tool-scoped: só acompanha `tools`, mantendo o request sem tools idêntico ao
+   * anterior. `auto` preserva a escolha atual (o modelo decide chamar ou não).
+   */
+  tool_choice?: "auto";
+  /**
+   * Permite ao modelo emitir várias chamadas numa resposta; a execução no
+   * ASTRO continua sequencial (`core/session.ts`), preservando a ordem.
+   */
+  parallel_tool_calls?: boolean;
+  /** Obrigatório do backend Codex: o servidor rejeita `store: true`. */
+  store: false;
   stream: true;
 }
 
@@ -668,7 +680,9 @@ export class CodexOAuthProvider implements Provider {
 
   private bodyFor(req: CompletionRequest): { body: ResponsesRequestBody; call: AppliedCallProfile } {
     const { instructions, input } = toInput(req.messages);
-    const body: ResponsesRequestBody = { model: req.model, input, stream: true };
+    // `store: false` é contrato do backend Codex (o servidor responde 400
+    // "Store must be set to false" quando ausente/true); vale para todo request.
+    const body: ResponsesRequestBody = { model: req.model, input, store: false, stream: true };
 
     if (instructions.length > 0) body.instructions = instructions;
     if (req.tools !== undefined && req.tools.length > 0) {
@@ -678,6 +692,8 @@ export class CodexOAuthProvider implements Provider {
         description: tool.description,
         parameters: tool.parameters,
       }));
+      body.tool_choice = "auto";
+      body.parallel_tool_calls = true;
     }
     const call = applyCallToBody(body as unknown as Record<string, unknown>, this.call, req.call);
     return { body, call };
