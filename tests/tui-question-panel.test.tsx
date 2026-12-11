@@ -19,7 +19,8 @@ import type { ChatSession } from "../src/chat/repl";
 import type { ProviderInfo, SessionSnapshot, TurnResult } from "../src/chat/agent-session";
 import { displayWidth } from "../src/tui/timeline";
 import { getThemeColors } from "../src/tui/theme";
-import { waitFor } from "./helpers/wait";
+import { frameOverflowsViewport } from "../src/tui/viewport";
+import { TurnGate, waitFor } from "./helpers/wait";
 
 // Built at runtime so the gate never sees a secret literal in the diff.
 const SECRET = ["s", "k", "-"].join("") + "live-question-panel-secret-987654";
@@ -381,4 +382,96 @@ describe("pending question bounds (#910)", () => {
       instance.unmount();
     }
   });
+});
+
+describe("question panel clipped to the viewport (#912)", () => {
+  /** A session whose turn parks on a gate, so a pending question stays on screen at 80x24. */
+  class ParkedSession implements ChatSession {
+    readonly model = "p/m1";
+    readonly sent: string[] = [];
+    park: TurnGate | undefined;
+    async send(prompt: string): Promise<TurnResult> {
+      this.sent.push(prompt);
+      if (this.park !== undefined) await this.park.enter();
+      return {
+        final: `eco:${prompt}`, model: "p/m1", steps: 1, tokensIn: 10, tokensOut: 5, costUsd: 0.001,
+        totalTokensIn: 10, totalTokensOut: 5, totalCostUsd: 0.001,
+        contextTokens: 10, contextLimit: 100, contextRatio: 0.1, warning: false, trimmed: false, servedModels: [],
+      };
+    }
+    compact(): Promise<string> { return Promise.resolve(""); }
+    clear(): Promise<void> { return Promise.resolve(); }
+    resume(_snapshot: SessionSnapshot): Promise<void> { return Promise.resolve(); }
+    setModel(ref: string): string { return ref; }
+    listModels(): string[] { return ["p/m1"]; }
+    listProviders(): ProviderInfo[] {
+      return [{ name: "p", kind: "openai-compat", credentialRef: "KEY", quotaDomain: "default", models: ["m1"] }];
+    }
+    setProvider(name: string): string { return `${name}/m1`; }
+    snapshot(): SessionSnapshot {
+      return {
+        id: "s1", startedAt: "2026-12-11T12:00:00.000Z", model: this.model,
+        messages: [{ role: "user", content: "x" }], turns: this.sent.length,
+        tokensIn: 0, tokensOut: 0, costUsd: 0,
+      };
+    }
+    close(): Promise<void> { return Promise.resolve(); }
+  }
+
+  const twentyOptions = (): QuestionRequest => ({
+    id: "q912",
+    header: "Pick one",
+    question: "Which option do you want?",
+    options: Array.from({ length: 20 }, (_, index) => ({ label: `option ${index + 1}`, description: "" })),
+    multiple: false,
+  });
+
+  test("20 options at 80x24: the dynamic frame stays within the viewport and the cursor survives 18 down presses", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "astro-tui-question-912-"));
+    const session = new ParkedSession();
+    const park = new TurnGate();
+    session.park = park;
+    const bridge = createQuestionBridge();
+    const instance = render(<TuiApp session={session} cwd={cwd} questionBridge={bridge} />);
+    try {
+      Object.defineProperty(instance.stdout, "columns", { get: () => 80, configurable: true });
+      Object.defineProperty(instance.stdout, "rows", { get: () => 24, configurable: true });
+      instance.stdout.emit("resize");
+      instance.stdin.write("run the tests");
+      instance.stdin.write("\r");
+      await waitFor(() => session.sent.length === 1, "turn started", 15_000, () => instance.lastFrame() ?? "");
+      const askPromise = bridge.ask([twentyOptions()]);
+      await waitFor(
+        () => (instance.lastFrame() ?? "").includes("Which option do you want?"),
+        "question panel over the parked turn",
+        15_000,
+        () => (instance.lastFrame() ?? "").replace(/\s+/g, " ").trim(),
+      );
+      // The panel mounts from a bridge update outside React's input path: let its useInput register.
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      const down = String.fromCharCode(27) + "[B"; // down arrow (ESC[B)
+      for (let press = 0; press < 18; press += 1) {
+        instance.stdin.write(down);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      // Same frame accounting as tests/tui-live-area.test.tsx at 80x24: the dynamic frame starts
+      // at the panel's top border (the WELCOME <Static> row sits above it) and must fit 24 rows.
+      const lines = (instance.lastFrame() ?? "").replace(/\n$/, "").split("\n");
+      const panelTop = lines.findIndex((line) => line.startsWith("╭") && line.includes("Pick one"));
+      expect(panelTop).toBeGreaterThanOrEqual(0);
+      const dynamic = lines.slice(panelTop);
+      expect(dynamic.length).toBeLessThanOrEqual(24);
+      expect(frameOverflowsViewport(dynamic, 24)).toBe(false);
+      // The cursor followed the 18 down presses and is still rendered (option 19).
+      const cursorLine = dynamic.find((line) => line.includes("❯")) ?? "";
+      expect(cursorLine).toContain("19 · option 19");
+      // Cleanup: release the question and the parked turn so no promise dangles.
+      bridge.current()?.resolve({ choice: ["option 19"], text: "" });
+      await askPromise.catch(() => undefined);
+      park.release();
+    } finally {
+      instance.unmount();
+    }
+  }, 90_000);
 });
