@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 import { join } from "node:path";
 import { CodexOAuthProvider } from "../src/providers/codex-oauth";
-import { ProviderError } from "../src/providers/types";
+import { ProviderError, type CompletionRequest } from "../src/providers/types";
 import { makeTmpDir } from "./tmp";
 
 const jwt = (payload: object) =>
@@ -161,6 +161,56 @@ test("usa baseUrl customizado e mapeia a conversa", async () => {
     { type: "function_call_output", call_id: "c1", output: "conteúdo" },
   ]);
   expect(r.usage).toEqual({ inputTokens: 0, outputTokens: 0 });
+});
+
+/** Corpo efetivamente serializado no POST de `/responses` (P0-1). */
+async function serializedBody(req: CompletionRequest): Promise<Record<string, unknown>> {
+  let body: Record<string, unknown> = {};
+  const fetchFn = async (_url: string, init?: RequestInit) => {
+    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return sse([{ type: "response.completed", response: { usage: {} } }]);
+  };
+  const p = new CodexOAuthProvider({ credentialsPath: authPath(4102444800), fetchFn });
+  await p.complete(req);
+  return body;
+}
+
+test("P0-1: envia store:false sem tools e não inventa chaves de tool", async () => {
+  const body = await serializedBody({ model: "m", messages: [{ role: "user", content: "oi" }] });
+  expect(body.store).toBe(false);
+  expect("tools" in body).toBe(false);
+  // `tool_choice`/`parallel_tool_calls` são tool-scoped: sem tools o request fica
+  // exatamente como antes, para não mudar comportamento nem arriscar 400.
+  expect("tool_choice" in body).toBe(false);
+  expect("parallel_tool_calls" in body).toBe(false);
+});
+
+test("P0-1: com tools envia store:false, tool_choice auto e parallel_tool_calls", async () => {
+  const tools = [{ name: "read_file", description: "lê", parameters: { type: "object" } }];
+  const body = await serializedBody({
+    model: "m",
+    messages: [{ role: "user", content: "oi" }],
+    tools,
+  });
+  expect(body.store).toBe(false);
+  expect(body.tool_choice).toBe("auto");
+  expect(body.parallel_tool_calls).toBe(true);
+  expect(body.tools).toEqual([{ type: "function", ...tools[0] }]);
+});
+
+test("P0-1: store:false vale também em request com histórico e tool result", async () => {
+  const body = await serializedBody({
+    model: "m",
+    messages: [
+      { role: "user", content: "oi" },
+      { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "read_file", arguments: "{}" }] },
+      { role: "tool", content: "ok", toolCallId: "c1" },
+    ],
+    tools: [{ name: "read_file", description: "lê", parameters: { type: "object" } }],
+  });
+  expect(body.store).toBe(false);
+  expect(body.parallel_tool_calls).toBe(true);
+  expect(body.tool_choice).toBe("auto");
 });
 
 const summaryEvents = (text: string): object[] => [
