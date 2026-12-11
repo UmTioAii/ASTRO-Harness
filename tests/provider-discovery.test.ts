@@ -160,3 +160,19 @@ describe("provider model discovery (#921)", () => {
     expect(result).toEqual({ provider: "plugin", models: [], source: "network", error: "discovery_invalid" });
     expect(called).toBe(false);
   });
+
+  test("skips ids with control characters or an implausible length (#934)", async () => {
+    const result = await discoverProviderModels("p", openai, {
+      fetchFn: async () => Response.json({
+        data: [
+          { id: "ok-model" },
+          { id: "evil\u001b]0;x\u0007" },
+          { id: "line\nbreak" },
+          { id: "x".repeat(500) },
+          { id: "ok-2" },
+        ],
+      }),
+    });
+
+    expect(result.models.map((model) => model.id)).toEqual(["ok-2", "ok-model"]);
+  });

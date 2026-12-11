@@ -236,3 +236,24 @@ test("/model refreshes provider discovery and lists a discovered id with its sou
   }
 });
 
+test("renders a hostile discovered id inert (#934)", async () => {
+  const hostile = "evil\u001b]0;spoof\u0007";
+  const session = new FakeSession();
+  session.listModelInfo = () => [
+    { ref: `p/${hostile}`, provider: "p", id: hostile, tags: [], context: 1024, status: "active", source: "discovered" as const },
+  ];
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-picker-escape-"));
+  const instance = render(<TuiApp session={session} cwd={cwd} />);
+  try {
+    await openPicker(instance);
+    const frame = instance.lastFrame() ?? "";
+    expect(frame).not.toContain("\u001b]0;spoof");
+    expect(frame).not.toContain("\u0007");
+    expect(modelDetail({ ref: `p/${hostile}`, provider: "p", id: hostile, tags: [], status: "active" }))
+      .not.toContain("\u001b");
+  } finally {
+    instance.unmount();
+  }
+});
+
+
