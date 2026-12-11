@@ -615,7 +615,7 @@ export function ProviderScreen({
     const visible = listWindow(models.length, cursor, listRows(rows, 7));
     return (
       <Box flexDirection="column" borderStyle="round" paddingX={1}>
-        <Text bold>Models for {modelsProvider.name} ({modelsProvider.id})</Text>
+        <Text bold>{clipLine(`Models for ${modelsProvider.name} (${modelsProvider.id})`, content)}</Text>
         {models.length === 0 ? <Text dimColor>no declared models</Text> : null}
         {visible.start > 0 ? <Text dimColor>… {visible.start} above</Text> : null}
         {models.slice(visible.start, visible.end).map((model, offset) => {
@@ -636,7 +636,7 @@ export function ProviderScreen({
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1}>
       <Text bold>Providers</Text>
-      {currentModel === undefined ? null : <Text dimColor>in use: {currentModel}</Text>}
+      {currentModel === undefined ? null : <Text dimColor>{clipLine(`in use: ${currentModel}`, content)}</Text>}
       {list.length === 0 ? <Text dimColor>no providers</Text> : null}
       {providers.start > 0 ? <Text dimColor>… {providers.start} above</Text> : null}
       {list.slice(providers.start, providers.end).map((profile, offset) => {
