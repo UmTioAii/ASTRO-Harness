@@ -1,7 +1,8 @@
 # alpha.5 roadmap — realignment
 
-> Current roadmap. Issues, ADRs and specs are linked in §6; the phase table is the source
-> of truth for what is open. The F0–F7 history lives in `docs/roadmap.md`.
+> History: shipped in #903. The active plan is `docs/alpha.6-roadmap.md`. Issues, ADRs
+> and specs are linked in §6; the phase table below remains the product contract.
+> The F0–F7 history lives in `docs/roadmap.md`.
 
 This document exists because the harness had drifted off course. It is not a task list: it is
 the product contract, and each phase below derives from it.

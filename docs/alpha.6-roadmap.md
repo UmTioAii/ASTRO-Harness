@@ -16,7 +16,7 @@ ASTRO's differentiator is governance: cost, quota, approval and audit under cont
 |---|---|---|---|---|
 | Lifecycle PL-1..PL-8 (turn boundary, typed references, attempt snapshot, retry matrix, removal, doctor, served model, export) | #668 | **implemented** — ADR-0041 + spec + plan + code (`f9dae5a`, #783) | — | `0041-provider-model-credential-lifecycle.md`, `2026-11-27-provider-lifecycle-design.md` |
 | Credential export policy (PL-8) | #668 | **merged** — ADR-0040 (`810f2df4`) | — | `0040-credential-export-policy.md` |
-| OpenRouter preset cards (10 models, data verified 2026-12-01) | #753 | **done** — shipped in #905/#906 after alpha.5 (#903) | — | issue |
+| OpenRouter preset cards (10 models, data verified 2026-12-01) | #753 | **done** — shipped in #771 (merged 2026-12-07, before the alpha.5 bump #903) | — | issue |
 | Codex OAuth preset cards (7 models + gpt-5.5 deprecated) | #754 | **done** — shipped in #905 after alpha.5 (#903) | — | issue |
 | NVIDIA NIM preset cards (10 models, conflict policy) | #755 | **done** — shipped in #906 after alpha.5 (#903) | — | issue |
 | The eleven graph edges — the card-governance half: fact provenance, one resolver, capabilities, effort map, price origin, retry knobs | #766 | **spec merged**, implementation pending; the lifecycle half shipped in #783 | #753/#754/#755 for card content | `2026-12-01-model-cards-runtime-authority.md` |
