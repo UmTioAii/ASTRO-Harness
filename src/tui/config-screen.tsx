@@ -1,11 +1,15 @@
 /** Tela cheia de configuração do harness (TUI, #273): resumo, troca de `permissions.mode` e revogação de trust (#267). */
-import { Box, Text, useInput } from "ink";
+import { Box, Text, useInput, useWindowSize } from "ink";
 import { useState, type ReactElement } from "react";
 import { PERMISSION_MODES, type PermissionMode } from "../permissions";
 import { configLines, type ConfigSummary } from "../chat/config-summary";
 import { CONTROL_ENTRY_WARNING, type EditableConfigKey } from "../core/config-edit";
 import { redactSecrets } from "../sanitize-external";
 import type { ThemeColors } from "./theme";
+import { listRows, listWindow } from "./viewport";
+
+/** Border, title, message and hint around the config body. */
+const CONFIG_CHROME = 5;
 
 export interface ConfigScreenProps {
   colors: ThemeColors;
@@ -153,12 +157,18 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
   });
 
   const shown: ConfigSummary = { ...summary, permissionMode: mode };
+  const { rows } = useWindowSize();
+  const configRows = listRows(rows, CONFIG_CHROME);
+  const all = configLines(shown, folders);
+  const main = listWindow(all.length, 0, configRows);
+  const revokeWindow = listWindow(folders.length, revokeCursor, configRows);
   return (
     <Box flexDirection="column" borderStyle="round" borderColor={colors.accent} paddingX={1}>
       <Text bold color={colors.accent}>Configuration</Text>
       {view === "main" ? (
         <>
-          {configLines(shown, folders).map((line) => <Text key={line}>{line}</Text>)}
+          {all.slice(main.start, main.end).map((line) => <Text key={line}>{line}</Text>)}
+          {main.end < all.length ? <Text dimColor>… {all.length - main.end} more</Text> : null}
           {message === undefined ? null : (
             <Text color={message.ok ? colors.accent : colors.error}>{message.text}</Text>
           )}
@@ -185,11 +195,16 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
       {view === "revoke" ? (
         <>
           <Text>trusted folder to revoke:</Text>
-          {folders.map((folder, index) => (
-            <Text key={folder} color={index === revokeCursor ? colors.accent : undefined}>
-              {index === revokeCursor ? "→" : " "} {folder}
-            </Text>
-          ))}
+          {revokeWindow.start > 0 ? <Text dimColor>… {revokeWindow.start} above</Text> : null}
+          {folders.slice(revokeWindow.start, revokeWindow.end).map((folder, offset) => {
+            const index = revokeWindow.start + offset;
+            return (
+              <Text key={folder} color={index === revokeCursor ? colors.accent : undefined}>
+                {index === revokeCursor ? "→" : " "} {folder}
+              </Text>
+            );
+          })}
+          {revokeWindow.end < folders.length ? <Text dimColor>… {folders.length - revokeWindow.end} below</Text> : null}
           <Text dimColor>↑/↓: choose · enter: ask for confirmation · esc: back</Text>
         </>
       ) : null}

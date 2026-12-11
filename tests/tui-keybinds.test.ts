@@ -23,12 +23,19 @@ function setup(overrides: Partial<KeybindContext> = {}) {
 }
 
 describe("keybindings da TUI (T2, #197)", () => {
-  test("leader expõe sete ações; desconhecida não age", () => {
+  test("leader expõe oito ações; desconhecida não age", () => {
     expect(LEADER).toBe("ctrl+x");
-    for (const key of ["c", "e", "q", "m", "n", "l", "t"]) expect(KEYBINDS[`${LEADER} ${key}`]).toBeDefined();
+    for (const key of ["c", "e", "q", "m", "n", "l", "t", "p"]) expect(KEYBINDS[`${LEADER} ${key}`]).toBeDefined();
     const { context, entries } = setup();
     expect(runKeybind("ctrl+x z", context)).toBe(false);
     expect(entries).toEqual([]);
+  });
+
+  test("p abre o pager do último entry commitado (#928)", () => {
+    let opened = 0;
+    const { context } = setup({ openPager: () => { opened++; } });
+    expect(runKeybind("ctrl+x p", context)).toBe(true);
+    expect(opened).toBe(1);
   });
 
   test("c/n limpam o contexto", () => {

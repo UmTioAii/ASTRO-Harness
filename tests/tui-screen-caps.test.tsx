@@ -17,6 +17,13 @@ import { getThemeColors } from "../src/tui/theme";
 const colors = getThemeColors("dark");
 const frameOf = (instance: ReturnType<typeof render>): string => instance.lastFrame() ?? "";
 const rowsOf = (instance: ReturnType<typeof render>): number => frameOf(instance).split("\n").length;
+async function waitFor(check: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("timeout esperando o frame");
+}
 const model = (index: number): ModelOption => ({
   ref: `p/m${index}`, provider: "p", id: `m${index}`, tags: [], context: 8192, status: "active",
 });
@@ -115,14 +122,14 @@ test("the provider screen caps a long provider list (#928)", () => {
   instance.unmount();
 });
 
-test("the pager shows a committed body in full across pages (#928)", () => {
+test("the pager shows a committed body in full across pages (#928)", async () => {
   const lines = Array.from({ length: 100 }, (_, index) => `body-${index}`);
   const instance = render(<PrintScreen title="report" lines={lines} colors={colors} onClose={() => undefined} />);
   expect(rowsOf(instance)).toBeLessThanOrEqual(24);
   expect(frameOf(instance)).toContain("body-0");
   instance.stdin.write("G");
-  expect(frameOf(instance)).toContain("body-99");
+  await waitFor(() => frameOf(instance).includes("body-99"));
   instance.stdin.write("g");
-  expect(frameOf(instance)).toContain("body-0");
+  await waitFor(() => frameOf(instance).includes("body-0"));
   instance.unmount();
 });

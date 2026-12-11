@@ -1,6 +1,7 @@
 /** Helpers puros do seletor de modelos (#227): filtro, ordem, favoritos e detalhe. */
 import { priceLabel } from "../pricing";
 import { sanitizeOneLine } from "../sanitize-external";
+import { listWindow } from "./viewport";
 
 export interface ModelOption {
   ref: string;
@@ -77,4 +78,27 @@ export function groupModels(models: readonly ModelOption[]): ModelGroup[] {
   return [...byProvider.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([provider, list]) => ({ provider, models: list }));
+}
+
+/** Flat picker lines: a provider header and its models, so one window caps both (#928). */
+export type ModelLine =
+  | { kind: "provider"; provider: string; count: number }
+  | { kind: "model"; model: ModelOption };
+
+export function modelLines(groups: readonly ModelGroup[]): ModelLine[] {
+  return groups.flatMap((group) => [
+    { kind: "provider" as const, provider: group.provider, count: group.models.length },
+    ...group.models.map((model) => ({ kind: "model" as const, model })),
+  ]);
+}
+
+/** Window that keeps the selected model visible; provider headers count against `max`. */
+export function modelLinesWindow(
+  lines: readonly ModelLine[],
+  selectedRef: string | undefined,
+  max: number,
+): { lines: ModelLine[]; start: number; end: number } {
+  const index = lines.findIndex((line) => line.kind === "model" && line.model.ref === selectedRef);
+  const { start, end } = listWindow(lines.length, Math.max(0, index), max);
+  return { lines: lines.slice(start, end), start, end };
 }

@@ -3,10 +3,14 @@
  * provider/model and endpoint) + in-memory log buffer. Memory only — the durable
  * source remains audit/ledger. esc/ctrl+c go back to the conversation.
  */
-import { Box, Text, useInput } from "ink";
+import { Box, Text, useInput, useWindowSize } from "ink";
 import type { ReactElement } from "react";
 import { sanitizeLogLine } from "./log";
 import type { ThemeColors } from "./theme";
+import { listRows, listWindow } from "./viewport";
+
+/** Header, subtitle and the `esc` hint. */
+const LOG_CHROME = 3;
 
 export interface LogScreenProps {
   colors: ThemeColors;
@@ -18,6 +22,9 @@ export interface LogScreenProps {
 }
 
 export function LogScreen({ colors, header, lines, onClose }: LogScreenProps): ReactElement {
+  const { rows } = useWindowSize();
+  // The tail is what the reader wants; the window keeps the last line in view (#928).
+  const visible = listWindow(lines.length, lines.length - 1, listRows(rows, LOG_CHROME));
   useInput((input, key) => {
     if (key.escape || (key.ctrl && (input === "c" || input === "d"))) onClose();
   });
@@ -28,8 +35,13 @@ export function LogScreen({ colors, header, lines, onClose }: LogScreenProps): R
       {lines.length === 0 ? (
         <Text dimColor>empty log</Text>
       ) : (
-        // defense in depth (I-03): the buffer is already sanitized, the screen re-sanitizes on render
-        lines.map((line, index) => <Text key={index}>{sanitizeLogLine(line)}</Text>)
+        <>
+          {visible.start > 0 ? <Text dimColor>… {visible.start} above</Text> : null}
+          {/* defense in depth (I-03): the buffer is already sanitized, the screen re-sanitizes on render */}
+          {lines.slice(visible.start, visible.end).map((line, index) => (
+            <Text key={visible.start + index}>{sanitizeLogLine(line)}</Text>
+          ))}
+        </>
       )}
       <Text dimColor>esc back</Text>
     </Box>

@@ -1,5 +1,5 @@
 /** Full provider screen (TUI): list + shared wizard + models per provider (#555), never touching a secret. */
-import { Box, Text, useInput } from "ink";
+import { Box, Text, useInput, useWindowSize } from "ink";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { ProfileManager, ProfileView } from "../providers/profile-manager";
 import { commitRemoval, denyRemoval, preflightRemoval, type RemovalPreflight, type RemovalSupport } from "../providers/removal";
@@ -10,6 +10,7 @@ import { redactSecrets } from "../sanitize-external";
 import { isEnvName, isVaultCredentialRef, looksLikeSecret } from "../secrets";
 import { formatProviderCheck } from "./health";
 import type { ModelOption } from "./models";
+import { listRows, listWindow } from "./viewport";
 import type { ThemeColors } from "./theme";
 import { ProviderWizardForm } from "./provider-wizard-form";
 
@@ -79,6 +80,7 @@ export function listActions(opts: {
 export function ProviderScreen({
   manager, colors, tint, currentModel, initial, onClose, onActivate, onChanged, modelInfo, onSelectModel, onTest, onLogin, onSaveSecret, onDiscardSecret, onCredentialRef,
 }: ProviderScreenProps): ReactElement {
+  const { rows } = useWindowSize();
   const initialList = manager.list();
   const initialTarget = initial?.target === undefined
     ? undefined
@@ -609,27 +611,36 @@ export function ProviderScreen({
   if (view === "models" && modelsProvider !== undefined) {
     const models = modelsOf(modelsProvider.id);
     const cursor = Math.min(modelIndex, Math.max(models.length - 1, 0));
+    const visible = listWindow(models.length, cursor, listRows(rows, 6));
     return (
       <Box flexDirection="column" borderStyle="round" paddingX={1}>
         <Text bold>Models for {modelsProvider.name} ({modelsProvider.id})</Text>
         {models.length === 0 ? <Text dimColor>no declared models</Text> : null}
-        {models.map((model, index) => (
-          <Text key={model.ref} color={index === cursor ? colors.accent : undefined}>
-            {index === cursor ? "> " : "  "}
-            {model.ref} {model.status} context {model.context ?? "?"} · {priceLabel(model.ref, model.price)}
-          </Text>
-        ))}
+        {visible.start > 0 ? <Text dimColor>… {visible.start} above</Text> : null}
+        {models.slice(visible.start, visible.end).map((model, offset) => {
+          const index = visible.start + offset;
+          return (
+            <Text key={model.ref} color={index === cursor ? colors.accent : undefined}>
+              {index === cursor ? "> " : "  "}
+              {model.ref} {model.status} context {model.context ?? "?"} · {priceLabel(model.ref, model.price)}
+            </Text>
+          );
+        })}
+        {visible.end < models.length ? <Text dimColor>… {models.length - visible.end} below</Text> : null}
         <Text dimColor>↑↓ choose · enter switch model · esc back</Text>
       </Box>
     );
   }
 
+  const providers = listWindow(list.length, selected, listRows(rows, menuOpen ? 16 : 9));
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1}>
       <Text bold>Providers</Text>
       {currentModel === undefined ? null : <Text dimColor>in use: {currentModel}</Text>}
       {list.length === 0 ? <Text dimColor>no providers</Text> : null}
-      {list.map((profile, index) => {
+      {providers.start > 0 ? <Text dimColor>… {providers.start} above</Text> : null}
+      {list.slice(providers.start, providers.end).map((profile, offset) => {
+        const index = providers.start + offset;
         const identity = tint?.(profile.id);
         return (
         <Text key={profile.id} color={index === selected ? colors.accent : identity}>
@@ -640,6 +651,7 @@ export function ProviderScreen({
         </Text>
         );
       })}
+      {providers.end < list.length ? <Text dimColor>… {list.length - providers.end} more</Text> : null}
       {menuOpen ? (
         <Box flexDirection="column">
           <Text bold>Actions</Text>
