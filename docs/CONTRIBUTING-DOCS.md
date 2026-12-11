@@ -14,7 +14,7 @@ Goal: define the format of all documentation published in the repository.
 | 1 | Every document starts with a **goal** line and a **scope** table (what it covers, what it does not). |
 | 2 | Prefer a table over prose for comparisons, IDs, variables and status. |
 | 3 | One concept per section. No paragraph longer than 4 lines. |
-| 4 | Internal references always by ID: `#62`, `F-03`, `I-03`, `D-18`, `src/core/session.ts:22`. |
+| 4 | Internal references always by stable ID (`#62`, `F-03`, `I-03`, `D-18`, `ADR-0007`) or by file path without line number (`src/core/session.ts`) — never `file:line` (AGENTS.md, review-checklist). |
 | 5 | Target size: `README.md` up to 200 lines; each `docs/` doc up to 150; roadmap in tables, without running text per item. |
 | 6 | No emojis, no marketing, no "let's", no "our"; direct, impersonal language. |
 | 7 | Every roadmap item has: ID, title, phase, status (`completed` \| `in progress` \| `planned` \| `blocked`), issue (`#n`) and dependencies. |
