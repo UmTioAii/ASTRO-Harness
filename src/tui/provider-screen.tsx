@@ -10,7 +10,7 @@ import { redactSecrets } from "../sanitize-external";
 import { isEnvName, isVaultCredentialRef, looksLikeSecret } from "../secrets";
 import { formatProviderCheck } from "./health";
 import type { ModelOption } from "./models";
-import { listRows, listWindow, clipLine } from "./viewport";
+import { listRows, listWindow, clipLine, estimateRows } from "./viewport";
 import type { ThemeColors } from "./theme";
 import { ProviderWizardForm } from "./provider-wizard-form";
 
@@ -632,7 +632,8 @@ export function ProviderScreen({
     );
   }
 
-  const providers = listWindow(list.length, selected, listRows(rows, menuOpen ? 18 : 9));
+  const providers = listWindow(list.length, selected, listRows(rows, (menuOpen ? 18 : 9)
+    + (message === undefined ? 0 : estimateRows(message, content))));
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1}>
       <Text bold>Providers</Text>
@@ -667,7 +668,7 @@ export function ProviderScreen({
           ...(onLogin === undefined || current?.kind !== "codex-oauth" ? [] : ["l login"]),
           "enter activate", "esc back"].join(" · "), content)}
       </Text>
-      {message === undefined ? null : <Text color={messageOk ? colors.accent : colors.error}>{clipLine(message, content)}</Text>}
+      {message === undefined ? null : <Text color={messageOk ? colors.accent : colors.error}>{message}</Text>}
     </Box>
   );
 }
