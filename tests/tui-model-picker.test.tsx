@@ -1,13 +1,16 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
+import { Text } from "ink";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { useEffect } from "react";
 import type { ChatSession } from "../src/chat/repl";
 import type { ModelInfo, ProviderInfo, SessionSnapshot, TurnResult } from "../src/chat/agent-session";
 import { TuiApp } from "../src/tui/app";
 import { filterModels, modelDetail, orderModels, recordRecent, toggleFavorite, type ModelOption } from "../src/tui/models";
 import { loadTuiConfig } from "../src/tui/theme";
+import { useModelRefresh } from "../src/tui/use-model-refresh";
 
 class FakeSession implements ChatSession {
   model = "p/m1";
@@ -254,6 +257,21 @@ test("renders a hostile discovered id inert (#934)", async () => {
   } finally {
     instance.unmount();
   }
+});
+
+test("a rejected refresh reports an error line (#936 review)", async () => {
+  const pushed: Array<{ kind: string; text: string }> = [];
+  const session = { refreshModels: () => Promise.reject(new Error("boom")) } as unknown as ChatSession;
+  function Harness() {
+    const { refresh } = useModelRefresh({ session, push: (added) => { pushed.push(...added); } });
+    useEffect(() => { refresh(); }, []);
+    return <Text>idle</Text>;
+  }
+  const instance = render(<Harness />);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(pushed.at(-1)?.kind).toBe("error");
+  expect(pushed.at(-1)?.text).toContain("boom");
+  instance.unmount();
 });
 
 
