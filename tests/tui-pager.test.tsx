@@ -14,7 +14,7 @@ const frameOf = (instance: ReturnType<typeof render>): string => instance.lastFr
 const rowsOf = (instance: ReturnType<typeof render>): number => frameOf(instance).split("\n").length;
 const widest = (instance: ReturnType<typeof render>): number =>
   Math.max(...frameOf(instance).split("\n").map((line) => displayWidth(line)));
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 30));
+const settle = (ms = 30): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 async function waitFor(check: () => boolean): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt++) {
     if (check()) return;
@@ -94,6 +94,7 @@ test("the pager expands a committed shell body instead of the 6-row preview (#92
   }
   const instance = render(<Harness />);
   await waitFor(() => frameOf(instance).includes("print: shell"));
+  await settle(200);
   instance.stdin.write("G");
   await waitFor(() => frameOf(instance).includes("out-99"));
   instance.unmount();
