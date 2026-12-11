@@ -114,6 +114,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const [configOpen, setConfigOpen] = useState(false); // `/config` screen (#273)
   const [termsOpen, setTermsOpen] = useState(false); // `/terms` screen (#875)
   const [modelPicker, setModelPicker] = useState(false);
+  const [modelsRefreshing, setModelsRefreshing] = useState(false);
+  const [, bumpModels] = useState(0);
   const [sessionPicker, setSessionPicker] = useState(false); // `/sessions` modal (#64)
   const [diffOpen, setDiffOpen] = useState(false); // approval diff overlay (#64 D2)
   const diffOpenRef = useRef(false);
@@ -124,6 +126,22 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const [toasts, setToasts] = useState<Toast[]>([]);
   const addToast = (toast: { kind: Toast["kind"]; text: string }): void => {
     setToasts((current) => pushToast(current, toast, Date.now()));
+  };
+  /** #921 slice 2d: opening the picker asks every configured provider for its models. */
+  const refreshModelList = (): void => {
+    const refresh = session.refreshModels;
+    if (refresh === undefined) return;
+    setModelsRefreshing(true);
+    void refresh.call(session).then((result) => {
+      setModelsRefreshing(false);
+      bumpModels((value) => value + 1);
+      if (result.errors.length > 0) {
+        pushEntries([{ kind: "info", text: `models: ${result.errors.length} provider(s) unavailable; showing config and catalog` }]);
+      }
+    }).catch((error: unknown) => {
+      setModelsRefreshing(false);
+      pushEntries([{ kind: "error", text: errorLine(error, messageOf(error)) }]);
+    });
   };
   // History virtualization (#64): Ink's <Static> is append-only by count
   // (items.slice(index)), so the window cut happens in a separate update (effect
@@ -230,7 +248,10 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       setSessionList(sessionApi?.list() ?? []);
       setSessionPicker(true);
     },
-    openModelPicker: () => setModelPicker(true),
+    openModelPicker: () => {
+      setModelPicker(true);
+      refreshModelList();
+    },
     ...(onExit === undefined ? {} : { onExit }),
   });
 
@@ -283,6 +304,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       sessionsOpen: sessionPicker,
       sessions: sessionList,
       modelsOpen: modelPicker,
+      modelsRefreshing,
       configOpen,
       termsOpen,
       ...(screen === undefined ? {} : { providers: screen }),

@@ -9,6 +9,8 @@ export interface ModelOption {
   context?: number;
   status: string;
   price?: { inputPerM: number; outputPerM: number; fonte: string; verificado: boolean };
+  /** Where the row came from (#921): `config`, `catalog` or `discovered`. */
+  source?: string;
 }
 
 const MAX_RECENT = 10;
@@ -54,7 +56,8 @@ export function modelDetail(model: ModelOption): string {
   // #511: a FREE model shows the free-price label; `n/d` only when the price is unknown
   const price = `price: ${priceLabel(model.ref, model.price)}`;
   const tags = model.tags.length === 0 ? "tags: -" : `tags: ${model.tags.join(", ")}`;
-  return `${model.ref} · ${model.status} · context ${model.context ?? "n/d"} · ${tags} · ${price}`;
+  const source = model.source === undefined ? "" : ` · ${model.source}`;
+  return `${model.ref}${source} · ${model.status} · context ${model.context ?? "n/d"} · ${tags} · ${price}`;
 }
 
 export interface ModelGroup {
