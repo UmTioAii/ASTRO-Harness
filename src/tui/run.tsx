@@ -11,7 +11,7 @@ import { runSetupInk } from "./setup-ink";
 import { inkShellConsentAsk, inkTermsAsk } from "./consent";
 import { ensureShellConsent, SHELL_CONSENT_DECLINED_NOTICE, type ShellConsentAsk } from "../shell-consent";
 import { ensureTermsAccepted, type TermsAsk } from "../terms";
-import { TUI_RENDER_OPTIONS } from "./render-options";
+import { negotiateKittyKeyboard, setKittyAnnounced, TUI_RENDER_OPTIONS } from "./render-options";
 import { setShellConsent } from "../tools/run-command";
 import { Vault, vaultPath } from "../vault";
 import { probeActiveCredential, recoverActiveCredential, writeRecoveredCredentialRef } from "./credential-boot";
@@ -374,6 +374,10 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
     let sessionApi: ReturnType<typeof openSessionApi>;
     let instance: ReturnType<typeof render> | undefined;
     const branch = gitBranch(cwd);
+    // #913: the kitty keyboard protocol is opt-in behind the terminal's own answer to
+    // `ESC[?u`; on support `ESC[>1u` is pushed and `ESC[<u` popped on every exit path.
+    const kitty = await negotiateKittyKeyboard({ stdin: process.stdin, stdout: process.stdout });
+    setKittyAnnounced(kitty.announced);
     try {
       sessionApi = openSessionApi(projectDataDir(cwd), { home: astroHomePath(opts.env ?? process.env) });
       instance = render(
@@ -397,6 +401,8 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       await instance.waitUntilExit();
       return 0;
     } finally {
+      // #913: restore the kitty flags on every exit path (finish, ctrl+c/ctrl+d, unmount).
+      kitty.restore();
       try {
         // Task 10 (#805): ordered close — the session closes its parent epoch
         // first, then the one process runtime. #859: a turn still in flight is

@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { render } from "ink-testing-library";
+import { Text } from "ink";
+import { createElement, useRef, useState } from "react";
+import type { ChatSession } from "../src/chat/repl";
 import { COMMANDS, applyCompletion, commandDescription, completionItems, enterAction, suggestionWindow } from "../src/tui/editor";
+import { useTuiKeys } from "../src/tui/keys";
+import { waitFor } from "./helpers/wait";
 
 const files = ["src/app.ts", "notas/ideias.md"];
 
@@ -75,4 +81,76 @@ describe("enterAction - semântica do Enter com o menu aberto (#741, #560)", () 
     const applied = applyCompletion("/re", "/resume");
     expect(enterAction(applied, "/resume")).toBe("run");
   });
+});
+
+/**
+ * #913 RED — key decoder newline bindings. The probe wires `useTuiKeys` exactly like
+ * `app.tsx` does (inputRef + setInput) and renders the raw composer input as JSON, so a
+ * raw stdin sequence can be asserted against the composer state it produces.
+ */
+function KeyProbe({ dispatched }: { dispatched: string[] }) {
+  const [input, setInputState] = useState("");
+  const inputRef = useRef("");
+  const setInput = (update: (current: string) => string): void => {
+    inputRef.current = update(inputRef.current);
+    setInputState(inputRef.current);
+  };
+  const busyRef = useRef(false);
+  const diffOpen = useRef(false);
+  useTuiKeys({
+    suspended: false,
+    diffOpen,
+    openDiff: () => {},
+    busy: false,
+    busyRef,
+    dispatch: (raw) => {
+      dispatched.push(raw);
+      return Promise.resolve();
+    },
+    enqueue: () => {},
+    toggleToolOutput: () => {},
+    toggleThinking: () => {},
+    finish: () => {},
+    abort: () => {},
+    session: {} as unknown as ChatSession,
+    theme: "dark",
+    append: () => {},
+    setTheme: () => {},
+    inputRef,
+    setInput,
+    suggestions: [],
+    selectedIndex: 0,
+    setSelected: () => {},
+    cwd: ".",
+    setFiles: () => {},
+  });
+  return createElement(Text, null, `input:${JSON.stringify(input)}`);
+}
+
+describe("key decoder: newline bindings (#913)", () => {
+  const newlineKeys = [
+    { name: "literal linefeed \\n", sequence: "\n" },
+    { name: "kitty shift+enter CSI 13;2u", sequence: "\u001b[13;2u" },
+    { name: "ctrl+j legacy byte 0x0a", sequence: "\x0a" },
+    { name: "ctrl+j kitty CSI 106;5u", sequence: "\u001b[106;5u" },
+  ] as const;
+
+  for (const { name, sequence } of newlineKeys) {
+    test(`${name} inserts a newline in the composer without sending`, async () => {
+      const dispatched: string[] = [];
+      const instance = render(createElement(KeyProbe, { dispatched }));
+      try {
+        await waitFor(() => (instance.lastFrame() ?? "").includes("input:"), "probe ready");
+        instance.stdin.write("a");
+        instance.stdin.write(sequence);
+        instance.stdin.write("b");
+        await waitFor(() => (instance.lastFrame() ?? "").includes("b"), "second keystroke typed");
+        await new Promise((resolve) => setTimeout(resolve, 50)); // let the keypress settle
+        expect(instance.lastFrame() ?? "").toContain('input:"a\\nb"');
+        expect(dispatched).toEqual([]);
+      } finally {
+        instance.unmount();
+      }
+    }, 30_000);
+  }
 });

@@ -1025,7 +1025,8 @@ test("editor multi-linha: linefeed (\n) quebra linha, enter (\r) envia o texto i
   const instance = render(<TuiApp session={session} cwd="/tmp/astro" />);
   try {
     await waitFor(() => frameHas(instance, "enter sends"), "footer frame", 15_000, () => lastFrameOf(instance));
-    expect(frameHas(instance, "shift+enter")).toBe(true); // dica visível no editor
+    // #913: without a negotiated kitty protocol the hint advertises ctrl+j, not shift+enter
+    expect(frameHas(instance, "ctrl+j new line")).toBe(true);
     instance.stdin.write("linha1");
     instance.stdin.write("\n"); // shift+enter em terminal legado
     instance.stdin.write("linha2");

@@ -12,7 +12,7 @@ exports[`empty frame at 80 columns is pinned across the extraction (#595) 1`] = 
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter sends · shift+enter new line
+  enter sends · ctrl+j new line
 p/m1 · /tmp/astro (main)                                      US$ 0.001000 · ask"
 `;
 
@@ -25,6 +25,6 @@ eco:oi
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter sends · shift+enter new line
+  enter sends · ctrl+j new line
 p/m1 · /tmp/astro (main)                                      US$ 0.001000 · ask"
 `;

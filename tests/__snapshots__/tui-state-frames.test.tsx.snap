@@ -13,7 +13,7 @@ astro · /help for commands · /exit to quit
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   ❯                                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  enter sends · shift+enter new line
+  enter sends · ctrl+j new line
 p/m1 · /tmp/astro (main)                                                                              US$ 0.001000 · ask
 
 ### empty @80
@@ -28,7 +28,7 @@ astro · /help for commands · /exit to quit
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter sends · shift+enter new line
+  enter sends · ctrl+j new line
 p/m1 · /tmp/astro (main)                                      US$ 0.001000 · ask
 
 ### empty @60
@@ -43,7 +43,7 @@ astro · /help for commands · /exit to quit
 ╭──────────────────────────────────────────────────────────╮
 │   ❯                                                      │
 ╰──────────────────────────────────────────────────────────╯
-  enter sends · shift+enter new line
+  enter sends · ctrl+j new line
 p/m1 · /tmp/astro (main)                  US$ 0.001000 · ask"
 `;
 
@@ -57,7 +57,7 @@ astro · /help for commands · /exit to quit
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   ❯                                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  enter queues · ctrl+t thinking · shift+enter new line
+  enter queues · ctrl+t thinking · ctrl+j new line
 p/m1 · /tmp/astro (main)                                                                              US$ 0.001000 · ask
 
 ### thinking @80
@@ -69,7 +69,7 @@ astro · /help for commands · /exit to quit
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter queues · ctrl+t thinking · shift+enter new line
+  enter queues · ctrl+t thinking · ctrl+j new line
 p/m1 · /tmp/astro (main)                                      US$ 0.001000 · ask
 
 ### thinking @60
@@ -81,7 +81,7 @@ astro · /help for commands · /exit to quit
 ╭──────────────────────────────────────────────────────────╮
 │   ❯                                                      │
 ╰──────────────────────────────────────────────────────────╯
-  enter queues · ctrl+t thinking · shift+enter new line
+  enter queues · ctrl+t thinking · ctrl+j new line
 p/m1 · /tmp/astro (main)                  US$ 0.001000 · ask"
 `;
 
@@ -96,7 +96,7 @@ The ledger grew because every tool call appends a record.
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   ❯                                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  enter queues · ctrl+t thinking · shift+enter new line
+  enter queues · ctrl+t thinking · ctrl+j new line
 p/m1 · /tmp/astro (main)                                                                              US$ 0.001000 · ask
 
 ### streaming @80
@@ -109,7 +109,7 @@ The ledger grew because every tool call appends a record.
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter queues · ctrl+t thinking · shift+enter new line
+  enter queues · ctrl+t thinking · ctrl+j new line
 p/m1 · /tmp/astro (main)                                      US$ 0.001000 · ask
 
 ### streaming @60
@@ -122,7 +122,7 @@ The ledger grew because every tool call appends a record.
 ╭──────────────────────────────────────────────────────────╮
 │   ❯                                                      │
 ╰──────────────────────────────────────────────────────────╯
-  enter queues · ctrl+t thinking · shift+enter new line
+  enter queues · ctrl+t thinking · ctrl+j new line
 p/m1 · /tmp/astro (main)                  US$ 0.001000 · ask"
 `;
 
@@ -136,7 +136,7 @@ eco:oi
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   ❯                                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  enter sends · shift+enter new line
+  enter sends · ctrl+j new line
 p/m1 · /tmp/astro (main)                                                                              US$ 0.001000 · ask
 
 ### done @80
@@ -148,7 +148,7 @@ eco:oi
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter sends · shift+enter new line
+  enter sends · ctrl+j new line
 p/m1 · /tmp/astro (main)                                      US$ 0.001000 · ask
 
 ### done @60
@@ -160,7 +160,7 @@ eco:oi
 ╭──────────────────────────────────────────────────────────╮
 │   ❯                                                      │
 ╰──────────────────────────────────────────────────────────╯
-  enter sends · shift+enter new line
+  enter sends · ctrl+j new line
 p/m1 · /tmp/astro (main)                  US$ 0.001000 · ask"
 `;
 
@@ -174,7 +174,7 @@ error: network timeout
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   ❯                                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  enter sends · shift+enter new line
+  enter sends · ctrl+j new line
 p/m1 · /tmp/astro (main)                                                                              US$ 0.001000 · ask
 
 ### error @80
@@ -186,7 +186,7 @@ error: network timeout
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ❯                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter sends · shift+enter new line
+  enter sends · ctrl+j new line
 p/m1 · /tmp/astro (main)                                      US$ 0.001000 · ask
 
 ### error @60
@@ -198,7 +198,7 @@ error: network timeout
 ╭──────────────────────────────────────────────────────────╮
 │   ❯                                                      │
 ╰──────────────────────────────────────────────────────────╯
-  enter sends · shift+enter new line
+  enter sends · ctrl+j new line
 p/m1 · /tmp/astro (main)                  US$ 0.001000 · ask"
 `;
 
