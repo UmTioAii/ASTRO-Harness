@@ -69,6 +69,22 @@ const SEEDS: readonly ProviderAdapterSeed[] = [
 
 export const PROVIDER_CATALOG: readonly CatalogEntry[] = SEEDS.map(composeEntry);
 
+/** A caller gets copies: mutating a card or model never corrupts the shared seed (#949). */
+function copyCard(card: ModelCard): ModelCard {
+  return {
+    ...card,
+    tags: [...card.tags],
+    price: card.price === null ? null : { ...card.price },
+  };
+}
+
 export function catalogEntry(key: string): CatalogEntry | undefined {
-  return PROVIDER_CATALOG.find((entry) => entry.key === key);
+  const entry = PROVIDER_CATALOG.find((candidate) => candidate.key === key);
+  if (entry === undefined) return undefined;
+  return {
+    ...entry,
+    models: entry.models.map((model) => ({ ...model, tags: [...model.tags] })),
+    cards: entry.cards.map(copyCard),
+    ...(entry.overrideErrors === undefined ? {} : { overrideErrors: [...entry.overrideErrors] }),
+  };
 }
