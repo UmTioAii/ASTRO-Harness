@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { budgetColor, footerBase, modeBanner, modeColor, packageVersion } from "../src/tui/footer";
 import { TuiApp } from "../src/tui/app";
 import { composerHint } from "../src/tui/composer";
-import { getThemeColors, providerTint, supportsTruecolor } from "../src/tui/theme";
+import { FooterView } from "../src/tui/footer-view";
+import { getThemeColors } from "../src/tui/theme";
 import { displayWidth } from "../src/tui/viewport";
 import { waitFor } from "./helpers/wait";
 
@@ -88,22 +89,6 @@ const NEWLINE_KEY = (composerHint(false).match(/ctrl\+j|shift\+enter/) ?? ["ctrl
 
 const stripAnsi = (line: string): string => line.replace(/\u001b\[[0-9;]*m/g, "");
 
-/** SGR sequence Ink emits for a theme tint value: truecolor hex or an ANSI name. */
-function sgrOf(color: string): string {
-  if (color.startsWith("#")) {
-    const r = parseInt(color.slice(1, 3), 16);
-    const g = parseInt(color.slice(3, 5), 16);
-    const b = parseInt(color.slice(5, 7), 16);
-    return `\u001b[38;2;${r};${g};${b}m`;
-  }
-  const ansi: Record<string, number> = {
-    black: 30, red: 31, green: 32, yellow: 33, blue: 34, magenta: 35, cyan: 36, white: 37,
-    gray: 90, blackBright: 90, redBright: 91, greenBright: 92, yellowBright: 93,
-    blueBright: 94, magentaBright: 95, cyanBright: 96, whiteBright: 97,
-  };
-  return `\u001b[${ansi[color] ?? 39}m`;
-}
-
 function footerSession() {
   return {
     model: MODEL,
@@ -158,13 +143,36 @@ test("at 120 columns the footer carries the provider before the model and the ke
     for (const token of ["/help", "ctrl+o", "ctrl+t", "esc", NEWLINE_KEY]) {
       expect(text).toContain(token);
     }
-    // The provider segment is colored through the provider tint token (F11), never a raw color.
-    const tint = providerTint(PROVIDER, "dark", { truecolor: supportsTruecolor() });
-    expect(raw).toContain(`${sgrOf(tint)}${PROVIDER}`);
   } finally {
     instance.unmount();
   }
 }, 30_000);
+
+test("the provider segment is tinted through the provider token and sits before the model (#914)", () => {
+  // Frames carry no ANSI in the test harness (chalk level 0), so the color is proven at the
+  // seam: the view must resolve the provider segment through the `tint` token callback (F11).
+  const tinted: string[] = [];
+  const instance = render(
+    <FooterView
+      provider={PROVIDER}
+      model={MODEL}
+      place="/tmp/astro"
+      costUsd={0.001}
+      mode="ask"
+      colors={colors}
+      tint={(key) => { tinted.push(key); return colors.accent; }}
+      width={120}
+    />,
+  );
+  try {
+    const text = stripAnsi(instance.lastFrame() ?? "");
+    expect(tinted).toContain(PROVIDER);
+    expect(text.indexOf(PROVIDER)).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf(MODEL)).toBeGreaterThan(text.indexOf(PROVIDER));
+  } finally {
+    instance.unmount();
+  }
+});
 
 test("footer row count at 80, 100 and 120 columns: two rows below 100, one row at 100+ (#914)", async () => {
   for (const [width, rows] of [[80, 2], [100, 1], [120, 1]] as const) {

@@ -12,6 +12,7 @@ import { createApprovalBridge } from "../src/tui/approvals";
 import { renderTimeline, renderTimelineZones } from "../src/tui/timeline";
 import { TimelineTurnStore } from "../src/tui/timeline-store";
 import { TimelineZone } from "../src/tui/timeline-zones";
+import { displayWidth } from "../src/tui/viewport";
 import { TurnGate, waitFor } from "./helpers/wait";
 
 const status = { model: "anthropic/claude-sonnet-4", mode: "ask", costUsd: 0.0021 };
@@ -253,19 +254,30 @@ test("live tool transitions come from tool.start/tool.end and redact arguments (
   }
 }, 10_000);
 
-test("footer at 80 columns carries the model once and follows the documented order (#595)", async () => {
+test("footer at 80 columns carries the provider and model once, hint on a second row (#595, #914)", async () => {
   for (const mode of ["ask", "bypass"] as const) {
     const instance = render(<TuiApp session={fakeSession({ permissionMode: () => mode })} cwd="/tmp/astro" branch="main" />);
     try {
       Object.defineProperty(instance.stdout, "columns", { get: () => 80, configurable: true });
       instance.stdout.emit("resize");
+      // The resize must land before the frame is read: at the default 100 columns the footer
+      // is one row and the two-row assertion below would race it.
+      await waitFor(
+        () => (instance.lastFrame() ?? "").split("\n").some((line) => displayWidth(line) === 80),
+        "frame at 80 columns",
+      );
       await waitFor(() => (instance.lastFrame() ?? "").includes("enter sends"));
       const frame = instance.lastFrame() ?? "";
       // The header is gone, so the model appears exactly once, in zone 4.
       expect(frame.split("p/m1")).toHaveLength(2);
-      // F12: two sides of values, labels gone, tokens out, mode last.
-      const footer = (frame.trimEnd().split("\n").at(-1) ?? "").replace(/  +/g, " ");
-      expect(footer).toBe(`p/m1 · /tmp/astro (main) US$ 0.001000 · ${mode}`);
+      // F12 + #914: below 100 columns the footer is two rows — values first (provider before
+      // the model, mode last), the key hints on their own row.
+      const rows = frame.trimEnd().split("\n").slice(-2);
+      expect(rows).toHaveLength(2);
+      const values = (rows[0] ?? "").replace(/  +/g, " ");
+      expect(values).toBe(`p · p/m1 · /tmp/astro (main) US$ 0.001000 · ${mode}`);
+      const hint = rows[1] ?? "";
+      for (const token of ["/help", "ctrl+o", "ctrl+t", "esc", "ctrl+j"]) expect(hint).toContain(token);
     } finally {
       instance.unmount();
     }

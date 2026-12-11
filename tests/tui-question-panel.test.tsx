@@ -510,8 +510,10 @@ describe("question panel clipped to the viewport (#912)", () => {
       const dynamic = lines.slice(panelTop);
       expect(dynamic.length).toBeLessThanOrEqual(24);
       expect(frameOverflowsViewport(dynamic, 24)).toBe(false);
-      // 20 options do not fit the 18-row panel budget: the tail hides behind one marker.
-      expect(dynamic.join("\n")).toContain("… 9 below");
+      // 20 options do not fit the 17-row panel budget — at 80 columns the footer draws its
+      // hint on a second row (#914), so the panel has one row less than before — and the tail
+      // hides behind one marker.
+      expect(dynamic.join("\n")).toContain("… 10 below");
       const cursorLine = dynamic.find((line) => line.includes("❯")) ?? "";
       expect(cursorLine).toContain("1 · option 1");
       // Cleanup: release the question and the parked turn so no promise dangles.
