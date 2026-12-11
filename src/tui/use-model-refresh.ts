@@ -2,6 +2,8 @@
 import { useState } from "react";
 import type { ChatSession } from "../chat/repl";
 import type { Entry } from "./commands";
+import { messageOf } from "./entries";
+import { errorLine } from "./error-hint";
 
 export interface UseModelRefreshOptions {
   session: ChatSession;
@@ -33,10 +35,10 @@ export function useModelRefresh({ session, push }: UseModelRefreshOptions): UseM
       if (result.errors.length > 0) {
         push([{ kind: "info", text: `models: ${result.errors.length} provider(s) unavailable; showing config and catalog` }]);
       }
-    }).catch(() => {
+    }).catch((error: unknown) => {
       // The session contract never throws; a broken implementation must not take the TUI down.
       setRefreshing(false);
-      push([{ kind: "info", text: "models: refresh failed; showing config and catalog" }]);
+      push([{ kind: "error", text: errorLine(error, messageOf(error)) }]);
     });
   };
   return { refreshing, refresh };
