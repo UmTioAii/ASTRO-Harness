@@ -157,22 +157,18 @@ describe("TimelineTurnStore question entry (Q2, #823)", () => {
     const joined = zones.timeline.join("\n");
     // …the cap actually fired (a marker folds the dropped lines)…
     expect(joined).toContain("lines above");
-    // …and every question line survived the cut (priority 0, I-11 / ADR-0035 / #726).
-    expect(joined).toContain("Use Docker?");
-    expect(joined).toContain("yes");
-    expect(joined).toContain("no");
-    expect(joined).toContain("unanswered");
+    // …and the question's single pending line survived the cut (priority 0, I-11 / ADR-0035 / #726, #911).
+    expect(joined).toContain("question: Runtime choice (pending)");
   });
 
-  test("a resolved question renders the answer compactly, without the option list", () => {
+  test("a resolved question renders one line — header + `→ labels` — without the option list or the question body (#911)", () => {
     const store = new TimelineTurnStore("t", "why");
     store.apply(questionEvent());
     store.apply(questionEndEvent("q1", ["yes"]));
     const joined = renderTimeline(store.view({ kind: "done" }, status), 120).join("\n");
-    expect(joined).toContain("Runtime choice");
-    expect(joined).toContain("Use Docker?");
-    expect(joined).toContain("→ yes");
-    // The option list and the pending marker belong to the pending question only.
+    expect(joined).toContain("Runtime choice → yes");
+    // One line per entry: the question body, the option list and the pending marker are gone.
+    expect(joined).not.toContain("Use Docker?");
     expect(joined).not.toContain("1 · yes");
     expect(joined).not.toContain("unanswered");
     expect(joined).not.toContain("answered:");
@@ -198,9 +194,10 @@ describe("TimelineTurnStore question entry (Q2, #823)", () => {
     }
   });
 
-  test("question entry text is sanitized in the render output (I-03)", () => {
+  test("question entry header is sanitized in the render output (I-03)", () => {
     const store = new TimelineTurnStore("t", "why");
-    store.apply({ ...questionEvent("q1"), question: `token is ${SECRET}` } as TurnEvent);
+    // #911: the rendered line carries the header, so the header is the field that must redact.
+    store.apply({ ...questionEvent("q1"), header: `token is ${SECRET}` } as TurnEvent);
     const joined = renderTimeline(store.view({ kind: "done" }, status), 120).join("\n");
     expect(joined).not.toContain(SECRET);
     expect(joined).toContain("[REDACTED]");

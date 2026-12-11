@@ -266,29 +266,15 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
         add(`· ${item.message}`, 1);
         return;
       case "question": {
-        // A pending question is pinned (priority 0): it survives the live-area cap
-        // exactly like a failed tool or an error (ADR-0035, #726).
-        add(`❓ ${item.header}`, 0);
-        add(item.question, 0);
+        // #911: one line per question entry, pinned (priority 0) so it survives the live-area
+        // cap exactly like a failed tool or an error (ADR-0035, #726).
         if (item.resolved) {
-          // Committed identity (Q5, #841): what was asked and what was answered, no option list.
-          add(`   → ${item.answers.length === 0 ? "Unanswered" : item.answers.join(", ")}`, 0);
+          // Committed identity (Q5, #841, #911): one line with the header and `→ labels`
+          // together — never the option list, never the question body.
+          add(`❓ ${item.header} → ${item.answers.length === 0 ? "Unanswered" : item.answers.join(", ")}`, 0);
           return;
         }
-        for (let i = 0; i < item.options.length; i++) {
-          const option = item.options[i];
-          const marker = item.multiple ? "  " : "   ";
-          const index = i + 1;
-          add(`${marker}${index} · ${option.label}`, 0);
-          if (option.description.trim() !== "") {
-            add(`    ${option.description}`, 0);
-          }
-        }
-        if (item.answers.length > 0) {
-          add(`    answered: ${item.answers.join(", ")}`, 0);
-        } else {
-          add(`    unanswered`, 0);
-        }
+        add(`question: ${item.header} (pending)`, 0);
         return;
       }
     }

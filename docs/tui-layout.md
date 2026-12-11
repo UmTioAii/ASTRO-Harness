@@ -48,7 +48,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | streaming | the live answer growing in the timeline, then one ▸ responding line |
 | approval | question wraps above the timeline; answer line and `enter answers · ctrl+c cancels` |
 | question | panel above the timeline: arrows/`1`..`N+1` move, enter decides, space toggles, esc dismisses; `/question` opens it manually |
-| question (committed) | header, question and `→ answer` (or `→ Unanswered`); the option list is not repeated |
+| question (committed) | ONE line `❓ <header> → <labels>` (or `→ Unanswered` when dismissed); the question body and the option list are never rendered in the transcript; the pending live entry is ONE line `question: <header> (pending)` (shape per ADR-0035, #911) |
 | error | `error: message · next step`, without the `· next step` when the cause is unknown (live line, `src/tui/error-hint.ts`) |
 | done | committed user bar, entries, answer and the composer |
 
