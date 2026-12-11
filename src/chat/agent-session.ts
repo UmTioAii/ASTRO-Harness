@@ -909,12 +909,7 @@ export class AgentSession {
     }
   }
 
-  /**
-   * Rebuilds the registry with the catalog and the current provider model lists.
-   * Failures are typed codes, never thrown (#921); a provider that fails keeps
-   * the ids it discovered before, so a transient error does not drop a working
-   * selection. Concurrent calls share one run; a turn in flight skips discovery.
-   */
+  /** Rebuilds the registry with catalog + provider lists; typed failures, one run per call (#921). */
   async refreshModels(): Promise<RefreshModelsResult> {
     if (this.#refreshInFlight !== undefined) return this.#refreshInFlight;
     if (this.#busy) return { added: 0, errors: [], skipped: "turn_in_progress" };
@@ -932,9 +927,8 @@ export class AgentSession {
     this.#refreshing = true;
     try {
       const previous = new Map(this.#discovered);
-      const previousRefs = new Set(
-        [...previous].flatMap(([provider, models]) => models.map((model) => `${provider}/${model.id}`)),
-      );
+      // `added` is a delta: ids already discovered before this run do not count.
+      const previousRefs = new Set([...previous].flatMap(([provider, models]) => models.map((model) => `${provider}/${model.id}`)));
       this.#registry = new Registry(this.#config);
       this.#modelSources.clear();
       this.#hydrateCatalogModels();

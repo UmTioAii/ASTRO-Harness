@@ -26,15 +26,9 @@ const CODEX_CONFIG = {
   paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
 };
 
-const completion = (): Response => Response.json({
-  choices: [{ message: { content: "ok" } }],
-  usage: { prompt_tokens: 1, completion_tokens: 1 },
-});
-
 function setup(
   discovery: () => Promise<Response>,
   config: unknown = CONFIG,
-  extra: Record<string, unknown> = {},
 ) {
   const cwd = makeTmpDir("astro-session-refresh-");
   const configPath = join(cwd, "astro.config.json");
@@ -51,7 +45,6 @@ function setup(
         if (String(url).endsWith("/models")) return discovery();
         throw new Error("network must not be reached");
       },
-      ...extra,
       ...overrides,
     }),
   };
@@ -98,7 +91,7 @@ describe("AgentSession model discovery refresh (#921)", () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
       bodies.push(JSON.parse(String(init?.body ?? "{}")) as { model?: string });
-      return completion();
+      return Response.json({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
     }) as typeof fetch;
     try {
       await chat.refreshModels();
