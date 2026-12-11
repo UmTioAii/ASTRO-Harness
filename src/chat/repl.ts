@@ -19,7 +19,7 @@ import {
 } from "../core/config-edit";
 import type { ProfileManager, ProfileView } from "../providers/profile-manager";
 import { commitRemoval, denyRemoval, preflightRemoval, type RemovalSupport } from "../providers/removal";
-import type { ModelInfo, ProviderInfo, SendTurnOptions, SessionSnapshot, TurnResult } from "./agent-session";
+import type { ModelInfo, ProviderInfo, SendTurnOptions, SessionSnapshot, TurnResult, RefreshModelsResult } from "./agent-session";
 import { safeServedRef } from "../core/session";
 import type { HealthCheck, HealthReport } from "../health";
 import type { CodexLoginStart } from "../providers/codex-login";
@@ -59,6 +59,8 @@ export interface ChatSession {
   listModels(): string[];
   /** Metadata for the TUI picker; absent falls back to the plain list. */
   listModelInfo?(): ModelInfo[];
+  /** Rebuilds the list with provider discovery (#921); absent = static list. */
+  refreshModels?(): Promise<RefreshModelsResult>;
   listProviders(): ProviderInfo[];
   setProvider(name: string): string;
   /** Active provider name (status bar); absent derives from the model. */

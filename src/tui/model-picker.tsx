@@ -2,6 +2,7 @@
 import { Box, Text, useInput } from "ink";
 import { useState, type ReactElement } from "react";
 import { priceLabel } from "../pricing";
+import { sanitizeOneLine } from "../sanitize-external";
 import { filterModels, groupModels, modelDetail, orderModels, toggleFavorite, type ModelOption } from "./models";
 import type { ThemeColors } from "./theme";
 
@@ -12,6 +13,8 @@ export interface ModelPickerProps {
   colors: ThemeColors;
   /** F11 (#892): identity color for a model ref; selected rows keep `accent`. */
   tint?: (key: string) => string;
+  /** A discovery refresh is running (#921); the list shows config/catalog meanwhile. */
+  refreshing?: boolean;
   onClose: () => void;
   onExit?: () => void;
   onSelect: (ref: string) => void;
@@ -19,7 +22,7 @@ export interface ModelPickerProps {
 }
 
 export function ModelPicker({
-  models, favorites, recents, colors, tint, onClose, onExit, onSelect, onFavorite,
+  models, favorites, recents, colors, tint, refreshing, onClose, onExit, onSelect, onFavorite,
 }: ModelPickerProps): ReactElement {
   const [query, setQuery] = useState("");
   const [selectedRef, setSelectedRef] = useState<string | undefined>(undefined);
@@ -75,7 +78,7 @@ export function ModelPicker({
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1}>
       <Text bold>Models</Text>
-      <Text>{query === "" ? "search: _" : `search: ${query}`}</Text>
+      <Text>{query === "" ? "search: _" : `search: ${query}`}{refreshing === true ? " · refreshing models…" : ""}</Text>
       {ordered.length === 0 ? <Text dimColor>no models</Text> : null}
       {groupModels(ordered).map((group) => (
         <Box key={group.provider} flexDirection="column">
@@ -87,7 +90,7 @@ export function ModelPicker({
               <Text key={model.ref} color={index === selected ? colors.accent : identity}>
                 {index === selected ? "> " : "  "}
                 {favorites.includes(model.ref) ? "* " : "  "}
-                {model.ref} {model.status} context {model.context ?? "n/d"} · {priceLabel(model.ref, model.price)}
+                {sanitizeOneLine(model.ref)} {model.status} context {model.context ?? "n/d"} · {priceLabel(model.ref, model.price)}
               </Text>
             );
           })}

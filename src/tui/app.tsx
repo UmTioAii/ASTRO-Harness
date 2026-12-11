@@ -29,7 +29,7 @@ import { useTuiKeys } from "./keys";
 import { useAlarms } from "./alarms";
 import { AppFrame } from "./app-frame";
 import { frameBudget } from "./frame-budget";
-import { useStatusLog } from "./use-status-log";
+import { useStatusLog } from "./use-status-log"; import { useModelRefresh } from "./use-model-refresh";
 import { useTurnClock } from "./use-turn-clock";
 
 export interface TuiAppProps {
@@ -125,6 +125,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const addToast = (toast: { kind: Toast["kind"]; text: string }): void => {
     setToasts((current) => pushToast(current, toast, Date.now()));
   };
+  const { refreshing: modelsRefreshing, refresh } = useModelRefresh({ session, push: pushEntries });
   // History virtualization (#64): Ink's <Static> is append-only by count
   // (items.slice(index)), so the window cut happens in a separate update (effect
   // below), never atomically with the append — otherwise border items would be
@@ -230,7 +231,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       setSessionList(sessionApi?.list() ?? []);
       setSessionPicker(true);
     },
-    openModelPicker: () => setModelPicker(true),
+    openModelPicker: () => { setModelPicker(true); refresh(); },
     ...(onExit === undefined ? {} : { onExit }),
   });
 
@@ -283,6 +284,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       sessionsOpen: sessionPicker,
       sessions: sessionList,
       modelsOpen: modelPicker,
+      modelsRefreshing,
       configOpen,
       termsOpen,
       ...(screen === undefined ? {} : { providers: screen }),

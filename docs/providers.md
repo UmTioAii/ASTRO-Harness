@@ -44,7 +44,7 @@ The session adds the curated catalog of every configured provider as transient m
 
 ### Provider model discovery (#921)
 
-`src/providers/discovery.ts` reads `GET <baseUrl>/models` for an openai-compatible provider through the configured credential, with a 3s timeout and a 5min cache; Codex uses the curated list and plugin kinds fail closed with `discovery_invalid`. Failures are typed (`discovery_unavailable`, `discovery_timeout`, `discovery_invalid`) and never expose the credential or the raw provider body. `AgentSession.refreshModels()` reads every configured provider and adds the discovered ids as session-only models, keeping the previous ids of a provider that fails; `listAvailableModels()` returns config + eligible catalog + discovered with `source`. The TUI wiring lands in slice 2d.
+`src/providers/discovery.ts` reads `GET <baseUrl>/models` for an openai-compatible provider through the configured credential, with a 3s timeout and a 5min cache; Codex uses the curated list and plugin kinds fail closed with `discovery_invalid`. Failures are typed (`discovery_unavailable`, `discovery_timeout`, `discovery_invalid`) and never expose the credential or the raw provider body. An id with control characters or over 200 chars is skipped (#934), because it reaches the picker and the config. `AgentSession.refreshModels()` reads every configured provider and adds the discovered ids as session-only models, keeping the previous ids of a provider that fails; `listAvailableModels()` returns config + eligible catalog + discovered with `source`. The TUI picker calls `refreshModels()` when `/model` opens, shows the config/catalog list meanwhile, and names the `source` of the selected row.
 
 ### Available-model merge (#921)
 
