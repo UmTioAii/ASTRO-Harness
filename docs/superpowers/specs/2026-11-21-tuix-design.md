@@ -19,7 +19,7 @@ predictable place. No step, round or tool counter in any state.
    Afterwards the screen is content; no permanent header repeats the model.
 2. **The conversation is text, not a box.** No border, no gutter, no right-aligned column.
    Selecting with the mouse and pasting into an issue must yield clean text.
-   Exception (D1, #719): execution blocks — `run_command`, `write_file`, `edit` and the
+   Exception (tuix-rescue D1, #719): execution blocks — `run_command`, `write_file`, `edit` and the
    user's `!cmd` — may use a bordered container, with the full command and the body limited
    by height and a cut marker; the user's message goes without a box, with an accent bar.
 3. **State lives in the footer.** Activity, composer and context line keep the same
@@ -96,7 +96,7 @@ are not progress counters.
 | 60–79 | full width, 2-column indent | durations hidden, model shortened to last segment |
 | <60 | full width, no indent | logo becomes the single word `ASTRO`, truncation keeps the tail (file name) |
 
-The logo is a five-line lockup (D4, #719): emblem and the word `ASTRO` share the same
+The logo is a five-line lockup (tuix-rescue D4, #719): emblem and the word `ASTRO` share the same
 baseline and are drawn on a pixel grid with the half-blocks `▀ ▄ █`. Below
 60 columns only the word `ASTRO` is drawn.
 Nothing is centered by terminal width alone; centering is computed from the measured logo
@@ -148,4 +148,4 @@ commands. No new binding outside this list; all of them appear in
 
 Subagent tree in the timeline (P4 adds one `⤷ 2 subagents` line with `ctrl+o`), themes beyond
 the existing tokens, mouse support, image rendering and runtime i18n (the UI is English). The
-provider palette (D5) is owned by `docs/tui-identity.md`.
+provider palette (tuix-rescue D5) is owned by `docs/tui-identity.md`.
