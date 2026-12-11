@@ -187,6 +187,8 @@ Acceptance criteria and the owning ADR stay in the spec/issue that owns the cont
 | [#739](https://github.com/UmTioAii/ASTRO-Harness/issues/739) | `question` tool and TUIX timeline identity | `docs/superpowers/specs/2026-12-01-tuix-question-design.md` |
 | [#766](https://github.com/UmTioAii/ASTRO-Harness/issues/766) | model cards as the single runtime source | `docs/superpowers/specs/2026-12-01-model-cards-runtime-authority.md` |
 | [#753](https://github.com/UmTioAii/ASTRO-Harness/issues/753) | OpenRouter preset model cards | `docs/provider-cards.md` |
+| [#754](https://github.com/UmTioAii/ASTRO-Harness/issues/754) | Codex OAuth preset model cards, `gpt-5.5` retired | `docs/provider-cards.md` |
+| [#755](https://github.com/UmTioAii/ASTRO-Harness/issues/755) | NVIDIA NIM preset model cards | `docs/provider-cards.md` |
 | [#781](https://github.com/UmTioAii/ASTRO-Harness/issues/781) | alpha.6 roadmap with the resolved lifecycle decisions | `docs/alpha.6-roadmap.md` (`docs/alpha.6-provider-lifecycle.md` is its external-review input) |
 
 ### P6 — verified carry-over
