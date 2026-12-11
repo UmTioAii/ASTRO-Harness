@@ -3,6 +3,7 @@ import { Box, Text } from "ink";
 import type { ReactElement } from "react";
 import { sanitizePromptText } from "../sanitize-external";
 import { commandDescription } from "./editor";
+import { isKittyAnnounced } from "./render-options";
 import type { ThemeColors } from "./theme";
 import { COMPOSER_ROWS, estimateRows } from "./viewport";
 
@@ -17,9 +18,14 @@ export function suggestionStyle(isSelected: boolean, colors: ThemeColors): Sugge
   return isSelected ? { color: colors.accent, backgroundColor: colors.surface } : { dimColor: true };
 }
 
-/** The hint line under the input box; a busy turn queues instead of sending. */
-export function composerHint(busy: boolean): string {
-  return busy ? "  enter queues · ctrl+t thinking · shift+enter new line" : "  enter sends · shift+enter new line";
+/**
+ * The hint line under the input box; a busy turn queues instead of sending.
+ * #913: the hint reflects what the terminal delivers — `shift+enter` only when the
+ * kitty protocol was announced, otherwise `ctrl+j` (legacy 0x0a or kitty CSI 106;5u).
+ */
+export function composerHint(busy: boolean, kittyAnnounced = isKittyAnnounced()): string {
+  const newline = kittyAnnounced ? "shift+enter new line" : "ctrl+j new line";
+  return busy ? `  enter queues · ctrl+t thinking · ${newline}` : `  enter sends · ${newline}`;
 }
 
 /**

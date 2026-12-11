@@ -160,6 +160,13 @@ export function useTuiKeys(options: TuiKeyOptions): void {
       options.setSelected(0);
       return;
     }
+    if (ctrl && value === "j") {
+      // ctrl+j: kitty CSI 106;5u once the protocol is negotiated, the legacy 0x0a byte
+      // otherwise — newline on every terminal, and never a submit (#913)
+      setInput((current) => `${current}\n`);
+      options.setSelected(0);
+      return;
+    }
     if (key.return) {
       // #741: Enter decides once. When the highlight offers a command the typed line is
       // only a prefix of, the completion is applied and the line is sent in the same
