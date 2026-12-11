@@ -26,6 +26,8 @@ export type EntryKind = "user" | "assistant" | "info" | "error" | "shell" | "tim
 export interface Entry {
   kind: EntryKind;
   text: string;
+  /** #908: stable identity used as the `<Static>` key; assigned by `createEntry`. */
+  id?: string;
   /** Estado da sessão (#480): cinza e uma vez por sessão; comando comum não deduplica. */
   state?: boolean;
   /** Bloco shell (#560): comando executado e metadados do cabeçalho (cwd/exit). */
@@ -33,6 +35,18 @@ export interface Entry {
   /** Turn timeline (#635): rendered by the pure renderer, bodies keyed by `callId`. */
   timeline?: TimelineTurn;
   results?: Readonly<Record<string, string>>;
+}
+
+let entrySequence = 0;
+
+/**
+ * #908: every history entry is born with a stable id (`entry-1`, `entry-2`, …) from a
+ * monotonic module counter, so `<Static>` keys never fall back to the array index.
+ */
+export function createEntry(entry: Entry): Entry {
+  if (entry.id !== undefined) return entry;
+  entrySequence += 1;
+  return { ...entry, id: `entry-${entrySequence}` };
 }
 
 export interface CommandState {
@@ -79,7 +93,7 @@ function messageOf(error: unknown): string {
 }
 
 /** Executa um comando que não é turno; devolve entradas para a UI renderizar. */
-export async function runCommand(
+async function runCommandInner(
   command: SlashCommand,
   session: ChatSession,
   state: CommandState,
@@ -362,4 +376,15 @@ export async function runCommand(
       }
     }
   }
+}
+
+/** Runs a non-turn command; every returned entry is born with a stable id (#908). */
+export async function runCommand(
+  command: SlashCommand,
+  session: ChatSession,
+  state: CommandState,
+  options: RunCommandOptions = {},
+): Promise<CommandOutcome> {
+  const outcome = await runCommandInner(command, session, state, options);
+  return { ...outcome, entries: outcome.entries.map(createEntry) };
 }

@@ -16,6 +16,7 @@ export interface FrameBudgetInput {
   question?: ApprovalQuestion;
   toasts: readonly Toast[];
   queued: number;
+  /** #908: the hidden-history marker is the first live line, so it is priced as chrome. */
   hiddenEntries: number;
   pendingQuestion?: PendingQuestion;
   banner?: string;
