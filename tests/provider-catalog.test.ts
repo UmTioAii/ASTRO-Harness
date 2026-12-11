@@ -56,3 +56,20 @@ test("cada entrada declara o próprio quotaDomain", () => {
 test("buscas por chave inexistente retornam undefined", () => {
   expect(catalogEntry("nao-existe")).toBeUndefined();
 });
+
+test("catalogEntry returns an isolated copy, so a caller cannot corrupt the seed (#949)", () => {
+  const first = catalogEntry("nvidia")!;
+  const card = first.cards[0]!;
+  (card.tags as string[]).push("leak");
+  first.models[0]!.tags.push("leak");
+  const priced = first.cards.find((entry) => entry.price !== null);
+  const originalPrice = priced?.price?.inputPerM;
+  if (priced?.price !== null && priced?.price !== undefined) priced.price.inputPerM = (originalPrice ?? 0) + 99;
+
+  const second = catalogEntry("nvidia")!;
+  expect(second.cards[0]!.tags).not.toContain("leak");
+  expect(second.models[0]!.tags).not.toContain("leak");
+  const pricedAgain = second.cards.find((entry) => entry.price !== null);
+  expect(pricedAgain?.price?.inputPerM).toBe(originalPrice);
+  expect(second.cards[0]).not.toBe(card);
+});
