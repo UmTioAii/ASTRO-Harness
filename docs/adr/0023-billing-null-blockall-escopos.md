@@ -1,6 +1,6 @@
 # ADR-0023: billing v4 — null, blockAll, scopes and cache
 
-- Status: accepted
+- Status: accepted — **not yet implemented**: the code still follows ADR-0013 (`BudgetScope` day|month|project|use-as-you-go, ledger schema 3). Implementation is tracked in alpha.6 (#368); see `docs/adr-audit-alpha5.md` F1.
 - Date: 2026-11-05
 - Issue: #368
 - Related decisions: D-10, D-15, D-20, ADR-0002, ADR-0013, ADR-0014, #372
