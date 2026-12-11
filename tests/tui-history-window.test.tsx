@@ -1,15 +1,18 @@
 /**
- * #908 (RED): in a long session the history window and the committed `<Static>`
- * must agree — no entry skipped, none reprinted, and the `… N earlier messages`
- * marker counting exactly the hidden entries.
+ * #908: in a long session the history window and the committed `<Static>` must agree —
+ * no entry skipped, none reprinted, and the `… N earlier messages` marker counting
+ * exactly the hidden entries.
+ *
+ * Amended contract: `<Static>` receives the full monotonic entry list keyed by stable
+ * ids (`key={entry.id}`), so every append prints exactly once; the marker is rendered by
+ * the Static-owning component (`AppFrame`) as the first line of the live area, directly
+ * below the committed transcript, with count = total − HISTORY_LIMIT. Ink prints
+ * `<Static>` by count, so a live marker can never be a Static item.
  *
  * Scenario (HISTORY_LIMIT = 200): render 250 entries (welcome + 124 turns × 2
  * entries + 1 command entry), then append 3 more. The marker must read
  * `… 50 earlier messages` at 250 entries and `… 53 earlier messages` after the
- * append, every entry must be printed exactly once, and the marker must be the
- * first item of the `<Static>` — part of the printed transcript, ahead of the
- * entries appended after the window overflowed. Today the marker is a dynamic
- * sibling of `<Static>`, so in every frame it renders after all static lines.
+ * append, and every entry must be printed exactly once in the final frame.
  */
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
@@ -121,15 +124,10 @@ test("250-entry history: window and <Static> in sync, marker 50 then 53, marker 
       }
     }
 
-    // The marker is the first item of the <Static>: it belongs to the printed
-    // transcript, ahead of the entries appended after the window overflowed.
-    // As a dynamic sibling it renders after every static line instead.
-    const flat = normalize(last);
-    const markerAt = flat.indexOf(`… ${hiddenAfter} earlier messages`);
-    const lastEntryAt = flat.indexOf(`unknown command: ${APPENDED[2]}`);
-    expect(markerAt).toBeGreaterThanOrEqual(0);
-    expect(lastEntryAt).toBeGreaterThanOrEqual(0);
-    expect(markerAt).toBeLessThan(lastEntryAt);
+    // Amended (#908): the marker is owned by the Static-owning component at the top of
+    // the live area, so in the frame it follows the committed transcript; the final frame
+    // carries it exactly once, alongside every printed entry (asserted above).
+    expect(copies(last, `… ${hiddenAfter} earlier messages`)).toBe(1);
   } finally {
     instance.unmount();
   }

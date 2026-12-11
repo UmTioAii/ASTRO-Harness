@@ -25,7 +25,7 @@ import type { QuestionBridge } from "./question-bridge";
 import type { ProfileManager } from "../providers/profile-manager";
 import { saveTuiConfig, type Theme, type TimelineVerbosity } from "./theme";
 import type { ShellRunner } from "./shell";
-import { runCommand, type CommandState, type Entry } from "./commands";
+import { createEntry, runCommand, type CommandState, type Entry } from "./commands";
 import { createThrottledSink } from "./stream";
 import { TimelineTurnStore } from "./timeline-store";
 import type { TimelineTurnStatus } from "./timeline";
@@ -169,7 +169,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
   const handleAttachmentCommand = async (command: ReplCommand): Promise<void> => {
     if (command.kind === "attach") {
       if (command.path === undefined) {
-        options.push([{ kind: "info", text: listPending() }]);
+        options.push([createEntry({ kind: "info", text: listPending() })]);
         return;
       }
       try {
@@ -187,13 +187,13 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
         });
         const duplicate = duplicateMessage(loaded);
         if (duplicate !== undefined) {
-          options.push([{ kind: "error", text: duplicate }]);
+          options.push([createEntry({ kind: "error", text: duplicate })]);
           return;
         }
         pendingAttachments.current.push(loaded);
-        options.push([{ kind: "info", text: `attachment added: ${command.path}\n${listPending()}` }]);
+        options.push([createEntry({ kind: "info", text: `attachment added: ${command.path}\n${listPending()}` })]);
       } catch (error) {
-        options.push([{ kind: "error", text: errorLine(error, messageOf(error)) }]);
+        options.push([createEntry({ kind: "error", text: errorLine(error, messageOf(error)) })]);
       }
       return;
     }
@@ -202,33 +202,33 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
         const pasted = loadPastedText(readClipboardText());
         const duplicate = duplicateMessage(pasted);
         if (duplicate !== undefined) {
-          options.push([{ kind: "error", text: duplicate }]);
+          options.push([createEntry({ kind: "error", text: duplicate })]);
           return;
         }
         pendingAttachments.current.push(pasted);
-        options.push([{ kind: "info", text: `attachment added: clipboard\n${listPending()}` }]);
+        options.push([createEntry({ kind: "info", text: `attachment added: clipboard\n${listPending()}` })]);
       } catch (error) {
-        options.push([{ kind: "error", text: errorLine(error, messageOf(error)) }]);
+        options.push([createEntry({ kind: "error", text: errorLine(error, messageOf(error)) })]);
       }
       return;
     }
     if (command.kind === "detach") {
       if (command.target === undefined) {
-        options.push([{ kind: "info", text: listPending() }]);
+        options.push([createEntry({ kind: "info", text: listPending() })]);
         return;
       }
       if (command.target === "all") {
         pendingAttachments.current = [];
-        options.push([{ kind: "info", text: "attachments removed" }]);
+        options.push([createEntry({ kind: "info", text: "attachments removed" })]);
         return;
       }
       const index = Number(command.target);
       if (!Number.isInteger(index) || index < 1 || index > pendingAttachments.current.length) {
-        options.push([{ kind: "error", text: `invalid attachment: ${command.target}` }]);
+        options.push([createEntry({ kind: "error", text: `invalid attachment: ${command.target}` })]);
         return;
       }
       pendingAttachments.current.splice(index - 1, 1);
-      options.push([{ kind: "info", text: listPending() }]);
+      options.push([createEntry({ kind: "info", text: listPending() })]);
     }
   };
 
@@ -240,13 +240,13 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       // Q4 (#838): manual trigger for the panel, outside a model turn; the answer is a log line.
       const bridge = options.questionBridge;
       if (bridge === undefined) {
-        options.push([{ kind: "error", text: "question panel unavailable" }]);
+        options.push([createEntry({ kind: "error", text: "question panel unavailable" })]);
         return;
       }
       // The bridge allows one live call: a second `/question` (e.g. queued twice during a turn)
       // reports instead of rejecting, so no unhandled rejection can end the process.
       if (bridge.current() !== undefined) {
-        options.push([{ kind: "info", text: "question panel already open" }]);
+        options.push([createEntry({ kind: "info", text: "question panel already open" })]);
         return;
       }
       void bridge.ask([{
@@ -261,19 +261,19 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       }]).then((answers) => {
         const first = answers[0];
         const chosen = first === undefined ? [] : [...first.choice, ...(first.text.trim() === "" ? [] : [first.text])];
-        options.push([{ kind: "info", text: `question: ${sanitizePromptText(chosen.length === 0 ? "dismissed" : chosen.join(", "))}` }]);
+        options.push([createEntry({ kind: "info", text: `question: ${sanitizePromptText(chosen.length === 0 ? "dismissed" : chosen.join(", "))}` })]);
       }).catch((error: unknown) => {
         // Defensive: a rejection must never become an unhandled one (Bun exits on it).
         const message = error instanceof Error ? error.message : String(error);
-        options.push([{ kind: "error", text: `question panel failed: ${sanitizePromptText(message)}` }]);
+        options.push([createEntry({ kind: "error", text: `question panel failed: ${sanitizePromptText(message)}` })]);
       });
       return;
     }
     if (text.startsWith("!")) {
       const command = text.slice(1);
-      options.push([{ kind: "user", text }]);
+      options.push([createEntry({ kind: "user", text })]);
       if (shell === undefined) {
-        options.push([{ kind: "error", text: "shell unavailable" }]);
+        options.push([createEntry({ kind: "error", text: "shell unavailable" })]);
         return;
       }
       busyRef.current = true;
@@ -283,11 +283,11 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       try {
         const result = await shell.run(command, shellTurn.signal);
         // Shell block (#560): command/cwd/exit in the header, output in the body.
-        options.push([{
+        options.push([createEntry({
           kind: "shell",
           text: result.output,
           shell: { command, cwd, exitLabel: result.isError ? "error" : "0", isError: result.isError },
-        }]);
+        })]);
       } finally {
         busyRef.current = false;
         turn.current = undefined;
@@ -330,7 +330,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       }
       if (outcome.openProviders !== undefined) {
         if (options.manager === undefined) {
-          options.push([{ kind: "error", text: "providers screen unavailable" }]);
+          options.push([createEntry({ kind: "error", text: "providers screen unavailable" })]);
           return;
         }
         options.push(outcome.entries);
@@ -339,7 +339,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       }
       if (outcome.openConfig === true) {
         if (session.configSummary === undefined) {
-          options.push([{ kind: "error", text: "configuration screen unavailable in this session" }]);
+          options.push([createEntry({ kind: "error", text: "configuration screen unavailable in this session" })]);
           return;
         }
         options.openConfig();
@@ -349,7 +349,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
         try {
           options.openSessions();
         } catch (error) {
-          options.push([{ kind: "error", text: errorLine(error, messageOf(error)) }]);
+          options.push([createEntry({ kind: "error", text: errorLine(error, messageOf(error)) })]);
         }
         return;
       }
@@ -362,7 +362,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
         try {
           saveTuiConfig(cwd, { lastModel: session.snapshot().model });
         } catch (error) {
-          added.push({ kind: "error", text: errorLine(error, messageOf(error)) });
+          added.push(createEntry({ kind: "error", text: errorLine(error, messageOf(error)) }));
         }
         options.logSessionHeader(); // new session header goes to /log (#514)
         if (command.kind === "provider" && command.action === "use") options.refreshHealth();
@@ -414,7 +414,7 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       timeline.complete(status);
       liveTimeline.current = undefined;
       refreshTimeline();
-      const entry: Entry = { kind: "timeline", text: "", timeline: timeline.turn, results: timeline.results };
+      const entry: Entry = createEntry({ kind: "timeline", text: "", timeline: timeline.turn, results: timeline.results });
       onTimelineEntry?.(entry);
       return entry;
     };
@@ -456,16 +456,16 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       options.append([
         timelineEntry,
         // #909: a turn always renders a visible line, even when the final text is empty.
-        { kind: "assistant", text: finalText.trim() === "" ? "(empty completion)" : finalText },
+        createEntry({ kind: "assistant", text: finalText.trim() === "" ? "(empty completion)" : finalText }),
         // A warning that changes the answer stays inline once; repetition is state (#480).
-        ...(contextNote === undefined ? [] : [{ kind: "info" as const, state: true, text: contextNote }]),
-        ...(result.trimmed ? [{ kind: "info" as const, state: true, text: "older turn discarded" }] : []),
+        ...(contextNote === undefined ? [] : [createEntry({ kind: "info" as const, state: true, text: contextNote })]),
+        ...(result.trimmed ? [createEntry({ kind: "info" as const, state: true, text: "older turn discarded" })] : []),
       ]);
     } catch (error) {
       const timelineEntry = commitTimeline(timeline.status === "running" ? "failed" : timeline.status);
       options.append([
         timelineEntry,
-        { kind: "error", text: errorLine(error, messageOf(error)) },
+        createEntry({ kind: "error", text: errorLine(error, messageOf(error)) }),
       ]);
       if (isFatalSessionError(error)) exitRequested.current = true;
     } finally {

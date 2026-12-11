@@ -16,7 +16,6 @@ export interface FrameBudgetInput {
   question?: ApprovalQuestion;
   toasts: readonly Toast[];
   queued: number;
-  hiddenEntries: number;
   pendingQuestion?: PendingQuestion;
   banner?: string;
 }
@@ -29,8 +28,8 @@ export function frameBudget(input: FrameBudgetInput): number {
       : approvalRows(input.question.text, input.width, input.question.diff !== undefined),
     statusLines: 1,
     toastLines: input.toasts.reduce((total, toast) => total + estimateRows(toastLine(toast), input.width), 0),
+    // #908: the hidden-history marker is a `<Static>` item (scrollback), never priced here.
     extraLines: (input.queued > 0 ? estimateRows(`queue: ${input.queued} queued (sent at the end of the turn)`, input.width) : 0)
-      + (input.hiddenEntries > 0 ? estimateRows(`… ${input.hiddenEntries} earlier messages`, input.width) : 0)
       + (input.pendingQuestion === undefined ? 0 : questionPanelRows(input.pendingQuestion.question, input.width, true, { index: input.pendingQuestion.index, total: input.pendingQuestion.total }))
       + (input.banner === undefined ? 0 : estimateRows(input.banner, input.width)),
   });
