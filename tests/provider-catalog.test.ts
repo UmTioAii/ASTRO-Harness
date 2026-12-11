@@ -73,3 +73,17 @@ test("catalogEntry returns an isolated copy, so a caller cannot corrupt the seed
   expect(pricedAgain?.price?.inputPerM).toBe(originalPrice);
   expect(second.cards[0]).not.toBe(card);
 });
+
+test("catalogEntry copies efforts and modalities too (#949)", () => {
+  const first = catalogEntry("codex")!;
+  const card = first.cards.find((entry) => entry.efforts.length > 0)!;
+  const originalEfforts = [...card.efforts];
+  const originalInput = [...card.modalities.input];
+  (card.efforts as unknown as string[]).push("5");
+  (card.modalities.input as unknown as string[]).push("video");
+
+  const second = catalogEntry("codex")!;
+  const again = second.cards.find((entry) => entry.id === card.id)!;
+  expect(again.efforts).toEqual(originalEfforts);
+  expect(again.modalities.input).toEqual(originalInput);
+});
