@@ -90,20 +90,16 @@ export function modelsEndpoint(baseUrl: string): string {
  * credential or tenant must not share an entry; the digest is one-way, so no
  * secret is stored or logged (I-03).
  */
-function cacheIdentity(
-  provider: string,
-  endpoint: string,
-  headers: Headers,
-  apiKey: string | undefined,
-): string {
+function cacheIdentity(provider: string, endpoint: string, headers: Headers): string {
   const headerPairs = [...headers.entries()]
-    .filter(([name]) => name !== "authorization")
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([name, value]) => `${name}:${value}`)
     .join("\n");
-  const secret = createHash("sha256").update(apiKey ?? "").digest("hex");
-  return `${provider}|${endpoint}|${createHash("sha256").update(`${secret}\n${headerPairs}`).digest("hex")}`;
+  return `${provider}|${endpoint}|${createHash("sha256").update(headerPairs).digest("hex")}`;
 }
+
+/** A header value with a control character is rejected by `Headers`, which echoes it (I-03). */
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
 
 /**
  * Reads `data[]` (OpenAI-compatible) or `models[]` (OpenRouter-style). Dedups
@@ -187,12 +183,18 @@ export async function discoverProviderModels(
   }
 
   const endpoint = modelsEndpoint(baseUrl);
+  const apiKey = options.apiKey !== undefined && options.apiKey.length > 0 ? options.apiKey : undefined;
+  // `Headers` echoes an invalid value in the TypeError, so a credential or
+  // header with a control character fails closed here instead (I-03).
+  if ((apiKey !== undefined && CONTROL_CHARS.test(apiKey))
+    || Object.values(config.headers ?? {}).some((value) => CONTROL_CHARS.test(value))) {
+    return { provider, models: [], source: "local", error: "discovery_invalid" };
+  }
   const headers = new Headers(config.headers ?? {});
   headers.set("accept", "application/json");
-  const apiKey = options.apiKey !== undefined && options.apiKey.length > 0 ? options.apiKey : undefined;
   if (apiKey !== undefined) headers.set("authorization", `Bearer ${apiKey}`);
 
-  const cacheKey = cacheIdentity(provider, endpoint, headers, apiKey);
+  const cacheKey = cacheIdentity(provider, endpoint, headers);
   const now = options.now?.() ?? Date.now();
   const ttlMs = options.ttlMs ?? DISCOVERY_TTL_MS;
   const cached = CACHE.get(cacheKey);
@@ -237,7 +239,11 @@ export async function discoverProviderModels(
       };
     }
 
-    if (!response.ok) return { provider, models: [], source: "network", error: "discovery_unavailable" };
+    if (!response.ok) {
+      // A failed response is never read, but its body still holds the socket (#931).
+      await response.body?.cancel().catch(() => undefined);
+      return { provider, models: [], source: "network", error: "discovery_unavailable" };
+    }
 
     let payload: unknown;
     try {
