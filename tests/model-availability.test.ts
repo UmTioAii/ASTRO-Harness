@@ -124,6 +124,19 @@ describe("available model merge (#921)", () => {
     expect(merged.length).toBeGreaterThan(0);
   });
 
+  test("a discovered id for a card the catalog retired stays out", () => {
+    const merged = mergeAvailableModels({
+      config: [],
+      catalog: [codex],
+      catalogProviders: ["codex"],
+      discovered: [{ provider: "codex", models: [{ id: "gpt-5.5" }, { id: "gpt-6.2-astra" }] }],
+    });
+
+    const refs = merged.map((model) => model.ref);
+    expect(refs).not.toContain("codex/gpt-5.5");
+    expect(refs).toContain("codex/gpt-6.2-astra");
+  });
+
   test("a config row shadows the catalog card with the same provider/id", () => {
     const merged = mergeAvailableModels({
       config: [row("nvidia", ULTRA, { tags: ["reasoning"], context: 1000 })],

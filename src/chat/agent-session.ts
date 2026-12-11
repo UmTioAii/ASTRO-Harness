@@ -29,7 +29,10 @@ import { ArtifactStore, resolveArtifactRoot } from "../attachments/store";
 import { prepareTurnAttachments, type AttachmentApprover } from "../attachments/turn";
 import { effectiveOutputCap } from "../output-limit";
 import { Registry, type ModelEntry } from "../core/registry";
-import { catalogEntry } from "../providers/catalog";
+import { catalogEntry, type CatalogEntry } from "../providers/catalog";
+import { discoverProviderModels, type DiscoveredModel, type DiscoveryError } from "../providers/discovery";
+import { mergeAvailableModels, type AvailableModel } from "../models/availability";
+import { resolveCredentialValue } from "../credential-ref";
 import type { ModelSource } from "../models/source";
 import { Ledger } from "../ledger";
 import { isPermissionMode, resolveAstroHome, resolvePermissionMode, type PermissionMode } from "../permissions";
@@ -168,6 +171,15 @@ export interface ModelInfo {
   source?: ModelSource;
 }
 
+/** Result of `refreshModels()` (#921); errors are typed codes and `skipped` marks a busy session. */
+export interface RefreshModelsResult {
+  /** Ids that were not discovered before; a stable list reports 0 on the next run. */
+  added: number;
+  errors: Array<{ provider: string; error: DiscoveryError }>;
+  /** Set when a turn holds the session: no discovery ran and the list is unchanged. */
+  skipped?: "turn_in_progress";
+}
+
 export interface TurnResult {
   final: string;
   model: string;
@@ -260,6 +272,8 @@ export class AgentSession {
   #registry: Registry;
   /** Provenance of session-only models (#921); config models stay absent. */
   readonly #modelSources = new Map<string, ModelSource>();
+  /** Latest discovered ids per provider; feeds `listAvailableModels` and the turn overlay. */
+  readonly #discovered = new Map<string, readonly DiscoveredModel[]>();
   #auditPath: string;
   #ledger: Ledger;
   readonly #systemPrompt: string;
@@ -293,6 +307,10 @@ export class AgentSession {
   #closed = false;
   #fatal = false;
   #busy = false;
+  /** Single-flight guard for `refreshModels` (#921 slice 2c). */
+  #refreshInFlight: Promise<RefreshModelsResult> | undefined;
+  /** A refresh is running; blocks turns without making `close()` wait as if a turn ran. */
+  #refreshing = false;
   /** Signal owner of the turn in flight; `close()` aborts it so the drain settles (#859). */
   #turnAbort: AbortController | undefined;
   /** Turns that ended in a real failure (not a cancellation); drives `run.completed.outcome`. */
@@ -405,6 +423,7 @@ export class AgentSession {
     const config = effective.config;
     const registry = new Registry(config);
     this.#hydrateCatalogModels(registry, config);
+    this.#hydrateDiscoveredModels(registry, config);
     const modelRef = this.#modelRef;
     const sessionModels = [...this.#modelSources.keys()].flatMap((ref) => {
       const model = registry.get(ref);
@@ -781,6 +800,10 @@ export class AgentSession {
     });
     this.#config = effective.config;
     this.#registry = new Registry(this.#config);
+    this.#discovered.clear();
+    for (const [ref, source] of this.#modelSources) {
+      if (source === "discovered") this.#modelSources.delete(ref);
+    }
     this.#hydrateCatalogModels();
     if (followDefault) this.#modelRef = effective.config.agent.model;
     // Preserve an explicit selection; the next turn's frozen preflight rejects it if it vanished.
@@ -800,6 +823,15 @@ export class AgentSession {
     return this.#registry.list().map((model) => `${model.provider}/${model.id}`);
   }
 
+  /** Curated entry eligible for this provider; kind/baseUrl must match the seed. */
+  #catalogEntryFor(provider: string, config = this.#config): CatalogEntry | undefined {
+    const entry = catalogEntry(provider);
+    const providerConfig = config.providers[provider];
+    if (entry === undefined || providerConfig === undefined || entry.kind !== providerConfig.kind) return undefined;
+    if (entry.baseUrl !== undefined && providerConfig.baseUrl !== undefined && entry.baseUrl !== providerConfig.baseUrl) return undefined;
+    return entry;
+  }
+
   /** Adds the curated cards of configured providers as session-only models. */
   #hydrateCatalogModels(target: Registry = this.#registry, config = this.#config): void {
     // A model that becomes a config entry on reload must stop reporting the old source.
@@ -807,10 +839,8 @@ export class AgentSession {
       if (source === "catalog") this.#modelSources.delete(ref);
     }
     for (const provider of Object.keys(config.providers)) {
-      const entry = catalogEntry(provider);
-      const providerConfig = config.providers[provider];
-      if (entry === undefined || providerConfig === undefined || entry.kind !== providerConfig.kind) continue;
-      if (entry.baseUrl !== undefined && providerConfig.baseUrl !== undefined && entry.baseUrl !== providerConfig.baseUrl) continue;
+      const entry = this.#catalogEntryFor(provider, config);
+      if (entry === undefined) continue;
       for (const card of entry.cards) {
         if (card.status !== "active") continue;
         const ref = `${provider}/${card.id}`;
@@ -828,6 +858,146 @@ export class AgentSession {
         if (added) this.#modelSources.set(ref, "catalog");
       }
     }
+  }
+
+  /** Re-adds the last discovered ids to a registry (turn snapshot or fresh refresh). */
+  #hydrateDiscoveredModels(target: Registry = this.#registry, config = this.#config): string[] {
+    const added: string[] = [];
+    for (const [provider, models] of this.#discovered) {
+      // A provider removed on disk must not keep its ids selectable until reload.
+      if (config.providers[provider] === undefined) continue;
+      const entry = this.#catalogEntryFor(provider, config);
+      for (const model of models) {
+        const ref = `${provider}/${model.id}`;
+        if (target.get(ref) !== undefined) continue;
+        const card = entry?.cards.find((item) => item.id === model.id);
+        // The catalog owns the lifecycle: never revive a retired card as an active id.
+        if (card !== undefined && card.status !== "active") continue;
+        const context = model.context !== undefined && Number.isInteger(model.context) && model.context > 0
+          ? model.context
+          : 8192;
+        // Discovered facts stay conservative (#921): no card tags/price, price only from D-10.
+        const price = config.pricing?.[ref];
+        const created = target.addModel({
+          provider,
+          id: model.id,
+          tags: [],
+          context,
+          status: "active",
+          capabilities: { tools: false },
+          ...(price === undefined ? {} : { price: { ...price } }),
+        });
+        if (created) {
+          this.#modelSources.set(ref, "discovered");
+          added.push(ref);
+        }
+      }
+    }
+    return added;
+  }
+
+  #apiKeyFor(provider: string): string | undefined {
+    const env = this.#env ?? process.env;
+    const config = this.#config.providers[provider];
+    if (config === undefined || !("credentialRef" in config)) return undefined;
+    const ref = config.credentialRef;
+    if (typeof ref !== "string" || ref.length === 0) return undefined;
+    try {
+      return resolveCredentialValue(ref, env, new Vault(vaultPath(env)));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Rebuilds the registry with catalog + provider lists; typed failures, one run per call (#921). */
+  async refreshModels(): Promise<RefreshModelsResult> {
+    if (this.#refreshInFlight !== undefined) return this.#refreshInFlight;
+    if (this.#busy) return { added: 0, errors: [], skipped: "turn_in_progress" };
+    const run = this.#runRefresh();
+    this.#refreshInFlight = run;
+    try {
+      return await run;
+    } finally {
+      this.#refreshInFlight = undefined;
+    }
+  }
+
+  async #runRefresh(): Promise<RefreshModelsResult> {
+    if (this.#closed || this.#fatal) return { added: 0, errors: [] };
+    this.#refreshing = true;
+    try {
+      const previous = new Map(this.#discovered);
+      // `added` is a delta: ids already discovered before this run do not count.
+      const previousRefs = new Set([...previous].flatMap(([provider, models]) => models.map((model) => `${provider}/${model.id}`)));
+      this.#registry = new Registry(this.#config);
+      this.#modelSources.clear();
+      this.#hydrateCatalogModels();
+      const next = new Map<string, readonly DiscoveredModel[]>();
+      const errors: Array<{ provider: string; error: DiscoveryError }> = [];
+      for (const [provider, config] of Object.entries(this.#config.providers)) {
+        // `close()` does not wait for a refresh: stop before mutating a closed session.
+        if (this.#closed || this.#fatal) return { added: 0, errors: [] };
+        const kept = previous.get(provider);
+        try {
+          const apiKey = this.#apiKeyFor(provider);
+          const result = await discoverProviderModels(provider, config, {
+            ...(this.#fetchLike === undefined ? {} : { fetchFn: this.#fetchLike }),
+            ...(apiKey === undefined ? {} : { apiKey }),
+          });
+          if (result.error !== undefined) {
+            errors.push({ provider, error: result.error });
+            if (kept !== undefined) next.set(provider, kept);
+            continue;
+          }
+          next.set(provider, result.models);
+        } catch {
+          // A malformed header or adapter bug must not escape the typed contract.
+          errors.push({ provider, error: "discovery_invalid" });
+          if (kept !== undefined) next.set(provider, kept);
+        }
+      }
+      if (this.#closed || this.#fatal) return { added: 0, errors: [] };
+      this.#discovered.clear();
+      for (const [provider, models] of next) this.#discovered.set(provider, models);
+      const added = this.#hydrateDiscoveredModels().filter((ref) => !previousRefs.has(ref)).length;
+      return { added, errors };
+    } finally {
+      this.#refreshing = false;
+    }
+  }
+
+  /** One list for the picker: config + eligible catalog + discovered, with provenance. */
+  listAvailableModels(): AvailableModel[] {
+    const catalogProviders = Object.keys(this.#config.providers)
+      .filter((provider) => this.#catalogEntryFor(provider) !== undefined);
+    const catalog = catalogProviders.flatMap((provider) => {
+      const entry = this.#catalogEntryFor(provider);
+      return entry === undefined ? [] : [entry];
+    });
+    const config = this.#config.models
+      .filter((model) => (model.status ?? "active") === "active")
+      .map((model) => {
+        const ref = `${model.provider}/${model.id}`;
+        const price = this.#config.pricing?.[ref] ?? model.price;
+        return {
+          ref,
+          provider: model.provider,
+          id: model.id,
+          tags: [...model.tags],
+          context: model.context,
+          status: model.status ?? "active",
+          ...(price === undefined ? {} : { price }),
+        };
+      });
+    return mergeAvailableModels({
+      config,
+      catalog,
+      catalogProviders,
+      ...(this.#config.pricing === undefined ? {} : { pricing: this.#config.pricing }),
+      discovered: [...this.#discovered]
+        .filter(([provider]) => this.#config.providers[provider] !== undefined)
+        .map(([provider, models]) => ({ provider, models })),
+    });
   }
 
   /** Active models with metadata for the TUI selector; `source` names provenance. */
@@ -940,7 +1110,7 @@ export class AgentSession {
    * and restarts it, without reconstructing the session.
    */
   async clear(): Promise<void> {
-    if (this.#busy) throw new Error("turn already in progress");
+    if (this.#busy || this.#refreshing) throw new Error("turn already in progress");
     await this.#withEpochRestart(() => {
       this.#messages = [{ role: "system", content: this.#systemPrompt }];
       this.#resumedFrom = undefined;
@@ -950,7 +1120,7 @@ export class AgentSession {
 
   /** Compacta o histórico: pede ao provider um sumário sem tools, substitui mensagens (mantém system). */
   async compact(force = false): Promise<string> {
-    if (this.#busy) throw new Error("turn already in progress");
+    if (this.#busy || this.#refreshing) throw new Error("turn already in progress");
     if (this.#closed || this.#fatal) throw new Error("chat session closed");
 
     // If there is no history beyond the system, it is a no-op
@@ -1101,7 +1271,7 @@ export class AgentSession {
    * ID/generation/promptHash/delivery metadata before it enters the session.
    */
   async resume(snapshot: SessionSnapshot): Promise<void> {
-    if (this.#busy) throw new Error("turn already in progress");
+    if (this.#busy || this.#refreshing) throw new Error("turn already in progress");
     if (this.#closed || this.#fatal) throw new Error("chat session closed");
     await this.#withEpochRestart(() => {
       const lineage = [...new Set([...(snapshot.lineage ?? []), snapshot.id])].slice(-32);
@@ -1138,7 +1308,7 @@ export class AgentSession {
     turn?: SendTurnOptions,
   ): Promise<TurnResult> {
     if (this.#closed || this.#fatal) throw new Error("chat session closed");
-    if (this.#busy) throw new Error("turn already in progress");
+    if (this.#busy || this.#refreshing) throw new Error("turn already in progress");
     const snapshot = this.#captureTurn();
     const contextLimit = snapshot.registry.require(snapshot.modelRef).context;
     const permissionMode = this.#permissionMode;

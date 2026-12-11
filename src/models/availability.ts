@@ -92,9 +92,12 @@ export function mergeAvailableModels(input: {
 
   // Only the caller's eligible providers contribute curated cards.
   const eligible = new Set(input.catalogProviders);
+  // The catalog owns the lifecycle: a discovered id backed by an inactive card stays out.
+  const cardStatus = new Map<string, string>();
   for (const entry of input.catalog) {
     if (!eligible.has(entry.key)) continue;
     for (const card of entry.cards) {
+      cardStatus.set(`${entry.key}/${card.id}`, card.status);
       if (card.status !== "active") continue;
       const ref = `${entry.key}/${card.id}`;
       if (merged.has(ref)) continue;
@@ -117,6 +120,7 @@ export function mergeAvailableModels(input: {
     for (const model of result.models) {
       const ref = `${result.provider}/${model.id}`;
       if (merged.has(ref)) continue;
+      if (cardStatus.get(ref) !== undefined && cardStatus.get(ref) !== "active") continue;
       const price = priceFor(ref);
       const context = model.context !== undefined && Number.isInteger(model.context) && model.context > 0
         ? model.context
