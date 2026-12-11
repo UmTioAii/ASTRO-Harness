@@ -132,4 +132,6 @@ test("250-entry history: full monotonic <Static> keyed by entry id, marker 50 th
     instance.unmount();
     rmSync(cwd, { recursive: true, force: true });
   }
-}, 20_000);
+  // The 250-entry TUI simulation is much slower on the windows-latest runner; CI budgets 90s
+  // there (ci.yml), and this explicit per-test timeout must not be lower than that budget.
+}, 90_000);
