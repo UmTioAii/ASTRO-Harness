@@ -74,6 +74,8 @@ function copyCard(card: ModelCard): ModelCard {
   return {
     ...card,
     tags: [...card.tags],
+    efforts: [...card.efforts],
+    modalities: { input: [...card.modalities.input], output: [...card.modalities.output] },
     price: card.price === null ? null : { ...card.price },
   };
 }
