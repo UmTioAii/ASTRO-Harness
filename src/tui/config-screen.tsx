@@ -159,7 +159,6 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
   const shown: ConfigSummary = { ...summary, permissionMode: mode };
   const { columns, rows } = useWindowSize();
   const content = Math.max(10, (columns ?? 80) - 4);
-  const messageRows = message === undefined ? 0 : estimateRows(message.text, content);
   const shownText = message === undefined
     ? undefined
     : clipTextRows(message.text, Math.max(1, (rows ?? 24) - CONFIG_CHROME - 3), content);
