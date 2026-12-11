@@ -172,28 +172,22 @@ describe("AgentSession model discovery refresh (#921)", () => {
   test("concurrent refreshes share one run and one provider call", async () => {
     let calls = 0;
     let release: ((value: Response) => void) | undefined;
-    const cwd = makeTmpDir("astro-session-refresh-");
-    const configPath = join(cwd, "astro.config.json");
-    writeFileSync(configPath, JSON.stringify(CONFIG));
-    const chat = new AgentSession({
-      configPath,
-      cwd,
-      env: testEnv({ NVIDIA_API_KEY: "test-key" }),
-      fetchLike: async () => {
-        calls++;
-        return new Promise<Response>((resolve) => { release = resolve; });
-      },
+    const { session } = setup(() => {
+      calls++;
+      return new Promise<Response>((resolve) => { release = resolve; });
     });
+    const chat = session();
     try {
       const first = chat.refreshModels();
       while (calls === 0) await new Promise((resolve) => setTimeout(resolve, 1));
-      expect(chat.isTurnActive()).toBe(true);
+      // A refresh is not a turn: close()/removal must not wait for it, but a turn is refused.
+      expect(chat.isTurnActive()).toBe(false);
+      await expect(chat.send("hi")).rejects.toThrow("turn already in progress");
       const second = chat.refreshModels();
       release?.(Response.json({ data: [{ id: "extra-model" }] }));
       const [a, b] = await Promise.all([first, second]);
       expect(calls).toBe(1);
       expect(b).toEqual(a);
-      expect(chat.isTurnActive()).toBe(false);
     } finally {
       await chat.close();
     }
