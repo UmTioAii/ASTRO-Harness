@@ -14,7 +14,7 @@ Eleven edges are broken (duplicated, unvalidated, or never reaching the runtime)
 
 Evidence: `src/models/catalog.ts` (3 facts), `src/models/overrides.ts` (`cardFor` splits at the first slash only), `src/core/config.ts:85-98` (`ModelConfig`), `src/core/registry.ts:44-65` (`require` reads config capabilities), `src/model-catalog.ts:23-45` (config-only listing), `src/capabilities.ts:14` (`CAPABILITY_KEYS`), `src/providers/openai-compat.ts:48-50` (adapter defaults), `src/vault.ts` (`rotate` in place), `src/core/app.ts:1706` (`RunReport.model` is the base model).
 
-## 2. Decisions
+## 2. Decisions (local IDs of this spec — not the `D-xx` decisions of `docs/decisions.md`)
 
 | # | Decision | Why |
 |---|---|---|

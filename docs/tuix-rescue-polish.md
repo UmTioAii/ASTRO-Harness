@@ -12,7 +12,7 @@ Symbols: `src/tui/theme.ts` (new `providerTint`), `src/tui/model-picker.tsx`, `s
 
 | Item | Rule |
 |---|---|
-| Palette | hybrid: vendor prefix in the picker/footer, provider id in the provider screen, `tui.json` override, SHA-256 fallback; table and rules in `docs/tui-identity.md` (D5, #866) |
+| Palette | hybrid: vendor prefix in the picker/footer, provider id in the provider screen, `tui.json` override, SHA-256 fallback; table and rules in `docs/tui-identity.md` (tuix-rescue D5, #866) |
 | Reserved | no provider color equals `error`, `warning` or the `bypass` token (F5) |
 | Contrast | asserted on the three themes |
 | Terminals | more than six providers need hex (truecolor); old conhost falls back to ANSI |

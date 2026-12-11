@@ -19,7 +19,7 @@ Goal: define the format of all documentation published in the repository.
 | 6 | No emojis, no marketing, no "let's", no "our"; direct, impersonal language. |
 | 7 | Every roadmap item has: ID, title, phase, status (`completed` \| `in progress` \| `planned` \| `blocked`), issue (`#n`) and dependencies. |
 | 8 | Dates only when there is a verifiable event (merge, release). |
-| 9 | Everything in the repository is written in English: `README.md`, every doc in `docs/`, code comments, UI strings and error messages. Portuguese is used only for chat explanations to the maintainer (see `AGENTS.md`, Documentation). |
+| 9 | Everything in the repository is written in English: `README.md`, every doc in `docs/`, code comments, UI strings and error messages. Portuguese is used only for chat explanations to the maintainer (see `AGENTS.md`, Documentation). Grandfather exception (legacy, do not extend): ADRs `0001`–`0031` keep their Portuguese slugs (only `0000-template.md` and `0033+` are English) and the two plans `2026-11-01-roadmap-execucao-issues-abertas.md` / `2026-11-01-frente-a-catalogo-de-modelos.md` keep their Portuguese file names — renaming would break links from issues, PRs and other docs. Every new file is English-only. |
 
 ## Verification
 
