@@ -44,6 +44,9 @@ export const DISCOVERY_TTL_MS = 5 * 60_000;
 
 const MAX_MODELS = 1_000;
 
+/** A provider id reaches the TUI and the config (#934): no controls, bounded length. */
+const MODEL_ID = /^[^\u0000-\u001f\u007f-\u009f]{1,200}$/;
+
 const CACHE = new Map<string, { at: number; models: readonly DiscoveredModel[] }>();
 
 /** Test hook: clears the process-local discovery cache. */
@@ -79,7 +82,7 @@ function parseModels(payload: unknown): DiscoveredModel[] | undefined {
   const models: DiscoveredModel[] = [];
   const seen = new Set<string>();
   for (const item of raw) {
-    if (!isRecord(item) || typeof item.id !== "string" || item.id.length === 0 || seen.has(item.id)) continue;
+    if (!isRecord(item) || typeof item.id !== "string" || !MODEL_ID.test(item.id) || seen.has(item.id)) continue;
     seen.add(item.id);
     const context = positiveInteger(item.context_length) ?? positiveInteger(item.context);
     models.push({ id: item.id, ...(context === undefined ? {} : { context }) });

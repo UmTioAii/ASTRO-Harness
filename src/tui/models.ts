@@ -1,5 +1,6 @@
 /** Helpers puros do seletor de modelos (#227): filtro, ordem, favoritos e detalhe. */
 import { priceLabel } from "../pricing";
+import { sanitizeOneLine } from "../sanitize-external";
 
 export interface ModelOption {
   ref: string;
@@ -57,7 +58,7 @@ export function modelDetail(model: ModelOption): string {
   const price = `price: ${priceLabel(model.ref, model.price)}`;
   const tags = model.tags.length === 0 ? "tags: -" : `tags: ${model.tags.join(", ")}`;
   const source = model.source === undefined ? "" : ` · ${model.source}`;
-  return `${model.ref}${source} · ${model.status} · context ${model.context ?? "n/d"} · ${tags} · ${price}`;
+  return `${sanitizeOneLine(model.ref)}${source} · ${model.status} · context ${model.context ?? "n/d"} · ${tags} · ${price}`;
 }
 
 export interface ModelGroup {

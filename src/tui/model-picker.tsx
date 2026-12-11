@@ -2,6 +2,7 @@
 import { Box, Text, useInput } from "ink";
 import { useState, type ReactElement } from "react";
 import { priceLabel } from "../pricing";
+import { sanitizeOneLine } from "../sanitize-external";
 import { filterModels, groupModels, modelDetail, orderModels, toggleFavorite, type ModelOption } from "./models";
 import type { ThemeColors } from "./theme";
 
@@ -89,7 +90,7 @@ export function ModelPicker({
               <Text key={model.ref} color={index === selected ? colors.accent : identity}>
                 {index === selected ? "> " : "  "}
                 {favorites.includes(model.ref) ? "* " : "  "}
-                {model.ref} {model.status} context {model.context ?? "n/d"} · {priceLabel(model.ref, model.price)}
+                {sanitizeOneLine(model.ref)} {model.status} context {model.context ?? "n/d"} · {priceLabel(model.ref, model.price)}
               </Text>
             );
           })}
