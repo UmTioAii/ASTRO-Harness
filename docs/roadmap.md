@@ -4,6 +4,8 @@
 
 Purpose: a verifiable record of phases F0–F7, with issue, PR and closing commit.
 
+> Note on the `Closing` column: those SHAs come from the pre-squash history. Since D-16 the repo keeps only squash commits on `main`, so they do not resolve with `git cat-file` there (all 42 fail today) — verify each delivery through the linked issue/PR instead (e.g. PRs #28–#54 are merged). The F0–F2 rows predate the issue/PR linkage (Issue `—`): their bare SHAs are historical only, with no resolvable artifact.
+
 | Covers | Does not cover |
 |---|---|
 | F0–F7 (history, status `done`) | Planned items (in `docs/roadmap-complementar.md`) |

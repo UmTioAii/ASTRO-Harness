@@ -5,6 +5,7 @@ import type { ApprovalQuestion } from "./approvals";
 import type { Entry } from "./commands";
 import { Composer } from "./composer";
 import { EntryLine } from "./entries";
+import { hiddenCount } from "./history";
 import { FooterView } from "./footer-view";
 import { modeColor } from "./footer";
 import { QuestionPanel } from "./question-panel";
@@ -20,7 +21,8 @@ export interface AppFrameProps {
   entries: Entry[];
   showIdentity: boolean;
   identityView: TimelineView;
-  hiddenEntries: number;
+  /** #908: history window; entries beyond it are counted by the marker. */
+  historyLimit: number;
   pendingQuestion?: PendingQuestion;
   liveView?: TimelineView;
   liveRows: number;
@@ -50,20 +52,25 @@ export interface AppFrameProps {
 }
 
 export function AppFrame({
-  width, entries, showIdentity, identityView, hiddenEntries, pendingQuestion, liveView, liveRows,
+  width, entries, showIdentity, identityView, historyLimit, pendingQuestion, liveView, liveRows,
   timelineExpanded, verbosity, colors, toasts, queued, banner, mode, question, input, inputLines,
   composerMark, busy, suggestions, selectedIndex, win, footerModel, footerPlace, costUsd,
   budgetText, budgetTone, tint, screen,
 }: AppFrameProps): ReactElement {
+  // #908: the `<Static>` receives the full, monotonic entries array keyed by stable ids,
+  // so every append prints exactly once (no skip, no reprint). The hidden-history marker
+  // is NOT a Static item — Ink slices <Static> by count, so items[0] could never update
+  // live; it is rendered here, by the Static-owning component, as the first line of the
+  // live area directly below the committed transcript.
+  const hidden = hiddenCount(entries.length, historyLimit);
   return (
     <Box flexDirection="column">
-      {/* #907: the transcript keeps one `<Static>` for the whole session. The markers above it
-          are plain `null` siblings, so its JSX index never changes. */}
+      {/* #907: the transcript keeps one `<Static>` for the whole session. */}
       {showIdentity ? <TimelineZone view={identityView} width={width} zone="identity" /> : null}
-      {hiddenEntries > 0 ? <Text dimColor>{`… ${hiddenEntries} earlier messages`}</Text> : null}
       <Static items={entries}>
-        {(entry, index) => <EntryLine key={index} entry={entry} colors={colors} expanded={timelineExpanded} verbosity={verbosity} />}
+        {(entry) => <EntryLine key={entry.id} entry={entry} colors={colors} expanded={timelineExpanded} verbosity={verbosity} />}
       </Static>
+      {hidden > 0 ? <Text dimColor>{`… ${hidden} earlier messages`}</Text> : null}
       {screen === undefined ? (
         <>
           {/* Q4 (#838): the pending question is the first dynamic block, above the live timeline. */}

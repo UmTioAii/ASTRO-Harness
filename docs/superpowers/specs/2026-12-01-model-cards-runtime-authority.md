@@ -2,6 +2,8 @@
 
 One-line summary: the model card becomes the single source the runtime consults, and the eleven broken or missing edges of the provider/model/credential graph close in one ordered set of slices (#766).
 
+- Status: implemented (#766, closed)
+
 | Covers | Does not cover |
 |---|---|
 | Fact provenance, one resolver, capability ownership, effort validation, price origin, provider snapshot, retry knobs, served-model surface, destructive-operation audit | Credential pools/rotation, model discovery, the config-application boundary ADR (PL-1, decided separately) |
@@ -12,14 +14,14 @@ Eleven edges are broken (duplicated, unvalidated, or never reaching the runtime)
 
 Evidence: `src/models/catalog.ts` (3 facts), `src/models/overrides.ts` (`cardFor` splits at the first slash only), `src/core/config.ts:85-98` (`ModelConfig`), `src/core/registry.ts:44-65` (`require` reads config capabilities), `src/model-catalog.ts:23-45` (config-only listing), `src/capabilities.ts:14` (`CAPABILITY_KEYS`), `src/providers/openai-compat.ts:48-50` (adapter defaults), `src/vault.ts` (`rotate` in place), `src/core/app.ts:1706` (`RunReport.model` is the base model).
 
-## 2. Decisions
+## 2. Decisions (local IDs of this spec — not the `D-xx` decisions of `docs/decisions.md`)
 
 | # | Decision | Why |
 |---|---|---|
 | D1 | A card fact without a source is incomplete: `ModelFacts` gains `source: { url, verifiedAt, conflicts? }` | The number a user is billed by must name where it came from; the NVIDIA pages contradict themselves (1M vs 262,144) and the conflict stays visible |
 | D2 | `cardFor(ref, entries)` is the one door for `provider/model`: card → config → declared fallback, and every consumer records the origin | Two catalogs and one hardcoded 128000 exist because there was no single door |
 | D3 | Capability default comes from the card; `models[].capabilities` narrows or re-opens explicitly, never silently | A card that says `tools: false` must not serve a tool turn; config stays the escape hatch for a gateway that supports more than the card |
-| D4 | `call.effort.map` must cover exactly the levels the card declares; a card exposes at most 5 levels; `minimal` is legacy and not exposed; `none` stays the thinking toggle | The ASTRO scale stays 0–4 (D-12/ADR-0024 escalation depends on it); 6-label providers collapse by policy, not by accident |
+| D4 | `call.effort.map` must cover exactly the levels the card declares; a card exposes at most 5 levels; `minimal` is legacy and not exposed; `none` stays the thinking toggle | The ASTRO scale stays 0–4 (ADR-0024 escalation depends on it); 6-label providers collapse by policy, not by accident |
 | D5 | Price has one flow: offer fills `models[].price` at load, `pricing` overrides (D-10 unchanged), and `priceSource` (`offer|config|pricing|none`) is recorded | Three owners meant the origin of a billed number was unknowable |
 | D6 | One attempt = one snapshot: `ProviderSnapshot { provider, model, endpoint, credentialRef, credentialVersion }`, captured before the first byte, reused by every retry | Closures did this implicitly; an object makes it testable and ledger-visible; `VaultCredential.version` increments on `rotate()` |
 | D7 | Retry knobs reach the adapter: `maxRetries` → `maxAttempts` (clamped to the adapter limit, documented), `retryBackoffMs` → backoff base; C6 semantics unchanged | A validated knob that changes nothing is a lie in the schema |

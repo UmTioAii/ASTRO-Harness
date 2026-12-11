@@ -1,6 +1,6 @@
 # TUIX rescue roadmap
 
-> Summary: 13 phases in 6 blocks that finish the TUIX visual layer; one issue per phase, one branch per issue, per-block files carry the detail.
+> Summary: 13 phases in 6 blocks that finish the TUIX visual layer — **completed**: F0–F13 shipped and the rescue was closed with evidence (#898, `4c977a8`). This file is the historical plan; the current TUI state is in `docs/tui-layout.md` and `docs/tui-identity.md`. One issue per phase, one branch per issue, per-block files carry the detail.
 
 | Covers | Does not cover |
 |---|---|
@@ -10,7 +10,7 @@ Base code: `origin/main` at `fbed3ab0`. Owner: `src/tui/` and `src/chat/`; the p
 
 ## 1. Why
 
-The TUIX data layer (pure timeline, timeline store, turn events, `/log`, verbosity) is implemented and tested. The visual layer is half-finished:
+The TUIX data layer (pure timeline, timeline store, turn events, `/log`, verbosity) is implemented and tested. At the base below, the visual layer was half-finished (since shipped by the phases in §3):
 
 | Symptom | Cause | Phase |
 |---|---|---|
@@ -25,7 +25,7 @@ The TUIX data layer (pure timeline, timeline store, turn events, `/log`, verbosi
 
 ## 2. Corrected issue map
 
-Verified state at `fbed3ab0`. `docs/alpha.5-roadmap.md` §6 is not edited (D6); this table is the record.
+State verified at base `fbed3ab0`; superseded by the shipped rescue (see summary). During the rescue, `docs/alpha.5-roadmap.md` §6 was not edited (tuix-rescue D6); this table was the record.
 
 | Issue | GitHub state | Code state | Handling |
 |---|---|---|---|
@@ -40,7 +40,7 @@ Verified state at `fbed3ab0`. `docs/alpha.5-roadmap.md` §6 is not edited (D6); 
 | #697 | closed | Windows-only flaky shell abort test | F1 |
 | #480 | closed | verified by the closing checklist | F13 (#897) |
 
-Divergence found: `docs/alpha.5-roadmap.md` §6 lists #611, #629, #635, #650 and #661 as open corrections; all five are closed on GitHub. Recorded here, not fixed there (D6).
+Divergence found: `docs/alpha.5-roadmap.md` §6 listed #611, #629, #635, #650 and #661 as open corrections while all five were closed on GitHub. Recorded here, not fixed there during the rescue (tuix-rescue D6); resolved after alpha.5 shipped — §6 now lists all five as closed.
 
 ## 3. Phases
 
@@ -67,6 +67,8 @@ Divergence found: `docs/alpha.5-roadmap.md` §6 lists #611, #629, #635, #650 and
 
 ## 5. Decisions
 
+> Local IDs `D1`–`D6` in this table belong to the tuix-rescue scope — they are not the `D-xx` decisions of `docs/decisions.md`. Inline references elsewhere read `tuix-rescue Dn`.
+
 | ID | Decision | State |
 |---|---|---|
 | D1 | execution blocks (`run_command`, `write_file`, `edit`, user `!cmd`) may use a bordered container; the user message gets an accent bar and no box | accepted |
@@ -76,7 +78,7 @@ Divergence found: `docs/alpha.5-roadmap.md` §6 lists #611, #629, #635, #650 and
 | D5 | hybrid provider palette: the vendor prefix in the picker/footer, the provider id in the provider screen, `tui.json` override and a hash fallback | accepted; palette in `docs/tui-identity.md` |
 | D6 | `docs/alpha.5-roadmap.md` stays untouched; corrected states live here | accepted |
 
-D1 and D4 change `docs/superpowers/specs/2026-11-21-tuix-design.md`; the amendment ships with F0 (#719). D5 links the spec to the palette and records the table in `docs/tui-identity.md` (#866); F11 implements it.
+tuix-rescue D1 and D4 change `docs/superpowers/specs/2026-11-21-tuix-design.md`; the amendment ships with F0 (#719). tuix-rescue D5 links the spec to the palette and records the table in `docs/tui-identity.md` (#866); F11 implements it.
 
 ## 6. Cross-cutting risks
 

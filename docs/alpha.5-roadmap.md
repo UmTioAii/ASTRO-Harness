@@ -187,7 +187,7 @@ Acceptance criteria and the owning ADR stay in the spec/issue that owns the cont
 | [#739](https://github.com/UmTioAii/ASTRO-Harness/issues/739) | `question` tool and TUIX timeline identity | `docs/superpowers/specs/2026-12-01-tuix-question-design.md` |
 | [#766](https://github.com/UmTioAii/ASTRO-Harness/issues/766) | model cards as the single runtime source | `docs/superpowers/specs/2026-12-01-model-cards-runtime-authority.md` |
 | [#753](https://github.com/UmTioAii/ASTRO-Harness/issues/753) | OpenRouter preset model cards | `docs/provider-cards.md` |
-| [#781](https://github.com/UmTioAii/ASTRO-Harness/issues/781) | alpha.6 roadmap with the resolved lifecycle decisions | `docs/alpha.6-provider-lifecycle.md` |
+| [#781](https://github.com/UmTioAii/ASTRO-Harness/issues/781) | alpha.6 roadmap with the resolved lifecycle decisions | `docs/alpha.6-roadmap.md` (`docs/alpha.6-provider-lifecycle.md` is its external-review input) |
 
 ### P6 — verified carry-over
 
@@ -312,4 +312,4 @@ migration, missing title in the P1 section, `models.ts` name against
 | TUIX touches 33 test files (~6.2k lines; `tui-app.test.tsx` has 1718) | a visual rewrite breaks snapshots by definition; the cost is declared in the issue, not discovered in the PR |
 | Own shell scanner is new security code | fail-closed + dedicated test matrix; without it, it does not go in |
 | Concurrency doubles concurrent spend | it is the reason the reservation sums per account (decision 20) |
-| 9 specs + 5 ADRs (~1.2k new doc lines) | one owner per subject; ADR ≤60 lines, spec ≤150 |
+| 11 phase specs in §6 + the ADRs each row links (~1.2k new doc lines; `docs/superpowers/specs/` holds 17 files today incl. later design specs) | one owner per subject; ADR ≤60 lines, spec ≤150 |

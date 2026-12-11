@@ -2,7 +2,7 @@
 
 > Objective: run agent shell commands on the host with ordered rules, fail-closed parsing, approval and audit.
 
-- Status: draft (alpha.5, phase P0.5)
+- Status: implemented (alpha.5 P0.5, #599); superseded in part by ADR-0038 (#714) — see the note below
 - Date: 2026-11-21
 - ADR: 0034 (supersedes ADR-0031; planned for this phase, not yet written)
 - Superseded in part by ADR-0038 / `docs/superpowers/specs/2026-11-30-shell-blocked-commands-ask.md` (#714): the `ASTRO_HOST_SHELL_CONFIRM_BYPASS` env gate (§5, §9) is removed and blocked commands ask in `ask`/`allow-edits`; `bypass` is a free pass with the visible risk warning.
@@ -82,10 +82,13 @@ runtime dependency (ADR-0001).
 `external_directory` triggers its own decision when the working directory or inferred target
 leaves the project. `bypass` asks nothing, so it warns: entering requires explicit consent,
 a persistent on-screen warning stays visible while active, and the switch is recorded in the
-audit log. The `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1` environment gate stays (ADR-0031,
+audit log. ~~The `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1` environment gate stays (ADR-0031,
 "Decision"): in `bypass`, **every** host command — a model tool call or the human `!cmd`
-channel — is refused with `host_shell_confirmation_required` without that variable. No
-config layer replaces the gate.
+channel — is refused with `host_shell_confirmation_required` without that variable.~~
+**Removed by ADR-0038 (#714):** `bypass` is a free pass behind the persistent warning —
+host commands, including `!cmd`, run without a prompt; `astro doctor` flags the env var as
+obsolete when set. The struck text above describes the pre-ADR-0038 behavior and is kept
+only as history.
 
 ## 6. Risk consent
 
@@ -116,8 +119,9 @@ supersedes ADR-0031.
 - [ ] A command outside the allowlist is asked, even when it looks dangerous.
 - [ ] `sandbox: true` or `"docker"` without a Docker binary refuses with
       `sandbox_required_for_shell`; it never runs on the host.
-- [ ] `bypass` requires consent, shows a persistent warning and records the switch; without
-      `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1` every host command, including `!cmd`, is refused.
+- [x] `bypass` requires consent, shows a persistent warning and records the switch; the
+      `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1` refusal gate is removed (ADR-0038/#714) — host
+      commands, including `!cmd`, run as a free pass behind the warning.
 - [ ] Every decision is audited with `commandHash`, effect and origin (rule/approval/mode);
       raw command and output never enter audit or ledger (D-11, I-03).
 - [ ] The full suite passes on a machine without Docker, and the Docker path keeps its own

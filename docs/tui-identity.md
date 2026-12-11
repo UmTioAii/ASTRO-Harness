@@ -1,6 +1,6 @@
 # TUI identity
 
-Theme tokens, their per-theme values, the contrast contract (F5, #808), the 5-row logo lockup grid (F6, #846) and the provider palette (D5, #866).
+Theme tokens, their per-theme values, the contrast contract (F5, #808), the 5-row logo lockup grid (F6, #846) and the provider palette (tuix-rescue D5, #866).
 
 Owner: `src/tui/theme.ts` (`ThemeColors`, `getThemeColors`). Only this file may name a raw color — every other `src/tui/` file consumes tokens, and `tests/tui-theme-tokens.test.ts` enforces both the ban and the contrast below.
 
@@ -28,7 +28,7 @@ Pinned by `tests/tui-theme-tokens.test.ts` with the Windows Terminal Campbell AN
 - Primary text tokens (`text`, `accent`, `success`, `warning`, `error`, `bypass`): WCAG ratio >= 4.5:1 against the assumed background (`dark` #0C0C0C, `light` #FFFFFF, `contrast` #000000).
 - Secondary tokens (`muted`, `border`, `userBar`, `toolBar`, `reasoning`): >= 3:1.
 
-## Provider palette (D5)
+## Provider palette (tuix-rescue D5)
 
 The model picker and the footer tint a model by its vendor prefix (`anthropic/...`); the provider screen tints by the provider id. A missing key falls back to a hue derived from the key (SHA-256, fixed saturation/lightness). `tui.json` overrides any key through `providerTint`; precedence is override, curated vendor, curated provider, fallback.
 
@@ -51,7 +51,7 @@ Without truecolor (`COLORTERM` not `truecolor`/`24bit` and no Windows Terminal, 
 
 ## Logo lockup
 
-Five rows shared by the star emblem and the `ASTRO` wordmark (D4, #846), drawn on the pixel grid with `▀ ▄ █` and spaces:
+Five rows shared by the star emblem and the `ASTRO` wordmark (tuix-rescue D4, #846), drawn on the pixel grid with `▀ ▄ █` and spaces:
 
 | Property | Value |
 |---|---|

@@ -65,7 +65,7 @@ The panel is the **first dynamic block**: above the live timeline, below the com
 | space | toggle in multi-select |
 | esc | dismiss: `{ choice: [], text: "" }`, turn continues |
 
-Option indices `1..N+1` are enumerated choices, not progress counters: the counter rule (ADR-0035, alpha.5 §4) forbids step/round/tool counters in rendered output, and an option list is none of those. Key handling is mode-scoped: while the panel is open it owns `esc` (dismiss); in the composer, `esc` still cancels the turn.
+Option indices `1..N+1` are enumerated choices, not progress counters: the counter rule (ADR-0035, alpha.5 §4) forbids step/round/tool counters in rendered output, and an option list is none of those. Key handling is mode-scoped: while the panel is open it owns `esc` (dismiss); in the composer, `ctrl+c` cancels the turn (binding table in `docs/tui-layout.md` is the authority).
 
 Mouse selection is optional and only if Ink mouse tracking is enabled at `render`; keys are the guaranteed contract.
 
@@ -79,7 +79,7 @@ Mouse selection is optional and only if Ink mouse tracking is enabled at `render
 | answer | plain text, selectable and pasteable; no box |
 | user message | accent bar at column 0, bold, one blank line before the turn |
 
-This amends the TUIX spec §2.2 exception: a bordered container is allowed for execution and for the question panel; the conversation itself stays text.
+This amends the TUIX spec §2, principle 2 exception: a bordered container is allowed for execution and for the question panel; the conversation itself stays text.
 
 Q5 ships the committed question entry identity: once `question.end` arrives, the entry shows what was asked and one `→ answer` line (or `→ Unanswered`). The execution containers, the user bar and the reasoning shape of the table above are owned by F7/F8.
 

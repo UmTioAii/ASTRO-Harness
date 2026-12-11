@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProviderInfo, SendTurnOptions, TurnResult } from "../src/chat/agent-session";
@@ -521,6 +521,49 @@ test("when the dynamic chrome alone fills the viewport the live zone is dropped 
     park.release();
   } finally {
     instance.unmount();
+  }
+}, 30_000);
+
+test("the hidden-history marker is priced as live chrome, so the dynamic frame still fits (#908)", async () => {
+  // 80x24 with historyLimit=4: welcome + 3 turns × 2 entries = 7 committed entries -> hidden = 3.
+  // With a full live zone, an unpriced marker pushes the dynamic frame to 25 rows > 24 viewport.
+  const session = new TwoTurnSession("ask", 4);
+  const park = new TurnGate();
+  session.park = park;
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-908-"));
+  const instance = render(<TuiApp session={session} cwd={cwd} historyLimit={4} />);
+  Object.defineProperty(instance.stdout, "columns", { get: () => 80, configurable: true });
+  Object.defineProperty(instance.stdout, "rows", { get: () => 24, configurable: true });
+  instance.stdout.emit("resize");
+  try {
+    instance.stdin.write("m1");
+    instance.stdin.write("\r");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("eco linha 39"), "turn 1 committed", 20_000);
+    // entries after turn 2: 5 -> hidden 1; after turn 3: 7 -> hidden 3
+    instance.stdin.write("m2");
+    instance.stdin.write("\r");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("… 1 earlier messages"), "turn 2 committed", 20_000);
+    instance.stdin.write("m3");
+    instance.stdin.write("\r");
+    await waitFor(() => (instance.lastFrame() ?? "").includes("… 3 earlier messages"), "turn 3 committed", 20_000);
+    instance.stdin.write("m4");
+    instance.stdin.write("\r");
+    await waitFor(() => park.parked === 1, "turn 4 parked", 20_000);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const frame = instance.lastFrame() ?? "";
+    expect(frame).toContain("… 3 earlier messages");
+    // The marker is the first line of the dynamic frame; everything from it down is what
+    // Ink bounds by the viewport (#784: the debug frame also carries the <Static> scrollback).
+    const lines = frame.replace(/\n$/, "").split("\n");
+    const markerAt = lines.findIndex((line) => /^… \d+ earlier messages/.test(line.trim()));
+    expect(markerAt).toBeGreaterThanOrEqual(0);
+    const dynamic = lines.slice(markerAt);
+    expect(dynamic.length).toBeLessThanOrEqual(24);
+    expect(frameOverflowsViewport(dynamic, 24)).toBe(false);
+    park.release();
+  } finally {
+    instance.unmount();
+    rmSync(cwd, { recursive: true, force: true });
   }
 }, 30_000);
 

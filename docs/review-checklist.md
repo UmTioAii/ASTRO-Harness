@@ -1,6 +1,10 @@
 # PR review checklist
 
-Use with the PR diff and the linked issue. Do not use the author's reasoning as a source.
+Goal: block merging until every invariant-bearing check passes. Use with the PR diff and the linked issue. Do not use the author's reasoning as a source.
+
+| Covers | Does not cover |
+|---|---|
+| Blocking checks per PR: secrets, allowlist, paths, RED evidence, CI, size, doc updates | The A/B review reports themselves and the merge mechanics (`docs/workflow.md`) |
 
 ## Blocking (any failure = REQUEST_CHANGES)
 

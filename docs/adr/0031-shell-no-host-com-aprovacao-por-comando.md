@@ -1,6 +1,6 @@
 # ADR-0031: shell in `auto` — Docker when available, host with approval
 
-- Status: superseded by ADR-0034 (#599)
+- Status: superseded by ADR-0034 (#599); the env-gate clause in Decision is additionally superseded by ADR-0038 (#714): `ASTRO_HOST_SHELL_CONFIRM_BYPASS` is removed and `bypass` is a free pass with the visible risk warning
 - Date: 2026-11-20
 - Issue: #474
 - Related decisions: D-24, I-03, I-11, I-19, ADR-0027
@@ -19,7 +19,7 @@
 
 Docker remains the preferred and recommended path for untrusted repositories; the host is the fallback that keeps the shell usable without a daemon.
 
-Every host command goes through: allowlist/ceiling and the executor's permission gate (the prompt shows the whole command, no elision, and no session-grant reuse), a hard-block of path-like tokens (I-11), sanitized env (`secrets.ts`), redaction BEFORE truncation (I-03) and audit `host_shell.decision` with only decision/mode/shell — never the command or output. The host only executes behind the `ToolExecutor`; a direct call refuses `host_shell_requires_gate`. In `bypass` the host refuses with `host_shell_confirmation_required` unless `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1`, because `bypass` does not open a prompt and the mode read is the one of the executor that authorized the call. The TUI's `!cmd` follows the same rule in `bypass`: even typed by the human, it requires the env var — the `!` channel carries no written confirmation; the refusal is explicit.
+Every host command goes through: allowlist/ceiling and the executor's permission gate (the prompt shows the whole command, no elision, and no session-grant reuse), a hard-block of path-like tokens (I-11), sanitized env (`secrets.ts`), redaction BEFORE truncation (I-03) and audit `host_shell.decision` with only decision/mode/shell — never the command or output. The host only executes behind the `ToolExecutor`; a direct call refuses `host_shell_requires_gate`. In `bypass` the host refuses with `host_shell_confirmation_required` unless `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1`, because `bypass` does not open a prompt and the mode read is the one of the executor that authorized the call. The TUI's `!cmd` follows the same rule in `bypass`: even typed by the human, it requires the env var — the `!` channel carries no written confirmation; the refusal is explicit. *(This clause is superseded by ADR-0038 (#714): the env gate is removed; `bypass` is a free pass behind the visible risk warning.)*
 
 `shell.default` (written by `/shell` after `confirm`) only applies if a shell exists on the machine; absent = `shell_not_available`, no silent swap. The project may harden the global (Docker or off), never reopen the host with `"auto"` when the global forces Docker; an `"auto"` inherited from the global stays `"auto"` if the project declares nothing. `run_tests` keeps its own rule: it requires explicit Docker.
 

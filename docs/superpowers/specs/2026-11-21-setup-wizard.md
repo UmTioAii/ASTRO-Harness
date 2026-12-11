@@ -2,7 +2,7 @@
 
 > Objective: the first run creates all the config, once, layer by layer, without writing anything silently or stalling the machine without a TTY.
 
-- Status: draft (alpha.5, phase P0)
+- Status: implemented (alpha.5 P0, #611 via #627; shipped in #903)
 - Date: 2026-11-21
 - ADR: no new one; follows ADR-0028 (layers and precedence) and ADR-0033 (profile)
 - Depends on: S1 (#594, profile and limits)

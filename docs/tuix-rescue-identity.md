@@ -40,7 +40,7 @@ RED:
 2. Emblem and wordmark share the cap height and the baseline.
 3. 60, 80 and 120 columns wrap nothing.
 
-Acceptance: tests green and the visual approved by the maintainer (D4).
+Acceptance: tests green and the visual approved by the maintainer (tuix-rescue D4).
 
 Design detail (tokens, spacing, glyphs, grid) lives in `docs/tui-identity.md`, written in this phase.
 
