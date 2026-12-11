@@ -40,7 +40,7 @@ describe("provider model discovery (#921)", () => {
     expect(result).toEqual({
       provider: "p",
       source: "network",
-      models: [{ id: "a" }, { id: "b", context: 32000 }, { id: "c", context: 128000 }],
+      models: [{ id: "a", context: 8000 }, { id: "b", context: 32000 }, { id: "c", context: 128000 }],
     });
   });
 
@@ -130,7 +130,7 @@ describe("provider model discovery (#921)", () => {
   test("an openai-compatible provider without a base URL fails closed", async () => {
     const result = await discoverProviderModels("p", { kind: "openai-compat" });
 
-    expect(result).toEqual({ provider: "p", models: [], source: "network", error: "discovery_invalid" });
+    expect(result).toEqual({ provider: "p", models: [], source: "local", error: "discovery_invalid" });
   });
 
   test("codex uses the curated list and never touches the network", async () => {
@@ -157,7 +157,7 @@ describe("provider model discovery (#921)", () => {
       },
     });
 
-    expect(result).toEqual({ provider: "plugin", models: [], source: "network", error: "discovery_invalid" });
+    expect(result).toEqual({ provider: "plugin", models: [], source: "local", error: "discovery_invalid" });
     expect(called).toBe(false);
   });
 
@@ -176,3 +176,262 @@ describe("provider model discovery (#921)", () => {
 
     expect(result.models.map((model) => model.id)).toEqual(["ok-2", "ok-model"]);
   });
+
+describe("provider discovery hardening (#931)", () => {
+  test("a rotated credential does not reuse the previous cache entry", async () => {
+    let calls = 0;
+    const fetchFn = async () => {
+      calls++;
+      return Response.json({ data: [{ id: `model-${calls}` }] });
+    };
+
+    await discoverProviderModels("p", openai, { fetchFn, apiKey: "key-a" });
+    const rotated = await discoverProviderModels("p", openai, { fetchFn, apiKey: "key-b" });
+    const backToA = await discoverProviderModels("p", openai, { fetchFn, apiKey: "key-a" });
+
+    expect(calls).toBe(2);
+    expect(rotated.source).toBe("network");
+    expect(rotated.models.map((model) => model.id)).toEqual(["model-2"]);
+    expect(backToA.source).toBe("cache");
+    expect(backToA.models.map((model) => model.id)).toEqual(["model-1"]);
+  });
+
+  test("a changed tenant header does not reuse the previous cache entry", async () => {
+    let calls = 0;
+    const fetchFn = async () => {
+      calls++;
+      return Response.json({ data: [{ id: `model-${calls}` }] });
+    };
+
+    await discoverProviderModels("p", { ...openai, headers: { "x-tenant": "a" } }, { fetchFn });
+    const other = await discoverProviderModels("p", { ...openai, headers: { "x-tenant": "b" } }, { fetchFn });
+
+    expect(calls).toBe(2);
+    expect(other.models.map((model) => model.id)).toEqual(["model-2"]);
+  });
+
+  test("a baseUrl that already ends in /models is not doubled", async () => {
+    const urls: string[] = [];
+    const result = await discoverProviderModels("p", { kind: "openai-compat", baseUrl: "https://provider.example/v1/models" }, {
+      fetchFn: async (url) => {
+        urls.push(String(url));
+        return Response.json({ data: [{ id: "a" }] });
+      },
+    });
+
+    expect(urls).toEqual(["https://provider.example/v1/models"]);
+    expect(result.error).toBeUndefined();
+  });
+
+  test("a trailing slash and /models both normalise to the same endpoint", async () => {
+    const urls: string[] = [];
+    const fetchFn = async (url: string | URL | Request) => {
+      urls.push(String(url));
+      return Response.json({ data: [] });
+    };
+
+    await discoverProviderModels("a", { kind: "openai-compat", baseUrl: "https://provider.example/v1/" }, { fetchFn });
+    await discoverProviderModels("b", { kind: "openai-compat", baseUrl: "https://provider.example/v1/models/" }, { fetchFn });
+
+    expect(urls).toEqual(["https://provider.example/v1/models", "https://provider.example/v1/models"]);
+  });
+
+  test("the same provider reaches one endpoint for /v1 and /v1/models", async () => {
+    let calls = 0;
+    const urls: string[] = [];
+    const fetchFn = async (url: string | URL | Request) => {
+      calls++;
+      urls.push(String(url));
+      return Response.json({ data: [{ id: "a" }] });
+    };
+
+    await discoverProviderModels("p", { kind: "openai-compat", baseUrl: "https://provider.example/v1" }, { fetchFn });
+    const second = await discoverProviderModels(
+      "p",
+      { kind: "openai-compat", baseUrl: "https://provider.example/v1/models" },
+      { fetchFn },
+    );
+
+    expect(calls).toBe(1);
+    expect(second.source).toBe("cache");
+    expect(urls).toEqual(["https://provider.example/v1/models"]);
+  });
+
+  test("a body timeout cancels the response body", async () => {
+    let cancelled = false;
+    const body = new ReadableStream({
+      start() {
+        // Never enqueues: the read hangs until the deadline cancels it.
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+
+    const result = await discoverProviderModels("p", openai, {
+      timeoutMs: 10,
+      fetchFn: async () => new Response(body, { status: 200 }),
+    });
+
+    expect(result.error).toBe("discovery_timeout");
+    expect(cancelled).toBe(true);
+  });
+
+  test("a local failure is marked local, never network", async () => {
+    let called = false;
+    const fetchFn = async () => {
+      called = true;
+      return Response.json({ data: [] });
+    };
+
+    const noUrl = await discoverProviderModels("p", { kind: "openai-compat" }, { fetchFn });
+    const unknownKind = await discoverProviderModels("plugin", { kind: "plugin-provider" }, { fetchFn });
+
+    expect(noUrl).toEqual({ provider: "p", models: [], source: "local", error: "discovery_invalid" });
+    expect(unknownKind).toEqual({ provider: "plugin", models: [], source: "local", error: "discovery_invalid" });
+    expect(called).toBe(false);
+  });
+
+  test("the cache hands out copies, so a caller cannot mutate the entry", async () => {
+    const fetchFn = async () => Response.json({ data: [{ id: "model-a", context_length: 8000 }] });
+
+    const first = await discoverProviderModels("p", openai, { fetchFn });
+    first.models[0]!.id = "mutated";
+    first.models[0]!.context = 1;
+    first.models.push({ id: "extra" });
+
+    const cached = await discoverProviderModels("p", openai, { fetchFn });
+    expect(cached.source).toBe("cache");
+    expect(cached.models).toEqual([{ id: "model-a", context: 8000 }]);
+  });
+
+  test("sorts and dedups before the cap, so the cap keeps the lowest ids", async () => {
+    const data = Array.from({ length: 1_005 }, (_, index) => ({
+      id: `m-${String(1_005 - index).padStart(4, "0")}`,
+    }));
+
+    const result = await discoverProviderModels("p", openai, {
+      fetchFn: async () => Response.json({ data }),
+    });
+
+    expect(result.models).toHaveLength(1_000);
+    expect(result.models[0]?.id).toBe("m-0001");
+    expect(result.models.at(-1)?.id).toBe("m-1000");
+  });
+
+  test("backfills context from a later duplicate", async () => {
+    const result = await discoverProviderModels("p", openai, {
+      fetchFn: async () => Response.json({ data: [{ id: "a" }, { id: "a", context_length: 64_000 }] }),
+    });
+
+    expect(result.models).toEqual([{ id: "a", context: 64_000 }]);
+  });
+
+  test("a credential with a control character fails closed without echoing it", async () => {
+    const result = await discoverProviderModels("p", openai, {
+      apiKey: "sk-abc\ndef",
+      fetchFn: async () => Response.json({ data: [{ id: "a" }] }),
+    });
+
+    expect(result).toEqual({ provider: "p", models: [], source: "local", error: "discovery_invalid" });
+    expect(JSON.stringify(result)).not.toContain("sk-abc");
+  });
+
+  test("a configured header with a control character fails closed without echoing it", async () => {
+    const result = await discoverProviderModels(
+      "p",
+      { ...openai, headers: { "x-tenant": "bad\nvalue" } },
+      { fetchFn: async () => Response.json({ data: [{ id: "a" }] }) },
+    );
+
+    expect(result).toEqual({ provider: "p", models: [], source: "local", error: "discovery_invalid" });
+    expect(JSON.stringify(result)).not.toContain("bad");
+  });
+
+  test("a credential with a line separator fails closed without echoing it", async () => {
+    const result = await discoverProviderModels("p", openai, {
+      apiKey: "sk-abc\u2028def",
+      fetchFn: async () => Response.json({ data: [{ id: "a" }] }),
+    });
+
+    expect(result).toEqual({ provider: "p", models: [], source: "local", error: "discovery_invalid" });
+    expect(JSON.stringify(result)).not.toContain("sk-abc");
+  });
+
+  test("an invalid header name fails closed without echoing it", async () => {
+    const result = await discoverProviderModels(
+      "p",
+      { ...openai, headers: { "sk-live-AbC/1=2": "x" } },
+      { fetchFn: async () => Response.json({ data: [{ id: "a" }] }) },
+    );
+
+    expect(result).toEqual({ provider: "p", models: [], source: "local", error: "discovery_invalid" });
+    expect(JSON.stringify(result)).not.toContain("sk-live");
+  });
+
+  test("a non-OK body whose cancel never settles still respects the deadline", async () => {
+    const body = new ReadableStream({
+      start() {},
+      cancel() {
+        return new Promise<void>(() => undefined);
+      },
+    });
+
+    const started = Date.now();
+    const result = await discoverProviderModels("p", openai, {
+      timeoutMs: 20,
+      fetchFn: async () => new Response(body, { status: 500 }),
+    });
+
+    expect(result.error).toBe("discovery_unavailable");
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  test("a non-OK response cancels its body", async () => {
+    let cancelled = false;
+    const body = new ReadableStream({
+      start() {},
+      cancel() {
+        cancelled = true;
+      },
+    });
+
+    const result = await discoverProviderModels("p", openai, {
+      fetchFn: async () => new Response(body, { status: 500 }),
+    });
+
+    expect(result.error).toBe("discovery_unavailable");
+    expect(cancelled).toBe(true);
+  });
+
+  test("an authorization supplied as a header partitions the cache", async () => {
+    let calls = 0;
+    const fetchFn = async () => {
+      calls++;
+      return Response.json({ data: [{ id: `model-${calls}` }] });
+    };
+
+    await discoverProviderModels("p", { ...openai, headers: { authorization: "Bearer one" } }, { fetchFn });
+    const other = await discoverProviderModels("p", { ...openai, headers: { authorization: "Bearer two" } }, { fetchFn });
+
+    expect(calls).toBe(2);
+    expect(other.models.map((model) => model.id)).toEqual(["model-2"]);
+  });
+
+  test("a backward clock jump does not keep a stale entry alive", async () => {
+    let calls = 0;
+    let now = 1_000_000;
+    const fetchFn = async () => {
+      calls++;
+      return Response.json({ data: [{ id: `model-${calls}` }] });
+    };
+
+    await discoverProviderModels("p", openai, { fetchFn, now: () => now });
+    now -= 60 * 60_000;
+    const afterJump = await discoverProviderModels("p", openai, { fetchFn, now: () => now });
+
+    expect(calls).toBe(2);
+    expect(afterJump.source).toBe("network");
+    expect(afterJump.models.map((model) => model.id)).toEqual(["model-2"]);
+  });
+});

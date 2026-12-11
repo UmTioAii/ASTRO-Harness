@@ -4,10 +4,14 @@
  * the request header; it never reaches a result, log or error (I-03). Every
  * failure is a typed code, so no raw provider body or error message escapes.
  */
+import { createHash } from "node:crypto";
 import { CODEX_MODELS } from "./codex/codex_models";
 import type { FetchLike } from "./types";
 
 export type DiscoveryError = "discovery_unavailable" | "discovery_timeout" | "discovery_invalid";
+
+/** `local` means no request was made (unknown kind, missing base URL) (#931). */
+export type DiscoverySource = "network" | "cache" | "catalog" | "local";
 
 export interface DiscoveredModel {
   id: string;
@@ -24,7 +28,7 @@ export interface ProviderDiscoveryConfig {
 export interface DiscoveryResult {
   provider: string;
   models: DiscoveredModel[];
-  source: "network" | "cache" | "catalog";
+  source: DiscoverySource;
   error?: DiscoveryError;
 }
 
@@ -72,23 +76,84 @@ function copyModels(models: readonly DiscoveredModel[]): DiscoveredModel[] {
 }
 
 /**
- * Reads `data[]` (OpenAI-compatible) or `models[]` (OpenRouter-style), keeps the
- * first occurrence of each id, caps the list and sorts it for a stable picker.
+ * `GET /models` is the only endpoint here; a base URL that already names it
+ * must not become `/models/models` (#931).
+ */
+export function modelsEndpoint(baseUrl: string): string {
+  const trimmed = baseUrl.replace(/\/+$/, "");
+  return trimmed.endsWith("/models") ? trimmed : `${trimmed}/models`;
+}
+
+/**
+ * Identity of one cache entry (#931): the provider, the endpoint and a digest
+ * of the credential and configured headers. Two profiles that differ only by
+ * credential or tenant must not share an entry; the digest is one-way, so no
+ * secret is stored or logged (I-03).
+ */
+function cacheIdentity(provider: string, endpoint: string, headers: Headers): string {
+  const headerPairs = [...headers.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([name, value]) => `${name}:${value}`)
+    .join("\n");
+  return `${provider}|${endpoint}|${createHash("sha256").update(headerPairs).digest("hex")}`;
+}
+
+/**
+ * Reads `data[]` (OpenAI-compatible) or `models[]` (OpenRouter-style). Dedups
+ * and sorts before the cap so a provider that reports ids out of order still
+ * gets a deterministic first page, and backfills `context` from a later
+ * duplicate instead of dropping it (#931).
  */
 function parseModels(payload: unknown): DiscoveredModel[] | undefined {
   if (!isRecord(payload)) return undefined;
   const raw = Array.isArray(payload.data) ? payload.data : Array.isArray(payload.models) ? payload.models : undefined;
   if (raw === undefined) return undefined;
-  const models: DiscoveredModel[] = [];
-  const seen = new Set<string>();
+  // The parsed body is already in memory; this bound keeps the map small on a
+  // hostile list without changing which ids survive a normal response.
+  const scanLimit = MAX_MODELS * 10;
+  const byId = new Map<string, DiscoveredModel>();
   for (const item of raw) {
-    if (!isRecord(item) || typeof item.id !== "string" || !MODEL_ID.test(item.id) || seen.has(item.id)) continue;
-    seen.add(item.id);
+    if (!isRecord(item) || typeof item.id !== "string" || !MODEL_ID.test(item.id)) continue;
     const context = positiveInteger(item.context_length) ?? positiveInteger(item.context);
-    models.push({ id: item.id, ...(context === undefined ? {} : { context }) });
-    if (models.length >= MAX_MODELS) break;
+    const known = byId.get(item.id);
+    if (known !== undefined) {
+      if (known.context === undefined && context !== undefined) known.context = context;
+      continue;
+    }
+    if (byId.size >= scanLimit) break;
+    byId.set(item.id, { id: item.id, ...(context === undefined ? {} : { context }) });
   }
-  return models.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return [...byId.values()]
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .slice(0, MAX_MODELS);
+}
+
+/**
+ * Reads the JSON body under the deadline. Reading through a reader lets a body
+ * timeout cancel the stream instead of leaking the socket and the reader (#931).
+ */
+async function readJsonBody(response: Response, deadline: Promise<never>): Promise<unknown> {
+  const reader = response.body?.getReader();
+  if (reader === undefined) return response.json();
+  try {
+    const chunks: Uint8Array[] = [];
+    for (;;) {
+      const { done, value } = await Promise.race([reader.read(), deadline]);
+      if (done) break;
+      if (value !== undefined) chunks.push(value);
+    }
+    const total = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch (error) {
+    await reader.cancel().catch(() => undefined);
+    throw error;
+  }
 }
 
 /**
@@ -106,25 +171,34 @@ export async function discoverProviderModels(
   }
   if (config.kind !== "openai-compat") {
     // A plugin kind has its own catalog/transport; it must not impersonate Codex.
-    return { provider, models: [], source: "network", error: "discovery_invalid" };
+    return { provider, models: [], source: "local", error: "discovery_invalid" };
   }
 
   const baseUrl = config.baseUrl?.replace(/\/+$/, "");
   if (baseUrl === undefined || baseUrl.length === 0) {
-    return { provider, models: [], source: "network", error: "discovery_invalid" };
+    return { provider, models: [], source: "local", error: "discovery_invalid" };
   }
 
-  const cacheKey = `${provider}|${baseUrl}`;
+  const endpoint = modelsEndpoint(baseUrl);
+  const apiKey = options.apiKey !== undefined && options.apiKey.length > 0 ? options.apiKey : undefined;
+  // `Headers` throws on an invalid name or value and echoes the offending text,
+  // so header construction fails closed instead of leaking a credential (I-03).
+  let headers: Headers;
+  try {
+    headers = new Headers(config.headers ?? {});
+    headers.set("accept", "application/json");
+    if (apiKey !== undefined) headers.set("authorization", `Bearer ${apiKey}`);
+  } catch {
+    return { provider, models: [], source: "local", error: "discovery_invalid" };
+  }
+
+  const cacheKey = cacheIdentity(provider, endpoint, headers);
   const now = options.now?.() ?? Date.now();
+  const ttlMs = options.ttlMs ?? DISCOVERY_TTL_MS;
   const cached = CACHE.get(cacheKey);
-  if (cached !== undefined && now - cached.at < (options.ttlMs ?? DISCOVERY_TTL_MS)) {
+  // A backward clock jump must not extend the entry past its TTL (#931).
+  if (cached !== undefined && now >= cached.at && now - cached.at < ttlMs) {
     return { provider, models: copyModels(cached.models), source: "cache" };
-  }
-
-  const headers = new Headers(config.headers ?? {});
-  headers.set("accept", "application/json");
-  if (options.apiKey !== undefined && options.apiKey.length > 0) {
-    headers.set("authorization", `Bearer ${options.apiKey}`);
   }
 
   const fetchFn = options.fetchFn ?? fetch;
@@ -133,6 +207,7 @@ export async function discoverProviderModels(
   // The race below settles even when a custom fetch ignores the signal; the
   // timer covers the whole exchange, body included, so a hung body also fails.
   let timedOut = false;
+  let response: Response | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
@@ -143,10 +218,9 @@ export async function discoverProviderModels(
   });
 
   try {
-    let response: Response;
     try {
       response = await Promise.race([
-        fetchFn(`${baseUrl}/models`, {
+        fetchFn(endpoint, {
           method: "GET",
           headers,
           redirect: "error",
@@ -163,11 +237,16 @@ export async function discoverProviderModels(
       };
     }
 
-    if (!response.ok) return { provider, models: [], source: "network", error: "discovery_unavailable" };
+    if (!response.ok) {
+      // A failed response is never read, but its body still holds the socket. A
+      // custom fetch may never settle `cancel`, so the deadline bounds it (#931).
+      await Promise.race([response.body?.cancel().catch(() => undefined), deadline]).catch(() => undefined);
+      return { provider, models: [], source: "network", error: "discovery_unavailable" };
+    }
 
     let payload: unknown;
     try {
-      payload = await Promise.race([response.json(), deadline]);
+      payload = await readJsonBody(response, deadline);
     } catch (error) {
       return {
         provider,
