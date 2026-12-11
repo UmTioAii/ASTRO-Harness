@@ -10,7 +10,7 @@ import { redactSecrets } from "../sanitize-external";
 import { isEnvName, isVaultCredentialRef, looksLikeSecret } from "../secrets";
 import { formatProviderCheck } from "./health";
 import type { ModelOption } from "./models";
-import { listRows, listWindow, clipLine, estimateRows } from "./viewport";
+import { listRows, listWindow, clipLine, estimateRows, clipTextRows } from "./viewport";
 import type { ThemeColors } from "./theme";
 import { ProviderWizardForm } from "./provider-wizard-form";
 
@@ -627,13 +627,17 @@ export function ProviderScreen({
           );
         })}
         {visible.end < models.length ? <Text dimColor>… {models.length - visible.end} below</Text> : null}
-        <Text dimColor>{clipLine("↑↓ choose · enter switch model · esc back", content)}</Text>
+        <Text dimColor>{clipLine("↑↓ choose · enter switch · esc back", content)}</Text>
       </Box>
     );
   }
 
-  const providers = listWindow(list.length, selected, listRows(rows, (menuOpen ? 18 : 9)
-    + (message === undefined ? 0 : estimateRows(message, content))));
+  const chrome = menuOpen ? 18 : 9;
+  const shown = message === undefined
+    ? undefined
+    : clipTextRows(message, Math.max(1, (rows ?? 24) - chrome - 3), content);
+  const providers = listWindow(list.length, selected,
+    listRows(rows, chrome + (shown === undefined ? 0 : estimateRows(shown, content))));
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1}>
       <Text bold>Providers</Text>
@@ -658,7 +662,7 @@ export function ProviderScreen({
               {index === menuIndex ? "> " : "  "}{action.key} {action.label}
             </Text>
           ))}
-          <Text dimColor>{clipLine("↑↓ choose · enter run · 1-9 direct · m/esc close", content)}</Text>
+          <Text dimColor>{clipLine("↑↓ choose · enter run · m/esc close", content)}</Text>
         </Box>
       ) : null}
       <Text dimColor>
@@ -666,7 +670,7 @@ export function ProviderScreen({
           ...(onSelectModel === undefined ? [] : ["→ models"]),
           ...(onTest === undefined ? [] : ["t test"]),
           ...(onLogin === undefined || current?.kind !== "codex-oauth" ? [] : ["l login"]),
-          "enter activate", "esc back"].join(" · "), content)}
+          "enter", "esc"].join(" · "), content)}
       </Text>
       {message === undefined ? null : <Text color={messageOk ? colors.accent : colors.error}>{message}</Text>}
     </Box>

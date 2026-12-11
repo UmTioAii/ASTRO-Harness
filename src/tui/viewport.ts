@@ -60,6 +60,15 @@ export function clipLines(lines: readonly string[], max: number): string[] {
   return lines.map((line) => clipLine(line, max));
 }
 
+/** Clips a multi-line message to at most `maxRows` wrapped rows, keeping the tail (#928). */
+export function clipTextRows(text: string, maxRows: number, width: number): string {
+  const limit = Math.max(1, maxRows);
+  const rows = text.split("\n").flatMap((line) => [...wrapToRows(line, width)]);
+  if (rows.length <= limit) return rows.join("\n");
+  const head = rows.slice(0, Math.max(0, limit - 2));
+  return [...head, "…", rows[rows.length - 1] ?? ""].slice(-limit).join("\n");
+}
+
 /** Linhas úteis de uma lista: altura do terminal menos o chrome fixo. */
 export function listRows(rows: number | undefined, chrome: number, options: RowOptions = {}): number {
   const fallback = options.fallback ?? 24;
