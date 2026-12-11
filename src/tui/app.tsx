@@ -347,7 +347,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const banner = modeBanner(mode);
   // Live-area cap (#726, #784): the dynamic chrome is priced in wrapped rows; the committed
   // `<Static>` scrollback is not, but the hidden-history marker is a live line (#908).
-  const liveRows = frameBudget({
+  const frameCost = frameBudget({
     rows,
     width,
     input,
@@ -370,7 +370,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       historyLimit={historyLimit}
       {...(pendingQuestion === undefined ? {} : { pendingQuestion })}
       {...(liveViewWithVerbosity === undefined ? {} : { liveView: liveViewWithVerbosity })}
-      liveRows={liveRows}
+      liveRows={frameCost.liveRows}
+      panelMaxRows={frameCost.panelMaxRows}
       timelineExpanded={timelineExpanded}
       verbosity={verbosity}
       colors={colors}

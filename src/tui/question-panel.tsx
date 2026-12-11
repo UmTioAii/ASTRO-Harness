@@ -9,12 +9,16 @@
  * The frame is rendered as pure strings with a manual border (like `timeline.ts`), not through
  * Ink's own width model: `❯`, `·` and `…` are double-width under the project's `displayWidth`,
  * so the border and the wrapping are priced with the same functions the cap uses.
+ *
+ * #912: with a row budget (`maxRows`) the panel windows its content rows with a cursor-following
+ * window (`listWindow`), so a long option list never pushes the frame past the viewport; hidden
+ * rows are reported by `… N above` / `… N below` marker rows that count toward the budget.
  */
 import { Box, Text, useInput } from "ink";
 import { useState, type ReactElement } from "react";
 import { sanitizePromptText } from "../sanitize-external";
 import { clipLine, displayWidth } from "./timeline";
-import { wrapToRows } from "./viewport";
+import { listWindow, wrapToRows } from "./viewport";
 import type { ThemeColors } from "./theme";
 
 export interface QuestionOption {
@@ -56,13 +60,21 @@ function optionPrefix(index: number, active: boolean, multiple: boolean, chosen:
   return `${cursor} ${index + 1} · ${box}`;
 }
 
+interface PanelContent {
+  rows: string[];
+  /** Content-row index the cursor sits on: the option label, the `other…` row or the free-text editor. */
+  cursorRow: number;
+}
+
 /** Content rows (no borders), wrapped at the inner width; the free-text editor is priced too. */
-function panelContentRows(question: QuestionPanelQuestion, width: number, state: PanelState): string[] {
+function panelContent(question: QuestionPanelQuestion, width: number, state: PanelState): PanelContent {
   const inner = innerWidth(width);
   const rows: string[] = [];
   for (const row of wrapToRows(sanitizePromptText(question.question), inner)) rows.push(row);
   rows.push("");
+  const optionRow: number[] = [];
   question.options.forEach((option, index) => {
+    optionRow.push(rows.length);
     const prefix = optionPrefix(index, index === state.cursor, question.multiple, state.selected.includes(index));
     rows.push(clipLine(prefix + sanitizePromptText(option.label), inner));
     if (option.description.trim() !== "") {
@@ -73,9 +85,37 @@ function panelContentRows(question: QuestionPanelQuestion, width: number, state:
   });
   const otherIndex = question.options.length;
   const otherActive = state.cursor === otherIndex;
+  const otherRow = rows.length;
   rows.push(clipLine(`${otherActive ? "❯" : " "} ${otherIndex + 1} · other… (type and Enter)`, inner));
-  if (state.editingOther) rows.push(clipLine(`❯ ${sanitizePromptText(state.freeText)}`, inner));
-  return rows;
+  let cursorRow = otherRow;
+  if (state.editingOther) {
+    rows.push(clipLine(`❯ ${sanitizePromptText(state.freeText)}`, inner));
+    cursorRow = rows.length - 1;
+  } else if (state.cursor < otherIndex) {
+    cursorRow = optionRow[state.cursor]!;
+  }
+  return { rows, cursorRow };
+}
+
+/**
+ * #912: cursor-following window over the content rows (`listWindow`, the #928 helper). When the
+ * content is taller than `budget`, one marker row per hidden side reports the count and counts
+ * toward the budget, so a truncated window is exactly `budget` rows with the cursor row inside.
+ */
+function windowContentRows(rows: readonly string[], cursorRow: number, budget: number): string[] {
+  if (budget <= 0) return [];
+  if (rows.length <= budget) return [...rows];
+  let win = listWindow(rows.length, cursorRow, budget);
+  // Reserve one row per hidden side, keeping at least one content row for the cursor.
+  let reserve = (win.start > 0 ? 1 : 0) + (win.end < rows.length ? 1 : 0);
+  reserve = Math.min(reserve, Math.max(0, budget - 1));
+  if (reserve > 0) win = listWindow(rows.length, cursorRow, Math.max(1, budget - reserve));
+  const above = win.start;
+  const below = rows.length - win.end;
+  const out = [...rows.slice(win.start, win.end)];
+  if (above > 0 && out.length < budget) out.unshift(`… ${above} above`);
+  if (below > 0 && out.length < budget) out.push(`… ${below} below`);
+  return out;
 }
 
 /** #910: where the current question sits inside its call — the panel shows the remaining count. */
@@ -91,10 +131,14 @@ function progressLine(progress: QuestionProgress): string {
   return `${progress.total - progress.index} remaining · esc dismiss · ctrl+c abort`;
 }
 
-/** Rows the panel draws (ADR-0035): content rows + borders (+ the #910 progress row). */
-export function questionPanelRows(question: QuestionPanelQuestion, width: number, editingOther = false, progress?: QuestionProgress): number {
-  return panelContentRows(question, width, { cursor: 0, selected: [], freeText: "", editingOther }).length + 2
+/**
+ * Rows the panel draws (ADR-0035): content rows + borders (+ the #910 progress row). #912: with a
+ * row budget the panel is windowed, so the priced height is the clamped one — pricing and render agree.
+ */
+export function questionPanelRows(question: QuestionPanelQuestion, width: number, editingOther = false, progress?: QuestionProgress, maxRows?: number): number {
+  const full = panelContent(question, width, { cursor: 0, selected: [], freeText: "", editingOther }).rows.length + 2
     + (progress === undefined ? 0 : 1);
+  return maxRows === undefined ? full : Math.min(full, maxRows);
 }
 
 /** One bordered content line, right-aligned at exactly `width` display columns. */
@@ -117,13 +161,18 @@ function bottomBorder(width: number): string {
 }
 
 /** The full frame as pure strings, so the snapshot and the width guard see the real render. */
-function panelFrame(question: QuestionPanelQuestion, width: number, state: PanelState, progress?: QuestionProgress): string[] {
-  return [
+function panelFrame(question: QuestionPanelQuestion, width: number, state: PanelState, progress?: QuestionProgress, maxRows?: number): string[] {
+  const content = panelContent(question, width, state);
+  const fixed = 2 + (progress === undefined ? 0 : 1);
+  // #912: window the content rows to the budget left after the borders and the progress row.
+  const rows = maxRows === undefined ? content.rows : windowContentRows(content.rows, content.cursorRow, maxRows - fixed);
+  const frame = [
     topBorder(question.header, width),
-    ...panelContentRows(question, width, state).map((row) => borderLine(row, width)),
+    ...rows.map((row) => borderLine(row, width)),
     ...(progress === undefined ? [] : [borderLine(progressLine(progress), width)]),
     bottomBorder(width),
   ];
+  return maxRows === undefined ? frame : frame.slice(0, Math.max(0, maxRows));
 }
 
 export interface QuestionPanelProps {
@@ -134,9 +183,11 @@ export interface QuestionPanelProps {
   onDismiss(): void;
   /** #910: remaining count + exit keys; the app always sets it, isolated renders may omit it. */
   progress?: QuestionProgress;
+  /** #912: row budget for the whole frame; the panel windows its rows to it and never exceeds it. */
+  maxRows?: number;
 }
 
-export function QuestionPanel({ question, width, colors, onAnswer, onDismiss, progress }: QuestionPanelProps): ReactElement {
+export function QuestionPanel({ question, width, colors, onAnswer, onDismiss, progress, maxRows }: QuestionPanelProps): ReactElement {
   const options = question.options;
   const otherIndex = options.length;
   const [cursor, setCursor] = useState(0);
@@ -186,7 +237,7 @@ export function QuestionPanel({ question, width, colors, onAnswer, onDismiss, pr
     }
   });
 
-  const frame = panelFrame(question, width, { cursor, selected, freeText, editingOther }, progress);
+  const frame = panelFrame(question, width, { cursor, selected, freeText, editingOther }, progress, maxRows);
   return (
     <Box flexDirection="column">
       {frame.map((line, index) => (
