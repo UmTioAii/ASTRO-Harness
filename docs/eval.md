@@ -28,7 +28,7 @@ Goal: how `astro eval` and `astro bench` measure quality and performance, with f
 | `tokensInAvg`, `tokensOutAvg` | Average per completed call |
 | `tokensPerSec` | Output tokens divided by the average latency |
 | `costPer1kOutUsd` | Output price per 1k tokens; `null` without `price.verificado` |
-| `ttftMs` | `null` until the `Provider` contract exposes streaming |
+| `ttftMs` | `null` — the `Provider` contract exposes streaming (`onToken`, T3), but `bench` does not consume the delta channel yet, so TTFT is not measured |
 
 - One prompt failing does not interrupt the suite: it enters `successRate` and stays out of latency and tokens.
 - The error text does not enter the JSON/Markdown report (I-03).

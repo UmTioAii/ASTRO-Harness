@@ -36,7 +36,7 @@ Symbols: the user case of `src/tui/entries.tsx`, the reasoning case of `src/tui/
 
 | Item | Rule |
 |---|---|
-| User message | accent bar at column 0, bold text, one blank line before the turn; no box (D1) |
+| User message | accent bar at column 0, bold text, one blank line before the turn; no box (tuix-rescue D1) |
 | Reasoning | header `▸ reasoning · 3.2s`, body in muted color, collapsible with `ctrl+t` |
 | Absent reasoning | a provider without reasoning emits no line, never a placeholder |
 

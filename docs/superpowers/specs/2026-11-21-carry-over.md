@@ -2,7 +2,7 @@
 
 > Objective: close the four security and CI gaps that the audit confirmed and that do not belong to any product phase.
 
-- Status: draft (alpha.5, phase P6)
+- Status: implemented (alpha.5 P6, #605; shipped in #903)
 - Date: 2026-11-21
 - ADR: no new one; applies I-03, I-04 and D-02
 - Depends on: S7 (#604)

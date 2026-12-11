@@ -6,7 +6,7 @@ Objective: define immediate, bounded background delegation with isolated child c
 |---|---|
 | Read-only `subagent`, its runtime, ownership, notifications, limits and compatibility | Daemon, crash recovery, grandchildren, P2P/teammates, writer/coding delegation, child worktrees, generic parallel tools |
 
-- Status: approved on 2026-11-26 after independent security and correctness reviews; implementation requires a separate approved plan.
+- Status: implemented (#680, alpha.5, shipped in #903); migration notes in `docs/subagents-migration.md`
 - References: ADR-0008, ADR-0036, ADR-0037; I-01/I-02/I-03/I-04/I-07/I-08/I-10/I-12/I-17/I-18/I-19.
 
 ## 1. Decisions and invariants
@@ -50,7 +50,7 @@ Objective: define immediate, bounded background delegation with isolated child c
 - A create captures a `ParentExecutionSnapshot`; existing generations never follow `/model` or config reload. New generations revalidate scope against the current parent and cannot exceed the original child scope. Any provider/model/credential change between generations requires the existing `approveSwap` gate.
 - Child counters for steps, turns and budget are cumulative across follow-ups and generations; no follow-up resets a ceiling.
 - Only after runtime registration and epoch/snapshot/handoff guards, `subagent` is added to `DEFAULT_AGENT_TOOLS` as an intentional governance change. Implementation must amend D-07/I-01 documentation and ADR-0008, and provide migration/release notes. Explicit `agent.tools` remains deny-by-default and cannot activate the tool before those guards.
-- The implementation for this project must set `agents.maxActive: 3`; global defaults remain two. This raises its explicit account tier through ADR-0037, but does not replace root admission or other-process locks.
+- The shipped default is `agents.maxActive: 2` (`config.maxActive ?? 2`; physical ceiling `MAX_ACTIVE_AGENTS = 8`, ADR-0037 — `src/core/config.ts:351`). Raising it (e.g. to 3 in this project's config) is an explicit account-tier raise through ADR-0037, but does not replace root admission or other-process locks.
 - `spawn.maxActive` remains a separate spawn budget: for `subagent`, an atomic process-local reservation scoped to the parent epoch, with one unit per new generation and none for a running follow-up. Legacy `task` keeps its existing per-run accounting.
 
 ## 4. Admission, identity and resources

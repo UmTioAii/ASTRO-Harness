@@ -6,7 +6,7 @@ import { toSessionRecord } from "../chat/store";
 import type { SessionApi, SessionSummary } from "../chat/session-api";
 import { DEFAULT_PERMISSION_MODE } from "../permissions";
 import { sanitizeBlockText } from "../sanitize-external";
-import type { CommandState, Entry } from "./commands";
+import { createEntry, type CommandState, type Entry } from "./commands";
 import { COMMANDS, completionItems, suggestionWindow } from "./editor";
 import type { ApprovalBridge, ApprovalQuestion } from "./approvals";
 import type { PendingQuestion, QuestionBridge } from "./question-bridge";
@@ -20,7 +20,7 @@ import { loadTuiConfig, saveTuiConfig, getThemeColors, providerTint, supportsTru
 import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, type Toast } from "./toasts";
 import { STREAM_THROTTLE_MS } from "./stream";
 import { budgetSegment } from "../chat/usage";
-import { HISTORY_LIMIT, visibleWindow } from "./history";
+import { HISTORY_LIMIT, hiddenCount } from "./history";
 import { renderTimelineZones, type TimelineState, type TimelineView } from "./timeline";
 import { messageOf } from "./entries";
 import { renderScreen } from "./screens";
@@ -65,17 +65,25 @@ export const WELCOME = "astro · /help for commands · /exit to quit";
 export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBridge, consentBridge, shell, manager, onExit, toastTtlMs = TOAST_TTL_MS, streamThrottleMs = STREAM_THROTTLE_MS, historyLimit = HISTORY_LIMIT, saveSecret, discardSecret, onTimelineEntry }: TuiAppProps): ReactElement {
   const { columns, rows } = useWindowSize();
   const width = columns !== undefined && columns > 0 ? columns : 80;
-  const [entries, setEntries] = useState<Entry[]>([{ kind: "info", text: WELCOME }]);
-  /** Session state appears once per session (#480): only marked entries dedupe. */
+  const [entries, setEntries] = useState<Entry[]>([createEntry({ kind: "info", text: WELCOME })]);
+  /** Session state appears once per session (#480): marked entries dedupe by text.
+   *  #908: entries also dedupe by `id` when present, and admission normalizes so every
+   *  entry in the `<Static>` array carries an id. */
   const appendEntries = (added: Entry[]): void => {
     setEntries((current) => {
-      const seen = new Set(current.filter((entry) => entry.state === true).map((entry) => entry.text));
-      const fresh = added.filter((entry) => entry.state !== true || !seen.has(entry.text));
-      return fresh.length === 0 ? current : [...current, ...fresh];
+      const seenIds = new Set(current.filter((entry) => entry.id !== undefined).map((entry) => entry.id));
+      const seenStateText = new Set(current.filter((entry) => entry.state === true).map((entry) => entry.text));
+      const fresh = added.filter((entry) => {
+        if (entry.id !== undefined && seenIds.has(entry.id)) return false;
+        if (entry.state === true && seenStateText.has(entry.text)) return false;
+        return true;
+      });
+      if (fresh.length === 0) return current;
+      return [...current, ...fresh.map((entry) => createEntry(entry))];
     });
   };
   const pushEntries = (added: Entry[]): void => {
-    setEntries((current) => [...current, ...added]);
+    setEntries((current) => [...current, ...added.map((entry) => createEntry(entry))]);
   };
   const [question, setQuestion] = useState<ApprovalQuestion | undefined>(() => approvals?.current());
   // Q4 (#838): the question tool's pending question drives the panel (first dynamic block).
@@ -126,16 +134,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
     setToasts((current) => pushToast(current, toast, Date.now()));
   };
   const { refreshing: modelsRefreshing, refresh } = useModelRefresh({ session, push: pushEntries });
-  // History virtualization (#64): Ink's <Static> is append-only by count
-  // (items.slice(index)), so the window cut happens in a separate update (effect
-  // below), never atomically with the append — otherwise border items would be
-  // skipped. The hidden ones become a marker above <Static>.
-  const [hiddenEntries, setHiddenEntries] = useState(0);
-  useEffect(() => {
-    if (entries.length <= historyLimit) return;
-    setHiddenEntries((hidden) => hidden + (entries.length - historyLimit));
-    setEntries((current) => visibleWindow(current, historyLimit));
-  }, [entries.length, historyLimit]);
+  // History window (#64, #908): entries stay full and monotonic; the marker counts hidden ones.
 
   // Toasts stay for transient confirmations (copy/export). Errors are inline lines
   // with a next step; no toast duplicating the history (#480).
@@ -168,8 +167,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
     if (session.onWake === undefined) return;
     return session.onWake((result) => {
       appendEntries([
-        { kind: "info", text: "automatic subagent wake" },
-        { kind: "assistant", text: sanitizeBlockText(result.final) },
+        createEntry({ kind: "info", text: "automatic subagent wake" }),
+        createEntry({ kind: "assistant", text: sanitizeBlockText(result.final) }),
       ]);
       syncStatus();
     });
@@ -196,7 +195,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       sessionApi.save(toSessionRecord(session.snapshot()));
       return { path: sessionApi.databasePath, failed: false };
     } catch (error) {
-      if (report) pushEntries([{ kind: "error", text: errorLine(error, messageOf(error)) }]);
+      if (report) pushEntries([createEntry({ kind: "error", text: errorLine(error, messageOf(error)) })]);
       return { failed: true };
     }
   };
@@ -347,7 +346,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const inputLines = input.split("\n");
   const banner = modeBanner(mode);
   // Live-area cap (#726, #784): the dynamic chrome is priced in wrapped rows by `frameBudget`;
-  // the committed `<Static>` scrollback is terminal scrollback and is never priced here.
+  // the committed `<Static>` scrollback is never priced. #908: the hidden-history marker is the
+  // first live line (not a `<Static>` item), so it is priced too.
   const liveRows = frameBudget({
     rows,
     width,
@@ -358,7 +358,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
     ...(question === undefined ? {} : { question }),
     toasts,
     queued: turn.queued,
-    hiddenEntries,
+    hiddenEntries: hiddenCount(entries.length, historyLimit),
     ...(pendingQuestion === undefined ? {} : { pendingQuestion }),
     ...(banner === undefined ? {} : { banner }),
   });
@@ -368,7 +368,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       entries={entries}
       showIdentity={turn.liveTimeline === undefined && entries.every((entry) => entry.kind === "info")}
       identityView={{ state: { kind: "empty" }, status: timelineStatus }}
-      hiddenEntries={hiddenEntries}
+      historyLimit={historyLimit}
       {...(pendingQuestion === undefined ? {} : { pendingQuestion })}
       {...(liveViewWithVerbosity === undefined ? {} : { liveView: liveViewWithVerbosity })}
       liveRows={liveRows}

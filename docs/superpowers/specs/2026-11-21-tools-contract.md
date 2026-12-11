@@ -2,21 +2,25 @@
 
 > Objective: standardize size limits, truncation, redaction and failure codes across all tools.
 
-- Status: draft (alpha.5, phase P5)
+- Status: implemented (alpha.5 P5, #603; shipped in #903)
 - Date: 2026-11-21
 - Depends on: none
 - Owner files: `src/tools/`
 
 ## 1. Goal
 
-One output contract for all 21 tools, with direct tests per tool. Today each tool truncates
+One output contract for all 25 tools, with direct tests per tool. Today each tool truncates
 its own way and several are covered only indirectly.
 
 ## 2. Inventory
 
 `read_file`, `write_file`, `edit`, `grep`, `glob`, `list_dir`, `run_command`, `run_tests`,
-`web_search`, `web_fetch`, `todo_write`, `task`, `handoff`, `memory_write`, `lsp`,
-`git_status`, `git_diff`, `delete_path`, `move_path`, `list_model_candidates`, `pipeline`.
+`search_and_read` (serves the `web_search`/`web_fetch` calls), `todo_write`, `task`,
+`handoff`, `question`, `subagent`, `agent_message`, `memory_write`, `lsp`, `git_status`,
+`git_diff`, `delete_path`, `move_path`, `list_model_candidates`, `pipeline`. `question` and
+`subagent` joined the default allowlist in #805 (D-07); `subagent` activates only with a
+live parent epoch handle (ADR-0008). The list mirrors the `name:` registrations under
+`src/tools/`.
 
 ## 3. Contract
 

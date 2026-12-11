@@ -2,7 +2,7 @@
 
 > Objective: make turns the primary limit, rounds the loop valve, and Default the product profile.
 
-- Status: in progress (schema 2.0.0 and the `/config` exposure merged in #607/#608)
+- Status: implemented (alpha.5 P0, #594 with #607/#608; shipped in #903)
 - Date: 2026-11-21
 - ADR: 0033 (supersedes the "turn is not a limit" decision in ADR-0014 and ADR-0030)
 - Depends on: none

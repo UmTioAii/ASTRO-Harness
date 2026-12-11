@@ -1,18 +1,23 @@
 /**
- * Virtualização do histórico da TUI (#64): o `<Static>` do ink é append-only,
- * então com turnos longos o array de entradas cresce sem freio. A janela
- * visível é limitada e o resto vira um marcador "… N earlier messages".
+ * History window of the TUI (#64): Ink's `<Static>` is append-only, so with long
+ * sessions the entries array grows unbounded. The visible window is limited and
+ * the rest becomes a "… N earlier messages" marker.
  */
 
-/** Entradas do histórico mantidas visíveis por padrão (razoável para 80x24). */
+/** History entries kept visible by default (reasonable for 80x24). */
 export const HISTORY_LIMIT = 200;
 
 /**
- * Devolve só a janela final de `items` com `limit` elementos.
- * limit <= 0 devolve vazio; se não estoura o limite, devolve tudo.
+ * Returns only the final window of `items` with `limit` elements.
+ * limit <= 0 returns empty; if the limit is not exceeded, returns everything.
  */
 export function visibleWindow<T>(items: readonly T[], limit: number): T[] {
   if (limit <= 0) return [];
   if (items.length <= limit) return [...items];
   return items.slice(items.length - limit);
+}
+
+/** #908: entries hidden behind the `… N earlier messages` marker. */
+export function hiddenCount(total: number, limit: number): number {
+  return Math.max(0, total - limit);
 }

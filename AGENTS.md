@@ -30,7 +30,7 @@ ASTRO is a local CLI harness built with Bun + strict TypeScript, multi-provider,
 
 Details and IDs in `docs/invariants.md`.
 
-- A secret only enters through the local vault (ADR-0019) or a named environment variable. It never appears in a log, audit, ledger, error or prompt (I-03).
+- A secret only enters through the local vault (ADR-0019) or a named environment variable. It never appears in a log, audit, ledger, error or prompt (I-03; the sole documented exception is a non-redactable image attachment under ADR-0026, with per-turn human approval — see `docs/invariants.md` I-03).
 - Deny by default: a tool outside the allowlist does not run (I-01).
 - A file path stays inside the `cwd` unless a rule explicitly allows otherwise (I-11, filesystem sandbox clause; the shell boundary is the rest of I-11).
 - The user prompt is never persisted. Only `taskHash`.
