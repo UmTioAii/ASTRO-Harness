@@ -207,7 +207,7 @@ export function getThemeColors(theme: Theme): ThemeColors {
   };
 }
 
-/* F11 (#892): provider identity palette (D5, #866). Only this file names a raw color. */
+/* F11 (#892): provider identity palette (tuix-rescue D5, #866). Only this file names a raw color. */
 
 /** Curated D5 colors, keyed by vendor prefix and by provider id. */
 const PROVIDER_TINT_HEX: Record<string, string> = {

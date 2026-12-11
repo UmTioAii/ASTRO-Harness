@@ -4,7 +4,7 @@ import { displayWidth, renderTimeline } from "../src/tui/timeline";
 const status = { model: "anthropic/claude-sonnet-4", mode: "ask", costUsd: 0.0021 };
 const empty = (width: number): string[] => renderTimeline({ state: { kind: "empty" }, status }, width);
 
-// The approved drawing (D4, #846): the outer rows of the five-row lockup.
+// The approved drawing (tuix-rescue D4, #846): the outer rows of the five-row lockup.
 const FIRST_ROW = "  ▄    ▄▄▄ ▄▄▄ ▄▄▄ ▄▄  ▄▄▄";
 const LAST_ROW = "  ▀    ▀ ▀ ▀▀▀  ▀  ▀ ▀ ▀▀▀";
 

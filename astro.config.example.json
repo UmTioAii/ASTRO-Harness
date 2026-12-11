@@ -13,7 +13,7 @@
       "credentialRef": "OPENROUTER_API_KEY",
       "quotaDomain": "openrouter",
       "headers": {
-        "HTTP-Referer": "https://github.com/UmTioAii/ASTRO",
+        "HTTP-Referer": "https://github.com/UmTioAii/ASTRO-Harness",
         "X-Title": "ASTRO"
       }
     },
