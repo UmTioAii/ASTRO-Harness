@@ -129,15 +129,12 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const [favorites, setFavorites] = useState<string[]>(initialConfig.favoriteModels ?? []);
   const [recents, setRecents] = useState<string[]>(initialConfig.recentModels ?? []);
   const commandState = useRef<CommandState>({});
-  const openPagerRef = useRef<() => void>(() => undefined);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const addToast = (toast: { kind: Toast["kind"]; text: string }): void => {
     setToasts((current) => pushToast(current, toast, Date.now()));
   };
   const { refreshing: modelsRefreshing, refresh } = useModelRefresh({ session, push: pushEntries });
   // History window (#64, #908): entries stay full and monotonic; the marker counts hidden ones.
-
-  // Errors are inline lines with a next step; no toast duplicating history (#480).
 
   // Removes expired toasts; only ticks when something is on screen
   useEffect(() => {
@@ -237,7 +234,6 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const { budget } = useAlarms({ session, status, log: logLine, toast: addToast });
   const timelineExpanded: TimelineView["expanded"] = { tools: turn.toolsExpanded, reasoning: turn.reasoningExpanded };
   const pager = usePager({ entries, verbosity, width, push: pushEntries });
-  openPagerRef.current = pager.open;
 
   const place = branch === undefined ? cwd : `${cwd} (${branch})`;
   const suggestions = question === undefined ? completionItems(input, COMMANDS, files) : [];
@@ -252,7 +248,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
     ...(pendingQuestion === undefined ? {} : { pendingQuestion }),
     diffOpen: diffOpenRef,
     openDiff: () => setDiffOpen(true),
-    openPager: () => openPagerRef.current(),
+    openPager: pager.open,
     busy: turn.busy,
     busyRef: turn.busyRef,
     dispatch: turn.dispatch,
@@ -349,9 +345,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";
   const inputLines = input.split("\n");
   const banner = modeBanner(mode);
-  // Live-area cap (#726, #784): the dynamic chrome is priced in wrapped rows by `frameBudget`;
-  // the committed `<Static>` scrollback is never priced. #908: the hidden-history marker is the
-  // first live line (not a `<Static>` item), so it is priced too.
+  // Live-area cap (#726, #784): the dynamic chrome is priced in wrapped rows; the committed
+  // `<Static>` scrollback is not, but the hidden-history marker is a live line (#908).
   const liveRows = frameBudget({
     rows,
     width,
