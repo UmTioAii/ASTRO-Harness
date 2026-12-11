@@ -171,9 +171,9 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
           {all.slice(main.start, main.end).map((line) => <Text key={line}>{clipLine(line, content)}</Text>)}
           {main.end < all.length ? <Text dimColor>… {all.length - main.end} more</Text> : null}
           {message === undefined ? null : (
-            <Text color={message.ok ? colors.accent : colors.error}>{message.text}</Text>
+            <Text color={message.ok ? colors.accent : colors.error}>{clipLine(message.text, content)}</Text>
           )}
-          <Text dimColor>enter/m: change permissions.mode · e: edit knob · r: revoke trust · esc: close</Text>
+          <Text dimColor>{clipLine("enter/m: change permissions.mode · e: edit knob · r: revoke trust · esc: close", content)}</Text>
         </>
       ) : null}
       {view === "pick" ? (
@@ -184,7 +184,7 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
               {index === cursor ? "→" : " "} {option}{option === mode ? " (active)" : ""}
             </Text>
           ))}
-          <Text dimColor>↑/↓: choose · enter: apply (bypass asks for confirmation) · esc: back</Text>
+          <Text dimColor>{clipLine("↑/↓: choose · enter: apply (bypass asks for confirmation) · esc: back", content)}</Text>
         </>
       ) : null}
       {view === "confirm" ? (

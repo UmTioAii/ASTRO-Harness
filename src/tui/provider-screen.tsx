@@ -627,7 +627,7 @@ export function ProviderScreen({
           );
         })}
         {visible.end < models.length ? <Text dimColor>… {models.length - visible.end} below</Text> : null}
-        <Text dimColor>↑↓ choose · enter switch model · esc back</Text>
+        <Text dimColor>{clipLine("↑↓ choose · enter switch model · esc back", content)}</Text>
       </Box>
     );
   }
@@ -657,17 +657,17 @@ export function ProviderScreen({
               {index === menuIndex ? "> " : "  "}{action.key} {action.label}
             </Text>
           ))}
-          <Text dimColor>↑↓ choose · enter run · 1-9 direct · m/esc close</Text>
+          <Text dimColor>{clipLine("↑↓ choose · enter run · 1-9 direct · m/esc close", content)}</Text>
         </Box>
       ) : null}
       <Text dimColor>
-        {["m menu", "a add", "e edit", "d remove",
+        {clipLine(["m menu", "a add", "e edit", "d remove",
           ...(onSelectModel === undefined ? [] : ["→ models"]),
           ...(onTest === undefined ? [] : ["t test"]),
           ...(onLogin === undefined || current?.kind !== "codex-oauth" ? [] : ["l login"]),
-          "enter activate", "esc back"].join(" · ")}
+          "enter activate", "esc back"].join(" · "), content)}
       </Text>
-      {message === undefined ? null : <Text color={messageOk ? colors.accent : colors.error}>{message}</Text>}
+      {message === undefined ? null : <Text color={messageOk ? colors.accent : colors.error}>{clipLine(message, content)}</Text>}
     </Box>
   );
 }
