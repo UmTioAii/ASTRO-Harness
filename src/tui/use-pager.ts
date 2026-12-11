@@ -25,6 +25,13 @@ export interface UsePager {
   close: () => void;
 }
 
+/** The transcript's user bar is the prompt; the pager never reprints it (#928, I-03). */
+export function withoutPromptBar(text: string): string {
+  const lines = text.split("\n");
+  if (lines[0]?.startsWith("▌")) return lines.slice(1).join("\n").replace(/^\n+/, "");
+  return text;
+}
+
 /** Opens the full text of the last committed non-prompt entry; nothing to show gets a hint. */
 export function usePager({ entries, verbosity, width, push }: UsePagerOptions): UsePager {
   const [pager, setPager] = useState<PagerContent | undefined>(undefined);
@@ -36,7 +43,7 @@ export function usePager({ entries, verbosity, width, push }: UsePagerOptions): 
       return;
     }
     // A committed entry may be collapsed; the pager is the place to read it in full.
-    const text = entryTextOf(entry, { tools: true, reasoning: true }, verbosity, Math.max(10, width - 4));
+    const text = withoutPromptBar(entryTextOf(entry, { tools: true, reasoning: true }, verbosity, width));
     setPager({ title: `print: ${entry.kind}`, lines: clipLines(text.split("\n"), Math.max(10, width - 4)) });
   };
   return {

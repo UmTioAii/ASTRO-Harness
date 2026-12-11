@@ -17,7 +17,7 @@ const PRINT_CHROME = 6;
 export function PrintScreen({ title, lines, colors, onClose }: PrintScreenProps): ReactElement {
   const { columns, rows } = useWindowSize();
   const [offset, setOffset] = useState(0);
-  const max = listRows(rows, PRINT_CHROME);
+  const max = listRows(rows, PRINT_CHROME, { cap: 100 });
   const content = Math.max(10, (columns ?? 80) - 4);
   const lastStart = Math.max(0, lines.length - max);
   const start = Math.max(0, Math.min(offset, lastStart));

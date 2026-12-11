@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import type { Entry } from "../src/tui/commands";
 import { PrintScreen } from "../src/tui/print-screen";
 import { getThemeColors } from "../src/tui/theme";
-import { usePager } from "../src/tui/use-pager";
+import { usePager, withoutPromptBar } from "../src/tui/use-pager";
 import { displayWidth } from "../src/tui/viewport";
 
 const colors = getThemeColors("dark");
@@ -31,6 +31,11 @@ test("the pager caps the frame, clips long lines and scrolls one line at a time 
   await settle();
   expect(frameOf(instance)).toContain("0:");
   instance.unmount();
+});
+
+test("the pager drops the transcript user bar from a timeline entry (#928)", () => {
+  expect(withoutPromptBar("▌ my secret prompt\nanswer body")).toBe("answer body");
+  expect(withoutPromptBar("answer body")).toBe("answer body");
 });
 
 test("the pager expands a committed shell body instead of the 6-row preview (#928)", async () => {
