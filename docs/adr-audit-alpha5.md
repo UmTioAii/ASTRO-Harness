@@ -71,7 +71,7 @@ Each row was produced by grepping the symbol the ADR names and reading the line 
 - **ADR-0023** declares `budget { scope, limitUsd, warnAt, onExceed, hardCeilingUsd, blockAll?, allowDowngrade? }`, `weekly`, `perSession`, `perAgent` and `team.monthlyBudgetUsd`, and moves the ledger to schema 4.
 - **Code**: `BudgetScope = "day" | "month" | "project" | "use-as-you-go"` (`src/core/config.ts:293`) — the ADR-0013 set — and `LEDGER_SCHEMA_VERSION = 3` (`src/ledger.ts:16`). `blockAll`, `allowDowngrade`, `monthlyBudgetUsd`, `perSession` and `perAgent` have **zero** occurrences under `src/`.
 - **Consequence**: ADR-0013 is marked superseded by a decision that is not implemented, so the repository holds two truths: the superseded ADR describes today's behaviour and the accepted one describes something else.
-- **Fix (W3)**: either ADR-0023 becomes `proposed`/`partial` until the slices land, or the slices are implemented. The decision belongs to alpha.6 (#755).
+- **Fix (W3)**: either ADR-0023 becomes `proposed`/`partial` until the slices land, or the slices are implemented. The decision belongs to alpha.6 (tracked with ADR-0023, #368).
 
 ### F2 — `docs/tui-layout.md` cites a pin that lives in another file
 
@@ -112,7 +112,7 @@ Both are **false positives on `main` today**:
 |---|---|---|
 | W1 | Template and 23 ADRs to `## Alternatives discarded`; authored alternatives for 0033 and 0035; front matter of 0033, 0034, 0035, 0040 | one PR, mostly mechanical |
 | W2 | `docs/tui-layout.md:118` names the correct test file (F2) | one line |
-| W3 | ADR-0023 status and scope reconciliation (F1) | alpha.6, #755 |
+| W3 | ADR-0023 status and scope reconciliation (F1) | alpha.6, #368 |
 
 ## Translation
 
