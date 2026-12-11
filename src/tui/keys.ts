@@ -46,8 +46,6 @@ export interface TuiKeyOptions {
   setSelected(value: number): void;
   cwd: string;
   setFiles(files: string[]): void;
-  /** #928: opens the committed-entry pager; absent on hosts without the screen. */
-  openPager?(): void;
 }
 
 export function useTuiKeys(options: TuiKeyOptions): void {
@@ -125,7 +123,6 @@ export function useTuiKeys(options: TuiKeyOptions): void {
         addEntries: (added) => options.append(added),
         setTheme: options.setTheme,
         finish: options.finish,
-        ...(options.openPager === undefined ? {} : { openPager: options.openPager }),
       });
       return;
     }

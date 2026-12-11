@@ -10,7 +10,6 @@ import { ConfigScreen } from "../src/tui/config-screen";
 import { LogScreen } from "../src/tui/log-screen";
 import { ModelPicker } from "../src/tui/model-picker";
 import { modelLines, modelLinesWindow, type ModelOption } from "../src/tui/models";
-import { PrintScreen } from "../src/tui/print-screen";
 import { ProviderScreen } from "../src/tui/provider-screen";
 import { getThemeColors } from "../src/tui/theme";
 import { clipLine, displayWidth } from "../src/tui/viewport";
@@ -92,23 +91,5 @@ test("the provider screen caps a long provider list (#928)", () => {
   expect(rowsOf(instance)).toBeLessThanOrEqual(24);
   expect(frame).toContain("more");
   expect(frame).not.toContain("p39");
-  instance.unmount();
-});
-
-test("the pager shows a committed body in full across pages (#928)", async () => {
-  const lines = Array.from({ length: 100 }, (_, index) => `${index}:${"y".repeat(300)}`);
-  const instance = render(<PrintScreen title="report" lines={lines} colors={colors} onClose={() => undefined} />);
-  expect(rowsOf(instance)).toBeLessThanOrEqual(24);
-  expect(widestLine(instance)).toBeLessThanOrEqual(104);
-  expect(frameOf(instance)).toContain("0:");
-  instance.stdin.write("j");
-  await new Promise((resolve) => setTimeout(resolve, 30));
-  expect(frameOf(instance)).toContain("1:");
-  instance.stdin.write("G");
-  await new Promise((resolve) => setTimeout(resolve, 30));
-  expect(frameOf(instance)).toContain("99:");
-  instance.stdin.write("g");
-  await new Promise((resolve) => setTimeout(resolve, 30));
-  expect(frameOf(instance)).toContain("0:");
   instance.unmount();
 });

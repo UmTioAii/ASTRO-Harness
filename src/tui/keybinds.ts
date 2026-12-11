@@ -15,8 +15,6 @@ export interface KeybindContext {
   addEntries(entries: Entry[]): void;
   setTheme(theme: Theme): void;
   finish(): void;
-  /** #928: opens the last committed entry in the pager. */
-  openPager?(): void;
 }
 
 function clearContext(context: KeybindContext): void {
@@ -56,7 +54,6 @@ export const KEYBINDS: Record<string, { description: string; run(context: Keybin
   [`${LEADER} n`]: { description: "new conversation", run: clearContext },
   [`${LEADER} l`]: { description: "list sessions", run: listSessions },
   [`${LEADER} t`]: { description: "cycle theme", run: toggleTheme },
-  [`${LEADER} p`]: { description: "page the last message", run: (context) => context.openPager?.() },
 };
 
 /** Executa a combinação; devolve `false` quando ela não existe. */

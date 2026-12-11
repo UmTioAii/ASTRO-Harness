@@ -83,7 +83,6 @@ export const HELP_TEXT = [
   "  ctrl+x n        new conversation (clears the context)",
   "  ctrl+x l        lists saved sessions",
   "  ctrl+x t        toggles the theme",
-  "  ctrl+x p        pages the last committed message",
   "Approval (the question takes over the composer):",
   "  enter answers  s approves once · a always approves · r rejects · n denies",
   "  tab shows diff  opens the diff when the call carries a patch",
