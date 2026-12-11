@@ -2,7 +2,7 @@
 
 > Objective: present identity, conversation, activity and composer state without progress counters or layout reflow.
 
-- Status: draft design (alpha.5, phase P2)
+- Status: implemented (alpha.5 P2, #595, TUIX rescue closed in #898; shipped in #903)
 - Date: 2026-11-21
 - Depends on: S1 (no counters), S5a (turn events), ADR-0035 (planned, shared with S5a)
 - Owner files: `src/tui/`, `docs/tui-layout.md` (rewritten by this spec)

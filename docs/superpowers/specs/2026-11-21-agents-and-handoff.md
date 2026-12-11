@@ -2,7 +2,7 @@
 
 > Objective: define bounded subagent execution, per-account concurrency and auditable handoff.
 
-- Status: draft (alpha.5, phase P4)
+- Status: implemented (alpha.5 P4, #602; shipped in #903)
 - Date: 2026-11-21
 - ADR: 0036 (agents and handoff) and 0037 (per-account concurrency, supersedes ADR-0009 A4); both accepted
 - Depends on: S1 (profiles, limits), S3 (model routing)

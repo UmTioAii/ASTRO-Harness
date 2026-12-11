@@ -2,7 +2,7 @@
 
 > Objective: standardize size limits, truncation, redaction and failure codes across all tools.
 
-- Status: draft (alpha.5, phase P5)
+- Status: implemented (alpha.5 P5, #603; shipped in #903)
 - Date: 2026-11-21
 - Depends on: none
 - Owner files: `src/tools/`
