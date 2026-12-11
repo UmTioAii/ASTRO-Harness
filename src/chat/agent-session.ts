@@ -171,7 +171,7 @@ export interface ModelInfo {
   source?: ModelSource;
 }
 
-/** Result of `refreshModels()` (#921); errors are typed codes, never provider text (I-03). */
+/** Result of `refreshModels()` (#921); errors are typed codes and `skipped` marks a busy session. */
 export interface RefreshModelsResult {
   /** Ids that were not discovered before; a stable list reports 0 on the next run. */
   added: number;
@@ -309,6 +309,8 @@ export class AgentSession {
   #busy = false;
   /** Single-flight guard for `refreshModels` (#921 slice 2c). */
   #refreshInFlight: Promise<RefreshModelsResult> | undefined;
+  /** A refresh is running; blocks turns without making `close()` wait as if a turn ran. */
+  #refreshing = false;
   /** Signal owner of the turn in flight; `close()` aborts it so the drain settles (#859). */
   #turnAbort: AbortController | undefined;
   /** Turns that ended in a real failure (not a cancellation); drives `run.completed.outcome`. */
@@ -926,8 +928,8 @@ export class AgentSession {
   }
 
   async #runRefresh(): Promise<RefreshModelsResult> {
-    // A turn must not see the registry half-rebuilt: `send` refuses while busy.
-    this.#busy = true;
+    if (this.#closed || this.#fatal) return { added: 0, errors: [] };
+    this.#refreshing = true;
     try {
       const previous = new Map(this.#discovered);
       const previousRefs = new Set(
@@ -939,6 +941,8 @@ export class AgentSession {
       const next = new Map<string, readonly DiscoveredModel[]>();
       const errors: Array<{ provider: string; error: DiscoveryError }> = [];
       for (const [provider, config] of Object.entries(this.#config.providers)) {
+        // `close()` does not wait for a refresh: stop before mutating a closed session.
+        if (this.#closed || this.#fatal) return { added: 0, errors: [] };
         const kept = previous.get(provider);
         try {
           const apiKey = this.#apiKeyFor(provider);
@@ -958,12 +962,13 @@ export class AgentSession {
           if (kept !== undefined) next.set(provider, kept);
         }
       }
+      if (this.#closed || this.#fatal) return { added: 0, errors: [] };
       this.#discovered.clear();
       for (const [provider, models] of next) this.#discovered.set(provider, models);
       const added = this.#hydrateDiscoveredModels().filter((ref) => !previousRefs.has(ref)).length;
       return { added, errors };
     } finally {
-      this.#busy = false;
+      this.#refreshing = false;
     }
   }
 
@@ -995,7 +1000,9 @@ export class AgentSession {
       catalog,
       catalogProviders,
       ...(this.#config.pricing === undefined ? {} : { pricing: this.#config.pricing }),
-      discovered: [...this.#discovered].map(([provider, models]) => ({ provider, models })),
+      discovered: [...this.#discovered]
+        .filter(([provider]) => this.#config.providers[provider] !== undefined)
+        .map(([provider, models]) => ({ provider, models })),
     });
   }
 
@@ -1109,7 +1116,7 @@ export class AgentSession {
    * and restarts it, without reconstructing the session.
    */
   async clear(): Promise<void> {
-    if (this.#busy) throw new Error("turn already in progress");
+    if (this.#busy || this.#refreshing) throw new Error("turn already in progress");
     await this.#withEpochRestart(() => {
       this.#messages = [{ role: "system", content: this.#systemPrompt }];
       this.#resumedFrom = undefined;
@@ -1119,7 +1126,7 @@ export class AgentSession {
 
   /** Compacta o histórico: pede ao provider um sumário sem tools, substitui mensagens (mantém system). */
   async compact(force = false): Promise<string> {
-    if (this.#busy) throw new Error("turn already in progress");
+    if (this.#busy || this.#refreshing) throw new Error("turn already in progress");
     if (this.#closed || this.#fatal) throw new Error("chat session closed");
 
     // If there is no history beyond the system, it is a no-op
@@ -1270,7 +1277,7 @@ export class AgentSession {
    * ID/generation/promptHash/delivery metadata before it enters the session.
    */
   async resume(snapshot: SessionSnapshot): Promise<void> {
-    if (this.#busy) throw new Error("turn already in progress");
+    if (this.#busy || this.#refreshing) throw new Error("turn already in progress");
     if (this.#closed || this.#fatal) throw new Error("chat session closed");
     await this.#withEpochRestart(() => {
       const lineage = [...new Set([...(snapshot.lineage ?? []), snapshot.id])].slice(-32);
@@ -1307,7 +1314,7 @@ export class AgentSession {
     turn?: SendTurnOptions,
   ): Promise<TurnResult> {
     if (this.#closed || this.#fatal) throw new Error("chat session closed");
-    if (this.#busy) throw new Error("turn already in progress");
+    if (this.#busy || this.#refreshing) throw new Error("turn already in progress");
     const snapshot = this.#captureTurn();
     const contextLimit = snapshot.registry.require(snapshot.modelRef).context;
     const permissionMode = this.#permissionMode;
