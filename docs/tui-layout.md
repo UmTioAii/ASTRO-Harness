@@ -23,6 +23,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 - Approval replaces the composer contents while the timeline stays visible.
 - A full screen (`/log`, `/config`, `/providers`, `/sessions`, the model picker, `/terms`, the diff overlay) takes only the dynamic area: the committed transcript stays visible above it while the composer, footer, banner, toasts and live timeline give way (#907).
 - Full-screen lists are capped with `listRows`/`listWindow` and every row is clipped to the content width (`clipLine`), so wrapped lines cannot defeat the budget (#928): `/models`, `/providers`, `/log` and `/config` window their rows and show an `… N above/below` (or `… N more`) marker, so a 60-model list fits 80x24.
+- `ctrl+x p` opens the pager for the last committed non-prompt entry (#928): the full text (`entryTextOf` with tools/reasoning expanded, no live-area cap) with `↑↓/j/k`, page up/down and `g/G`, esc back; the same sanitization as the transcript applies.
 - The model appears once, in zone 4. Version, provider, endpoint and health left the main screen; version/endpoint live in `/log`, health only as a `/log` transition.
 - Footer (F12, #512) is two sides of values: left `model · folder`, right `cost · budget · mode`; the `mode:` and `budget:` labels are gone and the token counts left the footer (`footerBase` still feeds the window title and `/log`). At 60 columns the line never wraps: `footerColumns` truncates the folder with `…` and drops cost, then budget, before the mode. Only fields with a value appear, except `model` and `mode`. `bypass` is red and also paints the input border.
 - The selected completion carries the `surface` background in addition to its accent color; unselected ones stay dim (`suggestionStyle`, F12).
@@ -80,6 +81,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | leader | `ctrl+x n` | New conversation (clear the context) |
 | leader | `ctrl+x l` | List saved sessions |
 | leader | `ctrl+x t` | Cycle the theme |
+| leader | `ctrl+x p` | Page the last committed message |
 | approval | `enter answers` | Submit the typed answer |
 | approval | `s approves once`, `a always approves` | Approve this call only, or the tool for the session (shell: prefix rule) |
 | approval | `r rejects`, `n denies` | Reject and cancel pending approvals, or deny this one |

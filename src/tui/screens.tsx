@@ -12,6 +12,8 @@ import type { ChatSession } from "../chat/repl";
 import type { PermissionMode } from "../permissions";
 import type { ProfileManager } from "../providers/profile-manager";
 import { recordRecent, type ModelOption } from "./models";
+import { PrintScreen } from "./print-screen";
+import type { PagerContent } from "./use-pager";
 import { saveTuiConfig, type ThemeColors } from "./theme";
 import { ConfigScreen } from "./config-screen";
 import { ConsentScreen } from "./consent-screen";
@@ -31,6 +33,8 @@ import { runCommand, type CommandState, type Entry } from "./commands";
 export type ProviderMode = "list" | "add" | "edit" | "remove";
 
 export interface ScreenState {
+  /** Committed-entry pager (#928); drawn instead of the conversation. */
+  pager?: PagerContent;
   log?: { n?: number };
   diffOpen: boolean;
   question?: { text: string; diff?: { path: string; content: string } };
@@ -80,6 +84,7 @@ export interface ScreenRuntime {
   closeModels(): void;
   closeConfig(): void;
   closeProviders(): void;
+  closePager(): void;
 }
 
 /** Persists the last model without taking the activation down if the file fails. */
@@ -166,6 +171,17 @@ function resume(runtime: ScreenRuntime, chosen: SessionSummary): void {
  */
 export function renderScreen(state: ScreenState, runtime: ScreenRuntime): ReactElement | undefined {
   const { colors, session } = runtime;
+
+  if (state.pager !== undefined) {
+    return (
+      <PrintScreen
+        title={state.pager.title}
+        lines={state.pager.lines}
+        colors={colors}
+        onClose={runtime.closePager}
+      />
+    );
+  }
 
   if (state.termsOpen === true) {
     return <ConsentScreen kind="terms-report" theme={runtime.theme} report={termsReport()} onDecision={runtime.closeTerms} />;
