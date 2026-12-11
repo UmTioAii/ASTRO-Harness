@@ -37,6 +37,8 @@ export interface ScreenState {
   sessionsOpen: boolean;
   sessions: readonly SessionSummary[];
   modelsOpen: boolean;
+  /** A model discovery refresh is in flight (#921 slice 2d). */
+  modelsRefreshing?: boolean;
   configOpen: boolean;
   termsOpen?: boolean;
   providers?: { mode: ProviderMode; target?: string };
@@ -234,6 +236,7 @@ export function renderScreen(state: ScreenState, runtime: ScreenRuntime): ReactE
         recents={[...runtime.recents]}
         colors={colors}
         {...(runtime.tint === undefined ? {} : { tint: runtime.tint })}
+        {...(state.modelsRefreshing === true ? { refreshing: true } : {})}
         onClose={runtime.closeModels}
         onExit={runtime.finish}
         onSelect={(ref) => {

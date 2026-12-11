@@ -1,13 +1,16 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
+import { Text } from "ink";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { useEffect } from "react";
 import type { ChatSession } from "../src/chat/repl";
 import type { ModelInfo, ProviderInfo, SessionSnapshot, TurnResult } from "../src/chat/agent-session";
 import { TuiApp } from "../src/tui/app";
 import { filterModels, modelDetail, orderModels, recordRecent, toggleFavorite, type ModelOption } from "../src/tui/models";
 import { loadTuiConfig } from "../src/tui/theme";
+import { useModelRefresh } from "../src/tui/use-model-refresh";
 
 class FakeSession implements ChatSession {
   model = "p/m1";
@@ -90,6 +93,8 @@ test("helpers do seletor: filtro, ordem, recente, favorito e detalhe", () => {
   expect(modelDetail({ ...b, id: "b:free", ref: "p/b:free" })).not.toContain("n/d");
   expect(modelDetail({ ...b, price: { inputPerM: 0, outputPerM: 0, fonte: "t", verificado: true } }))
     .toContain("price: free");
+  // #921 slice 2d: the picker detail names where the row came from.
+  expect(modelDetail({ ...b, source: "discovered" } as ModelOption)).toContain("discovered");
 });
 
 test("/model abre o seletor, filtra e troca o modelo persistindo o recente", async () => {
@@ -199,3 +204,74 @@ test("seletor agrupa por provider com cabeçalho `provider · n`", async () => {
     instance.unmount();
   }
 });
+
+test("/model refreshes provider discovery and lists a discovered id with its source", async () => {
+  const session = new FakeSession();
+  let release: (() => void) | undefined;
+  let discovered = false;
+  const staticInfo = session.listModelInfo.bind(session);
+  session.listModelInfo = () => discovered
+    ? [...staticInfo(), {
+        ref: "p/api-model", provider: "p", id: "api-model", tags: [], context: 2048, status: "active",
+        source: "discovered" as const,
+      }]
+    : staticInfo();
+  (session as unknown as { refreshModels: () => Promise<{ added: number; errors: never[] }> }).refreshModels = () =>
+    new Promise((resolve) => {
+      release = () => {
+        discovered = true;
+        resolve({ added: 1, errors: [] });
+      };
+    });
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-picker-refresh-"));
+  const instance = render(<TuiApp session={session} cwd={cwd} />);
+  try {
+    await waitFor(() => instance.lastFrame()?.includes("enter sends") === true);
+    instance.stdin.write("/model");
+    instance.stdin.write("\r");
+    await waitFor(() => instance.lastFrame()?.includes("refreshing models") === true);
+    expect(instance.lastFrame()).not.toContain("api-model");
+    release?.();
+    await waitFor(() => instance.lastFrame()?.includes("api-model") === true);
+    expect(instance.lastFrame()).not.toContain("refreshing models");
+  } finally {
+    instance.unmount();
+  }
+});
+
+test("renders a hostile discovered id inert (#934)", async () => {
+  const hostile = "evil\u001b]0;spoof\u0007";
+  const session = new FakeSession();
+  session.listModelInfo = () => [
+    { ref: `p/${hostile}`, provider: "p", id: hostile, tags: [], context: 1024, status: "active", source: "discovered" as const },
+  ];
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-picker-escape-"));
+  const instance = render(<TuiApp session={session} cwd={cwd} />);
+  try {
+    await openPicker(instance);
+    const frame = instance.lastFrame() ?? "";
+    expect(frame).not.toContain("\u001b]0;spoof");
+    expect(frame).not.toContain("\u0007");
+    expect(modelDetail({ ref: `p/${hostile}`, provider: "p", id: hostile, tags: [], status: "active" }))
+      .not.toContain("\u001b");
+  } finally {
+    instance.unmount();
+  }
+});
+
+test("a rejected refresh reports an error line (#936 review)", async () => {
+  const pushed: Array<{ kind: string; text: string }> = [];
+  const session = { refreshModels: () => Promise.reject(new Error("boom")) } as unknown as ChatSession;
+  function Harness() {
+    const { refresh } = useModelRefresh({ session, push: (added) => { pushed.push(...added); } });
+    useEffect(() => { refresh(); }, []);
+    return <Text>idle</Text>;
+  }
+  const instance = render(<Harness />);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(pushed.at(-1)?.kind).toBe("error");
+  expect(pushed.at(-1)?.text).toContain("boom");
+  instance.unmount();
+});
+
+
