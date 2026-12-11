@@ -39,7 +39,7 @@ That does not prevent an **executor** artifact: every tool that returns more tha
 
 ## Validation
 
-Invalid input becomes a `ToolResult` with `isError: true` and `code: "invalid_input"`, and the previous plan stays intact: an object without `items`, an unknown field, an item that is not an object, empty `content`, `content` above the ceiling, repeated `content`, a `status` outside the vocabulary and a list above 50 items. The message cites the index and the field, never the item's text.
+Invalid input becomes a `ToolResult` with `isError: true` and `code: "invalid_input"` — the open policy-reason field, so `failure` stays within the closed four-code taxonomy of `docs/tools-contract.md` — and the previous plan stays intact: an object without `items`, an unknown field, an item that is not an object, empty `content`, `content` above the ceiling, repeated `content`, a `status` outside the vocabulary and a list above 50 items. The message cites the index and the field, never the item's text.
 
 ## Audit and manifest
 

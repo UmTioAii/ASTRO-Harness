@@ -147,6 +147,4 @@ npm install "$PKG@alpha" "--@umtioai:registry=https://registry.npmjs.org/"
 
 - `npm unpublish` is an exception: it breaks installations and the registry may refuse. Prefer deprecate + a fixed version; a published version accepts no overwrite. Adjust the GitHub Release (pre-release/deprecated) and record it in the issue.
 
-## References
-
-`#230` (gate), `docs/ci.md` (jobs and merge), `docs/workflow.md` (PR, tag and merge), `docs/providers.md` (provider, vault and manual smoke), `README.md` (installation), `package.json` (`name`, `version`, `files`, hooks), `ADR-0017`/`ADR-0018` (packaged Bun and launcher), `ADR-0028` (config compatibility).
+## References: `#230` (gate), `docs/ci.md`, `docs/workflow.md`, `docs/providers.md` (provider and vault), `docs/providers-runtime.md` (manual smoke), `README.md`, `package.json`, `ADR-0017`/`ADR-0018`, `ADR-0028`.
