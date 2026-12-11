@@ -2,6 +2,8 @@
  * Question bridge (#838, Q4): the per-UI broker between the `question` tool and the panel.
  * `ask` pauses the tool until the user answers; the panel resolves the head of the queue and the
  * bridge advances to the next question, so the answers come back in the order they were asked.
+ * #911: questions open one at a time — `question` is emitted when a question becomes current,
+ * never for the whole call at `ask()`.
  * A dismissal resolves with `QUESTION_DISMISSED_RESULT` and the turn continues (I-19).
  * #910: a pending call is bounded (`timeoutMs`) and cancellable; dismissal/timeout audit metadata-only events (I-04).
  * Every dynamic string leaves the bridge sanitized (I-03), before any consumer measures it.
@@ -30,7 +32,7 @@ export interface PendingQuestion {
   dismiss(): void;
 }
 
-/** Turn-event bridge (#838): `question` when asked, `question.end` when answered or dismissed. */
+/** Turn-event bridge (#838, #911): `question` when a question becomes current, `question.end` when answered or dismissed. */
 export type QuestionBridgeEvent =
   | { kind: "question"; question: QuestionRequest }
   | { kind: "question.end"; question: QuestionRequest; answer: QuestionAnswer };
@@ -107,7 +109,11 @@ export function createQuestionBridge(options: QuestionBridgeOptions = {}): Quest
     clearTimer();
     for (let i = call.index; i < call.questions.length; i++) {
       call.answers.push(QUESTION_DISMISSED_RESULT);
-      emit({ kind: "question.end", question: sanitizeQuestion(call.questions[i]!), answer: QUESTION_DISMISSED_RESULT });
+      // #911: a dismissed question still opens (one line) right before it resolves, so every
+      // question of the call gets its resolved `→ Unanswered` line in the transcript (I-19).
+      const question = sanitizeQuestion(call.questions[i]!);
+      emit({ kind: "question", question });
+      emit({ kind: "question.end", question, answer: QUESTION_DISMISSED_RESULT });
     }
     const answers = call.answers;
     pending = undefined;
@@ -143,6 +149,8 @@ export function createQuestionBridge(options: QuestionBridgeOptions = {}): Quest
         emit({ kind: "question.end", question: sanitizeQuestion(call.questions[index]!), answer: clean });
         if (call.index + 1 < call.questions.length) {
           call.index += 1;
+          // #911: the next question becomes current only now, so it emits `question` here.
+          emit({ kind: "question", question: sanitizeQuestion(call.questions[call.index]!) });
           listener?.(current());
           return;
         }
@@ -169,7 +177,8 @@ export function createQuestionBridge(options: QuestionBridgeOptions = {}): Quest
         // #910: the bound lives in the bridge, not in the tool manifest (`timeoutMs: 0` there).
         timer = setTimeout(() => dismissCall(call, "question.timeout"), timeoutMs);
         timer.unref(); // a pending question never keeps the process alive alone
-        for (const question of questions) emit({ kind: "question", question: sanitizeQuestion(question) });
+        // #911: only the first question is current at `ask()`; the rest open as they are reached.
+        emit({ kind: "question", question: sanitizeQuestion(questions[0]!) });
         listener?.(current());
       });
     },
