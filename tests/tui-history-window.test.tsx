@@ -16,7 +16,7 @@
  */
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TuiApp, WELCOME } from "../src/tui/app";
@@ -76,7 +76,7 @@ const COMMANDS = ["/zzq0", "/zzq1", "/zzq2", "/zzq3"];
 const TOTAL = 1 + TURNS * 2 + 1; // 250 entries after the first command
 const APPENDED = COMMANDS.slice(1); // 3 entries appended past the window
 
-test("250-entry history: window and <Static> in sync, marker 50 then 53, marker as first Static item (#908)", async () => {
+test("250-entry history: full monotonic <Static> keyed by entry id, marker 50 then 53 at the top of the live area (#908)", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-history-window-"));
   const instance = render(<TuiApp session={fakeSession() as never} cwd={cwd} streamThrottleMs={0} />);
   try {
@@ -130,5 +130,6 @@ test("250-entry history: window and <Static> in sync, marker 50 then 53, marker 
     expect(copies(last, `… ${hiddenAfter} earlier messages`)).toBe(1);
   } finally {
     instance.unmount();
+    rmSync(cwd, { recursive: true, force: true });
   }
 }, 20_000);

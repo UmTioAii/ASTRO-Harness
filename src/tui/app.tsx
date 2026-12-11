@@ -20,7 +20,7 @@ import { loadTuiConfig, saveTuiConfig, getThemeColors, providerTint, supportsTru
 import { TOAST_TICK_MS, TOAST_TTL_MS, pruneToasts, pushToast, type Toast } from "./toasts";
 import { STREAM_THROTTLE_MS } from "./stream";
 import { budgetSegment } from "../chat/usage";
-import { HISTORY_LIMIT } from "./history";
+import { HISTORY_LIMIT, hiddenCount } from "./history";
 import { renderTimelineZones, type TimelineState, type TimelineView } from "./timeline";
 import { messageOf } from "./entries";
 import { renderScreen } from "./screens";
@@ -134,10 +134,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
     setToasts((current) => pushToast(current, toast, Date.now()));
   };
   const { refreshing: modelsRefreshing, refresh } = useModelRefresh({ session, push: pushEntries });
-  // History window (#64, #908): the entries array stays full and monotonic — Ink's
-  // <Static> is append-only by count (items.slice(index)), so every entry prints exactly
-  // once — and the hidden ones are counted by the marker rendered at the top of the
-  // live area by the component that owns the <Static> (not an item of the <Static>).
+  // History window (#64, #908): entries stay full and monotonic; the marker counts hidden ones.
 
   // Toasts stay for transient confirmations (copy/export). Errors are inline lines
   // with a next step; no toast duplicating the history (#480).
@@ -349,7 +346,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const inputLines = input.split("\n");
   const banner = modeBanner(mode);
   // Live-area cap (#726, #784): the dynamic chrome is priced in wrapped rows by `frameBudget`;
-  // the committed `<Static>` scrollback is terminal scrollback and is never priced here.
+  // the committed `<Static>` scrollback is never priced. #908: the hidden-history marker is the
+  // first live line (not a `<Static>` item), so it is priced too.
   const liveRows = frameBudget({
     rows,
     width,
@@ -360,6 +358,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
     ...(question === undefined ? {} : { question }),
     toasts,
     queued: turn.queued,
+    hiddenEntries: hiddenCount(entries.length, historyLimit),
     ...(pendingQuestion === undefined ? {} : { pendingQuestion }),
     ...(banner === undefined ? {} : { banner }),
   });
