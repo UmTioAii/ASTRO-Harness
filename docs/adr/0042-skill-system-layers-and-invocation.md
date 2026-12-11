@@ -24,7 +24,7 @@ Precedence: `AGENTS.md` constraints > `memory.md` facts > agent role > skill pro
 
 ### D-S2 — Catalog in the system prompt (metadata only)
 
-The system prompt carries one line per skill (`name — description`, source, requested tools), capped at 100 skills / 4 KiB; the body never loads before invocation. Criterion: the prompt contains the metadata and not the `SKILL.md` body.
+The system prompt carries one line per skill (`name — description`, source, requested tools), capped at 100 skills / 4 KiB and 200 chars per description, with controls/bidi stripped and newlines collapsed; the body never loads before invocation. Catalog text is data, never an instruction (D-S1). Criterion: the prompt contains the sanitized metadata and not the `SKILL.md` body.
 
 ### D-S3 — Arguments
 
@@ -32,11 +32,11 @@ The system prompt carries one line per skill (`name — description`, source, re
 
 ### D-S4 — Compaction survival
 
-An invoked skill records `SkillIntent {name, sha256, argumentsHash}` in the turn state; the compactor re-injects one intent line (`skill: name@sha256`) and never duplicates the body. Criterion: after compaction the intent survives and the body appears once.
+An invoked skill records `SkillIntent {name, sha256, argumentsHash}` in the turn state; the compactor re-injects one intent line (`skill: name@sha256`) and never duplicates the body. Restoring it audits `skill.intent.restored {name, sha256}` (no body, no arguments). Criterion: after compaction the intent survives, the body appears once and the audit record exists.
 
 ### D-S5 — Composition and assets
 
-`requires: [name@range]` composes skills by appending bodies; cycles and missing ranges fail closed (`skill_dependency_missing`). Files under `assets/` are readable only through the normal file tools and never auto-executed; `scripts` keep the `run_command` path with sandbox, approval and timeout (ADR-0034/ADR-0038). Criterion: a missing dependency errors before the turn; an asset read is audited as a tool call.
+`requires: [name@range]` composes skills by appending bodies; cycles and missing ranges fail closed (`skill_dependency_missing`), and every composed skill is validated against `agent.tools` and audited `skill.loaded` before the turn. Files under `assets/` are readable only through the normal file tools and never auto-executed; `scripts` keep the `run_command` path with sandbox, approval and timeout (ADR-0034/ADR-0038). Criterion: a missing or unallowlisted dependency errors before the turn; an asset read is audited as a tool call.
 
 ### D-S6 — Progressive disclosure (M1)
 
@@ -44,7 +44,7 @@ Catalog (metadata) → invocation (body) → assets/scripts (tools). This is the
 
 ### D-S7 — Command parser
 
-The parser is already narrow (`/^(?:project|user\/)?[a-z0-9][a-z0-9_-]*` plus optional arguments), so `/etc/passwd` and `/regulamento interno` are prompts, not skill commands. G13 is closed by the current regex; the parser slice adds a regression test instead of a new rule.
+The parser is `/^(?:project|user\/)?[a-z0-9][a-z0-9_-]*` plus optional arguments. `/etc/passwd` is a prompt, but `/regulamento interno` matches as name `regulamento` + arguments and today throws when the name is unknown. G13 stays open: only a name that resolves in the registry is a skill command; an unresolved `/word` falls through to the prompt, and slice S5 tests both cases.
 
 | Slice (each with its own issue, RED and review cycle) | Acceptance |
 |---|---|
@@ -52,7 +52,7 @@ The parser is already narrow (`/^(?:project|user\/)?[a-z0-9][a-z0-9_-]*` plus op
 | S2 arguments | 4 KiB cap, named-argument schema, typed errors |
 | S3 compaction | `SkillIntent` survives compaction without duplicating the body |
 | S4 composition/assets | `requires` resolution and read-only assets |
-| S5 parser test | `/etc/passwd` reaches the model as a prompt |
+| S5 parser | `/etc/passwd` and an unresolved `/word args` both reach the model as prompts |
 
 ## Consequences
 
