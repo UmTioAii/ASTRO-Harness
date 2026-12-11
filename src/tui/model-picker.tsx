@@ -108,7 +108,7 @@ export function ModelPicker({
         );
       })}
       {visible.end < lines.length ? <Text dimColor>… {lines.length - visible.end} below</Text> : null}
-      {current === undefined ? null : <Text dimColor>{modelDetail(current)}</Text>}
+      {current === undefined ? null : <Text dimColor>{clipLine(modelDetail(current), content)}</Text>}
       <Text dimColor>↑↓/tab move · enter switch · ctrl+f favourite · esc back</Text>
     </Box>
   );

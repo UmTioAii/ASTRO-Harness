@@ -9,7 +9,7 @@ import { sanitizeLogLine } from "./log";
 import type { ThemeColors } from "./theme";
 import { listRows, listWindow, clipLine } from "./viewport";
 
-/** Header, subtitle, hint and the up marker. */
+/** Header, subtitle, hint and the up marker; this screen draws no border. */
 const LOG_CHROME = 4;
 
 export interface LogScreenProps {

@@ -10,7 +10,7 @@ import { redactSecrets } from "../sanitize-external";
 import { isEnvName, isVaultCredentialRef, looksLikeSecret } from "../secrets";
 import { formatProviderCheck } from "./health";
 import type { ModelOption } from "./models";
-import { listRows, listWindow, clipLine } from "./viewport";
+import { listRows, listWindow, clipLine, estimateRows, clipTextRows } from "./viewport";
 import type { ThemeColors } from "./theme";
 import { ProviderWizardForm } from "./provider-wizard-form";
 
@@ -615,7 +615,7 @@ export function ProviderScreen({
     const visible = listWindow(models.length, cursor, listRows(rows, 7));
     return (
       <Box flexDirection="column" borderStyle="round" paddingX={1}>
-        <Text bold>Models for {modelsProvider.name} ({modelsProvider.id})</Text>
+        <Text bold>{clipLine(`Models for ${modelsProvider.name} (${modelsProvider.id})`, content)}</Text>
         {models.length === 0 ? <Text dimColor>no declared models</Text> : null}
         {visible.start > 0 ? <Text dimColor>… {visible.start} above</Text> : null}
         {models.slice(visible.start, visible.end).map((model, offset) => {
@@ -627,16 +627,21 @@ export function ProviderScreen({
           );
         })}
         {visible.end < models.length ? <Text dimColor>… {models.length - visible.end} below</Text> : null}
-        <Text dimColor>↑↓ choose · enter switch model · esc back</Text>
+        <Text dimColor>{clipLine("↑↓ choose · enter switch · esc back", content)}</Text>
       </Box>
     );
   }
 
-  const providers = listWindow(list.length, selected, listRows(rows, menuOpen ? 18 : 9));
+  const chrome = menuOpen ? 18 : 9;
+  const shown = message === undefined
+    ? undefined
+    : clipTextRows(message, Math.max(1, (rows ?? 24) - chrome - 3), content);
+  const providers = listWindow(list.length, selected,
+    listRows(rows, chrome + (shown === undefined ? 0 : estimateRows(shown, content))));
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1}>
       <Text bold>Providers</Text>
-      {currentModel === undefined ? null : <Text dimColor>in use: {currentModel}</Text>}
+      {currentModel === undefined ? null : <Text dimColor>{clipLine(`in use: ${currentModel}`, content)}</Text>}
       {list.length === 0 ? <Text dimColor>no providers</Text> : null}
       {providers.start > 0 ? <Text dimColor>… {providers.start} above</Text> : null}
       {list.slice(providers.start, providers.end).map((profile, offset) => {
@@ -657,15 +662,15 @@ export function ProviderScreen({
               {index === menuIndex ? "> " : "  "}{action.key} {action.label}
             </Text>
           ))}
-          <Text dimColor>↑↓ choose · enter run · 1-9 direct · m/esc close</Text>
+          <Text dimColor>{clipLine("↑↓ choose · enter run · m/esc close", content)}</Text>
         </Box>
       ) : null}
       <Text dimColor>
-        {["m menu", "a add", "e edit", "d remove",
+        {clipLine(["m menu", "a add", "e edit", "d remove",
           ...(onSelectModel === undefined ? [] : ["→ models"]),
           ...(onTest === undefined ? [] : ["t test"]),
           ...(onLogin === undefined || current?.kind !== "codex-oauth" ? [] : ["l login"]),
-          "enter activate", "esc back"].join(" · ")}
+          "enter", "esc"].join(" · "), content)}
       </Text>
       {message === undefined ? null : <Text color={messageOk ? colors.accent : colors.error}>{message}</Text>}
     </Box>

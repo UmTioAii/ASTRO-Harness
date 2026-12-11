@@ -12,7 +12,7 @@ import { ModelPicker } from "../src/tui/model-picker";
 import { modelLines, modelLinesWindow, type ModelOption } from "../src/tui/models";
 import { ProviderScreen } from "../src/tui/provider-screen";
 import { getThemeColors } from "../src/tui/theme";
-import { clipLine, displayWidth } from "../src/tui/viewport";
+import { clipLine, clipTextRows, displayWidth } from "../src/tui/viewport";
 
 const colors = getThemeColors("dark");
 const frameOf = (instance: ReturnType<typeof render>): string => instance.lastFrame() ?? "";
@@ -50,6 +50,34 @@ test("a long line is clipped to the content width (#928)", () => {
   expect(displayWidth(clipped)).toBeLessThanOrEqual(76);
   expect(clipped.endsWith("…")).toBe(true);
   expect(clipLine("short", 76)).toBe("short");
+});
+
+test("a long message keeps its tail inside the row budget (#928)", () => {
+  const clipped = clipTextRows(`${"x".repeat(900)}\n--config`, 4, 76);
+  const rows = clipped.split("\n");
+  expect(rows.length).toBeLessThanOrEqual(4);
+  expect(rows.at(-1)).toContain("--config");
+  expect(clipTextRows("short", 4, 76)).toBe("short");
+});
+
+test("a long config save error stays inside the viewport (#928)", async () => {
+  const instance = render(
+    <ConfigScreen
+      colors={colors}
+      summary={summary}
+      trustedFolders={[]}
+      onClose={() => undefined}
+      onSaveMode={() => { throw new Error(`${"x".repeat(900)} --config`); }}
+      onRevokeTrust={() => true}
+    />,
+  );
+  instance.stdin.write("m");
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  instance.stdin.write("\r");
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(rowsOf(instance)).toBeLessThanOrEqual(24);
+  expect(frameOf(instance)).toContain("--config");
+  instance.unmount();
 });
 
 test("the log screen shows the tail without passing the viewport (#928)", () => {
