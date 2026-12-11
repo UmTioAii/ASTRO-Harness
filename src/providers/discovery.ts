@@ -99,7 +99,6 @@ function cacheIdentity(provider: string, endpoint: string, headers: Headers): st
 }
 
 /** A header value with a control character is rejected by `Headers`, which echoes it (I-03). */
-const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
 
 /**
  * Reads `data[]` (OpenAI-compatible) or `models[]` (OpenRouter-style). Dedups
@@ -184,15 +183,16 @@ export async function discoverProviderModels(
 
   const endpoint = modelsEndpoint(baseUrl);
   const apiKey = options.apiKey !== undefined && options.apiKey.length > 0 ? options.apiKey : undefined;
-  // `Headers` echoes an invalid value in the TypeError, so a credential or
-  // header with a control character fails closed here instead (I-03).
-  if ((apiKey !== undefined && CONTROL_CHARS.test(apiKey))
-    || Object.values(config.headers ?? {}).some((value) => CONTROL_CHARS.test(value))) {
+  // `Headers` throws on an invalid name or value and echoes the offending text,
+  // so header construction fails closed instead of leaking a credential (I-03).
+  let headers: Headers;
+  try {
+    headers = new Headers(config.headers ?? {});
+    headers.set("accept", "application/json");
+    if (apiKey !== undefined) headers.set("authorization", `Bearer ${apiKey}`);
+  } catch {
     return { provider, models: [], source: "local", error: "discovery_invalid" };
   }
-  const headers = new Headers(config.headers ?? {});
-  headers.set("accept", "application/json");
-  if (apiKey !== undefined) headers.set("authorization", `Bearer ${apiKey}`);
 
   const cacheKey = cacheIdentity(provider, endpoint, headers);
   const now = options.now?.() ?? Date.now();
