@@ -147,5 +147,4 @@ commands. No new binding outside this list; all of them appear in
 ## 11. Out of scope
 
 Subagent tree in the timeline (P4 adds one `⤷ 2 subagents` line with `ctrl+o`), themes beyond
-the existing tokens, mouse support, image rendering and runtime i18n (the UI is English). The
-provider palette (tuix-rescue D5) is owned by `docs/tui-identity.md`.
+the existing tokens, mouse support, image rendering and runtime i18n (the UI is English); the provider palette (tuix-rescue D5) is owned by `docs/tui-identity.md`.

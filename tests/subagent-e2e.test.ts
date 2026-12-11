@@ -31,6 +31,9 @@ const tempBase = join(tmpdir(), "astro");
 mkdirSync(tempBase, { recursive: true });
 const dir = (): string => mkdtempSync(join(tempBase, "astro-subagent-e2e-"));
 
+/** CI runners are slow; on Windows the fake-TTY child has exceeded 90s (~91s observed, #951). */
+const waitBudget = process.platform === "win32" ? 180_000 : 90_000;
+
 const stripAnsi = (text: string): string =>
   text.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").replace(/\u001b\][^\u0007]*\u0007/g, "");
 
@@ -154,18 +157,18 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
     await proc.stdin.write("\r");
     await proc.stdin.flush();
     // Two child provider requests genuinely in flight before either is released.
-    expect(await waitFor(() => gate.maxInFlight === 2, 90_000)).toBe(true);
+    expect(await waitFor(() => gate.maxInFlight === 2, waitBudget)).toBe(true);
     expect(gate.maxInFlight).toBe(2);
     // The registered tool reached the provider (RED: unregistered -> denied, overlap stays 0).
     expect(sentTools[0] ?? []).toContain("subagent");
     // Release the children: both settle and coalesce into a bounded wake turn.
     releaseAll();
-    expect(await waitFor(() => wakeCount >= 1, 90_000)).toBe(true);
+    expect(await waitFor(() => wakeCount >= 1, waitBudget)).toBe(true);
     expect(wakeCount).toBeLessThanOrEqual(2);
     for (const wake of wakePrompts) expect(Buffer.byteLength(wake, "utf8")).toBeLessThanOrEqual(32_768 + 1_024);
     // TUI rendering: parent final answer and the automatic wake turn are on screen.
-    expect(await waitFor(() => plain().includes("PARENT-FINAL"), 90_000)).toBe(true);
-    expect(await waitFor(() => plain().includes("WAKE-OK"), 90_000)).toBe(true);
+    expect(await waitFor(() => plain().includes("PARENT-FINAL"), waitBudget)).toBe(true);
+    expect(await waitFor(() => plain().includes("WAKE-OK"), waitBudget)).toBe(true);
     // #859: Ctrl+C must land while a turn is in flight, not after an idle wait.
     // The next turn is held by the provider, so `slowStarted` proves the session
     // was busy when the signal was written; the old quiescent-idle dance hid the
@@ -175,11 +178,11 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
     await Bun.sleep(150);
     await proc.stdin.write("\r");
     await proc.stdin.flush();
-    expect(await waitFor(() => slowStarted, 90_000)).toBe(true);
+    expect(await waitFor(() => slowStarted, waitBudget)).toBe(true);
     // Clean shutdown during the turn: ctrl+c exits 0 (ordered close, no hang).
     await proc.stdin.write("\u0003");
     await proc.stdin.flush();
-    const exit = await Promise.race([proc.exited, Bun.sleep(90_000).then(() => undefined)]);
+    const exit = await Promise.race([proc.exited, Bun.sleep(waitBudget).then(() => undefined)]);
     expect(exit).toBe(0);
   } finally {
     releaseAll();
@@ -287,7 +290,7 @@ test("bun run dev (fake TTY): ctrl+c during an automatic wake turn still audits 
     expect(await waitFor(() => wakeStarted, 120_000)).toBe(true);
     await proc.stdin.write("\u0003");
     await proc.stdin.flush();
-    const exit = await Promise.race([proc.exited, Bun.sleep(90_000).then(() => undefined)]);
+    const exit = await Promise.race([proc.exited, Bun.sleep(waitBudget).then(() => undefined)]);
     expect(exit).toBe(0);
   } finally {
     release();
