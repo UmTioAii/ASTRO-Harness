@@ -90,6 +90,8 @@ test("helpers do seletor: filtro, ordem, recente, favorito e detalhe", () => {
   expect(modelDetail({ ...b, id: "b:free", ref: "p/b:free" })).not.toContain("n/d");
   expect(modelDetail({ ...b, price: { inputPerM: 0, outputPerM: 0, fonte: "t", verificado: true } }))
     .toContain("price: free");
+  // #921 slice 2d: the picker detail names where the row came from.
+  expect(modelDetail({ ...b, source: "discovered" } as ModelOption)).toContain("discovered");
 });
 
 test("/model abre o seletor, filtra e troca o modelo persistindo o recente", async () => {
@@ -199,3 +201,38 @@ test("seletor agrupa por provider com cabeçalho `provider · n`", async () => {
     instance.unmount();
   }
 });
+
+test("/model refreshes provider discovery and lists a discovered id with its source", async () => {
+  const session = new FakeSession();
+  let release: (() => void) | undefined;
+  let discovered = false;
+  const staticInfo = session.listModelInfo.bind(session);
+  session.listModelInfo = () => discovered
+    ? [...staticInfo(), {
+        ref: "p/api-model", provider: "p", id: "api-model", tags: [], context: 2048, status: "active",
+        source: "discovered" as const,
+      }]
+    : staticInfo();
+  (session as unknown as { refreshModels: () => Promise<{ added: number; errors: never[] }> }).refreshModels = () =>
+    new Promise((resolve) => {
+      release = () => {
+        discovered = true;
+        resolve({ added: 1, errors: [] });
+      };
+    });
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-picker-refresh-"));
+  const instance = render(<TuiApp session={session} cwd={cwd} />);
+  try {
+    await waitFor(() => instance.lastFrame()?.includes("enter sends") === true);
+    instance.stdin.write("/model");
+    instance.stdin.write("\r");
+    await waitFor(() => instance.lastFrame()?.includes("refreshing models") === true);
+    expect(instance.lastFrame()).not.toContain("api-model");
+    release?.();
+    await waitFor(() => instance.lastFrame()?.includes("api-model") === true);
+    expect(instance.lastFrame()).not.toContain("refreshing models");
+  } finally {
+    instance.unmount();
+  }
+});
+
