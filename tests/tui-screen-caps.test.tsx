@@ -17,25 +17,10 @@ import { getThemeColors } from "../src/tui/theme";
 const colors = getThemeColors("dark");
 const frameOf = (instance: ReturnType<typeof render>): string => instance.lastFrame() ?? "";
 const rowsOf = (instance: ReturnType<typeof render>): number => frameOf(instance).split("\n").length;
-async function waitFor(check: () => boolean): Promise<void> {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if (check()) return;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  throw new Error("timeout esperando o frame");
-}
 const model = (index: number): ModelOption => ({
   ref: `p/m${index}`, provider: "p", id: `m${index}`, tags: [], context: 8192, status: "active",
 });
-const summary: ConfigSummary = {
-  configPath: "astro.config.json",
-  maxSteps: 2,
-  permissionMode: "ask",
-  approvalTimeoutMs: "0",
-  costs: [],
-  budget: "no budget",
-  knobs: [],
-};
+const summary: ConfigSummary = { configPath: "astro.config.json", maxSteps: 2, permissionMode: "ask", approvalTimeoutMs: "0", costs: [], budget: "no budget", knobs: [] };
 
 test("the model list stays inside the viewport and marks the hidden rows (#928)", () => {
   const models = Array.from({ length: 60 }, (_, index) => model(index));
@@ -46,15 +31,7 @@ test("the model list stays inside the viewport and marks the hidden rows (#928)"
   expect(window.end).toBeLessThan(lines.length);
 
   const instance = render(
-    <ModelPicker
-      models={models}
-      favorites={[]}
-      recents={[]}
-      colors={colors}
-      onClose={() => undefined}
-      onSelect={() => undefined}
-      onFavorite={() => undefined}
-    />,
+    <ModelPicker models={models} favorites={[]} recents={[]} colors={colors} onClose={() => undefined} onSelect={() => undefined} onFavorite={() => undefined} />,
   );
   const frame = frameOf(instance);
   expect(rowsOf(instance)).toBeLessThanOrEqual(24);
@@ -77,14 +54,7 @@ test("the log screen shows the tail without passing the viewport (#928)", () => 
 test("the config screen caps the trusted-folder list (#928)", () => {
   const folders = Array.from({ length: 40 }, (_, index) => `/work/folder-${index}`);
   const instance = render(
-    <ConfigScreen
-      colors={colors}
-      summary={summary}
-      trustedFolders={folders}
-      onClose={() => undefined}
-      onSaveMode={() => undefined}
-      onRevokeTrust={() => true}
-    />,
+    <ConfigScreen colors={colors} summary={summary} trustedFolders={folders} onClose={() => undefined} onSaveMode={() => undefined} onRevokeTrust={() => true} />,
   );
   const frame = frameOf(instance);
   expect(rowsOf(instance)).toBeLessThanOrEqual(24);
@@ -95,10 +65,7 @@ test("the config screen caps the trusted-folder list (#928)", () => {
 });
 
 test("the provider screen caps a long provider list (#928)", () => {
-  const providers = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [
-    `p${index}`,
-    { kind: "openai-compat" as const, baseUrl: `https://p${index}.example/v1`, credentialRef: `KEY_${index}` },
-  ]));
+  const providers = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`p${index}`, { kind: "openai-compat" as const, baseUrl: `https://p${index}.example/v1`, credentialRef: `KEY_${index}` }]));
   const project = validateConfig({
     providers,
     models: [{ provider: "p0", id: "m1", tags: ["writing-code"], context: 8192 }],
@@ -107,13 +74,7 @@ test("the provider screen caps a long provider list (#928)", () => {
   });
   const manager = new ProfileManager({ project, env: { ASTRO_HOME: mkdtempSync(join(tmpdir(), "astro-caps-provider-")) } });
   const instance = render(
-    <ProviderScreen
-      manager={manager}
-      colors={colors}
-      currentModel="p0/m1"
-      onClose={() => undefined}
-      onActivate={() => undefined}
-    />,
+    <ProviderScreen manager={manager} colors={colors} currentModel="p0/m1" onClose={() => undefined} onActivate={() => undefined} />,
   );
   const frame = frameOf(instance);
   expect(rowsOf(instance)).toBeLessThanOrEqual(24);
@@ -128,8 +89,10 @@ test("the pager shows a committed body in full across pages (#928)", async () =>
   expect(rowsOf(instance)).toBeLessThanOrEqual(24);
   expect(frameOf(instance)).toContain("body-0");
   instance.stdin.write("G");
-  await waitFor(() => frameOf(instance).includes("body-99"));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(frameOf(instance)).toContain("body-99");
   instance.stdin.write("g");
-  await waitFor(() => frameOf(instance).includes("body-0"));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(frameOf(instance)).toContain("body-0");
   instance.unmount();
 });
