@@ -3,6 +3,7 @@ import { render } from "ink-testing-library";
 import { Text } from "ink";
 import { useEffect } from "react";
 import type { Entry } from "../src/tui/commands";
+import { entryTextOf } from "../src/tui/entries";
 import { PrintScreen } from "../src/tui/print-screen";
 import { getThemeColors } from "../src/tui/theme";
 import { usePager, withoutPromptBar } from "../src/tui/use-pager";
@@ -34,8 +35,24 @@ test("the pager caps the frame, clips long lines and scrolls one line at a time 
 });
 
 test("the pager drops the transcript user bar from a timeline entry (#928)", () => {
-  expect(withoutPromptBar("▌ my secret prompt\nanswer body")).toBe("answer body");
-  expect(withoutPromptBar("answer body")).toBe("answer body");
+  expect(withoutPromptBar({ kind: "timeline" }, "▌ my secret prompt\nanswer body")).toBe("answer body");
+  // timelineLayout indents the bar at <60 and >=120 columns; the guard must still match.
+  expect(withoutPromptBar({ kind: "timeline" }, "  ▌ my secret prompt\nanswer body")).toBe("answer body");
+  expect(withoutPromptBar({ kind: "assistant" }, "▌ quoted line\nbody")).toBe("▌ quoted line\nbody");
+  expect(withoutPromptBar({ kind: "timeline" }, "answer body")).toBe("answer body");
+});
+
+test("the pager text path never carries the prompt at any width (#928)", () => {
+  const entry: Entry = {
+    kind: "timeline",
+    text: "",
+    timeline: { id: "t1", prompt: "PROMPT_MARKER hunter2", entries: [], status: "done" },
+  };
+  for (const width of [80, 130]) {
+    const raw = entryTextOf(entry, { tools: true, reasoning: true }, "standard", width);
+    expect(raw).toContain("PROMPT_MARKER");
+    expect(withoutPromptBar(entry, raw)).not.toContain("PROMPT_MARKER");
+  }
 });
 
 test("the pager expands a committed shell body instead of the 6-row preview (#928)", async () => {

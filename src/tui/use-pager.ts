@@ -26,9 +26,13 @@ export interface UsePager {
 }
 
 /** The transcript's user bar is the prompt; the pager never reprints it (#928, I-03). */
-export function withoutPromptBar(text: string): string {
+export function withoutPromptBar(entry: Pick<Entry, "kind">, text: string): string {
+  // Only a timeline carries the transcript's user bar; an answer may quote the glyph.
+  if (entry.kind !== "timeline") return text;
   const lines = text.split("\n");
-  if (lines[0]?.startsWith("▌")) return lines.slice(1).join("\n").replace(/^\n+/, "");
+  if (lines[0] !== undefined && lines[0].trimStart().startsWith("▌")) {
+    return lines.slice(1).join("\n").replace(/^\n+/, "");
+  }
   return text;
 }
 
@@ -43,7 +47,7 @@ export function usePager({ entries, verbosity, width, push }: UsePagerOptions): 
       return;
     }
     // A committed entry may be collapsed; the pager is the place to read it in full.
-    const text = withoutPromptBar(entryTextOf(entry, { tools: true, reasoning: true }, verbosity, width));
+    const text = withoutPromptBar(entry, entryTextOf(entry, { tools: true, reasoning: true }, verbosity, width));
     setPager({ title: `print: ${entry.kind}`, lines: clipLines(text.split("\n"), Math.max(10, width - 4)) });
   };
   return {
