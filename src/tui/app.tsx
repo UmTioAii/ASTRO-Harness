@@ -30,7 +30,7 @@ import { useAlarms } from "./alarms";
 import { AppFrame } from "./app-frame";
 import { frameBudget } from "./frame-budget";
 import { useStatusLog } from "./use-status-log"; import { useModelRefresh } from "./use-model-refresh";
-import { useTurnClock } from "./use-turn-clock";
+import { useTurnClock } from "./use-turn-clock"; import { usePager } from "./use-pager";
 
 export interface TuiAppProps {
   session: ChatSession;
@@ -136,9 +136,6 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const { refreshing: modelsRefreshing, refresh } = useModelRefresh({ session, push: pushEntries });
   // History window (#64, #908): entries stay full and monotonic; the marker counts hidden ones.
 
-  // Toasts stay for transient confirmations (copy/export). Errors are inline lines
-  // with a next step; no toast duplicating the history (#480).
-
   // Removes expired toasts; only ticks when something is on screen
   useEffect(() => {
     if (toasts.length === 0) return;
@@ -235,6 +232,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   });
 
   const { budget } = useAlarms({ session, status, log: logLine, toast: addToast });
+  const timelineExpanded: TimelineView["expanded"] = { tools: turn.toolsExpanded, reasoning: turn.reasoningExpanded };
+  const pager = usePager({ entries, verbosity, width, push: pushEntries });
 
   const place = branch === undefined ? cwd : `${cwd} (${branch})`;
   const suggestions = question === undefined ? completionItems(input, COMMANDS, files) : [];
@@ -243,12 +242,13 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const mode = session.permissionMode?.() ?? DEFAULT_PERMISSION_MODE;
 
   useTuiKeys({
-    suspended: screen !== undefined || modelPicker || configOpen || sessionPicker || diffOpen || logScreen !== undefined || pendingQuestion !== undefined || consentFolder !== undefined || termsOpen,
+    suspended: screen !== undefined || modelPicker || configOpen || sessionPicker || diffOpen || logScreen !== undefined || pager.state.pager !== undefined || pendingQuestion !== undefined || consentFolder !== undefined || termsOpen,
     ...(approvals === undefined ? {} : { approvals }),
     ...(question === undefined ? {} : { question }),
     ...(pendingQuestion === undefined ? {} : { pendingQuestion }),
     diffOpen: diffOpenRef,
     openDiff: () => setDiffOpen(true),
+    openPager: pager.open,
     busy: turn.busy,
     busyRef: turn.busyRef,
     dispatch: turn.dispatch,
@@ -284,6 +284,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       sessions: sessionList,
       modelsOpen: modelPicker,
       modelsRefreshing,
+      ...pager.state,
       configOpen,
       termsOpen,
       ...(screen === undefined ? {} : { providers: screen }),
@@ -324,6 +325,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       closeModels: () => setModelPicker(false),
       closeConfig: () => setConfigOpen(false),
       closeProviders: () => setScreen(undefined),
+      closePager: pager.close,
     },
   );
   if (consentFolder !== undefined) {
@@ -332,9 +334,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
 
   // Four TUIX zones (#635): the components only render `renderTimelineZones` lines.
   const timelineStatus = { model: status.model, mode, costUsd: status.costUsd };
-  const timelineExpanded: TimelineView["expanded"] = { tools: turn.toolsExpanded, reasoning: turn.reasoningExpanded };
-  // Zone 2 is one line (#729): `▸ thinking` before the turn produces content, `▸ responding`
-  // while the answer streams. Both live in the timeline, never in a separate box.
+  // Zone 2 is one line (#729): `▸ thinking` before content, `▸ responding` while it streams.
   const liveState: TimelineState = !turn.busy
     ? { kind: "done" }
     : turn.liveTimeline !== undefined && turn.liveTimeline.turn.entries.length > 0
@@ -345,9 +345,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";
   const inputLines = input.split("\n");
   const banner = modeBanner(mode);
-  // Live-area cap (#726, #784): the dynamic chrome is priced in wrapped rows by `frameBudget`;
-  // the committed `<Static>` scrollback is never priced. #908: the hidden-history marker is the
-  // first live line (not a `<Static>` item), so it is priced too.
+  // Live-area cap (#726, #784): the dynamic chrome is priced in wrapped rows; the committed
+  // `<Static>` scrollback is not, but the hidden-history marker is a live line (#908).
   const liveRows = frameBudget({
     rows,
     width,
