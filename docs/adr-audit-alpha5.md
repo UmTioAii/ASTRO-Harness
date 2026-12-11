@@ -36,7 +36,7 @@ Each row was produced by grepping the symbol the ADR names and reading the line 
 | 0010 session repository per `session_id` | accepted | implemented | `src/chat/store.ts:12` | W1 |
 | 0011 model choice filter/ranking/snapshot | accepted | implemented | `src/model-choice.ts:199` | W1 |
 | 0012 call profile, thinking, forbidden params | accepted | implemented | `src/call-profile.ts:8` | — |
-| 0013 budget scopes and physical cut | superseded by 0023 | implemented | `src/core/config.ts:293` | W3 (see F1) |
+| 0013 budget scopes and physical cut | superseded by 0023 | implemented | `src/core/config.ts:297` | W3 (see F1) |
 | 0014 loop checkpoint and no-progress | accepted | implemented | `src/loop-guard.ts:14` | — |
 | 0015 compaction and output limits | accepted | implemented | `src/output-limit.ts:19` | — |
 | 0016 effective identity on resume | accepted | implemented | `src/chat/agent-session.ts:184` | — |
@@ -46,7 +46,7 @@ Each row was produced by grepping the symbol the ADR names and reading the line 
 | 0020 event-bus contract and timeline | accepted | implemented | `src/audit.ts:8` | W1 |
 | 0021 persistence per event type | accepted | partial | `src/audit.ts:8`; the per-kind table was not re-verified event by event | W1 |
 | 0022 event-bus ledger replay | accepted | implemented | `src/replay.ts:82` | W1 |
-| 0023 billing v4 (`blockAll`, scopes) | accepted | **not implemented** | `src/core/config.ts:293`, `src/ledger.ts:16` | W1 (F3), W3 (F1) |
+| 0023 billing v4 (`blockAll`, scopes) | accepted | **not implemented** | `src/core/config.ts:297`, `src/ledger.ts:16` | W1 (F3), W3 (F1) |
 | 0024 effort scales, jump lock, baseline | accepted | implemented | `src/call-profile.ts:22` | W1 |
 | 0025 routing rules, matrix, shadow | accepted | implemented | `src/providers/model-routing.ts:32` | W1 |
 | 0026 attachments, limits, paths | accepted | implemented | `src/attachments/turn.ts:41` | W1 |
@@ -69,9 +69,9 @@ Each row was produced by grepping the symbol the ADR names and reading the line 
 ### F1 — ADR-0023 supersedes ADR-0013 with a contract the code does not have
 
 - **ADR-0023** declares `budget { scope, limitUsd, warnAt, onExceed, hardCeilingUsd, blockAll?, allowDowngrade? }`, `weekly`, `perSession`, `perAgent` and `team.monthlyBudgetUsd`, and moves the ledger to schema 4.
-- **Code**: `BudgetScope = "day" | "month" | "project" | "use-as-you-go"` (`src/core/config.ts:293`) — the ADR-0013 set — and `LEDGER_SCHEMA_VERSION = 3` (`src/ledger.ts:16`). `blockAll`, `allowDowngrade`, `monthlyBudgetUsd`, `perSession` and `perAgent` have **zero** occurrences under `src/`.
+- **Code**: `BudgetScope = "day" | "month" | "project" | "use-as-you-go"` (`src/core/config.ts:297`) — the ADR-0013 set — and `LEDGER_SCHEMA_VERSION = 3` (`src/ledger.ts:16`). `blockAll`, `allowDowngrade`, `monthlyBudgetUsd`, `perSession` and `perAgent` have **zero** occurrences under `src/`.
 - **Consequence**: ADR-0013 is marked superseded by a decision that is not implemented, so the repository holds two truths: the superseded ADR describes today's behaviour and the accepted one describes something else.
-- **Fix (W3)**: either ADR-0023 becomes `proposed`/`partial` until the slices land, or the slices are implemented. The decision belongs to alpha.6 (tracked with ADR-0023, #368).
+- **Fix (W3)**: either ADR-0023 becomes `proposed`/`partial` until the slices land, or the slices are implemented. The decision belongs to alpha.6 (W3 below); #368 was the ADR-authoring issue (closed 2026-11-05, docs-only) — implementation is not yet scheduled under its own issue.
 
 ### F2 — `docs/tui-layout.md` cites a pin that lives in another file
 
@@ -112,7 +112,7 @@ Both are **false positives on `main` today**:
 |---|---|---|
 | W1 | Template and 23 ADRs to `## Alternatives discarded`; authored alternatives for 0033 and 0035; front matter of 0033, 0034, 0035, 0040 | one PR, mostly mechanical |
 | W2 | `docs/tui-layout.md:118` names the correct test file (F2) | one line |
-| W3 | ADR-0023 status and scope reconciliation (F1) | alpha.6, #368 |
+| W3 | ADR-0023 status and scope reconciliation (F1) | alpha.6 (implementation not yet scheduled; #368 closed as ADR authoring) |
 
 ## Translation
 

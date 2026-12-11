@@ -125,3 +125,5 @@ automatically promoted to `decision`).
 | ADR-0005 | Deprecation of direct `write_file` in favor of `apply_patch` (I-16) | F-04, F-16 |
 | ADR-0006 | Durable handoff artifact (HandoffArtifact v1) in the ledger | F-23 |
 | ADR-0007 | Declarative model pool (profile → model, no duplicated pricing) | F-27 |
+
+ADR-0003, ADR-0004, ADR-0005 (listed above as needed) were never written, and neither were ADR-0032 and ADR-0039 later — those IDs are retired. ADR numbers are stable and never reused, so the gaps in `docs/adr/` are expected, not missing files.

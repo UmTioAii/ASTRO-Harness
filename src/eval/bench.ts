@@ -1,8 +1,9 @@
 /**
  * Benchmark de providers (F5-4): mede success rate, latência, tokens/sec e
  * custo/1k tokens por modelo, com a mesma suite de prompts. TTFT requer
- * streaming, que o contrato Provider ainda não expõe — o campo vai como null
- * (follow-up). Custo só é calculado para modelos com `price.verificado: true`.
+ * consumir o canal de streaming `onToken` (T3), que o contrato Provider já
+ * expõe mas o bench ainda não consome — o campo vai como null (follow-up).
+ * Custo só é calculado para modelos com `price.verificado: true`.
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -42,7 +43,7 @@ export interface BenchModelResult {
   tokensPerSec: number;
   /** Custo estimado por 1k tokens de saída; null sem preço verificado. */
   costPer1kOutUsd: number | null;
-  /** TTFT exige streaming no contrato Provider; null até existir. */
+  /** TTFT exige consumir o streaming `onToken` (T3); o bench ainda não consome — null até medir. */
   ttftMs: number | null;
 }
 
@@ -351,7 +352,7 @@ export function formatMarkdown(report: BenchReportLike): string {
   const lines = [
     `# Provider benchmark - ${report.date}`,
     "",
-    `Prompts per run: ${report.prompts}. TTFT requires streaming in the Provider contract (pending).`,
+    `Prompts per run: ${report.prompts}. TTFT pending: bench does not consume the streaming onToken channel yet.`,
     successLine,
     "",
     "## Summary",
