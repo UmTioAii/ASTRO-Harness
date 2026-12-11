@@ -2,7 +2,7 @@
 
 One-line summary: define one governed lifecycle contract for configuration, references, attempts, removal, diagnosis and served-model reporting across an interactive turn.
 
-- Status: approved 2026-11-28; implementation pending plan approval and explicit Git approval
+- Status: implemented (#668, closed; ADR-0041 accepted, ADR-0040 proposed)
 - Date: 2026-11-27; updated 2026-11-28
 - Issue: #668
 - Input: `docs/alpha.6-provider-lifecycle.md`

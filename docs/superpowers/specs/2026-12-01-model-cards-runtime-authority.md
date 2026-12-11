@@ -2,6 +2,8 @@
 
 One-line summary: the model card becomes the single source the runtime consults, and the eleven broken or missing edges of the provider/model/credential graph close in one ordered set of slices (#766).
 
+- Status: implemented (#766, closed)
+
 | Covers | Does not cover |
 |---|---|
 | Fact provenance, one resolver, capability ownership, effort validation, price origin, provider snapshot, retry knobs, served-model surface, destructive-operation audit | Credential pools/rotation, model discovery, the config-application boundary ADR (PL-1, decided separately) |

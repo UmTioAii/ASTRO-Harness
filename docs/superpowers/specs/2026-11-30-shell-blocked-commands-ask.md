@@ -6,7 +6,7 @@ Objective: turn every host-shell block into a 3-option permission prompt in `ask
 |---|---|
 | `run_command` / `run_tests` / `!cmd` on the host: rule-deny, `external_directory`, unparsable scanner, hard-block path tokens inside the command; the 3-option prompt; per-project persistence; bypass semantics; audit; ADR-0038 | File tools (hard-block stays immutable, ADR-0027), Docker transport, `run_tests` filter confinement, URL/network rules, file-tool prompts |
 
-- Status: draft for review, 2026-11-30; issue #714; implementation requires an approved plan (TDD, RED first).
+- Status: implemented (ADR-0038, #714; shipped in #722)
 - References: ADR-0034 (amended), ADR-0027 (amended), ADR-0038 (new); I-01/I-03/I-11/I-19; D-11; #474, #599, #650.
 
 ## 1. Mode matrix (host shell)

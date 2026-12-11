@@ -2,7 +2,7 @@
 
 > Objective: give each model fact one typed owner while providers retain offers and explicit overrides.
 
-- Status: draft (alpha.5, phase P3)
+- Status: implemented (alpha.5 P3, #601; shipped in #903)
 - Date: 2026-11-21
 - Depends on: S1 (profiles)
 - Owner files: `src/models/catalog.ts` (new), `src/providers/<p>/<p>_models.ts`,

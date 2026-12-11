@@ -6,7 +6,7 @@ Objective: define immediate, bounded background delegation with isolated child c
 |---|---|
 | Read-only `subagent`, its runtime, ownership, notifications, limits and compatibility | Daemon, crash recovery, grandchildren, P2P/teammates, writer/coding delegation, child worktrees, generic parallel tools |
 
-- Status: approved on 2026-11-26 after independent security and correctness reviews; implementation requires a separate approved plan.
+- Status: implemented (#680, alpha.5, shipped in #903); migration notes in `docs/subagents-migration.md`
 - References: ADR-0008, ADR-0036, ADR-0037; I-01/I-02/I-03/I-04/I-07/I-08/I-10/I-12/I-17/I-18/I-19.
 
 ## 1. Decisions and invariants
