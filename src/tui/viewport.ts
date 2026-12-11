@@ -39,6 +39,36 @@ export interface RowOptions {
   readonly cap?: number;
 }
 
+/** Clips one line to `max` terminal columns so Ink never wraps it (#928). */
+export function clipLine(text: string, max: number): string {
+  if (max <= 0) return "";
+  if (displayWidth(text) <= max) return text;
+  const budget = max - Math.max(1, displayWidth("…"));
+  let out = "";
+  let used = 0;
+  for (const char of text) {
+    const width = cellWidth(char);
+    if (used + width > budget) break;
+    out += char;
+    used += width;
+  }
+  return `${out}…`;
+}
+
+/** Clips every line of a block; the caller keeps the row budget. */
+export function clipLines(lines: readonly string[], max: number): string[] {
+  return lines.map((line) => clipLine(line, max));
+}
+
+/** Clips a multi-line message to at most `maxRows` wrapped rows, keeping the tail (#928). */
+export function clipTextRows(text: string, maxRows: number, width: number): string {
+  const limit = Math.max(1, maxRows);
+  const rows = text.split("\n").flatMap((line) => [...wrapToRows(line, width)]);
+  if (rows.length <= limit) return rows.join("\n");
+  const head = rows.slice(0, Math.max(0, limit - 2));
+  return [...head, "…", rows[rows.length - 1] ?? ""].slice(-limit).join("\n");
+}
+
 /** Linhas úteis de uma lista: altura do terminal menos o chrome fixo. */
 export function listRows(rows: number | undefined, chrome: number, options: RowOptions = {}): number {
   const fallback = options.fallback ?? 24;

@@ -1,5 +1,5 @@
 /** Full provider screen (TUI): list + shared wizard + models per provider (#555), never touching a secret. */
-import { Box, Text, useInput } from "ink";
+import { Box, Text, useInput, useWindowSize } from "ink";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { ProfileManager, ProfileView } from "../providers/profile-manager";
 import { commitRemoval, denyRemoval, preflightRemoval, type RemovalPreflight, type RemovalSupport } from "../providers/removal";
@@ -10,6 +10,7 @@ import { redactSecrets } from "../sanitize-external";
 import { isEnvName, isVaultCredentialRef, looksLikeSecret } from "../secrets";
 import { formatProviderCheck } from "./health";
 import type { ModelOption } from "./models";
+import { listRows, listWindow, clipLine, estimateRows, clipTextRows } from "./viewport";
 import type { ThemeColors } from "./theme";
 import { ProviderWizardForm } from "./provider-wizard-form";
 
@@ -79,6 +80,8 @@ export function listActions(opts: {
 export function ProviderScreen({
   manager, colors, tint, currentModel, initial, onClose, onActivate, onChanged, modelInfo, onSelectModel, onTest, onLogin, onSaveSecret, onDiscardSecret, onCredentialRef,
 }: ProviderScreenProps): ReactElement {
+  const { columns, rows } = useWindowSize();
+  const content = Math.max(10, (columns ?? 80) - 4);
   const initialList = manager.list();
   const initialTarget = initial?.target === undefined
     ? undefined
@@ -609,37 +612,48 @@ export function ProviderScreen({
   if (view === "models" && modelsProvider !== undefined) {
     const models = modelsOf(modelsProvider.id);
     const cursor = Math.min(modelIndex, Math.max(models.length - 1, 0));
+    const visible = listWindow(models.length, cursor, listRows(rows, 7));
     return (
       <Box flexDirection="column" borderStyle="round" paddingX={1}>
-        <Text bold>Models for {modelsProvider.name} ({modelsProvider.id})</Text>
+        <Text bold>{clipLine(`Models for ${modelsProvider.name} (${modelsProvider.id})`, content)}</Text>
         {models.length === 0 ? <Text dimColor>no declared models</Text> : null}
-        {models.map((model, index) => (
-          <Text key={model.ref} color={index === cursor ? colors.accent : undefined}>
-            {index === cursor ? "> " : "  "}
-            {model.ref} {model.status} context {model.context ?? "?"} · {priceLabel(model.ref, model.price)}
-          </Text>
-        ))}
-        <Text dimColor>↑↓ choose · enter switch model · esc back</Text>
+        {visible.start > 0 ? <Text dimColor>… {visible.start} above</Text> : null}
+        {models.slice(visible.start, visible.end).map((model, offset) => {
+          const index = visible.start + offset;
+          return (
+            <Text key={model.ref} color={index === cursor ? colors.accent : undefined}>
+              {clipLine(`${index === cursor ? "> " : "  "}${model.ref} ${model.status} context ${model.context ?? "?"} · ${priceLabel(model.ref, model.price)}`, content)}
+            </Text>
+          );
+        })}
+        {visible.end < models.length ? <Text dimColor>… {models.length - visible.end} below</Text> : null}
+        <Text dimColor>{clipLine("↑↓ choose · enter switch · esc back", content)}</Text>
       </Box>
     );
   }
 
+  const chrome = menuOpen ? 18 : 9;
+  const shown = message === undefined
+    ? undefined
+    : clipTextRows(message, Math.max(1, (rows ?? 24) - chrome - 3), content);
+  const providers = listWindow(list.length, selected,
+    listRows(rows, chrome + (shown === undefined ? 0 : estimateRows(shown, content))));
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1}>
       <Text bold>Providers</Text>
-      {currentModel === undefined ? null : <Text dimColor>in use: {currentModel}</Text>}
+      {currentModel === undefined ? null : <Text dimColor>{clipLine(`in use: ${currentModel}`, content)}</Text>}
       {list.length === 0 ? <Text dimColor>no providers</Text> : null}
-      {list.map((profile, index) => {
+      {providers.start > 0 ? <Text dimColor>… {providers.start} above</Text> : null}
+      {list.slice(providers.start, providers.end).map((profile, offset) => {
+        const index = providers.start + offset;
         const identity = tint?.(profile.id);
         return (
         <Text key={profile.id} color={index === selected ? colors.accent : identity}>
-          {index === selected ? "> " : "  "}
-          {profile.source === "env" ? "◐" : profile.active ? "●" : "○"} {profile.name} ({profile.id}){" "}
-          {profile.kind} {profile.baseUrl ?? profile.credentialsPath ?? "-"}{" "}
-          cred={profile.credentialRef ?? "no key"} [{profile.source}]
+          {clipLine(`${index === selected ? "> " : "  "}${profile.source === "env" ? "◐" : profile.active ? "●" : "○"} ${profile.name} (${profile.id}) ${profile.kind} ${profile.baseUrl ?? profile.credentialsPath ?? "-"} cred=${profile.credentialRef ?? "no key"} [${profile.source}]`, content)}
         </Text>
         );
       })}
+      {providers.end < list.length ? <Text dimColor>… {list.length - providers.end} more</Text> : null}
       {menuOpen ? (
         <Box flexDirection="column">
           <Text bold>Actions</Text>
@@ -648,15 +662,13 @@ export function ProviderScreen({
               {index === menuIndex ? "> " : "  "}{action.key} {action.label}
             </Text>
           ))}
-          <Text dimColor>↑↓ choose · enter run · 1-9 direct · m/esc close</Text>
+          <Text dimColor>{clipLine("↑↓ choose · enter run · m/esc close", content)}</Text>
         </Box>
       ) : null}
       <Text dimColor>
-        {["m menu", "a add", "e edit", "d remove",
+        {clipLine(["m menu", "a add", "e edit",
           ...(onSelectModel === undefined ? [] : ["→ models"]),
-          ...(onTest === undefined ? [] : ["t test"]),
-          ...(onLogin === undefined || current?.kind !== "codex-oauth" ? [] : ["l login"]),
-          "enter activate", "esc back"].join(" · ")}
+          "enter activate", "esc back"].join(" · "), content)}
       </Text>
       {message === undefined ? null : <Text color={messageOk ? colors.accent : colors.error}>{message}</Text>}
     </Box>
