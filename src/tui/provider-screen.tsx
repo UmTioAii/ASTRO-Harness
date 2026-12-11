@@ -666,7 +666,7 @@ export function ProviderScreen({
         </Box>
       ) : null}
       <Text dimColor>
-        {clipLine(["m menu", "a add", "e edit", "d remove",
+        {clipLine(["m menu", "a add", "e edit",
           ...(onSelectModel === undefined ? [] : ["→ models"]),
           "enter activate", "esc back"].join(" · "), content)}
       </Text>
