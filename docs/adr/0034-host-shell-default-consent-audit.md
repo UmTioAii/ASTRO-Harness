@@ -30,8 +30,9 @@ host the default and only active path (`off` disables it); Docker stays behind t
   outranks a rule `allow`. A `!cmd` of a runner created with `run_command` in
   `agent.tools` re-reads the config per run: a failed read denies (`config_unreadable`)
   and a removed `run_command` disables it; a runner created disabled never re-reads.
-- `bypass` still needs `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1`: every host command,
-  including the human `!cmd` channel, is refused without it.
+- `bypass` is a free pass behind the visible risk warning: every host command,
+  including the human `!cmd` channel, runs without a prompt. The former
+  `ASTRO_HOST_SHELL_CONFIRM_BYPASS=1` gate is removed by ADR-0038 (#714, see header).
 - Shell-risk consent is captured once at the interactive gate, next to the terms, and
   stored in `$ASTRO_HOME/state.json` with version and date. A decline turns the shell
   off for the session and writes nothing, so the next interactive start asks again;
