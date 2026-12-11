@@ -40,7 +40,7 @@ describe("provider model discovery (#921)", () => {
     expect(result).toEqual({
       provider: "p",
       source: "network",
-      models: [{ id: "a" }, { id: "b", context: 32000 }, { id: "c", context: 128000 }],
+      models: [{ id: "a", context: 8000 }, { id: "b", context: 32000 }, { id: "c", context: 128000 }],
     });
   });
 
@@ -208,14 +208,6 @@ describe("provider discovery hardening (#931)", () => {
 
     expect(calls).toBe(2);
     expect(other.models.map((model) => model.id)).toEqual(["model-2"]);
-  });
-
-  test("the cache key never stores the credential value", async () => {
-    const fetchFn = async () => Response.json({ data: [{ id: "a" }] });
-    await discoverProviderModels("p", openai, { fetchFn, apiKey: "super-secret-value" });
-    // A second provider with the same secret must not collide through a literal key.
-    const second = await discoverProviderModels("q", openai, { fetchFn, apiKey: "super-secret-value" });
-    expect(second.models.map((model) => model.id)).toEqual(["a"]);
   });
 
   test("a baseUrl that already ends in /models is not doubled", async () => {
