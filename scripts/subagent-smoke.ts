@@ -10,7 +10,7 @@
  * budget (used to demonstrate the RED against a pre-composition base, where
  * the `subagent` tool is unregistered and the overlap never happens).
  *
- * All temp state lives under the approved %TEMP%\opencode directory.
+ * All temp state lives under the approved %TEMP%\astro directory.
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,7 +28,7 @@ import { stepEnv } from "./release-check";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** Fake-TTY preload shared with the packed smoke (#542): pipes pass as a terminal. */
 const preload = join(root, "scripts", "packed-smoke-tty.ts");
-const tempBase = join(tmpdir(), "opencode");
+const tempBase = join(tmpdir(), "astro");
 mkdirSync(tempBase, { recursive: true });
 const dir = (): string => mkdtempSync(join(tempBase, "astro-subagent-smoke-"));
 

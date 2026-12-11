@@ -4,7 +4,7 @@ Goal: record the reason for each choice with a stable ID.
 
 | Covers | Does not cover |
 |---|---|
-| Repo decisions D-01 to D-25 and the correspondence with the planning track | Invariants (in `docs/invariants.md`) and ADRs (in `docs/adr/`) |
+| Repo decisions D-01 to D-31 and the correspondence with the planning track | Invariants (in `docs/invariants.md`) and ADRs (in `docs/adr/`) |
 
 Stable IDs; do not renumber.
 
@@ -76,7 +76,7 @@ The planning track uses its own decision numbering. Known pairs and collisions:
 | D-22 (token counting per provider) | D-22 (Bun + strict TypeScript) | Collision: same number, distinct decisions |
 | D-31 (CLI/TUI/REPL parity) | D-CFG2 (Q-10) | Planning track; contract in `docs/config-parity.md` |
 
-New track decisions (swap ladder, equivalence class, blocking approval) enter this table from D-21 on, with the origin recorded. Renumbering the current IDs requires an ADR, because it breaks references in issues and PRs.
+New decisions take the next sequential ID (currently past D-31); decisions imported from the planning track are recorded in the correspondence table above with their origin. Renumbering the current IDs requires an ADR, because it breaks references in issues and PRs.
 
 ## How to add a decision
 

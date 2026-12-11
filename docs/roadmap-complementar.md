@@ -1,6 +1,6 @@
 # Complementary roadmap — layers 0 to 3
 
-> History, not the current plan. These layers belong to the F0–F7 era; the active plan is `docs/alpha.5-roadmap.md`.
+> History, not the current plan. These layers belong to the F0–F7 era; alpha.5 shipped (#903); the active plan is `docs/alpha.6-roadmap.md`.
 
 Purpose: planned items of the foundation, interface, capabilities and polish layers, with
 dependencies and blockers.

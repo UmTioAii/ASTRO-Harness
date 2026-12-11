@@ -7,7 +7,7 @@
  * denies both create calls, no child provider request ever overlaps and the
  * in-flight assertion below fails (two returned IDs alone do not pass).
  *
- * All temp state lives under the approved %TEMP%\\opencode directory.
+ * All temp state lives under the approved %TEMP%\\astro directory.
  */
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -27,7 +27,7 @@ import { testEnv } from "./setup";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** Fake-TTY preload shared with the packed smoke (#542): pipes pass as a terminal. */
 const preload = join(root, "scripts", "packed-smoke-tty.ts");
-const tempBase = join(tmpdir(), "opencode");
+const tempBase = join(tmpdir(), "astro");
 mkdirSync(tempBase, { recursive: true });
 const dir = (): string => mkdtempSync(join(tempBase, "astro-subagent-e2e-"));
 
