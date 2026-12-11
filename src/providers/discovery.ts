@@ -98,8 +98,6 @@ function cacheIdentity(provider: string, endpoint: string, headers: Headers): st
   return `${provider}|${endpoint}|${createHash("sha256").update(headerPairs).digest("hex")}`;
 }
 
-/** A header value with a control character is rejected by `Headers`, which echoes it (I-03). */
-
 /**
  * Reads `data[]` (OpenAI-compatible) or `models[]` (OpenRouter-style). Dedups
  * and sorts before the cap so a provider that reports ids out of order still
