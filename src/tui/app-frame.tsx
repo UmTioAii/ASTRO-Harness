@@ -26,6 +26,8 @@ export interface AppFrameProps {
   pendingQuestion?: PendingQuestion;
   liveView?: TimelineView;
   liveRows: number;
+  /** #912: row budget for the question panel; the panel windows its rows to it. */
+  panelMaxRows?: number;
   timelineExpanded: TimelineView["expanded"];
   verbosity: TimelineVerbosity;
   colors: ThemeColors;
@@ -52,7 +54,7 @@ export interface AppFrameProps {
 }
 
 export function AppFrame({
-  width, entries, showIdentity, identityView, historyLimit, pendingQuestion, liveView, liveRows,
+  width, entries, showIdentity, identityView, historyLimit, pendingQuestion, liveView, liveRows, panelMaxRows,
   timelineExpanded, verbosity, colors, toasts, queued, banner, mode, question, input, inputLines,
   composerMark, busy, suggestions, selectedIndex, win, footerModel, footerPlace, costUsd,
   budgetText, budgetTone, tint, screen,
@@ -81,6 +83,7 @@ export function AppFrame({
               width={width}
               colors={colors}
               progress={{ index: pendingQuestion.index, total: pendingQuestion.total }}
+              maxRows={panelMaxRows}
               onAnswer={(answer) => pendingQuestion.resolve(answer)}
               onDismiss={() => pendingQuestion.dismiss()}
             />

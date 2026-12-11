@@ -22,17 +22,28 @@ export interface FrameBudgetInput {
   banner?: string;
 }
 
+export interface FrameBudget {
+  /** Rows left for the live area (#726, #784). */
+  liveRows: number;
+  /** #912: row budget for the question panel — the viewport minus the fixed chrome around it. */
+  panelMaxRows: number;
+}
+
 /** F12 made the footer a single fitted line, so the status line always costs one row. */
-export function frameBudget(input: FrameBudgetInput): number {
-  return liveAreaBudget(input.rows, {
-    composerLines: input.question === undefined
-      ? composerChromeRows(input.input, input.busy, input.suggestions, input.win, input.width)
-      : approvalRows(input.question.text, input.width, input.question.diff !== undefined),
-    statusLines: 1,
-    toastLines: input.toasts.reduce((total, toast) => total + estimateRows(toastLine(toast), input.width), 0),
-    extraLines: (input.queued > 0 ? estimateRows(`queue: ${input.queued} queued (sent at the end of the turn)`, input.width) : 0)
-      + (input.hiddenEntries > 0 ? estimateRows(`… ${input.hiddenEntries} earlier messages`, input.width) : 0)
-      + (input.pendingQuestion === undefined ? 0 : questionPanelRows(input.pendingQuestion.question, input.width, true, { index: input.pendingQuestion.index, total: input.pendingQuestion.total }))
-      + (input.banner === undefined ? 0 : estimateRows(input.banner, input.width)),
-  });
+export function frameBudget(input: FrameBudgetInput): FrameBudget {
+  const composerLines = input.question === undefined
+    ? composerChromeRows(input.input, input.busy, input.suggestions, input.win, input.width)
+    : approvalRows(input.question.text, input.width, input.question.diff !== undefined);
+  const toastLines = input.toasts.reduce((total, toast) => total + estimateRows(toastLine(toast), input.width), 0);
+  const extraLines = (input.queued > 0 ? estimateRows(`queue: ${input.queued} queued (sent at the end of the turn)`, input.width) : 0)
+    + (input.hiddenEntries > 0 ? estimateRows(`… ${input.hiddenEntries} earlier messages`, input.width) : 0)
+    + (input.banner === undefined ? 0 : estimateRows(input.banner, input.width));
+  // #912: the panel's budget is the viewport minus the chrome drawn around it; the panel windows
+  // its own rows to that budget, so the dynamic frame can never exceed the viewport.
+  const panelMaxRows = Math.max(0, liveAreaBudget(input.rows, { composerLines, statusLines: 1, toastLines, extraLines }));
+  // The panel is priced clamped to its budget (editor row included), so pricing and render agree.
+  const panelRows = input.pendingQuestion === undefined ? 0
+    : questionPanelRows(input.pendingQuestion.question, input.width, true, { index: input.pendingQuestion.index, total: input.pendingQuestion.total }, panelMaxRows);
+  const liveRows = liveAreaBudget(input.rows, { composerLines, statusLines: 1, toastLines, extraLines: extraLines + panelRows });
+  return { liveRows, panelMaxRows };
 }

@@ -426,6 +426,12 @@ describe("question panel clipped to the viewport (#912)", () => {
     multiple: false,
   });
 
+  const twentyOptionPanel = (): QuestionPanelQuestion => makeQuestion({
+    header: "Pick one",
+    question: "Which option do you want?",
+    options: Array.from({ length: 20 }, (_, index) => ({ label: `option ${index + 1}`, description: "" })),
+  });
+
   test("20 options at 80x24: the dynamic frame stays within the viewport and the cursor survives 18 down presses", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "astro-tui-question-912-"));
     const session = new ParkedSession();
@@ -474,4 +480,91 @@ describe("question panel clipped to the viewport (#912)", () => {
       instance.unmount();
     }
   }, 90_000);
+
+  test("at 80x24 the panel reports hidden rows with a marker and the frame still fits", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "astro-tui-question-912b-"));
+    const session = new ParkedSession();
+    const park = new TurnGate();
+    session.park = park;
+    const bridge = createQuestionBridge();
+    const instance = render(<TuiApp session={session} cwd={cwd} questionBridge={bridge} />);
+    try {
+      Object.defineProperty(instance.stdout, "columns", { get: () => 80, configurable: true });
+      Object.defineProperty(instance.stdout, "rows", { get: () => 24, configurable: true });
+      instance.stdout.emit("resize");
+      instance.stdin.write("run the tests");
+      instance.stdin.write("\r");
+      await waitFor(() => session.sent.length === 1, "turn started", 15_000, () => instance.lastFrame() ?? "");
+      const askPromise = bridge.ask([twentyOptions()]);
+      await waitFor(
+        () => (instance.lastFrame() ?? "").includes("Which option do you want?"),
+        "question panel over the parked turn",
+        15_000,
+        () => (instance.lastFrame() ?? "").replace(/\s+/g, " ").trim(),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      // Same frame accounting as the test above: the dynamic frame starts at the panel's border.
+      const lines = (instance.lastFrame() ?? "").replace(/\n$/, "").split("\n");
+      const panelTop = lines.findIndex((line) => line.startsWith("╭") && line.includes("Pick one"));
+      expect(panelTop).toBeGreaterThanOrEqual(0);
+      const dynamic = lines.slice(panelTop);
+      expect(dynamic.length).toBeLessThanOrEqual(24);
+      expect(frameOverflowsViewport(dynamic, 24)).toBe(false);
+      // 20 options do not fit the 18-row panel budget: the tail hides behind one marker.
+      expect(dynamic.join("\n")).toContain("… 9 below");
+      const cursorLine = dynamic.find((line) => line.includes("❯")) ?? "";
+      expect(cursorLine).toContain("1 · option 1");
+      // Cleanup: release the question and the parked turn so no promise dangles.
+      bridge.current()?.resolve({ choice: ["option 1"], text: "" });
+      await askPromise.catch(() => undefined);
+      park.release();
+    } finally {
+      instance.unmount();
+    }
+  }, 90_000);
+
+  test("a panel taller than its row budget windows its rows and reports hidden rows with … N above / … N below", async () => {
+    const q = twentyOptionPanel();
+    const down = String.fromCharCode(27) + "[B"; // down arrow (ESC[B)
+    const { frame, key } = await open(q, 80, { maxRows: 12 });
+    // 23 content rows + 2 borders = 25 > 12: the frame is clamped to the budget.
+    expect(frame().split("\n")).toHaveLength(12);
+    expect(questionPanelRows(q, 80, false, undefined, 12)).toBe(12);
+    // Cursor on option 1 (content row 2): nothing hides above, 14 rows hide below.
+    expect(frame()).toContain("… 14 below");
+    expect(frame()).not.toContain("above");
+    for (let press = 0; press < 10; press += 1) await key(down);
+    expect(frame().split("\n")).toHaveLength(12);
+    // Cursor on option 11 (content row 12): 8 rows above and 7 below are hidden.
+    expect(frame()).toContain("… 8 above");
+    expect(frame()).toContain("… 7 below");
+    const cursorLine = frame().split("\n").find((line) => line.includes("❯")) ?? "";
+    expect(cursorLine).toContain("11 · option 11");
+  }, 90_000);
+
+  test("a digit jump to an off-screen option recenters the window, with no new key", async () => {
+    const q = twentyOptionPanel();
+    const { frame, key } = await open(q, 80, { maxRows: 12 });
+    // The initial window shows content rows 0..8: option 9 (content row 10) is hidden.
+    expect(frame()).not.toContain("9 · option 9");
+    await key("9"); // digit jump straight to option 9
+    expect(frame().split("\n")).toHaveLength(12);
+    const cursorLine = frame().split("\n").find((line) => line.includes("❯")) ?? "";
+    expect(cursorLine).toContain("9 · option 9");
+    expect(frame()).toContain("… 6 above");
+    expect(frame()).toContain("… 9 below");
+  }, 90_000);
+
+  test("questionPanelRows prices exactly the clamped height the panel renders at 80x24", async () => {
+    const q = twentyOptionPanel();
+    for (const maxRows of [12, 18, 25, 40]) {
+      const { frame } = await open(q, 80, { maxRows });
+      const rendered = frame().split("\n").length;
+      expect(rendered).toBeLessThanOrEqual(maxRows);
+      expect(questionPanelRows(q, 80, false, undefined, maxRows)).toBe(rendered);
+    }
+    // With the #910 progress row the fixed chrome grows by one.
+    const { frame } = await open(q, 80, { maxRows: 13, progress: { index: 0, total: 1 } });
+    expect(questionPanelRows(q, 80, false, { index: 0, total: 1 }, 13)).toBe(frame().split("\n").length);
+  });
 });
