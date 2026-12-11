@@ -666,11 +666,9 @@ export function ProviderScreen({
         </Box>
       ) : null}
       <Text dimColor>
-        {clipLine(["m menu", "a add", "e edit", "d remove",
+        {clipLine(["m menu", "a add", "e edit",
           ...(onSelectModel === undefined ? [] : ["→ models"]),
-          ...(onTest === undefined ? [] : ["t test"]),
-          ...(onLogin === undefined || current?.kind !== "codex-oauth" ? [] : ["l login"]),
-          "enter", "esc"].join(" · "), content)}
+          "enter activate", "esc back"].join(" · "), content)}
       </Text>
       {message === undefined ? null : <Text color={messageOk ? colors.accent : colors.error}>{message}</Text>}
     </Box>
