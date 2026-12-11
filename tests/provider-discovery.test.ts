@@ -327,6 +327,27 @@ describe("provider discovery hardening (#931)", () => {
     expect(JSON.stringify(result)).not.toContain("bad");
   });
 
+  test("a credential with a line separator fails closed without echoing it", async () => {
+    const result = await discoverProviderModels("p", openai, {
+      apiKey: "sk-abc\u2028def",
+      fetchFn: async () => Response.json({ data: [{ id: "a" }] }),
+    });
+
+    expect(result).toEqual({ provider: "p", models: [], source: "local", error: "discovery_invalid" });
+    expect(JSON.stringify(result)).not.toContain("sk-abc");
+  });
+
+  test("an invalid header name fails closed without echoing it", async () => {
+    const result = await discoverProviderModels(
+      "p",
+      { ...openai, headers: { "sk-live-AbC/1=2": "x" } },
+      { fetchFn: async () => Response.json({ data: [{ id: "a" }] }) },
+    );
+
+    expect(result).toEqual({ provider: "p", models: [], source: "local", error: "discovery_invalid" });
+    expect(JSON.stringify(result)).not.toContain("sk-live");
+  });
+
   test("a non-OK response cancels its body", async () => {
     let cancelled = false;
     const body = new ReadableStream({
