@@ -22,7 +22,7 @@ Purpose: point to the right document for each task.
 | `docs/adr/0029-config-global-home.md` | Global config, precedence and `$ASTRO_HOME` migration (#401) | S1 |
 | `docs/adr/0030-presets-simple-control-e-nome-de-profile.md` | Simple/Control presets and the `profile` vs `preset` boundary (#478) | ~45 |
 | `docs/adr/0031-shell-no-host-com-aprovacao-por-comando.md` | `auto` as the shell default: Docker when available, host with approval as fallback, and what is lost without Docker (#474); **superseded by ADR-0034** | ~38 |
-| `docs/adr/0034-host-shell-default-consent-audit.md` | Host shell as the default path: ordered rules, scanner, approvals, risk consent and hashed audit (#599); deny-final and env-gate clauses **superseded by ADR-0038** (#714) | ~61 |
+| `docs/adr/0034-host-shell-default-consent-audit.md` | Host shell as the default path: ordered rules, scanner, approvals, risk consent and hashed audit (#599); deny-final and env-gate clauses **superseded by ADR-0038** (#714) | ~60 |
 | `docs/adr/0038-blocked-shell-commands-ask.md` | Blocked shell commands ask in `ask`/`allow-edits`; `bypass` free pass; `always` prefix rules, layer fallback and audit (#714) | ~35 |
 | `docs/adr/0040-credential-export-policy.md` | Credentials never leave through a common API or diagnostic; any export is a separate explicit operation with its own consent and audit (#668) | ~21 |
 | `docs/adr/0041-provider-model-credential-lifecycle.md` | Atomic turn/attempt boundaries and safe provider, model and credential lifecycle policies (#668) | ~50 |
@@ -42,7 +42,7 @@ Purpose: point to the right document for each task.
 | `docs/superpowers/plans/2026-11-28-provider-lifecycle.md` | #668: task-by-task RED/GREEN implementation and review plan | ~140 |
 | `docs/superpowers/specs/2026-11-21-limits-and-profiles.md` | S1/P0: limits, schema 2.0.0 and Default/Control profiles | ~127 |
 | `docs/superpowers/specs/2026-11-21-setup-wizard.md` | S1b/P0: first-run setup by layer (#611) | ~78 |
-| `docs/superpowers/specs/2026-11-21-host-shell.md` | S2/P0.5: host shell, scanner and approvals; env-gate clause superseded by ADR-0038 (#714) | ~128 |
+| `docs/superpowers/specs/2026-11-21-host-shell.md` | S2/P0.5: host shell, scanner and approvals; env-gate clause superseded by ADR-0038 (#714) | ~132 |
 | `docs/superpowers/specs/2026-11-30-shell-blocked-commands-ask.md` | #714: mode matrix, 3-option prompt contract, bypass free pass, audit (ADR-0038) | ~66 |
 | `docs/superpowers/specs/2026-11-21-turn-events.md` | S5a/P1: live turn events and the reasoning channel | ~78 |
 | `docs/superpowers/specs/2026-11-21-tuix-design.md` | S5/P2: continuous-flow TUIX timeline | ~150 |
@@ -52,13 +52,13 @@ Purpose: point to the right document for each task.
 | `docs/superpowers/specs/2026-11-21-agents-and-handoff.md` | S4/P4: agents, concurrency and handoff | ~93 |
 | `docs/superpowers/specs/2026-11-25-subagents-design.md` | Read-only background subagent runtime, admission, lifecycle and parent delivery (#680) | ~113 |
 | `docs/superpowers/specs/2026-11-21-tools-contract.md` | S6/P5: tool output contract | ~45 |
-| `docs/superpowers/specs/2026-11-21-web-tools.md` | S7/P5.5: search, fetch, cache and citations | ~63 |
+| `docs/superpowers/specs/2026-11-21-web-tools.md` | S7/P5.5: search, fetch, cache and citations | ~60 |
 | `docs/superpowers/specs/2026-11-21-carry-over.md` | P6: closing the four security gaps and CI (#605) | ~42 |
 | `docs/superpowers/specs/2026-11-21-docs-and-public-repo.md` | S8/P7: translation, README and repository hygiene | ~69 |
 | `docs/roadmap.md` | History of the completed phases (F0–F7) | ~91 |
 | `docs/roadmap-complementar.md` | History: planned items of layers 0–3 (F-xx, T, C, P) | ~127 |
-| `docs/providers.md` | Provider identity, credentials and vault, catalog seeds, fallback, cheap/strong routing | ~142 |
-| `docs/providers-runtime.md` | Runtime per call (call profile, token counting, judge, streaming), provider/tool SDK, creating a provider, plugin trust and manual smoke | ~114 |
+| `docs/providers.md` | Provider identity, credentials and vault, catalog seeds, fallback, cheap/strong routing | ~143 |
+| `docs/providers-runtime.md` | Runtime per call (call profile, token counting, judge, streaming), provider/tool SDK, creating a provider, plugin trust and manual smoke | ~116 |
 | `docs/provider-cards.md` | When moving/editing model cards, adding a provider or reading the card contract (#553) | ~53 |
 | `docs/doctor.md` | When using or changing `astro doctor`: checks, `--online` and the `doctor/v1` format (#61) | ~107 |
 | `docs/tui-layout.md` | When changing the TUI header, footer, error, warning or progress (#480) | ~125 |
