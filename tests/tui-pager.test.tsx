@@ -15,6 +15,13 @@ const rowsOf = (instance: ReturnType<typeof render>): number => frameOf(instance
 const widest = (instance: ReturnType<typeof render>): number =>
   Math.max(...frameOf(instance).split("\n").map((line) => displayWidth(line)));
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 30));
+async function waitFor(check: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    if (check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("timeout waiting for the pager frame");
+}
 
 test("the pager caps the frame, clips long lines and scrolls one line at a time (#928)", async () => {
   const lines = Array.from({ length: 100 }, (_, index) => `${index}:${"y".repeat(300)}`);
@@ -23,14 +30,11 @@ test("the pager caps the frame, clips long lines and scrolls one line at a time 
   expect(widest(instance)).toBeLessThanOrEqual(104);
   expect(frameOf(instance)).toContain("0:");
   instance.stdin.write("j");
-  await settle();
-  expect(frameOf(instance)).toContain("1:");
+  await waitFor(() => frameOf(instance).includes("1:"));
   instance.stdin.write("G");
-  await settle();
-  expect(frameOf(instance)).toContain("99:");
+  await waitFor(() => frameOf(instance).includes("99:"));
   instance.stdin.write("g");
-  await settle();
-  expect(frameOf(instance)).toContain("0:");
+  await waitFor(() => frameOf(instance).includes("0:"));
   instance.unmount();
 });
 
@@ -91,7 +95,6 @@ test("the pager expands a committed shell body instead of the 6-row preview (#92
   const instance = render(<Harness />);
   await settle();
   instance.stdin.write("G");
-  await settle();
-  expect(frameOf(instance)).toContain("out-99");
+  await waitFor(() => frameOf(instance).includes("out-99"));
   instance.unmount();
 });
