@@ -41,7 +41,7 @@ export function PrintScreen({ title, lines, colors, onClose }: PrintScreenProps)
         <Text key={start + index}>{clipLine(line, content)}</Text>
       ))}
       {end < lines.length ? <Text dimColor>… {lines.length - end} below</Text> : null}
-      <Text dimColor>{position} · ↑↓/j/k scroll · g/G top/bottom · esc back</Text>
+      <Text dimColor>{clipLine(`${position} · ↑↓/j/k scroll · g/G top/bottom · esc back`, content)}</Text>
     </Box>
   );
 }
