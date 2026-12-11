@@ -93,7 +93,7 @@ test("the pager expands a committed shell body instead of the 6-row preview (#92
       : <PrintScreen title={pager.state.pager.title} lines={pager.state.pager.lines} colors={colors} onClose={pager.close} />;
   }
   const instance = render(<Harness />);
-  await settle();
+  await waitFor(() => frameOf(instance).includes("print: shell"));
   instance.stdin.write("G");
   await waitFor(() => frameOf(instance).includes("out-99"));
   instance.unmount();
