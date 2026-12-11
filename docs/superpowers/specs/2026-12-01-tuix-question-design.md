@@ -79,7 +79,7 @@ Mouse selection is optional and only if Ink mouse tracking is enabled at `render
 | answer | plain text, selectable and pasteable; no box |
 | user message | accent bar at column 0, bold, one blank line before the turn |
 
-This amends the TUIX spec §2.2 exception: a bordered container is allowed for execution and for the question panel; the conversation itself stays text.
+This amends the TUIX spec §2, principle 2 exception: a bordered container is allowed for execution and for the question panel; the conversation itself stays text.
 
 Q5 ships the committed question entry identity: once `question.end` arrives, the entry shows what was asked and one `→ answer` line (or `→ Unanswered`). The execution containers, the user bar and the reasoning shape of the table above are owned by F7/F8.
 
