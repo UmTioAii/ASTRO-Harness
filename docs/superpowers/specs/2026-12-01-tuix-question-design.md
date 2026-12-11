@@ -65,7 +65,7 @@ The panel is the **first dynamic block**: above the live timeline, below the com
 | space | toggle in multi-select |
 | esc | dismiss: `{ choice: [], text: "" }`, turn continues |
 
-Option indices `1..N+1` are enumerated choices, not progress counters: the counter rule (ADR-0035, alpha.5 §4) forbids step/round/tool counters in rendered output, and an option list is none of those. Key handling is mode-scoped: while the panel is open it owns `esc` (dismiss); in the composer, `esc` still cancels the turn.
+Option indices `1..N+1` are enumerated choices, not progress counters: the counter rule (ADR-0035, alpha.5 §4) forbids step/round/tool counters in rendered output, and an option list is none of those. Key handling is mode-scoped: while the panel is open it owns `esc` (dismiss); in the composer, `ctrl+c` cancels the turn (binding table in `docs/tui-layout.md` is the authority).
 
 Mouse selection is optional and only if Ink mouse tracking is enabled at `render`; keys are the guaranteed contract.
 
