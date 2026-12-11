@@ -30,7 +30,7 @@ import { prepareTurnAttachments, type AttachmentApprover } from "../attachments/
 import { effectiveOutputCap } from "../output-limit";
 import { Registry, type ModelEntry } from "../core/registry";
 import { catalogEntry, type CatalogEntry } from "../providers/catalog";
-import { discoverProviderModels, type DiscoveredModel } from "../providers/discovery";
+import { discoverProviderModels, type DiscoveredModel, type DiscoveryError } from "../providers/discovery";
 import { mergeAvailableModels, type AvailableModel } from "../models/availability";
 import { resolveCredentialValue } from "../credential-ref";
 import type { ModelSource } from "../models/source";
@@ -171,6 +171,15 @@ export interface ModelInfo {
   source?: ModelSource;
 }
 
+/** Result of `refreshModels()` (#921); errors are typed codes, never provider text (I-03). */
+export interface RefreshModelsResult {
+  /** Ids that were not discovered before; a stable list reports 0 on the next run. */
+  added: number;
+  errors: Array<{ provider: string; error: DiscoveryError }>;
+  /** Set when a turn holds the session: no discovery ran and the list is unchanged. */
+  skipped?: "turn_in_progress";
+}
+
 export interface TurnResult {
   final: string;
   model: string;
@@ -298,6 +307,8 @@ export class AgentSession {
   #closed = false;
   #fatal = false;
   #busy = false;
+  /** Single-flight guard for `refreshModels` (#921 slice 2c). */
+  #refreshInFlight: Promise<RefreshModelsResult> | undefined;
   /** Signal owner of the turn in flight; `close()` aborts it so the drain settles (#859). */
   #turnAbort: AbortController | undefined;
   /** Turns that ended in a real failure (not a cancellation); drives `run.completed.outcome`. */
@@ -848,30 +859,35 @@ export class AgentSession {
   }
 
   /** Re-adds the last discovered ids to a registry (turn snapshot or fresh refresh). */
-  #hydrateDiscoveredModels(target: Registry = this.#registry, config = this.#config): number {
-    let added = 0;
+  #hydrateDiscoveredModels(target: Registry = this.#registry, config = this.#config): string[] {
+    const added: string[] = [];
     for (const [provider, models] of this.#discovered) {
+      // A provider removed on disk must not keep its ids selectable until reload.
+      if (config.providers[provider] === undefined) continue;
       const entry = this.#catalogEntryFor(provider, config);
       for (const model of models) {
         const ref = `${provider}/${model.id}`;
         if (target.get(ref) !== undefined) continue;
         const card = entry?.cards.find((item) => item.id === model.id);
+        // The catalog owns the lifecycle: never revive a retired card as an active id.
+        if (card !== undefined && card.status !== "active") continue;
         const context = model.context !== undefined && Number.isInteger(model.context) && model.context > 0
           ? model.context
-          : card?.context ?? 8192;
-        const price = config.pricing?.[ref] ?? card?.price ?? undefined;
+          : 8192;
+        // Discovered facts stay conservative (#921): no card tags/price, price only from D-10.
+        const price = config.pricing?.[ref];
         const created = target.addModel({
           provider,
           id: model.id,
-          tags: card === undefined ? [] : [...card.tags],
+          tags: [],
           context,
           status: "active",
-          capabilities: { tools: card?.tools === true },
-          ...(price === undefined ? {} : { price }),
+          capabilities: { tools: false },
+          ...(price === undefined ? {} : { price: { ...price } }),
         });
         if (created) {
           this.#modelSources.set(ref, "discovered");
-          added++;
+          added.push(ref);
         }
       }
     }
@@ -879,13 +895,13 @@ export class AgentSession {
   }
 
   #apiKeyFor(provider: string): string | undefined {
-    if (this.#env === undefined) return undefined;
+    const env = this.#env ?? process.env;
     const config = this.#config.providers[provider];
     if (config === undefined || !("credentialRef" in config)) return undefined;
     const ref = config.credentialRef;
     if (typeof ref !== "string" || ref.length === 0) return undefined;
     try {
-      return resolveCredentialValue(ref, this.#env, new Vault(vaultPath(this.#env)));
+      return resolveCredentialValue(ref, env, new Vault(vaultPath(env)));
     } catch {
       return undefined;
     }
@@ -893,28 +909,62 @@ export class AgentSession {
 
   /**
    * Rebuilds the registry with the catalog and the current provider model lists.
-   * Discovery failures are reported, never thrown; the screen keeps config/catalog.
+   * Failures are typed codes, never thrown (#921); a provider that fails keeps
+   * the ids it discovered before, so a transient error does not drop a working
+   * selection. Concurrent calls share one run; a turn in flight skips discovery.
    */
-  async refreshModels(): Promise<{ added: number; errors: Array<{ provider: string; error: string }> }> {
-    if (this.#busy) return { added: 0, errors: [] };
-    this.#registry = new Registry(this.#config);
-    this.#modelSources.clear();
-    this.#discovered.clear();
-    this.#hydrateCatalogModels();
-    const errors: Array<{ provider: string; error: string }> = [];
-    for (const [provider, config] of Object.entries(this.#config.providers)) {
-      const apiKey = this.#apiKeyFor(provider);
-      const result = await discoverProviderModels(provider, config, {
-        ...(this.#fetchLike === undefined ? {} : { fetchFn: this.#fetchLike }),
-        ...(apiKey === undefined ? {} : { apiKey }),
-      });
-      if (result.error !== undefined) {
-        errors.push({ provider, error: result.error });
-        continue;
-      }
-      this.#discovered.set(provider, result.models);
+  async refreshModels(): Promise<RefreshModelsResult> {
+    if (this.#refreshInFlight !== undefined) return this.#refreshInFlight;
+    if (this.#busy) return { added: 0, errors: [], skipped: "turn_in_progress" };
+    const run = this.#runRefresh();
+    this.#refreshInFlight = run;
+    try {
+      return await run;
+    } finally {
+      this.#refreshInFlight = undefined;
     }
-    return { added: this.#hydrateDiscoveredModels(), errors };
+  }
+
+  async #runRefresh(): Promise<RefreshModelsResult> {
+    // A turn must not see the registry half-rebuilt: `send` refuses while busy.
+    this.#busy = true;
+    try {
+      const previous = new Map(this.#discovered);
+      const previousRefs = new Set(
+        [...previous].flatMap(([provider, models]) => models.map((model) => `${provider}/${model.id}`)),
+      );
+      this.#registry = new Registry(this.#config);
+      this.#modelSources.clear();
+      this.#hydrateCatalogModels();
+      const next = new Map<string, readonly DiscoveredModel[]>();
+      const errors: Array<{ provider: string; error: DiscoveryError }> = [];
+      for (const [provider, config] of Object.entries(this.#config.providers)) {
+        const kept = previous.get(provider);
+        try {
+          const apiKey = this.#apiKeyFor(provider);
+          const result = await discoverProviderModels(provider, config, {
+            ...(this.#fetchLike === undefined ? {} : { fetchFn: this.#fetchLike }),
+            ...(apiKey === undefined ? {} : { apiKey }),
+          });
+          if (result.error !== undefined) {
+            errors.push({ provider, error: result.error });
+            if (kept !== undefined) next.set(provider, kept);
+            continue;
+          }
+          next.set(provider, result.models);
+        } catch {
+          // A malformed header or adapter bug must not escape the typed contract.
+          errors.push({ provider, error: "discovery_invalid" });
+          if (kept !== undefined) next.set(provider, kept);
+        }
+      }
+      this.#discovered.clear();
+      for (const [provider, models] of next) this.#discovered.set(provider, models);
+      const added = this.#hydrateDiscoveredModels().filter((ref) => !previousRefs.has(ref)).length;
+      return { added, errors };
+    } finally {
+      this.#busy = false;
+    }
   }
 
   /** One list for the picker: config + eligible catalog + discovered, with provenance. */
