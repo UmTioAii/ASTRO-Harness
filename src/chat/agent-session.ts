@@ -20,7 +20,8 @@ import type { AstroConfig } from "../core/config";
 import { SANDBOX_DISABLED_WARNING } from "../tools/run-command";
 import { configSummaryOf, type ConfigSummary } from "./config-summary";
 import type { CodexLoginStart } from "../providers/codex-login";
-import { expandHomePath, saveCodexAuth, startCodexLogin } from "../providers/codex-login";
+import { expandHomePath, startCodexLogin } from "../providers/codex-login";
+import { saveCodexVault } from "../providers/codex-vault";
 import { loadEffectiveConfig, loadGlobalConfig, providerIdentityFor, type ProviderSelection, type ProviderSource } from "../providers/profiles";
 import type { ChatMessage, FetchLike, ImagePart } from "../providers/types";
 import type { WindowsAcl } from "../attachments/acl";
@@ -1045,7 +1046,7 @@ export class AgentSession {
     return probeProvider(this.#config, name, this.#env ?? process.env);
   }
 
-  /** Login device flow do Codex; grava o auth.json só depois do exchange. */
+  /** Login device flow do Codex; grava no vault só depois do exchange (ADR-0043). */
   async loginCodex(name: string, signal?: AbortSignal): Promise<CodexLoginStart> {
     const provider = this.#config.providers[name];
     if (provider === undefined || provider.kind !== "codex-oauth") {
@@ -1070,11 +1071,12 @@ export class AgentSession {
       ...(signal === undefined ? {} : { signal }),
       ...(this.#fetchLike === undefined ? {} : { fetchLike: this.#fetchLike }),
     });
+    const vault = new Vault(vaultPath(this.#env ?? process.env));
     return {
       ...start,
       done: start.done.then((tokens) => {
         throwIfAborted(signal);
-        saveCodexAuth(path, tokens);
+        saveCodexVault(vault, tokens);
         return tokens;
       }),
     };

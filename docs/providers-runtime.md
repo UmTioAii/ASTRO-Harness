@@ -108,7 +108,7 @@ Automated tests never call real providers. To validate real credentials, once pe
 |---|---|---|---|
 | NVIDIA NIM | export `NVIDIA_API_KEY` | `bun src/cli.ts run "diga oi"` | `nvidia/meta/llama-3.3-70b-instruct` |
 | OpenRouter | export `OPENROUTER_API_KEY` | same | `openrouter/openai/gpt-4o-mini` |
-| Codex OAuth | authenticated session in `~/.codex/auth.json` | same (no key export) | `codex/gpt-6.2-astra` |
+| Codex OAuth | ASTRO login stores the grant in the local vault (ADR-0043); `~/.codex/auth.json` is a read-only fallback | same (no key export) | `codex/gpt-6.2-astra` |
 
 Missing variable: fails before any call, with typed error `credential_missing` (#510) - `error: credential_missing: set <VARIABLE_NAME> in the environment (provider "<id>") · export the variable in the shell or save the credential in the vault (astro providers vault-import; /provider in the TUI)` (live error message). The message cites the name, never the value. A missing vault id follows the same rule: the message cites only `vault:<credentialId>` and the next step is saving to the vault.
 

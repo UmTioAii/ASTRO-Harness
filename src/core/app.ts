@@ -396,6 +396,7 @@ export function createProvider(
     return {
       provider: new CodexOAuthProvider({
         credentialsPath,
+        vault,
         ...(providerConfig.baseUrl === undefined ? {} : { baseUrl: providerConfig.baseUrl }),
         ...(providerConfig.headers === undefined ? {} : { headers: providerConfig.headers }),
         ...(providerConfig.timeoutMs === undefined ? {} : { timeoutMs: providerConfig.timeoutMs }),

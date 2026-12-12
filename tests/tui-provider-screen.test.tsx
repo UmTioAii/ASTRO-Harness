@@ -155,7 +155,7 @@ test("l inicia o login Codex, mostra o código e ativa ao concluir", async () =>
   try {
     await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
     instance.stdin.write("l");
-    await waitFor(() => instance.lastFrame()?.includes("writes to") === true);
+    await waitFor(() => instance.lastFrame()?.includes("ASTRO vault") === true);
     instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("ABCD-1234") === true);
     expect(instance.lastFrame()).toContain("https://auth.openai.com/codex/device");
@@ -189,7 +189,7 @@ test("esc durante o login Codex aborta a espera", async () => {
   try {
     await waitFor(() => instance.lastFrame()?.includes("Providers") === true);
     instance.stdin.write("l");
-    await waitFor(() => instance.lastFrame()?.includes("writes to") === true);
+    await waitFor(() => instance.lastFrame()?.includes("ASTRO vault") === true);
     instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("WXYZ-9999") === true);
     instance.stdin.write("\u001b");

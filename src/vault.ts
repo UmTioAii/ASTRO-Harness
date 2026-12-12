@@ -367,6 +367,31 @@ export class Vault {
     });
   }
 
+  /**
+   * CR-3 (#963): guarded compare-and-set rotation under the vault lock. The
+   * secret is re-encrypted only if the entry still exists with `expectedRevision`;
+   * a stale revision (another process rotated first) or an unknown id returns
+   * `false` and mutates nothing, so a refresh never overwrites a newer lineage or
+   * resurrects a deleted entry. Legacy entries compare as `VAULT_LEGACY_REVISION`.
+   */
+  // Arrow field on purpose: callers may extract it and call it detached, so it
+  // must keep `this` bound to the instance (same idiom as `removeExpected`).
+  rotateExpected = (id: string, expectedRevision: string, secret: string, now: Date = new Date()): boolean => {
+    if (secret.trim() === "") throw new Error("an empty secret is not accepted by the vault");
+    return this.#write(() => {
+      const store = this.#load();
+      const cred = store.credentials.find((c) => c.id === id);
+      if (cred === undefined) return false;
+      if ((cred.revision ?? VAULT_LEGACY_REVISION) !== expectedRevision) return false;
+      cred.scheme = this.backend.scheme;
+      cred.secret = this.backend.protect(secret);
+      cred.revision = randomUUID();
+      cred.lastUsedAt = now.toISOString();
+      saveVault(store, this.path);
+      return true;
+    });
+  };
+
   /** Deixa `id` ativa e desativa as demais do mesmo provider (uma ativa por provider). */
   activate(id: string): void {
     this.#write(() => {

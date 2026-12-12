@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test";
-import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 import { join } from "node:path";
 import { AgentSession } from "../src/chat/agent-session";
-import { readCodexAuth } from "../src/providers/codex-auth";
-import { saveCodexAuth, startCodexLogin } from "../src/providers/codex-login";
+import { startCodexLogin } from "../src/providers/codex-login";
 import { makeTmpDir } from "./tmp";
 
 const jwt = (claims: Record<string, unknown>): string =>
@@ -178,23 +177,3 @@ test("stalled body é interrompido pelo deadline", async () => {
   await expect(done).rejects.toThrow(/timeout/i);
 });
 
-test("saveCodexAuth substitui o arquivo existente sem deixar lixo", () => {
-  const dir = makeTmpDir("astro-codex-replace-");
-  const path = join(dir, "auth.json");
-  writeFileSync(path, "old-content", "utf8");
-  const accessToken = jwt({ exp: Math.floor(Date.now() / 1000) + 3600 });
-  saveCodexAuth(path, { accessToken, refreshToken: "new-refresh", accountId: "acct-2", expiresAt: 9999999999 });
-  expect(readCodexAuth(path)).toMatchObject({ accessToken, refreshToken: "new-refresh", accountId: "acct-2" });
-});
-
-test("saveCodexAuth grava o formato lido por readCodexAuth com modo 0600", () => {
-  const dir = makeTmpDir("astro-codex-login-");
-  const path = join(dir, "auth.json");
-  const accessToken = jwt({ exp: Math.floor(Date.now() / 1000) + 3600 });
-  const idToken = jwt({ "https://api.openai.com/auth": { chatgpt_account_id: "acct-1" } });
-  saveCodexAuth(path, { accessToken, refreshToken: "refresh", idToken, accountId: "acct-1", expiresAt: 9999999999 });
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as { tokens: Record<string, unknown> };
-  expect(parsed.tokens).toMatchObject({ access_token: accessToken, refresh_token: "refresh", id_token: idToken, account_id: "acct-1" });
-  expect(readCodexAuth(path)).toMatchObject({ accessToken, refreshToken: "refresh", accountId: "acct-1" });
-  if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
-});

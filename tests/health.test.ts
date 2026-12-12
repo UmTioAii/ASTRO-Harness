@@ -129,7 +129,8 @@ describe("health check (F6-6)", () => {
       models: [{ provider: "codex", id: "gpt", tags: ["writing-code"], context: 4096 }],
       agent: { model: "codex/gpt", maxSteps: 3, tools: [] },
     });
-    const report = await runHealthCheck(config, {});
+    // Private ASTRO_HOME: the vault must be empty, not the developer's real one.
+    const report = await runHealthCheck(config, { ASTRO_HOME: makeTmpDir("astro-health-home-") });
     expect(report.checks.find((c) => c.name === "provider:codex")!.status).toBe("down");
   });
 });

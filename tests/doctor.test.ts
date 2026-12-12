@@ -16,6 +16,8 @@ import {
   type DoctorFacts,
 } from "../src/doctor";
 import { projectSkillsRoot } from "../src/home-layout";
+import { saveCodexVault } from "../src/providers/codex-vault";
+import { Vault, vaultPath } from "../src/vault";
 import { composeEntry } from "../src/providers/catalog";
 import { makeTmpDir } from "./tmp";
 
@@ -898,4 +900,86 @@ test("doctor preserves partial and unreadable inventory", () => {
   expect(check2?.detail).toContain("g/ghost");
   expect(check2?.detail).toContain(globalPath2);
   expect(JSON.stringify(doctorJson(report2))).not.toContain(STALE_SENTINEL);
+});
+
+test("codex-oauth with a vault grant is ok without the CLI file", () => {
+  const cwd = makeTmpDir("astro-doctor-vault-cwd-");
+  const home = makeTmpDir("astro-doctor-vault-home-");
+  const authPath = join(makeTmpDir("astro-doctor-vault-auth-"), "auth.json"); // never created
+  writeFileSync(join(cwd, "astro.config.json"), JSON.stringify({
+    providers: { codex: { kind: "codex-oauth", credentialsPath: authPath } },
+    models: [{ provider: "codex", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "codex/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+  const env = { ASTRO_HOME: home };
+  const jwt = ["e30", Buffer.from(JSON.stringify({ exp: 4102444800 })).toString("base64url"), "sig"].join(".");
+  saveCodexVault(new Vault(vaultPath(env)), {
+    accessToken: jwt,
+    refreshToken: "refresh",
+    accountId: "acct_doctor",
+    expiresAt: 4102444800,
+  });
+
+  const facts = collectFacts(cwd, { projectCwd: cwd, env, checkPrivate: () => true });
+  const provider = facts.config.providers?.find((entry) => entry.id === "codex");
+  expect(provider?.credentialsSource).toBe("vault");
+  const check = runChecks(facts).checks.find((item) => item.label === "credential codex");
+  expect(check?.level).toBe("ok");
+  expect(check?.detail).toContain("vault");
+});
+
+test("codex-oauth with two active grants warns instead of reporting the file", () => {
+  const cwd = makeTmpDir("astro-doctor-ambiguous-cwd-");
+  const home = makeTmpDir("astro-doctor-ambiguous-home-");
+  const authDir = makeTmpDir("astro-doctor-ambiguous-auth-");
+  const authPath = join(authDir, "auth.json");
+  writeFileSync(authPath, "{}"); // a readable file must not mask the ambiguous vault
+  writeFileSync(join(cwd, "astro.config.json"), JSON.stringify({
+    providers: { codex: { kind: "codex-oauth", credentialsPath: authPath } },
+    models: [{ provider: "codex", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "codex/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+  const env = { ASTRO_HOME: home };
+  const store = new Vault(vaultPath(env));
+  for (const account of ["acct_one", "acct_two"]) {
+    saveCodexVault(store, {
+      accessToken: ["e30", Buffer.from(JSON.stringify({ exp: 4102444800 })).toString("base64url"), "sig"].join("."),
+      refreshToken: "refresh",
+      accountId: account,
+      expiresAt: 4102444800,
+    });
+  }
+
+  const facts = collectFacts(cwd, { projectCwd: cwd, env, checkPrivate: () => true });
+  const provider = facts.config.providers?.find((entry) => entry.id === "codex");
+  expect(provider?.credentialsSource).toBe("ambiguous");
+  const report = runChecks(facts);
+  const check = report.checks.find((item) => item.label === "credential codex");
+  expect(check?.level).toBe("warn");
+  expect(check?.detail).toContain("more than one");
+  expect(check?.detail).not.toContain("acct_one");
+  expect(check?.detail).not.toContain("acct_two");
+});
+
+test("a corrupt vault is a credential finding, not a config failure", () => {
+  const cwd = makeTmpDir("astro-doctor-corrupt-cwd-");
+  const home = makeTmpDir("astro-doctor-corrupt-home-");
+  writeFileSync(join(cwd, "astro.config.json"), JSON.stringify({
+    providers: { codex: { kind: "codex-oauth", credentialsPath: join(home, "auth.json") } },
+    models: [{ provider: "codex", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "codex/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+  const env = { ASTRO_HOME: home };
+  writeFileSync(vaultPath(env), "{not a vault");
+
+  const facts = collectFacts(cwd, { projectCwd: cwd, env, checkPrivate: () => true });
+  expect(facts.config.error).toBeUndefined(); // the other checks survive
+  expect(facts.config.providers?.length).toBe(1);
+  expect(facts.config.providers?.[0]?.credentialsSource).toBe("unreadable");
+  const check = runChecks(facts).checks.find((item) => item.label === "credential codex");
+  expect(check?.level).toBe("warn");
+  expect(check?.detail).toMatch(/unreadable/i);
 });

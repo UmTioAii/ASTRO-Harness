@@ -3,6 +3,8 @@ import { applyCallToBody, isReasoningOffValue, resolveCallProfile, type AppliedC
 import { CredentialChangedError, TurnCredentialGuard } from "./attempt";
 import type { CodexTokens } from "./codex-auth";
 import { codexAccountId, readCodexAuth, refreshCodexTokens } from "./codex-auth";
+import { activeCodexVaultAccounts, lookupCodexVault, rotateCodexVault, type CodexVaultGrant } from "./codex-vault";
+import type { Vault } from "../vault";
 import { DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_PROVIDER_TIMEOUT_MS, networkCall, unreachableCode, type NetworkCall } from "./network";
 import { isRedirectRefusal } from "../url-safety";
 import type {
@@ -40,6 +42,8 @@ interface CodexOAuthProviderOptions {
   reasoningOffAllowed?: boolean;
   /** Turn-scoped credential guard (PL-3); absent = a private guard for this instance. */
   credentialGuard?: TurnCredentialGuard;
+  /** ASTRO-owned grant (ADR-0043); the CLI file stays the read-only fallback. */
+  vault?: Vault;
   /** Observador de cada tentativa (audit `provider.attempt`); sem conteúdo de prompt (I-03). */
   onAttempt?: ProviderAttemptObserver;
 }
@@ -426,11 +430,13 @@ function parseSse(
 }
 
 /**
- * Provider do Codex via Responses API. Lê os tokens do `auth.json`
- * (somente leitura), renova em memória e consome o stream SSE.
+ * Provider do Codex via Responses API. Usa o grant do vault do ASTRO (ADR-0043)
+ * e cai para o `auth.json` do CLI apenas como fallback somente leitura; renova em
+ * memória, persiste a rotação no vault e consome o stream SSE.
  */
 export class CodexOAuthProvider implements Provider {
   private readonly credentialsPath: string;
+  private readonly vault: Vault | undefined;
   private readonly url: string;
   private readonly headers: Record<string, string>;
   private readonly fetchFn: FetchLike;
@@ -447,6 +453,7 @@ export class CodexOAuthProvider implements Provider {
 
   constructor(opts: CodexOAuthProviderOptions) {
     this.credentialsPath = opts.credentialsPath;
+    this.vault = opts.vault;
     this.url = `${(opts.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "")}/responses`;
     this.headers = opts.headers ?? {};
     this.fetchFn = opts.fetchFn ?? fetch;
@@ -466,14 +473,17 @@ export class CodexOAuthProvider implements Provider {
     const attemptStartedAt = Date.now();
     try {
       this.assertReasoningOffAllowed(req);
-      const tokens = await this.validTokens(signal);
+      const { tokens, ref, origin } = await this.validTokens(signal);
       // PL-3: recapture the account identity at every logical-call boundary; an
-      // external auth-file change rejects before the request instead of being
-      // silently adopted or ignored.
+      // external credential change rejects before the request instead of being
+      // silently adopted or ignored. The capture is keyed by the frozen ref, so
+      // switching between the vault grant and the CLI file inside a turn also
+      // rejects; `displayRef` only names the source in use in the error.
       this.credentialGuard.capture({
         ref: this.credentialsPath,
+        displayRef: ref,
         quotaDomain: "default",
-        read: () => ({ value: tokens.accessToken, accountId: tokens.accountId }),
+        read: () => ({ value: tokens.accessToken, accountId: tokens.accountId, origin }),
       });
       const { body, call } = this.bodyFor(req);
       // Codex sempre transmite SSE: o teto total opcional `streamTimeoutMs` também se aplica (#519).
@@ -620,13 +630,47 @@ export class CodexOAuthProvider implements Provider {
     return new ProviderError("outage", label, status);
   }
 
-  private async validTokens(signal?: AbortSignal): Promise<CodexTokens> {
+  /**
+   * ADR-0043: the ASTRO-owned grant wins; the CLI file is the read-only fallback
+   * when the vault holds no Codex entry. Two active accounts are ambiguous, and a
+   * present-but-unusable entry is an error: both fail closed before any network
+   * call instead of silently switching the credential source.
+   */
+  private vaultGrant(): CodexVaultGrant | undefined {
+    const vault = this.vault;
+    if (vault === undefined) return undefined;
+    const accounts = activeCodexVaultAccounts(vault);
+    if (accounts.length > 1) {
+      throw new ProviderError(
+        "auth",
+        `more than one active Codex OAuth grant in the vault (${accounts.length}); remove one entry from ${vault.path} before using this provider`,
+      );
+    }
+    const account = accounts[0];
+    if (account === undefined) return undefined;
+    const lookup = lookupCodexVault(vault, account);
+    if (lookup.kind === "invalid") {
+      throw new ProviderError("auth", "the Codex grant in the vault is unusable; log in again");
+    }
+    return lookup.kind === "grant" ? lookup.grant : undefined;
+  }
+
+  private async validTokens(
+    signal?: AbortSignal,
+  ): Promise<{ tokens: CodexTokens; ref: string; origin: "vault" | "file" }> {
     throwIfAborted(signal);
-    // PL-3: the auth file is re-read on every logical call; no token cache
-    // survives between calls. The file itself stays read-only.
-    let tokens = readCodexAuth(this.credentialsPath);
+    // PL-3: the credential is re-read on every logical call; no token cache
+    // survives between calls. The vault grant is used when present, otherwise the
+    // CLI file, which stays read-only.
+    const vault = this.vault;
+    const grant = vault === undefined ? undefined : this.vaultGrant();
+    // The ref follows the real source: an error never names a credential that was
+    // not used (review #985).
+    const ref = grant === undefined ? this.credentialsPath : `vault:${grant.id}`;
+    const origin: "vault" | "file" = grant === undefined ? "file" : "vault";
+    let tokens = grant?.tokens ?? readCodexAuth(this.credentialsPath);
     if (tokens.expiresAt - this.now() / 1000 >= EXPIRY_SKEW_SECONDS) {
-      return tokens;
+      return { tokens, ref, origin };
     }
 
     // O refresh também tem timeout próprio (I-09): endpoint de auth pendurado
@@ -653,9 +697,35 @@ export class CodexOAuthProvider implements Provider {
     // account claim fails as `auth` before the request (PL-3).
     const claim = codexAccountId(tokens.accessToken);
     if (claim !== undefined && claim !== tokens.accountId) {
-      throw new CredentialChangedError(this.credentialsPath);
+      throw new CredentialChangedError(ref);
     }
-    return tokens;
+    // CR-3: rotation is persisted only in the vault and only if the entry still
+    // carries the revision the refresh started from. A concurrent rotation or a
+    // deletion wins: failing closed avoids overwriting a newer lineage or
+    // resurrecting a revoked grant. (CR-6 single-flight is a follow-up: two
+    // concurrent calls in this process can each refresh, and the loser retries.)
+    if (vault !== undefined && grant !== undefined) {
+      let persisted: boolean;
+      try {
+        persisted = rotateCodexVault(vault, grant, tokens);
+      } catch {
+        // A lock or write failure must not surface as a raw error classified as
+        // a request problem: the credential in the vault is unchanged.
+        throw new ProviderError("outage", "the rotated Codex grant could not be persisted; the credential in the vault is unchanged");
+      }
+      if (!persisted) {
+        const current = lookupCodexVault(vault, grant.tokens.accountId);
+        // A newer grant exists: the next attempt reads it, so retrying is the fix.
+        // A removed entry means the credential is gone: only a login restores it.
+        throw new ProviderError(
+          "auth",
+          current.kind === "grant"
+            ? "the Codex grant rotated in another process during the refresh; retry the turn"
+            : "the Codex grant was removed from the vault during the refresh; log in again",
+        );
+      }
+    }
+    return { tokens, ref, origin };
   }
 
   private headersFor(tokens: CodexTokens): Headers {
