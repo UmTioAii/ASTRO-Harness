@@ -68,8 +68,12 @@ export function listActions(opts: {
   const actions: ProviderAction[] = [{ key: "1", label: "Add provider", run: opts.add }];
   if (opts.current !== undefined) {
     actions.push({ key: `${actions.length + 1}`, label: "Set active", run: opts.activate });
-    actions.push({ key: `${actions.length + 1}`, label: "Edit", run: opts.edit });
-    actions.push({ key: `${actions.length + 1}`, label: "Remove", run: opts.remove });
+    // Edit and Remove only apply to a global profile; the footer uses the same
+    // predicate, so the two surfaces cannot disagree (#955).
+    if (opts.current.source === "global") {
+      actions.push({ key: `${actions.length + 1}`, label: "Edit", run: opts.edit });
+      actions.push({ key: `${actions.length + 1}`, label: "Remove", run: opts.remove });
+    }
     if (opts.canTest) actions.push({ key: `${actions.length + 1}`, label: "Test connection", run: opts.test });
     if (opts.canLogin) actions.push({ key: `${actions.length + 1}`, label: "Codex login", run: opts.login });
   }
@@ -667,12 +671,12 @@ export function ProviderScreen({
       ) : null}
       <Text dimColor>
         {clipLine([
-          "m menu", "a add", "e edit",
-          // Only announce the actions that apply to the selected provider, the
-          // same way the menu decides which entries to list (#955).
-          ...(onTest === undefined ? [] : ["t test"]),
+          "m menu", "a add",
+          // Only announce the actions that apply to the selected provider; the
+          // menu above uses the same predicates (#955).
+          ...(current?.source === "global" ? ["e edit", "d remove"] : []),
+          ...(onTest === undefined || current === undefined ? [] : ["t test"]),
           ...(onLogin === undefined || current?.kind !== "codex-oauth" ? [] : ["l login"]),
-          ...(current?.source === "global" ? ["d remove"] : []),
           ...(onSelectModel === undefined ? [] : ["→ models"]),
           "enter activate", "esc back",
         ].join(" · "), content)}

@@ -17,7 +17,7 @@ Four instruction layers share the prompt: `AGENTS.md` (always on, capped), `memo
 | Layer | Owner | Trigger | Persistence | Prompt cost |
 |---|---|---|---|---|
 | `AGENTS.md` | human, repo | always | file | capped at 16,000 chars |
-| `memory.md` | model, budgeted | global always; project on a trusted cwd | `$ASTRO_HOME` + `<cwd>/.astro` | capped |
+| `memory.md` | model, budgeted | global always; project on a trusted cwd (S1) | `$ASTRO_HOME` + `<cwd>/.astro` | capped |
 | `agents.<name>` | human, config | `when` / `spawn_agent` | config + artifact | one role |
 | `SKILL.md` | human, `/name` | explicit | file | body on demand |
 
