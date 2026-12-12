@@ -583,6 +583,25 @@ test("the TUI removal preflight blocks when the project layer vanishes right aft
   expect(readFileSync(globalPath, "utf8")).toContain("global-victim");
 });
 
+test("the TUI removal commit fails closed when the project layer appears and vanishes after the preflight (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, configPath, globalPath, env } = tuiVictim("astro-removal-tui-commit-vanish-");
+  // No project layer at preflight: the global provider is removable.
+  const manager = tuiProfileManager(configPath, { cwd, env });
+  let mutated = false;
+  const support = manager.removalSupport("global-victim", () => { mutated = true; });
+  const pre = service.preflightRemoval(support.input);
+  expect(pre.allowed).toBe(true);
+  // The layer appears after the preflight (the setup wrote it) and vanishes before the commit reads it.
+  writeProjectLayer(cwd, configPath);
+  manager.noteProjectLayer();
+  rmSync(configPath);
+  // The commit re-reads the sources: the layer is known and unreadable now, so it fails closed.
+  expect(service.commitRemoval(pre, support.context)).toBe("denied");
+  expect(mutated).toBe(false); // zero mutation: the store keeps the provider
+  expect(readFileSync(globalPath, "utf8")).toContain("global-victim");
+});
+
 test("the TUI removal preflight allows a global provider when the project layer never existed (#974)", async () => {
   const service = await loadRemoval();
   const { configPath, env } = tuiVictim("astro-removal-tui-absent-");
