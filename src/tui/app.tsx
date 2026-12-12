@@ -57,10 +57,6 @@ export interface TuiAppProps {
   saveSecret?: (providerId: string, secret: string) => string;
   /** Desfaz uma credencial criada quando o perfil não pôde ser salvo (#350). */
   discardSecret?: (ref: string) => void;
-  /**
-   * #920: test seam forwarded to the `<Static>` render callback. Each entry render
-   * calls it once, so a remount of the transcript becomes observable.
-   */
   onEntryRender?: (id: string) => void;
 }
 
@@ -333,11 +329,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       closePager: pager.close,
     },
   );
-  // #920: the consent overlay is a screen, not an early return, so the frame and
-  // its `<Static>` stay mounted and closing it never reprints the scrollback.
-  const activeScreen = consentFolder === undefined
-    ? screenView
-    : <ConsentScreen kind="trust" theme={theme} cwd={consentFolder} onDecision={(accept) => consentBridge?.answer(accept)} />;
+  const activeScreen = consentFolder === undefined ? screenView : <ConsentScreen kind="trust" theme={theme} cwd={consentFolder} onDecision={(accept) => consentBridge?.answer(accept)} />;
 
   // Four TUIX zones (#635): the components only render `renderTimelineZones` lines.
   const timelineStatus = { model: status.model, mode, costUsd: status.costUsd };

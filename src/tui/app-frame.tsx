@@ -72,6 +72,8 @@ export function AppFrame({
   // live; it is rendered here, by the Static-owning component, as the first line of the
   // live area directly below the committed transcript.
   const hidden = hiddenCount(entries.length, historyLimit);
+  // #920: questions queued behind the current one, shown above an open screen.
+  const pendingRemaining = pendingQuestion === undefined ? 0 : pendingQuestion.total - pendingQuestion.index + 1;
   return (
     <Box flexDirection="column">
       {/* #907: the transcript keeps one `<Static>` for the whole session. */}
@@ -90,7 +92,7 @@ export function AppFrame({
         <Text color={modeColor(mode, colors)}>{banner}</Text>
       ) : null}
       {screen !== undefined && pendingQuestion !== undefined ? (
-        <Text dimColor>{`… 1 pending question`}</Text>
+        <Text dimColor>{`… ${pendingRemaining} pending question${pendingRemaining === 1 ? "" : "s"}`}</Text>
       ) : null}
       {screen === undefined ? (
         <>

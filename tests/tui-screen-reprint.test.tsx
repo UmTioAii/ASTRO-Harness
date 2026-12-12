@@ -15,7 +15,6 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
 import { makeTmpDir } from "./tmp";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TuiApp, WELCOME } from "../src/tui/app";
 import { SessionApi } from "../src/chat/session-api";
