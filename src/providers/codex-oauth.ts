@@ -87,16 +87,18 @@ interface ResponsesRequestBody {
   instructions?: string;
   tools?: WireTool[];
   /**
-   * Tool-scoped: só acompanha `tools`, mantendo o request sem tools idêntico ao
-   * anterior. `auto` preserva a escolha atual (o modelo decide chamar ou não).
+   * Tool-scoped: only sent alongside `tools`, so a tool-free request stays
+   * byte-identical to the previous contract. `auto` keeps today's behavior
+   * (the model decides whether to call a tool).
    */
   tool_choice?: "auto";
   /**
-   * Permite ao modelo emitir várias chamadas numa resposta; a execução no
-   * ASTRO continua sequencial (`core/session.ts`), preservando a ordem.
+   * ASTRO runs tool calls strictly one at a time with no re-plan between them
+   * (`core/session.ts`), so the model must not plan several calls from stale
+   * context. Literal type: changing the contract requires an explicit edit.
    */
-  parallel_tool_calls?: boolean;
-  /** Obrigatório do backend Codex: o servidor rejeita `store: true`. */
+  parallel_tool_calls?: false;
+  /** Required by the Codex backend: the server rejects the request without `false`. */
   store: false;
   stream: true;
 }
@@ -680,8 +682,8 @@ export class CodexOAuthProvider implements Provider {
 
   private bodyFor(req: CompletionRequest): { body: ResponsesRequestBody; call: AppliedCallProfile } {
     const { instructions, input } = toInput(req.messages);
-    // `store: false` é contrato do backend Codex (o servidor responde 400
-    // "Store must be set to false" quando ausente/true); vale para todo request.
+    // `store: false` is a Codex backend contract: the server answers 400
+    // ("Store must be set to false") when the field is missing or true.
     const body: ResponsesRequestBody = { model: req.model, input, store: false, stream: true };
 
     if (instructions.length > 0) body.instructions = instructions;
@@ -693,9 +695,17 @@ export class CodexOAuthProvider implements Provider {
         parameters: tool.parameters,
       }));
       body.tool_choice = "auto";
-      body.parallel_tool_calls = true;
+      body.parallel_tool_calls = false;
     }
     const call = applyCallToBody(body as unknown as Record<string, unknown>, this.call, req.call);
+    // A call profile can remove or overwrite `store` through `forbidden` or a
+    // param path, which would bring the 400 back through configuration. The
+    // provider owns this key, so it is re-asserted after the profile is applied
+    // and is no longer reported as stripped.
+    body.store = false;
+    if (call.stripped.length > 0) {
+      call.stripped = call.stripped.filter((item) => item.name !== "store");
+    }
     return { body, call };
   }
 

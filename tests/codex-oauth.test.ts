@@ -163,7 +163,7 @@ test("usa baseUrl customizado e mapeia a conversa", async () => {
   expect(r.usage).toEqual({ inputTokens: 0, outputTokens: 0 });
 });
 
-/** Corpo efetivamente serializado no POST de `/responses` (P0-1). */
+/** Body actually serialized in the `/responses` POST (P0-1). */
 async function serializedBody(req: CompletionRequest): Promise<Record<string, unknown>> {
   let body: Record<string, unknown> = {};
   const fetchFn = async (_url: string, init?: RequestInit) => {
@@ -175,18 +175,30 @@ async function serializedBody(req: CompletionRequest): Promise<Record<string, un
   return body;
 }
 
-test("P0-1: envia store:false sem tools e não inventa chaves de tool", async () => {
+test("P0-1: sends store:false without tools and omits tool-scoped keys", async () => {
   const body = await serializedBody({ model: "m", messages: [{ role: "user", content: "oi" }] });
   expect(body.store).toBe(false);
   expect("tools" in body).toBe(false);
-  // `tool_choice`/`parallel_tool_calls` são tool-scoped: sem tools o request fica
-  // exatamente como antes, para não mudar comportamento nem arriscar 400.
+  // `tool_choice`/`parallel_tool_calls` are tool-scoped: without tools the
+  // request stays exactly as before, so there is no behavior change and no 400.
   expect("tool_choice" in body).toBe(false);
   expect("parallel_tool_calls" in body).toBe(false);
 });
 
-test("P0-1: com tools envia store:false, tool_choice auto e parallel_tool_calls", async () => {
-  const tools = [{ name: "read_file", description: "lê", parameters: { type: "object" } }];
+test("P0-1: an empty tool list keeps the request tool-free", async () => {
+  const body = await serializedBody({
+    model: "m",
+    messages: [{ role: "user", content: "oi" }],
+    tools: [],
+  });
+  expect(body.store).toBe(false);
+  expect("tools" in body).toBe(false);
+  expect("tool_choice" in body).toBe(false);
+  expect("parallel_tool_calls" in body).toBe(false);
+});
+
+test("P0-1: with tools sends store:false, tool_choice auto and no parallel planning", async () => {
+  const tools = [{ name: "read_file", description: "reads", parameters: { type: "object" } }];
   const body = await serializedBody({
     model: "m",
     messages: [{ role: "user", content: "oi" }],
@@ -194,11 +206,12 @@ test("P0-1: com tools envia store:false, tool_choice auto e parallel_tool_calls"
   });
   expect(body.store).toBe(false);
   expect(body.tool_choice).toBe("auto");
-  expect(body.parallel_tool_calls).toBe(true);
+  // The harness runs calls one at a time with no re-plan between them.
+  expect(body.parallel_tool_calls).toBe(false);
   expect(body.tools).toEqual([{ type: "function", ...tools[0] }]);
 });
 
-test("P0-1: store:false vale também em request com histórico e tool result", async () => {
+test("P0-1: keeps store:false and call_id correlation across a tool round", async () => {
   const body = await serializedBody({
     model: "m",
     messages: [
@@ -206,11 +219,32 @@ test("P0-1: store:false vale também em request com histórico e tool result", a
       { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "read_file", arguments: "{}" }] },
       { role: "tool", content: "ok", toolCallId: "c1" },
     ],
-    tools: [{ name: "read_file", description: "lê", parameters: { type: "object" } }],
+    tools: [{ name: "read_file", description: "reads", parameters: { type: "object" } }],
   });
   expect(body.store).toBe(false);
-  expect(body.parallel_tool_calls).toBe(true);
   expect(body.tool_choice).toBe("auto");
+  expect(body.parallel_tool_calls).toBe(false);
+  expect(body.input).toEqual([
+    { type: "message", role: "user", content: [{ type: "input_text", text: "oi" }] },
+    { type: "function_call", call_id: "c1", name: "read_file", arguments: "{}" },
+    { type: "function_call_output", call_id: "c1", output: "ok" },
+  ]);
+});
+
+test("P0-1: a call profile cannot strip store:false", async () => {
+  let body: Record<string, unknown> = {};
+  const fetchFn = async (_url: string, init?: RequestInit) => {
+    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return sse([{ type: "response.completed", response: { usage: {} } }]);
+  };
+  const p = new CodexOAuthProvider({
+    credentialsPath: authPath(4102444800),
+    fetchFn,
+    call: { forbidden: ["store"] },
+  });
+  const r = await p.complete({ model: "m", messages: [{ role: "user", content: "oi" }] });
+  expect(body.store).toBe(false);
+  expect(r.call?.stripped ?? []).toEqual([]);
 });
 
 const summaryEvents = (text: string): object[] => [
