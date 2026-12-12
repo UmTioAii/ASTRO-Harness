@@ -564,16 +564,15 @@ test("the TUI removal preflight blocks when the project layer was created after 
   expect(readFileSync(globalPath, "utf8")).toContain("global-victim");
 });
 
-test("the TUI removal preflight blocks when the project layer vanishes right after the raw read (#974)", async () => {
+test("the TUI removal preflight blocks when the project layer vanishes between the merged read and the raw read (#974)", async () => {
   const service = await loadRemoval();
   const { cwd, configPath, globalPath, env } = tuiVictim("astro-removal-tui-read-vanish-");
   writeProjectLayer(cwd, configPath);
-  // The production order (src/tui/run.tsx): the merged config, then the raw layer read.
+  // The production order (src/tui/run.tsx): the merged config is read, then the manager reads the raw layer.
   const merged = loadProjectConfig(configPath, { env });
-  const refs = projectLayerRefs(configPath);
-  // The layer vanishes between the read and the manager: it existed, so it is unreadable.
+  // The layer vanishes between the two reads: it existed, so it is unreadable, not absent.
   rmSync(configPath);
-  const manager = new ProfileManager({ project: merged, projectRefs: refs, configPath, cwd, env });
+  const manager = tuiProfileManager(configPath, { project: merged, cwd, env });
   let mutated = false;
   const support = manager.removalSupport("global-victim", () => { mutated = true; });
   const pre = service.preflightRemoval(support.input);
