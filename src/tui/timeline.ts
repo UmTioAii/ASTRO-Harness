@@ -42,6 +42,8 @@ export interface TimelineView {
   readonly expanded?: { tools?: boolean; reasoning?: boolean };
   /** Verbosity level: minimal | standard | full. Default standard. */
   readonly verbosity?: "minimal" | "standard" | "full";
+  /** #916: glyph on the activity line; the app passes a braille spinner frame only on a TTY outside `minimal`. Default `▸`. */
+  readonly activityGlyph?: string;
   /** Tool bodies by `callId` (the id on `tool.start` and `tool.end`); read only when expanded. */
   readonly results?: Readonly<Record<string, string>>;
 }
@@ -212,6 +214,8 @@ export function renderTimelineSpans(view: TimelineView, width: number): SpannedT
 function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTimeline {
   const layout = timelineLayout(width);
   const verbosity = view.verbosity ?? "standard";
+  // #916: the activity-line glyph; a spinner frame arrives only via the live view, never via `<Static>`.
+  const glyph = view.activityGlyph ?? "▸";
   const lines: string[] = [];
   /** Priorities parallel to lines (#726): 0 survives first (a refusal, an error), 1 is its body or hint. */
   const priorities: number[] = [];
@@ -352,12 +356,12 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
       spanPrefix(2, "userBar");
       for (const item of view.turn.entries) entry(item);
     }
-    if (view.state.kind === "thinking") add(`▸ thinking${time(view.state.elapsedMs)}`);
+    if (view.state.kind === "thinking") add(`${glyph} thinking${time(view.state.elapsedMs)}`);
     if (view.state.kind === "streaming") {
       // One activity line. The live answer itself arrives as a turn entry above this line,
       // because the app streams `partial: ""` and lets the store hold the text (#729);
       // `partial` is only non-empty for direct renderer calls.
-      add("▸ responding");
+      add(`${glyph} responding`);
       for (const line of answerLines(view.state.partial)) addBlock(line);
     }
     if (view.state.kind === "error") {
