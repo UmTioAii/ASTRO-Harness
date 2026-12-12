@@ -1,4 +1,4 @@
-/** Completions do editor da TUI: `/` comandos e `@` arquivos (puro). */
+/** TUI editor completions: `/` commands and `@` files (pure). */
 import { searchFiles } from "./files";
 import { listWindow } from "./viewport";
 
@@ -37,7 +37,7 @@ export const COMMANDS: readonly CommandInfo[] = [
   { name: "/exit", description: "end the session" },
 ];
 
-/** Itens que o painel deve mostrar para a linha atual (sem corte fixo). */
+/** Items the panel shows for the current line (no fixed cap). */
 export function completionItems(
   line: string,
   commands: readonly CommandInfo[] = COMMANDS,
@@ -54,19 +54,19 @@ export function completionItems(
   return [];
 }
 
-/** Descrição de um comando para o painel de sugestões. */
+/** Command description for the suggestion panel. */
 export function commandDescription(name: string, commands: readonly CommandInfo[] = COMMANDS): string | undefined {
   return commands.find((command) => command.name === name)?.description;
 }
 
 export const MAX_VISIBLE_SUGGESTIONS = 8;
 
-/** Janela de rolagem [start, end) que mantém `selected` visível. */
+/** Scroll window [start, end) that keeps `selected` visible. */
 export function suggestionWindow(length: number, selected: number, max = MAX_VISIBLE_SUGGESTIONS): { start: number; end: number } {
   return listWindow(length, selected, max);
 }
 
-/** Aplica a escolha à linha: comando substitui tudo; arquivo mantém o texto anterior. */
+/** Applies the choice to the line: a command replaces the whole line; a file keeps the text before it. */
 export function applyCompletion(line: string, choice: string): string {
   if (line.startsWith("/")) return choice;
   const at = line.lastIndexOf("@");
@@ -77,14 +77,21 @@ export function applyCompletion(line: string, choice: string): string {
 export type EnterAction = "apply-completion" | "run";
 
 /**
- * Semântica do Enter com o menu de sugestões aberto (#741): uma pressão decide.
- * Sem sugestão ativa, linha já igual ao comando destacado ou linha com argumento
- * → "run"; prefixo de comando de barra → "apply-completion", que `keys.ts`
- * aplica **e** envia na mesma pressão. Completions de `@arquivo` ficam em
- * "run" (fora de escopo).
+ * Enter semantics with the suggestion menu open (#741): one press decides.
+ * No active suggestion, a line already equal to the highlighted command, or a
+ * line with an argument → "run"; a slash-command prefix → "apply-completion",
+ * which `keys.ts` applies **and** submits in the same press. `@file`
+ * completions stay "run" (out of scope). #969: a line that is exactly a
+ * command name always runs as typed, even when the highlighted suggestion is
+ * a different prefix match (e.g. `/mode` with `/model` highlighted).
  */
-export function enterAction(line: string, suggestion: string | undefined): EnterAction {
+export function enterAction(
+  line: string,
+  suggestion: string | undefined,
+  commands: readonly CommandInfo[] = COMMANDS,
+): EnterAction {
   if (suggestion === undefined) return "run";
   if (!line.startsWith("/") || line.includes(" ")) return "run";
+  if (commands.some((command) => command.name === line)) return "run";
   return line === suggestion ? "run" : "apply-completion";
 }
