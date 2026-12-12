@@ -40,5 +40,6 @@ test("a directory created outside the test runner is removed on process exit (#9
   const proc = Bun.spawn([process.execPath, "-e", script], { stdout: "pipe", stderr: "pipe" });
   await proc.exited;
   const dir = (await Bun.file(marker).text()).trim();
+  await Bun.file(marker).delete();
   expect(existsSync(dir)).toBe(false);
 });

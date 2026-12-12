@@ -21,8 +21,29 @@ function cleanupTrackedTmpDirs(): void {
   }
 }
 
+/**
+ * Registers the per-file cleanup when the test runner is active.
+ *
+ * `bun:test` rejects `afterAll()` outside the runner, so a plain script that
+ * imports this module (for example `scripts/subagent-smoke.ts` through
+ * `tests/integration/helpers.ts`) would abort at import time. The process exit
+ * hook below already covers that case, so the registration is best-effort.
+ *
+ * Only the runner rejection is swallowed; any other error is a real failure
+ * and must not be hidden.
+ */
+function registerRunnerCleanup(): void {
+  try {
+    afterAll(() => cleanupTrackedTmpDirs());
+  } catch (error) {
+    const rejectedOutsideRunner = error instanceof Error
+      && error.message.includes("outside of the test runner");
+    if (!rejectedOutsideRunner) throw error;
+  }
+}
+
 // Registered per importing test file; idempotent thanks to splice above.
-afterAll(() => cleanupTrackedTmpDirs());
+registerRunnerCleanup();
 process.on("exit", cleanupTrackedTmpDirs);
 
 /**
