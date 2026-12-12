@@ -3,7 +3,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 import { join } from "node:path";
 import { CodexOAuthProvider } from "../src/providers/codex-oauth";
-import { ProviderError, type CompletionRequest } from "../src/providers/types";
+import type { CallConfig } from "../src/call-profile";
+import { ProviderError, type CompletionRequest, type CompletionResponse } from "../src/providers/types";
 import { makeTmpDir } from "./tmp";
 
 const jwt = (payload: object) =>
@@ -175,6 +176,29 @@ async function serializedBody(req: CompletionRequest): Promise<Record<string, un
   return body;
 }
 
+/**
+ * Serialized body plus the provider response for a request sent with a call
+ * profile. The P0-1 cases below all need the same capture; this is the one copy.
+ */
+async function completeWithCall(
+  call: CallConfig,
+  // `model` and `messages` are fixed: the helper standardizes the request shape.
+  req: Omit<Partial<CompletionRequest>, "model" | "messages"> = {},
+): Promise<{ body: Record<string, unknown>; response: CompletionResponse }> {
+  let body: Record<string, unknown> = {};
+  const fetchFn = async (_url: string, init?: RequestInit) => {
+    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return sse([{ type: "response.completed", response: { usage: {} } }]);
+  };
+  const provider = new CodexOAuthProvider({ credentialsPath: authPath(4102444800), fetchFn, call });
+  const response = await provider.complete({
+    model: "m",
+    messages: [{ role: "user", content: "oi" }],
+    ...req,
+  });
+  return { body, response };
+}
+
 test("P0-1: sends store:false without tools and omits tool-scoped keys", async () => {
   const body = await serializedBody({ model: "m", messages: [{ role: "user", content: "oi" }] });
   expect(body.store).toBe(false);
@@ -232,112 +256,57 @@ test("P0-1: keeps store:false and call_id correlation across a tool round", asyn
 });
 
 test("P0-1: a call profile cannot strip store:false", async () => {
-  let body: Record<string, unknown> = {};
-  const fetchFn = async (_url: string, init?: RequestInit) => {
-    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-    return sse([{ type: "response.completed", response: { usage: {} } }]);
-  };
-  const p = new CodexOAuthProvider({
-    credentialsPath: authPath(4102444800),
-    fetchFn,
-    call: { forbidden: ["store"] },
-  });
-  const r = await p.complete({ model: "m", messages: [{ role: "user", content: "oi" }] });
+  const { body, response } = await completeWithCall({ forbidden: ["store"] });
   expect(body.store).toBe(false);
-  expect(r.call?.stripped ?? []).toEqual([]);
+  expect(response.call?.stripped ?? []).toEqual([]);
 });
 
 test("P0-1: a param path cannot overwrite store", async () => {
-  let body: Record<string, unknown> = {};
-  const fetchFn = async (_url: string, init?: RequestInit) => {
-    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-    return sse([{ type: "response.completed", response: { usage: {} } }]);
-  };
-  const p = new CodexOAuthProvider({
-    credentialsPath: authPath(4102444800),
-    fetchFn,
-    call: { thinking: { mode: "always", on: "high", param: "store" } },
+  const { body, response } = await completeWithCall({
+    thinking: { mode: "always", on: "high", param: "store" },
   });
-  const r = await p.complete({ model: "m", messages: [{ role: "user", content: "oi" }] });
   expect(body.store).toBe(false);
   // The ledger must not report a thinking value that never reached the wire.
-  expect(r.call?.thinking).toBeUndefined();
+  expect(response.call?.thinking).toBeUndefined();
 });
 
 test("P0-1: a call profile cannot drop the tool flags", async () => {
-  let body: Record<string, unknown> = {};
-  const fetchFn = async (_url: string, init?: RequestInit) => {
-    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-    return sse([{ type: "response.completed", response: { usage: {} } }]);
-  };
-  const p = new CodexOAuthProvider({
-    credentialsPath: authPath(4102444800),
-    fetchFn,
-    call: { forbidden: ["parallel_tool_calls", "tool_choice"] },
-  });
-  await p.complete({
-    model: "m",
-    messages: [{ role: "user", content: "oi" }],
-    tools: [{ name: "read_file", description: "reads", parameters: { type: "object" } }],
-  });
+  const { body } = await completeWithCall(
+    { forbidden: ["parallel_tool_calls", "tool_choice"] },
+    { tools: [{ name: "read_file", description: "reads", parameters: { type: "object" } }] },
+  );
   expect(body.store).toBe(false);
   expect(body.tool_choice).toBe("auto");
   expect(body.parallel_tool_calls).toBe(false);
 });
 
 test("P0-1: a param path cannot inject a tool-scoped key without tools", async () => {
-  let body: Record<string, unknown> = {};
-  const fetchFn = async (_url: string, init?: RequestInit) => {
-    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-    return sse([{ type: "response.completed", response: { usage: {} } }]);
-  };
-  const p = new CodexOAuthProvider({
-    credentialsPath: authPath(4102444800),
-    fetchFn,
-    call: { thinking: { mode: "always", on: "medium", param: "tool_choice" } },
+  const { body, response } = await completeWithCall({
+    thinking: { mode: "always", on: "medium", param: "tool_choice" },
   });
-  const r = await p.complete({ model: "m", messages: [{ role: "user", content: "oi" }] });
   expect("tool_choice" in body).toBe(false);
   expect("parallel_tool_calls" in body).toBe(false);
-  expect(r.call?.thinking).toBeUndefined();
+  expect(response.call?.thinking).toBeUndefined();
 });
 
 test("P0-1: a nested param path still counts as targeting an owned key", async () => {
-  let body: Record<string, unknown> = {};
-  const fetchFn = async (_url: string, init?: RequestInit) => {
-    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-    return sse([{ type: "response.completed", response: { usage: {} } }]);
-  };
-  const p = new CodexOAuthProvider({
-    credentialsPath: authPath(4102444800),
-    fetchFn,
-    call: { thinking: { mode: "always", on: "high", param: "store.x" } },
+  const { body, response } = await completeWithCall({
+    thinking: { mode: "always", on: "high", param: "store.x" },
   });
-  const r = await p.complete({ model: "m", messages: [{ role: "user", content: "oi" }] });
   expect(body.store).toBe(false);
-  expect(r.call?.thinking).toBeUndefined();
+  expect(response.call?.thinking).toBeUndefined();
 });
 
 test("P0-1: an owned effort path leaves no lvl in the applied profile", async () => {
-  let body: Record<string, unknown> = {};
-  const fetchFn = async (_url: string, init?: RequestInit) => {
-    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-    return sse([{ type: "response.completed", response: { usage: {} } }]);
-  };
-  const p = new CodexOAuthProvider({
-    credentialsPath: authPath(4102444800),
-    fetchFn,
-    call: {
-      effort: {
-        param: "store",
-        map: { "0": "low", "1": "low", "2": "medium", "3": "high", "4": "xhigh" },
-      },
+  const { body, response } = await completeWithCall({
+    effort: {
+      param: "store",
+      map: { "0": "low", "1": "low", "2": "medium", "3": "high", "4": "xhigh" },
     },
   });
-  const r = await p.complete({ model: "m", messages: [{ role: "user", content: "oi" }] });
   expect(body.store).toBe(false);
-  expect(r.call?.effort).toBeUndefined();
-  expect(r.call?.lvl).toBeUndefined();
+  expect(response.call?.effort).toBeUndefined();
+  expect(response.call?.lvl).toBeUndefined();
 });
 
 const summaryEvents = (text: string): object[] => [
