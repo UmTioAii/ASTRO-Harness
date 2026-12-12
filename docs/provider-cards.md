@@ -24,6 +24,7 @@ Precedence: provider override > catalog fact > code default. Editing a fact in `
 | `replacement` | `ModelId` | Substitute named by the typed reference error for a deprecated offer |
 | `callMethod` | `chat-completions`/`responses` | Adapter endpoint; default `chat-completions` |
 | `overrides` | `Partial<ModelFacts>` | Only what the gateway changes; wins over the catalog |
+| `call` | `CallConfig` | Wire call profile for this offer (for example `reasoning.effort`). The allowed levels come from the effective `efforts`, so a level the model does not accept is never sent; a missing mapping fails closed at composition |
 
 ## Facts (`ModelFacts`)
 

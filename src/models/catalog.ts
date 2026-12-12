@@ -201,3 +201,11 @@ export function isModelId(id: string): id is ModelId {
 export function modelFacts(id: ModelId): ModelFacts {
   return MODEL_FACTS[id];
 }
+
+/**
+ * Facts for an arbitrary model id, or `undefined` when the catalog does not know
+ * it. Reuses `isModelId`, so the own-property guard stays in one place (#961).
+ */
+export function modelFactsOrUndefined(id: string): ModelFacts | undefined {
+  return isModelId(id) ? MODEL_FACTS[id] : undefined;
+}

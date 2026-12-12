@@ -27,6 +27,12 @@ export interface EffortConfig {
   param: string;
   /** `lvl` 0..4 → valor aceito pelo provider. */
   map: Record<EffortLevel, string>;
+  /**
+   * Levels this model actually accepts. When set, a selection above the highest
+   * allowed level is clamped instead of sending a value the model rejects.
+   * Absent means every mapped level is accepted.
+   */
+  levels?: readonly EffortLevel[];
 }
 
 /** Seção `call` de um modelo. */
@@ -157,6 +163,18 @@ function deletePath(target: Record<string, unknown>, path: string): boolean {
   return true;
 }
 
+/** Clamp `lvl` to the highest allowed level at or below it; never exceeds the model. */
+function clampLevel(lvl: number, levels: readonly EffortLevel[] | undefined): number {
+  if (levels === undefined || levels.length === 0) return lvl;
+  const allowed = levels
+    .map((level) => Number(level))
+    .filter((value) => Number.isInteger(value) && value >= 0 && value <= 4)
+    .sort((a, b) => a - b);
+  if (allowed.length === 0) return lvl;
+  const atOrBelow = allowed.filter((value) => value <= lvl);
+  return atOrBelow.length > 0 ? atOrBelow[atOrBelow.length - 1]! : allowed[0]!;
+}
+
 /** Resolve lvl/effort/thinking a partir da config do modelo e da escolha runtime. */
 export function resolveCallProfile(
   config: CallConfig | undefined,
@@ -166,7 +184,7 @@ export function resolveCallProfile(
 
   const applied: AppliedCallProfile = { stripped: [] };
   if (config.effort !== undefined) {
-    const lvl = normalizeLevel(selection.lvl ?? 2);
+    const lvl = clampLevel(normalizeLevel(selection.lvl ?? 2), config.effort.levels);
     applied.lvl = lvl;
     applied.effort = config.effort.map[String(lvl) as EffortLevel];
   }

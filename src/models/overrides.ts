@@ -4,12 +4,15 @@
  * and `/usage` show the effective value next to the catalog value before a call
  * fails. Pure, no I/O and no network; never carries a credential (I-03).
  */
+import type { CallConfig } from "../call-profile";
 import type { ModelFacts, ModelId } from "./catalog";
 import { modelFacts } from "./catalog";
 
 /** Card facts with the curated id; the shape `ModelCard` satisfies. */
 export interface CardFacts extends ModelFacts {
   readonly id: ModelId;
+  /** Wire call profile for this provider model; absent means the provider default. */
+  readonly call?: CallConfig;
 }
 
 /** One overridden fact: the effective value and the catalog value it replaced. */
