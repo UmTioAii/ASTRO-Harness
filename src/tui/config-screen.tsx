@@ -8,8 +8,11 @@ import { redactSecrets } from "../sanitize-external";
 import type { ThemeColors } from "./theme";
 import { listRows, listWindow, clipLine, estimateRows, clipTextRows } from "./viewport";
 
-/** Border, title, view label, message and up to two markers. */
-const CONFIG_CHROME = 7;
+/** Border, title, the four section rows (#918), view label, message and up to two markers. */
+const CONFIG_CHROME = 11;
+
+/** #918: the sections of the main view, in display order. */
+export const CONFIG_SECTIONS = ["Summary", "Permissions", "Trust", "Knobs"] as const;
 
 export interface ConfigScreenProps {
   colors: ThemeColors;
@@ -35,6 +38,32 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
   const [knobCursor, setKnobCursor] = useState(0);
   const [knobDraft, setKnobDraft] = useState("");
   const [message, setMessage] = useState<{ text: string; ok: boolean } | undefined>(undefined);
+  // #918: cursor on the main section list; it starts on Permissions so a bare enter keeps opening the mode picker.
+  const [sectionCursor, setSectionCursor] = useState(1);
+
+  const openPermissions = (): void => {
+    setMessage(undefined);
+    setCursor(Math.max(0, PERMISSION_MODES.indexOf(mode)));
+    setView("pick");
+  };
+
+  const openTrust = (): void => {
+    setMessage(undefined);
+    if (folders.length === 0) setMessage({ text: "no trusted folder to revoke", ok: false });
+    else {
+      setRevokeCursor(0);
+      setView("revoke");
+    }
+  };
+
+  const openKnobs = (): void => {
+    setMessage(undefined);
+    if (onSaveKnob === undefined || summary.knobs.length === 0) setMessage({ text: "no editable knob in this session", ok: false });
+    else {
+      setKnobCursor(0);
+      setView("edit");
+    }
+  };
 
   const save = (next: PermissionMode): void => {
     try {
@@ -84,24 +113,19 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
       return;
     }
     if (view === "main") {
-      if (key.return || value === "m") {
-        setMessage(undefined);
-        setCursor(Math.max(0, PERMISSION_MODES.indexOf(mode)));
-        setView("pick");
-      } else if (value === "r") {
-        setMessage(undefined);
-        if (folders.length === 0) setMessage({ text: "no trusted folder to revoke", ok: false });
-        else {
-          setRevokeCursor(0);
-          setView("revoke");
-        }
-      } else if (value === "e") {
-        setMessage(undefined);
-        if (onSaveKnob === undefined || summary.knobs.length === 0) setMessage({ text: "no editable knob in this session", ok: false });
-        else {
-          setKnobCursor(0);
-          setView("edit");
-        }
+      // #918: arrows move the section cursor; enter opens the section under it;
+      // m/r/e stay direct shortcuts into Permissions/Trust/Knobs.
+      if (key.upArrow) setSectionCursor((current) => Math.max(0, current - 1));
+      else if (key.downArrow) setSectionCursor((current) => Math.min(CONFIG_SECTIONS.length - 1, current + 1));
+      else if (value === "m") openPermissions();
+      else if (value === "r") openTrust();
+      else if (value === "e") openKnobs();
+      else if (key.return) {
+        const section = CONFIG_SECTIONS[sectionCursor]!;
+        if (section === "Permissions") openPermissions();
+        else if (section === "Trust") openTrust();
+        else if (section === "Knobs") openKnobs();
+        // Summary is already listed below the section rows.
       }
       return;
     }
@@ -166,17 +190,28 @@ export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveM
   const all = configLines(shown, folders);
   const main = listWindow(all.length, 0, configRows);
   const revokeWindow = listWindow(folders.length, revokeCursor, configRows);
+  // #918: the box header names the active section — the cursor row in main, the open view otherwise.
+  const activeSection = view === "main"
+    ? CONFIG_SECTIONS[sectionCursor]!
+    : view === "pick" || view === "confirm" ? "Permissions"
+    : view === "revoke" || view === "revoke-confirm" ? "Trust"
+    : "Knobs";
   return (
     <Box flexDirection="column" borderStyle="round" borderColor={colors.accent} paddingX={1}>
-      <Text bold color={colors.accent}>Configuration</Text>
+      <Text bold color={colors.accent}>{`Configuration · ${activeSection}`}</Text>
       {view === "main" ? (
         <>
+          {CONFIG_SECTIONS.map((section, index) => (
+            <Text key={section} color={index === sectionCursor ? colors.accent : undefined}>
+              {clipLine(`${index === sectionCursor ? "→" : " "} ${section}`, content)}
+            </Text>
+          ))}
           {all.slice(main.start, main.end).map((line) => <Text key={line}>{clipLine(line, content)}</Text>)}
           {main.end < all.length ? <Text dimColor>… {all.length - main.end} more</Text> : null}
           {message === undefined ? null : (
             <Text color={message.ok ? colors.accent : colors.error}>{shownText}</Text>
           )}
-          <Text dimColor>{clipLine("enter/m: mode · e: knob · r: revoke · esc", content)}</Text>
+          <Text dimColor>{clipLine("arrows: section · enter: open · m: mode · e: knob · r: revoke · esc", content)}</Text>
         </>
       ) : null}
       {view === "pick" ? (

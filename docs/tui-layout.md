@@ -101,6 +101,8 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | diff viewer | `j` / `k`, `page up` / `page down`, `q` | Scroll and close |
 | log screen | `esc` | Back to the conversation |
 
+- Config screen (#918): the main view is a section list — Summary, Permissions, Trust, Knobs — with a cursor (`↑`/`↓`); the box header names the active section (`Configuration · <section>`), `enter` opens the section under the cursor (it starts on Permissions, so a bare enter still opens the mode picker) and `m`/`r`/`e` jump straight to Permissions/Trust/Knobs. The summary lines stay listed under the sections.
+
 ## Error and state
 
 - Error: `error: <message> · <next step>`, red, once, in order; the message is redacted (I-03). A fatal error prints the line and ends the session.
