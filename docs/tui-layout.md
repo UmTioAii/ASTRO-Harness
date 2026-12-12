@@ -47,6 +47,8 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | empty | wordmark, `astro · /help for commands · /exit to quit` |
 | thinking | `▸ thinking` (no counter) while the turn has produced nothing |
 | streaming | the live answer growing in the timeline, then one ▸ responding line |
+
+- #916: on a TTY outside `minimal`, the activity-line glyph is a braille spinner (`⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`, ~80 ms per frame) while the turn is busy; non-TTY and `minimal` keep the static `▸`. Only the live (dynamic) view animates — the committed `<Static>` transcript is never touched.
 | approval | question wraps above the timeline; answer line and `enter answers · ctrl+c cancels` |
 | question | panel above the timeline: arrows/`1`..`N+1` move, enter decides, space toggles, esc dismisses; `/question` opens it manually |
 | question (committed) | ONE line `❓ <header> → <labels>` (or `→ Unanswered` when dismissed); the question body and the option list are never rendered in the transcript; the pending live entry is ONE line `question: <header> (pending)` (shape per ADR-0035, #911) |
