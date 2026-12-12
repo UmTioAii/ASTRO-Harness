@@ -25,18 +25,21 @@ function project() {
 
 function manager() {
   const home = mkdtempSync(join(tmpdir(), "astro-tui-provider-"));
-  return new ProfileManager({ project: project(), env: { ASTRO_HOME: home } });
+  // The removal's audit/ledger resolve against the manager's cwd: a temp dir keeps the checkout clean.
+  const projectDir = mkdtempSync(join(tmpdir(), "astro-tui-project-"));
+  return new ProfileManager({ project: project(), cwd: projectDir, env: { ASTRO_HOME: home } });
 }
 
 function codexManager() {
   const home = mkdtempSync(join(tmpdir(), "astro-tui-codex-"));
+  const projectDir = mkdtempSync(join(tmpdir(), "astro-tui-codex-project-"));
   const project = validateConfig({
     providers: { c: { kind: "codex-oauth", credentialsPath: join(home, "auth.json") } },
     models: [{ provider: "c", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
     agent: { model: "c/gpt-5.5", maxSteps: 2, tools: ["read_file"] },
     paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
   });
-  return new ProfileManager({ project, env: { ASTRO_HOME: home } });
+  return new ProfileManager({ project, cwd: projectDir, env: { ASTRO_HOME: home } });
 }
 
 async function waitFor(check: () => boolean): Promise<void> {
@@ -1131,7 +1134,7 @@ test("remover com bloqueio de projeto mostra bloqueios e não pede confirmação
     agent: { model: "p/m1", maxSteps: 2, tools: ["read_file"] },
     paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
   }));
-  const m = new ProfileManager({ project: projectRefG, configPath, env: { ASTRO_HOME: home, GLOBAL_KEY: "x" } });
+  const m = new ProfileManager({ project: projectRefG, configPath, cwd: projectDir, env: { ASTRO_HOME: home, GLOBAL_KEY: "x" } });
   const instance = render(
     <ProviderScreen manager={m} colors={colors} onClose={() => undefined} onActivate={() => undefined} />,
   );
@@ -1192,7 +1195,7 @@ test("fluxo de remoção não exibe canário, revisão ou valores crus na UI (#6
   const canary = ["s", "k", "-"].join("") + "live-tui-removal-abcdef12345";
   const cred = vault.create({ providerId: "casa", label: "casa key", secret: canary });
   const revision = vault.read(cred.id)!.revision!;
-  const m = new ProfileManager({ project: project(), env: { ASTRO_HOME: home } });
+  const m = new ProfileManager({ project: project(), cwd: mkdtempSync(join(tmpdir(), "astro-tui-cancel-project-")), env: { ASTRO_HOME: home } });
   const added = m.add({
     name: "Casa",
     kind: "openai-compat",

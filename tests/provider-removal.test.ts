@@ -11,15 +11,16 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Auditor, type AuditEvent } from "../src/audit";
 import { activeLocks } from "../src/agent-lock";
 import { AgentSession } from "../src/chat/agent-session";
 import { withFileLock } from "../src/file-lock";
 import { Ledger } from "../src/ledger";
 import { ProfileManager } from "../src/providers/profile-manager";
-import { loadProjectConfig, profileStoreFromConfig, projectLayerRefs } from "../src/providers/profiles";
+import { loadProjectConfig, profileStoreFromConfig } from "../src/providers/profiles";
 import { readReferenceSources, type ReferenceSourceSet } from "../src/providers/references";
+import { tuiProfileManager } from "../src/tui/run";
 import { Vault, type VaultBackend } from "../src/vault";
 import { testEnv } from "./setup";
 import { makeTmpDir } from "./tmp";
@@ -446,17 +447,11 @@ test("preflight, blockers and audit never carry secret canaries, revisions or ra
 /**
  * TUI wiring (#974): `run.tsx` hands the manager the **merged** config (global +
  * project), so the removal preflight must not read that object as the project
- * layer — it reads the raw project file, exactly as the REPL path does.
+ * layer — it reads the raw project file, exactly as the REPL path does. The
+ * manager comes from the production factory, so the wiring itself is under test.
  */
-function tuiManager(configPath: string, env: NodeJS.ProcessEnv): ProfileManager {
-  const project = loadProjectConfig(configPath, { env });
-  return new ProfileManager({
-    project,
-    projectRefs: projectLayerRefs(configPath),
-    configPath,
-    env,
-  });
-}
+const tuiManager = (configPath: string, env: NodeJS.ProcessEnv): ProfileManager =>
+  tuiProfileManager(configPath, { cwd: dirname(configPath), env });
 
 test("the TUI removal preflight reads the raw project layer, not the merged config (#974)", async () => {
   const service = await loadRemoval();
@@ -527,6 +522,77 @@ test("the TUI removal preflight blocks when the project layer becomes unreadable
   expect(service.commitRemoval(pre, support.context)).toBe("denied");
   expect(mutated).toBe(false); // zero mutation: the store keeps the provider
   expect(readFileSync(globalPath, "utf8")).toContain("global-victim");
+});
+
+test("the REPL removal preflight blocks when the project layer becomes unreadable (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, home, configPath, globalPath } = layout("astro-removal-repl-vanish-");
+  writeGlobal(globalPath, {
+    "global-victim": { kind: "openai-compat", baseUrl: "https://victim.example/v1", credentialRef: "VICTIM_KEY" },
+  }, [{ provider: "global-victim", id: "m1", tags: ["writing-code"], context: 8192 }]);
+  writeProject(configPath, (raw) => {
+    raw.paths = { ledger: join(cwd, ".astro", "ledger.jsonl"), audit: join(cwd, ".astro", "audit.jsonl") };
+  });
+  const env = testEnv({ ASTRO_HOME: home, TEST_KEY: "test-key", VICTIM_KEY: "victim-key" });
+  // The REPL session knows the project layer; it disappears while the session runs.
+  const session = new AgentSession({ configPath, cwd, env, allowMissingConfig: true });
+  try {
+    rmSync(configPath);
+    let mutated = false;
+    const support = session.removalSupport("global-victim", () => { mutated = true; });
+    const pre = service.preflightRemoval(support.input);
+    expect(pre.allowed).toBe(false);
+    expect(pre.blockers.map((blocker) => blocker.reason)).toContain("reference sources unreadable");
+    expect(service.commitRemoval(pre, support.context)).toBe("denied");
+    expect(mutated).toBe(false); // zero mutation: the store keeps the provider
+    expect(readFileSync(globalPath, "utf8")).toContain("global-victim");
+  } finally {
+    session.close();
+  }
+});
+
+test("the TUI removal preflight blocks when the project layer was created after the manager (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, home, configPath, globalPath } = layout("astro-removal-tui-created-");
+  writeGlobal(globalPath, {
+    "global-victim": { kind: "openai-compat", baseUrl: "https://victim.example/v1", credentialRef: "VICTIM_KEY" },
+  }, [{ provider: "global-victim", id: "m1", tags: ["writing-code"], context: 8192 }]);
+  const env = testEnv({ ASTRO_HOME: home, TEST_KEY: "test-key", VICTIM_KEY: "victim-key" });
+  // The manager is built before the in-TUI setup writes the project layer.
+  const manager = tuiManager(configPath, env);
+  writeProject(configPath, (raw) => {
+    raw.paths = { ledger: join(cwd, ".astro", "ledger.jsonl"), audit: join(cwd, ".astro", "audit.jsonl") };
+  });
+  manager.noteProjectLayer(); // the setup wrote it: `src/tui/run.tsx`
+  rmSync(configPath);
+  let mutated = false;
+  const support = manager.removalSupport("global-victim", () => { mutated = true; });
+  const pre = service.preflightRemoval(support.input);
+  expect(pre.allowed).toBe(false);
+  expect(pre.blockers.map((blocker) => blocker.reason)).toContain("reference sources unreadable");
+  expect(service.commitRemoval(pre, support.context)).toBe("denied");
+  expect(mutated).toBe(false);
+  expect(readFileSync(globalPath, "utf8")).toContain("global-victim");
+});
+
+test("the TUI removal preflight reads the configured project file, not the default one (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, home, globalPath } = layout("astro-removal-tui-path-");
+  writeGlobal(globalPath, {
+    "global-victim": { kind: "openai-compat", baseUrl: "https://victim.example/v1", credentialRef: "VICTIM_KEY" },
+  }, [{ provider: "global-victim", id: "m1", tags: ["writing-code"], context: 8192 }]);
+  const env = testEnv({ ASTRO_HOME: home, TEST_KEY: "test-key", VICTIM_KEY: "victim-key" });
+  // The project file is not `astro.config.json`: the manager must read the configured path.
+  const configPath = join(cwd, "custom.json");
+  writeProject(configPath, (raw) => {
+    raw.providers["global-victim"] = { kind: "openai-compat", baseUrl: "https://p.example/v1", credentialRef: "TEST_KEY" };
+    raw.paths = { ledger: join(cwd, ".astro", "ledger.jsonl"), audit: join(cwd, ".astro", "audit.jsonl") };
+  });
+  const manager = tuiManager(configPath, env);
+  const support = manager.removalSupport("global-victim", () => {});
+  const pre = service.preflightRemoval(support.input);
+  expect(pre.allowed).toBe(false);
+  expect(pre.blockers.map((blocker) => blocker.reason)).toContain("project layer shadows the stored provider");
 });
 
 test("AgentSession exposes isTurnActive() for the removal context (#668)", () => {
