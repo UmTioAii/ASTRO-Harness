@@ -295,3 +295,55 @@ test("x cancela a revogação e r sem pastas só avisa (#267)", async () => {
     empty.unmount();
   }
 });
+
+test("main view is a section list with a cursor; the header shows the active section; m jumps to Permissions (#918)", async () => {
+  const saved: PermissionMode[] = [];
+  const instance = render(
+    <ConfigScreen
+      colors={colors}
+      summary={summary}
+      trustedFolders={["/tmp/proj"]}
+      onClose={() => undefined}
+      onSaveMode={(mode) => { saved.push(mode); }}
+    />,
+  );
+  try {
+    await waitFor(() => instance.lastFrame()?.includes("Configuration") === true);
+    const frame = instance.lastFrame() ?? "";
+    for (const section of ["Summary", "Permissions", "Trust", "Knobs"]) expect(frame).toContain(section);
+    expect(frame).toContain("Configuration · Permissions"); // header shows the active section
+    expect(frame).toMatch(/→ Permissions/); // cursor starts on Permissions
+    instance.stdin.write("\u001b[B"); // down: Permissions -> Trust
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Configuration · Trust") === true);
+    instance.stdin.write("\u001b[A"); // up: back to Permissions
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Configuration · Permissions") === true);
+    instance.stdin.write("m"); // direct shortcut into Permissions
+    await waitFor(() => instance.lastFrame()?.includes("↑/↓: choose") === true);
+    expect(saved).toEqual([]);
+  } finally {
+    instance.unmount();
+  }
+});
+
+test("enter opens the section under the cursor (#918)", async () => {
+  const instance = render(
+    <ConfigScreen
+      colors={colors}
+      summary={summary}
+      trustedFolders={[]}
+      onClose={() => undefined}
+      onSaveMode={() => undefined}
+      onSaveKnob={() => undefined}
+    />,
+  );
+  try {
+    await waitFor(() => instance.lastFrame()?.includes("Configuration") === true);
+    instance.stdin.write("\u001b[B"); // Permissions -> Trust
+    instance.stdin.write("\u001b[B"); // Trust -> Knobs
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Configuration · Knobs") === true);
+    instance.stdin.write("\r"); // enter opens Knobs -> edit view
+    await waitFor(() => instance.lastFrame()?.includes("editable knob") === true);
+  } finally {
+    instance.unmount();
+  }
+});
