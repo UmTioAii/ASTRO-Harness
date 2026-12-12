@@ -1,29 +1,38 @@
 import type { AstroConfig, ModelConfig, ModelStatus, NamedAgentConfig, ProfileConfig } from "./config";
 import { ConfigError } from "./config";
 import { missingCapabilities, type Capability } from "../capabilities";
-import type { CallConfig } from "../call-profile";
+import type { CallConfig, EffortLevel } from "../call-profile";
+import { modelFacts, type ModelFacts, type ModelId } from "../models/catalog";
 import { cardFor, type CardFacts } from "../models/overrides";
 import { PROVIDER_CATALOG } from "../providers/catalog";
+
+/** Facts keyed by model id, so a renamed provider still resolves its levels (#961). */
+function effortsById(id: string): readonly EffortLevel[] | undefined {
+  const facts = modelFacts(id as ModelId) as ModelFacts | undefined;
+  return facts?.efforts;
+}
 
 /**
  * Resolves the call profile for one model. User configuration wins, the card
  * supplies the default, and a user map inherits the levels the model accepts so
  * a selection the backend would reject is still clamped.
  */
-function resolveCall(user: CallConfig | undefined, card: CardFacts | undefined): CallConfig | undefined {
+function resolveCall(user: CallConfig | undefined, card: CardFacts | undefined, id: string): CallConfig | undefined {
   const base = user ?? card?.call;
   if (base === undefined) return undefined;
   const effort = base.effort;
   if (effort === undefined) return base;
   if (effort.levels !== undefined) return base;
-  if (card === undefined) return base;
-  // A user map may cover only part of the card's levels. Inheriting the full
-  // list would let a clamp land on a level with no mapping, which sends nothing;
-  // the allowed set is the intersection, and an empty one fails closed.
-  const levels = card.efforts.filter((level) => effort.map[level] !== undefined);
+  // A model with no configurable levels has nothing to clamp.
+  const supported = card?.efforts ?? effortsById(id);
+  if (supported === undefined || supported.length === 0) return base;
+  // A user map may cover only part of the levels. Inheriting the full list would
+  // let a clamp land on a level with no mapping, which sends nothing; the allowed
+  // set is the intersection, and an empty one fails closed.
+  const levels = supported.filter((level) => effort.map[level] !== undefined);
   if (levels.length === 0) {
     throw new ConfigError(
-      `model "${card.id}" call.effort.map covers none of the supported levels (${card.efforts.join(",")})`,
+      `model "${id}" call.effort.map covers none of the supported levels (${supported.join(",")})`,
     );
   }
   return { ...base, effort: { ...effort, levels } };
@@ -52,7 +61,7 @@ export class Registry {
       const price = config.pricing?.[key] ?? model.price;
       // One resolution point: user configuration wins, the provider card supplies
       // the default. `callFor` and the request body read this same entry.
-      const call = resolveCall(model.call, cardFor(key, PROVIDER_CATALOG));
+      const call = resolveCall(model.call, cardFor(key, PROVIDER_CATALOG), model.id);
       this.#models.set(key, {
         ...model,
         status: model.status ?? "active",
@@ -84,7 +93,10 @@ export class Registry {
   addModel(model: ModelEntry): boolean {
     const key = `${model.provider}/${model.id}`;
     if (this.#models.has(key) || !this.#providers.has(model.provider) || model.status !== "active") return false;
-    this.#models.set(key, { ...model });
+    // A session-only model must resolve the same card default as the constructor,
+    // otherwise switching to it silently loses the reasoning profile.
+    const call = resolveCall(model.call, cardFor(key, PROVIDER_CATALOG), model.id);
+    this.#models.set(key, { ...model, ...(call === undefined ? {} : { call }) });
     return true;
   }
 

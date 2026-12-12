@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { resolveCallProfile, type EffortLevel } from "../src/call-profile";
+import { resolveCallProfile, applyCallToBody, type EffortLevel } from "../src/call-profile";
+import { ConfigError } from "../src/core/config";
 import { Registry } from "../src/core/registry";
 import type { AstroConfig } from "../src/core/config";
 import { ModelOverrideError } from "../src/models/overrides";
@@ -124,5 +125,56 @@ describe("#961 registry-level call resolution", () => {
 
     const second = catalogEntry("codex")!.cards.find((entry) => entry.id === "gpt-6-luna")!;
     expect(second.call!.effort!.map["4"]).toBe("max");
+  });
+
+  test("a model without configurable levels keeps the user call and does not throw", () => {
+    const config = {
+      version: "2.2.0",
+      providers: { nvidia: { kind: "openai-compat", baseUrl: "https://nvidia.example/v1" } },
+      models: [
+        {
+          provider: "nvidia",
+          id: "nvidia/nemotron-3.5-lightning-30b-a3b",
+          call: { effort: { param: "reasoning.effort", map: { ...CODEX_EFFORT_MAP } } },
+        },
+      ],
+    } as unknown as AstroConfig;
+
+    const entry = new Registry(config).get("nvidia/nvidia/nemotron-3.5-lightning-30b-a3b");
+    expect(entry?.call?.effort?.levels).toBeUndefined();
+  });
+
+  test("a map covering no supported level fails closed", () => {
+    const config = {
+      version: "2.2.0",
+      providers: { codex: { kind: "codex-oauth", credentialsPath: "~/.codex/auth.json" } },
+      models: [
+        {
+          provider: "codex",
+          id: "gpt-6-luna",
+          call: { effort: { param: "reasoning.effort", map: {} as never } },
+        },
+      ],
+    } as unknown as AstroConfig;
+
+    expect(() => new Registry(config)).toThrow(ConfigError);
+  });
+
+  test("a session-only model added later still resolves the card default", () => {
+    const config = {
+      version: "2.2.0",
+      providers: { codex: { kind: "codex-oauth", credentialsPath: "~/.codex/auth.json" } },
+      models: [{ provider: "codex", id: "gpt-6.1-sol" }],
+    } as unknown as AstroConfig;
+
+    const registry = new Registry(config);
+    expect(registry.addModel({ provider: "codex", id: "gpt-6-luna", status: "active" } as never)).toBe(true);
+    expect(registry.get("codex/gpt-6-luna")?.call?.effort?.param).toBe("reasoning.effort");
+  });
+
+  test("the resolved call is serialized into the request body", () => {
+    const body: Record<string, unknown> = {};
+    applyCallToBody(body, card("gpt-6-luna").call, { lvl: 3 });
+    expect(body).toEqual({ reasoning: { effort: "xhigh" } });
   });
 });
