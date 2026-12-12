@@ -1,14 +1,18 @@
 /**
  * ADR-0043 (#963): the provider authorizes from the vault grant, keeps the CLI
- * file as a read-only fallback and persists a rotated token.
+ * file as a read-only fallback, persists a rotation under compare-and-set and
+ * never lets health report a vault-only install as unavailable.
  */
 import { expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { validateConfig } from "../src/core/config";
+import { runHealthCheck } from "../src/health";
 import { CodexOAuthProvider } from "../src/providers/codex-oauth";
-import { saveCodexVault, type CodexVaultTokens } from "../src/providers/codex-vault";
-import type { CompletionRequest } from "../src/providers/types";
-import { Vault, type VaultBackend } from "../src/vault";
+import { codexVaultProviderId, saveCodexVault, type CodexVaultTokens } from "../src/providers/codex-vault";
+import type { CompletionRequest, ProviderError } from "../src/providers/types";
+import { Vault, vaultPath, type VaultBackend } from "../src/vault";
 import { makeTmpDir } from "./tmp";
 
 const plain: VaultBackend = { scheme: "plain", protect: (s) => s, unprotect: (s) => s };
@@ -26,8 +30,10 @@ const done = () => sse([{ type: "response.completed", response: { usage: { input
 
 const request: CompletionRequest = { model: "gpt-5.5", messages: [{ role: "user", content: "oi" }] };
 
-function vault(): Vault {
-  return new Vault(join(makeTmpDir("astro-codex-vault-provider-"), "vault.json"), plain);
+function vault(home?: Record<string, string>): Vault {
+  return home === undefined
+    ? new Vault(join(makeTmpDir("astro-codex-vault-provider-"), "vault.json"), plain)
+    : new Vault(vaultPath(home));
 }
 
 const grant = (account: string, exp = 4102444800): CodexVaultTokens => ({
@@ -36,6 +42,12 @@ const grant = (account: string, exp = 4102444800): CodexVaultTokens => ({
   accountId: account,
   expiresAt: exp,
 });
+
+function cliFile(content: string): string {
+  const path = join(makeTmpDir("astro-codex-cli-"), "auth.json");
+  writeFileSync(path, content, "utf8");
+  return path;
+}
 
 test("authorizes from the vault even when the CLI file does not exist", async () => {
   const store = vault();
@@ -58,7 +70,7 @@ test("authorizes from the vault even when the CLI file does not exist", async ()
 test("without a vault entry the read-only CLI file still authorizes", async () => {
   const path = join(makeTmpDir("astro-codex-fallback-"), "auth.json");
   const accessToken = jwt({ exp: 4102444800 });
-  await Bun.write(path, JSON.stringify({ tokens: { access_token: accessToken, refresh_token: "r1", account_id: "acct_file" } }));
+  writeFileSync(path, JSON.stringify({ tokens: { access_token: accessToken, refresh_token: "r1", account_id: "acct_file" } }));
 
   const seen: string[] = [];
   const fetchFn = async (_url: string, init?: RequestInit) => {
@@ -72,7 +84,7 @@ test("without a vault entry the read-only CLI file still authorizes", async () =
   expect(seen).toEqual(["acct_file"]);
 });
 
-test("two active accounts fail closed instead of guessing", async () => {
+test("two active accounts fail closed with a count and no account id", async () => {
   const store = vault();
   saveCodexVault(store, grant("acct_a"));
   saveCodexVault(store, grant("acct_b"));
@@ -83,12 +95,18 @@ test("two active accounts fail closed instead of guessing", async () => {
     vault: store,
   });
 
-  await expect(provider.complete(request)).rejects.toThrow(/more than one active/i);
+  const error = (await provider.complete(request).catch((value) => value)) as ProviderError;
+  expect(error.message).toMatch(/more than one active/i);
+  expect(error.message).toContain("2");
+  expect(error.message).not.toContain("acct_a");
+  expect(error.message).not.toContain("acct_b");
 });
 
-test("a refresh rotates the vault entry, not the CLI file", async () => {
+test("a refresh rotates the vault entry and leaves the CLI file byte-identical", async () => {
   const store = vault();
-  saveCodexVault(store, grant("acct_r", 1));
+  saveCodexVault(store, { ...grant("acct_r", 1), idToken: "id-token-kept" });
+  const cliContent = '{"tokens":{"access_token":"cli-owned"}}\n';
+  const path = cliFile(cliContent);
 
   const fetchFn = async (url: string) => {
     if (url.includes("/oauth/token")) {
@@ -96,10 +114,119 @@ test("a refresh rotates the vault entry, not the CLI file", async () => {
     }
     return done();
   };
-  const provider = new CodexOAuthProvider({ credentialsPath: "/nonexistent/auth.json", fetchFn, vault: store });
+  const provider = new CodexOAuthProvider({ credentialsPath: path, fetchFn, vault: store });
 
   await provider.complete(request);
 
   const stored = JSON.parse(store.resolve("codex-oauth:acct_r")!.value) as CodexVaultTokens;
   expect(stored.refreshToken).toBe("rotated");
+  // a refresh response carries no id_token: the entry keeps the one the login wrote
+  expect(stored.idToken).toBe("id-token-kept");
+  expect(readFileSync(path, "utf8")).toBe(cliContent);
+});
+
+test("a refresh sourced from the file never writes to the vault", async () => {
+  const store = vault();
+  const path = cliFile(JSON.stringify({ tokens: { access_token: jwt({ exp: 1 }), refresh_token: "r1", account_id: "acct_file" } }));
+
+  const fetchFn = async (url: string) => {
+    if (url.includes("/oauth/token")) {
+      return Response.json({ access_token: jwt({ exp: 4102444800 }), refresh_token: "rotated" });
+    }
+    return done();
+  };
+  const provider = new CodexOAuthProvider({ credentialsPath: path, fetchFn, vault: store });
+
+  await provider.complete(request);
+
+  expect(store.list()).toEqual([]);
+});
+
+test("a vault grant that does not parse fails closed instead of using the file", async () => {
+  const store = vault();
+  store.create({ providerId: codexVaultProviderId("acct_bad"), label: "acct_bad", secret: "{not json" });
+  const path = cliFile(JSON.stringify({ tokens: { access_token: jwt({ exp: 4102444800 }), refresh_token: "r1", account_id: "acct_file" } }));
+
+  const provider = new CodexOAuthProvider({
+    credentialsPath: path,
+    fetchFn: async () => done(),
+    vault: store,
+  });
+
+  await expect(provider.complete(request)).rejects.toThrow(/log in again/i);
+});
+
+test("a rotated grant for another account fails as auth and names the vault ref", async () => {
+  const store = vault();
+  saveCodexVault(store, grant("acct_r", 1));
+
+  const fetchFn = async (url: string) => {
+    if (url.includes("/oauth/token")) {
+      return Response.json({
+        access_token: jwt({ exp: 4102444800, "https://api.openai.com/auth": { chatgpt_account_id: "acct_other" } }),
+        refresh_token: "rotated",
+      });
+    }
+    return done();
+  };
+  const provider = new CodexOAuthProvider({
+    credentialsPath: join(makeTmpDir("astro-codex-mismatch-"), "auth.json"),
+    fetchFn,
+    vault: store,
+  });
+
+  const error = (await provider.complete(request).catch((value) => value)) as ProviderError;
+  expect(error.errClass).toBe("auth");
+  const entryId = store.list().find((entry) => entry.providerId === "codex-oauth:acct_r")!.id;
+  expect(error.message).toContain(`vault:${entryId}`);
+  expect(error.message).not.toContain("acct_r");
+  expect(error.message).not.toContain("acct_other");
+});
+
+test("a rotation that lost the compare-and-set fails closed and is not overwritten", async () => {
+  const store = vault();
+  saveCodexVault(store, grant("acct_cas", 1));
+  const entryId = store.list().find((entry) => entry.providerId === "codex-oauth:acct_cas")!.id;
+  const external = JSON.stringify({ ...grant("acct_cas"), refreshToken: "external-lineage" });
+
+  const fetchFn = async (url: string) => {
+    if (url.includes("/oauth/token")) {
+      // another ASTRO process rotates the entry while this refresh is in flight
+      store.rotate(entryId, external);
+      return Response.json({ access_token: jwt({ exp: 4102444800 }), refresh_token: "mine" });
+    }
+    return done();
+  };
+  const provider = new CodexOAuthProvider({
+    credentialsPath: join(makeTmpDir("astro-codex-cas-"), "auth.json"),
+    fetchFn,
+    vault: store,
+  });
+
+  const error = (await provider.complete(request).catch((value) => value)) as ProviderError;
+  expect(error.errClass).toBe("auth");
+  expect(error.message).toMatch(/retry|log in again/i);
+
+  // the newer lineage survives: the stale refresh never overwrites it
+  const kept = JSON.parse(store.resolve("codex-oauth:acct_cas")!.value) as CodexVaultTokens;
+  expect(kept.refreshToken).toBe("external-lineage");
+});
+
+test("health reports a vault-only install as available", async () => {
+  const home = { ASTRO_HOME: makeTmpDir("astro-codex-health-home-") };
+  saveCodexVault(new Vault(vaultPath(home)), grant("acct_h"));
+
+  const config = validateConfig({
+    providers: {
+      c: { kind: "codex-oauth", credentialsPath: join(makeTmpDir("astro-codex-health-missing-"), "auth.json") },
+    },
+    models: [{ provider: "c", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "c/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  });
+
+  const report = await runHealthCheck(config, home);
+  const check = report.checks.find((entry) => entry.name === "provider:c")!;
+  expect(check.status).toBe("ok");
+  expect(check.detail ?? "").toMatch(/vault/i);
 });

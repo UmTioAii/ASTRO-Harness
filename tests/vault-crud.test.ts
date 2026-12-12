@@ -206,3 +206,37 @@ describe("PL-5 credential removal compare-and-delete (#668)", () => {
     expect(JSON.stringify(pub)).not.toContain(revision);
   });
 });
+
+describe("CR-3 guarded rotation compare-and-set (#963)", () => {
+  test("rotation applies only by exact id+expected revision", () => {
+    const { path } = tmpVault();
+    const v = new Vault(path, fakeBackend);
+    const created = v.create({ providerId: "p", label: "l", secret: SENTINEL });
+    const revision = v.read(created.id)!.revision!;
+
+    // stale revision after an external rotation: refused, and the new secret is preserved
+    v.rotate(created.id, `${SENTINEL}-external`);
+    expect(v.rotateExpected(created.id, revision, `${SENTINEL}-mine`)).toBe(false);
+    expect(v.read(created.id)?.value).toBe(`${SENTINEL}-external`);
+
+    // the exact current revision applies and issues a fresh revision
+    const current = v.read(created.id)!.revision!;
+    expect(v.rotateExpected(created.id, current, `${SENTINEL}-next`)).toBe(true);
+    expect(v.read(created.id)?.value).toBe(`${SENTINEL}-next`);
+    expect(v.read(created.id)!.revision).not.toBe(current);
+
+    // unknown id never resurrects or creates an entry
+    expect(v.rotateExpected("cred-00000000-0000-0000-0000-000000000000", current, SENTINEL)).toBe(false);
+    expect(v.list().length).toBe(1);
+  });
+
+  test("a refused rotation leaves no secret in the store (I-03)", () => {
+    const { path } = tmpVault();
+    const v = new Vault(path, fakeBackend);
+    const created = v.create({ providerId: "p", label: "l", secret: SENTINEL });
+    const revision = v.read(created.id)!.revision!;
+    v.rotate(created.id, `${SENTINEL}-external`);
+    expect(v.rotateExpected(created.id, revision, SENTINEL)).toBe(false);
+    expect(redactSecrets(readFileSync(path, "utf8"))).not.toContain(SENTINEL);
+  });
+});

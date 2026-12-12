@@ -61,7 +61,7 @@ describe("providers avançados (C6b)", () => {
     const credPath = join(makeTmpDir("astro-c6b-"), "auth.json");
     writeFileSync(credPath, "{}");
     const config = validateConfig(structuredClone({ ...baseConfig, providers: { ...baseConfig.providers, codex: { kind: "codex-oauth", credentialsPath: credPath } } }));
-    const ok = await testProvider(config, "codex", {});
+    const ok = await testProvider(config, "codex", { ASTRO_HOME: makeTmpDir("astro-codex-home-") });
     expect(ok.status).toBe("ok");
     const missing = await testProvider(config, "codexx", {}).then(() => null, (e) => e as ConfigError);
     expect(missing?.message).toContain("codexx");
