@@ -1,15 +1,22 @@
 import { describe, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { resolveCallProfile, applyCallToBody, type EffortLevel } from "../src/call-profile";
 import { ConfigError } from "../src/core/config";
 import { Registry } from "../src/core/registry";
 import type { AstroConfig } from "../src/core/config";
 import { ModelOverrideError } from "../src/models/overrides";
+import { CodexOAuthProvider } from "../src/providers/codex-oauth";
 import { composeEntry, catalogEntry } from "../src/providers/catalog";
 import { codexAdapter } from "../src/providers/codex/adapter";
 import { CODEX_EFFORT_MAP } from "../src/providers/codex/codex_models";
 import { nvidiaAdapter } from "../src/providers/nvidia/adapter";
 import { effectiveCard, type ProviderModel } from "../src/providers/seed";
+import { makeTmpDir } from "./tmp";
+
+const jwt = (payload: object) =>
+  ["e30", Buffer.from(JSON.stringify(payload)).toString("base64url"), "sig"].join(".");
 
 const codex = composeEntry(codexAdapter);
 const card = (id: string) => codex.cards.find((entry) => entry.id === id)!;
@@ -176,5 +183,38 @@ describe("#961 registry-level call resolution", () => {
     const body: Record<string, unknown> = {};
     applyCallToBody(body, card("gpt-6-luna").call, { lvl: 3 });
     expect(body).toEqual({ reasoning: { effort: "xhigh" } });
+  });
+
+  test("the registry profile reaches the serialized request body", async () => {
+    const path = join(makeTmpDir("astro-codex-reasoning-"), "auth.json");
+    writeFileSync(
+      path,
+      JSON.stringify({
+        tokens: {
+          access_token: jwt({ exp: 4102444800 }),
+          refresh_token: "r1",
+          account_id: "acct_1",
+        },
+      }),
+    );
+    let body: Record<string, unknown> = {};
+    const fetchFn = async (_url: string, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return new Response(
+        `data: ${JSON.stringify({ type: "response.completed", response: { usage: {} } })}\n\ndata: [DONE]\n\n`,
+        { status: 200 },
+      );
+    };
+    const config = {
+      version: "2.2.0",
+      providers: { codex: { kind: "codex-oauth", credentialsPath: "~/.codex/auth.json" } },
+      models: [{ provider: "codex", id: "gpt-6-luna" }],
+    } as unknown as AstroConfig;
+
+    const entry = new Registry(config).get("codex/gpt-6-luna");
+    const provider = new CodexOAuthProvider({ credentialsPath: path, fetchFn, call: entry?.call });
+    await provider.complete({ model: "gpt-6-luna", messages: [{ role: "user", content: "oi" }] });
+
+    expect(body.reasoning).toEqual({ effort: "high" });
   });
 });

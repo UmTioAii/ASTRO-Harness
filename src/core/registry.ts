@@ -2,14 +2,13 @@ import type { AstroConfig, ModelConfig, ModelStatus, NamedAgentConfig, ProfileCo
 import { ConfigError } from "./config";
 import { missingCapabilities, type Capability } from "../capabilities";
 import type { CallConfig, EffortLevel } from "../call-profile";
-import { modelFacts, type ModelFacts, type ModelId } from "../models/catalog";
+import { modelFactsOrUndefined } from "../models/catalog";
 import { cardFor, type CardFacts } from "../models/overrides";
 import { PROVIDER_CATALOG } from "../providers/catalog";
 
 /** Facts keyed by model id, so a renamed provider still resolves its levels (#961). */
 function effortsById(id: string): readonly EffortLevel[] | undefined {
-  const facts = modelFacts(id as ModelId) as ModelFacts | undefined;
-  return facts?.efforts;
+  return modelFactsOrUndefined(id)?.efforts;
 }
 
 /**
