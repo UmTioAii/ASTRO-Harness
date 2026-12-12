@@ -142,3 +142,21 @@ test("Enter during a turn queues the applied completion and drains after it (#74
     instance.unmount();
   }
 }, 30_000);
+
+test("typing the exact command name runs it instead of the first autocomplete match (#969)", async () => {
+  const session = new RecordingSession();
+  const instance = await open(session);
+  try {
+    instance.stdin.write("/mode");
+    // /mode is a prefix of /model: the panel lists both, /model highlighted first.
+    await waitFor(() => (instance.lastFrame() ?? "").includes("/model"), "panel lists the prefix matches");
+    instance.stdin.write("\r");
+    // One press ran /mode: its listing shows the active mode. Had the first match
+    // been applied instead, the model picker ("search:") would be on screen.
+    await waitFor(() => (instance.lastFrame() ?? "").includes("active: ask"), "the /mode listing ran");
+    expect(instance.lastFrame()).not.toContain("search:");
+    expect(session.sent).toEqual([]); // a command does not become a prompt
+  } finally {
+    instance.unmount();
+  }
+}, 20_000);

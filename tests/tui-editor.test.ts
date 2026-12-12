@@ -83,6 +83,21 @@ describe("enterAction - semântica do Enter com o menu aberto (#741, #560)", () 
   });
 });
 
+describe("enterAction - an exact command name beats the highlighted suggestion (#969)", () => {
+  test("the panel still lists every prefix match, but the exact line runs as typed", () => {
+    // /mode is a prefix of /model, so the panel offers both, /model first.
+    expect(completionItems("/mode")).toEqual(["/model", "/mode"]);
+    // An exact command match always runs, even when another suggestion is highlighted.
+    expect(enterAction("/mode", "/model")).toBe("run");
+    expect(enterAction("/mode", "/mode")).toBe("run");
+    // A partial prefix still applies the highlighted completion.
+    expect(enterAction("/re", "/resume")).toBe("apply-completion");
+    expect(enterAction("/mod", "/model")).toBe("apply-completion");
+    // @file completions keep submitting the line.
+    expect(enterAction("leia @app", "@src/app.ts")).toBe("run");
+  });
+});
+
 /**
  * #913 RED — key decoder newline bindings. The probe wires `useTuiKeys` exactly like
  * `app.tsx` does (inputRef + setInput) and renders the raw composer input as JSON, so a
