@@ -66,7 +66,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 
 ## Bindings
 
-`/help` mirrors the composer, leader and approval rows below; every screen also prints its own hint line.
+`/help` mirrors the composer, leader and approval rows below; every screen also prints its own hint line. Since #917 the text derives from the `HELP_GROUPS` table in `src/chat/commands.ts` — Session, Providers and models, Config and appearance, Attachments, Shortcuts, Approval — one `header:` line per group with the entries aligned under it, and the completion panel shows each command's group as a dim prefix between the name and the description.
 
 | Context | Binding | Action |
 |---|---|---|
