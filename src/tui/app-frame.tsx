@@ -53,13 +53,18 @@ export interface AppFrameProps {
   tint?: (key: string) => string;
   /** S-1 (#907): the open full screen; it replaces the dynamic chrome below the transcript. */
   screen?: ReactElement;
+  /**
+   * #920: test seam for the `<Static>` render callback. It fires once per entry
+   * render, so a remount (which re-renders every entry) becomes observable.
+   */
+  onEntryRender?: (id: string) => void;
 }
 
 export function AppFrame({
   width, entries, showIdentity, identityView, historyLimit, pendingQuestion, liveView, liveRows, panelMaxRows,
   timelineExpanded, verbosity, colors, toasts, queued, banner, mode, question, input, inputLines,
   composerMark, busy, suggestions, selectedIndex, win, footerProvider, footerModel, footerPlace, costUsd,
-  budgetText, budgetTone, tint, screen,
+  budgetText, budgetTone, tint, screen, onEntryRender,
 }: AppFrameProps): ReactElement {
   // #908: the `<Static>` receives the full, monotonic entries array keyed by stable ids,
   // so every append prints exactly once (no skip, no reprint). The hidden-history marker
@@ -67,14 +72,28 @@ export function AppFrame({
   // live; it is rendered here, by the Static-owning component, as the first line of the
   // live area directly below the committed transcript.
   const hidden = hiddenCount(entries.length, historyLimit);
+  // #920: questions queued from the current one (zero-based `index`).
+  const pendingRemaining = pendingQuestion === undefined ? 0 : pendingQuestion.total - pendingQuestion.index;
   return (
     <Box flexDirection="column">
       {/* #907: the transcript keeps one `<Static>` for the whole session. */}
       {showIdentity ? <TimelineZone view={identityView} width={width} zone="identity" /> : null}
       <Static items={entries}>
-        {(entry) => <EntryLine key={entry.id} entry={entry} colors={colors} expanded={timelineExpanded} verbosity={verbosity} />}
+        {(entry) => {
+          // #920: the seam fires per render; a remount re-renders every entry.
+          if (entry.id !== undefined) onEntryRender?.(entry.id);
+          return <EntryLine key={entry.id} entry={entry} colors={colors} expanded={timelineExpanded} verbosity={verbosity} />;
+        }}
       </Static>
       {hidden > 0 ? <Text dimColor>{`… ${hidden} earlier messages`}</Text> : null}
+      {/* #920: with a screen open the dynamic chrome is replaced, so the risk
+          banner and the pending-question signal render above it instead. */}
+      {screen !== undefined && banner !== undefined ? (
+        <Text color={modeColor(mode, colors)}>{banner}</Text>
+      ) : null}
+      {screen !== undefined && pendingQuestion !== undefined ? (
+        <Text dimColor>{`… ${pendingRemaining} pending question${pendingRemaining === 1 ? "" : "s"}`}</Text>
+      ) : null}
       {screen === undefined ? (
         <>
           {/* Q4 (#838): the pending question is the first dynamic block, above the live timeline. */}

@@ -57,12 +57,13 @@ export interface TuiAppProps {
   saveSecret?: (providerId: string, secret: string) => string;
   /** Desfaz uma credencial criada quando o perfil não pôde ser salvo (#350). */
   discardSecret?: (ref: string) => void;
+  onEntryRender?: (id: string) => void;
 }
 
 /** The identity row. Exported so a width guard can name the one row <Static> prints before a resize. */
 export const WELCOME = "astro · /help for commands · /exit to quit";
 
-export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBridge, consentBridge, shell, manager, onExit, toastTtlMs = TOAST_TTL_MS, streamThrottleMs = STREAM_THROTTLE_MS, historyLimit = HISTORY_LIMIT, saveSecret, discardSecret, onTimelineEntry }: TuiAppProps): ReactElement {
+export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBridge, consentBridge, shell, manager, onExit, toastTtlMs = TOAST_TTL_MS, streamThrottleMs = STREAM_THROTTLE_MS, historyLimit = HISTORY_LIMIT, saveSecret, discardSecret, onTimelineEntry, onEntryRender }: TuiAppProps): ReactElement {
   const { columns, rows } = useWindowSize();
   const width = columns !== undefined && columns > 0 ? columns : 80;
   const [entries, setEntries] = useState<Entry[]>([createEntry({ kind: "info", text: WELCOME })]);
@@ -328,9 +329,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       closePager: pager.close,
     },
   );
-  if (consentFolder !== undefined) {
-    return <ConsentScreen kind="trust" theme={theme} cwd={consentFolder} onDecision={(accept) => consentBridge?.answer(accept)} />;
-  }
+  const activeScreen = consentFolder === undefined ? screenView : <ConsentScreen kind="trust" theme={theme} cwd={consentFolder} onDecision={(accept) => consentBridge?.answer(accept)} />;
 
   // Four TUIX zones (#635): the components only render `renderTimelineZones` lines.
   const timelineStatus = { model: status.model, mode, costUsd: status.costUsd };
@@ -393,7 +392,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       {...(budget === undefined ? {} : { budgetText: budgetSegment(budget) })}
       {...(budget === undefined || budgetColor(budget, colors) === undefined ? {} : { budgetTone: budgetColor(budget, colors) })}
       tint={tint}
-      {...(screenView === undefined ? {} : { screen: screenView })}
+      {...(activeScreen === undefined ? {} : { screen: activeScreen })}
+      {...(onEntryRender === undefined ? {} : { onEntryRender })}
     />
   );
 }
