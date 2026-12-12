@@ -68,7 +68,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 
 | Context | Binding | Action |
 |---|---|---|
-| composer | `enter` | Decide once: send, or enqueue during a turn (`queue: N`); with a completion selected, apply it and send in the same press (#741) |
+| composer | `enter` | Decide once: send, or enqueue during a turn (`queue: N`); with a completion selected, apply it and send in the same press (#741); a line that exactly names a command always runs it, even when another prefix match is highlighted (#969) |
 | composer | `ctrl+j` | Newline on every terminal (legacy linefeed `0x0a`, or kitty `CSI 106;5u` when negotiated) (#913) |
 | composer | `shift+enter` | Newline only when the kitty protocol is negotiated (`CSI 13;2u`) (#913) |
 | composer | `tab` | Complete command or `@file`; with a completion menu, applies the selection without sending |
