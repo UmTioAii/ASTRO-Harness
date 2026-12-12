@@ -168,7 +168,9 @@ async function readJsonBody(response: Response, deadline: Promise<never>): Promi
     }
     return JSON.parse(new TextDecoder().decode(bytes));
   } catch (error) {
-    await reader.cancel().catch(() => undefined);
+    // `cancel()` is specified to return a promise, but a synchronous throw would
+    // escape the chain; defer it so any throw still lands in the catch (#955).
+    await Promise.resolve().then(() => reader.cancel()).catch(() => undefined);
     throw error;
   }
 }
@@ -257,7 +259,10 @@ export async function discoverProviderModels(
     if (!response.ok) {
       // A failed response is never read, but its body still holds the socket. A
       // custom fetch may never settle `cancel`, so the deadline bounds it (#931).
-      await Promise.race([response.body?.cancel().catch(() => undefined), deadline]).catch(() => undefined);
+      await Promise.race([
+        Promise.resolve().then(() => response.body?.cancel()).catch(() => undefined),
+        deadline,
+      ]).catch(() => undefined);
       return { provider, models: [], source: "network", error: "discovery_unavailable" };
     }
 
