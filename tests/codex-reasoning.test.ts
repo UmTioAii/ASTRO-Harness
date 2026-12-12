@@ -185,7 +185,7 @@ describe("#961 registry-level call resolution", () => {
     expect(body).toEqual({ reasoning: { effort: "xhigh" } });
   });
 
-  test("the registry profile reaches the serialized request body", async () => {
+  test("the registry entry's profile reaches the serialized body", async () => {
     const path = join(makeTmpDir("astro-codex-reasoning-"), "auth.json");
     writeFileSync(
       path,

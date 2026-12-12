@@ -204,9 +204,8 @@ export function modelFacts(id: ModelId): ModelFacts {
 
 /**
  * Facts for an arbitrary model id, or `undefined` when the catalog does not know
- * it. Own-property check: a foreign id such as `constructor` must not resolve an
- * inherited member (#961).
+ * it. Reuses `isModelId`, so the own-property guard stays in one place (#961).
  */
 export function modelFactsOrUndefined(id: string): ModelFacts | undefined {
-  return Object.hasOwn(MODEL_FACTS, id) ? MODEL_FACTS[id as ModelId] : undefined;
+  return isModelId(id) ? MODEL_FACTS[id] : undefined;
 }
