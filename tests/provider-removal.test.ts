@@ -9,7 +9,7 @@
  * the diff (I-03, zero-secret gate).
  */
 import { expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 import { join } from "node:path";
 import { Auditor, type AuditEvent } from "../src/audit";
@@ -504,6 +504,29 @@ test("the TUI removal preflight still blocks a provider the project declares or 
     raw.paths = { ledger: join(cwd, ".astro", "ledger.jsonl"), audit: join(cwd, ".astro", "audit.jsonl") };
   });
   expect(reasons()).toContain("model selection survives the removal");
+});
+
+test("the TUI removal preflight blocks when the project layer becomes unreadable (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, home, configPath, globalPath } = layout("astro-removal-tui-vanish-");
+  writeGlobal(globalPath, {
+    "global-victim": { kind: "openai-compat", baseUrl: "https://victim.example/v1", credentialRef: "VICTIM_KEY" },
+  }, [{ provider: "global-victim", id: "m1", tags: ["writing-code"], context: 8192 }]);
+  writeProject(configPath, (raw) => {
+    raw.paths = { ledger: join(cwd, ".astro", "ledger.jsonl"), audit: join(cwd, ".astro", "audit.jsonl") };
+  });
+  const env = testEnv({ ASTRO_HOME: home, TEST_KEY: "test-key", VICTIM_KEY: "victim-key" });
+  // The project layer exists when the manager is built, then disappears.
+  const manager = tuiManager(configPath, env);
+  rmSync(configPath);
+  let mutated = false;
+  const support = manager.removalSupport("global-victim", () => { mutated = true; });
+  const pre = service.preflightRemoval(support.input);
+  expect(pre.allowed).toBe(false);
+  expect(pre.blockers.map((blocker) => blocker.reason)).toContain("reference sources unreadable");
+  expect(service.commitRemoval(pre, support.context)).toBe("denied");
+  expect(mutated).toBe(false); // zero mutation: the store keeps the provider
+  expect(readFileSync(globalPath, "utf8")).toContain("global-victim");
 });
 
 test("AgentSession exposes isTurnActive() for the removal context (#668)", () => {
