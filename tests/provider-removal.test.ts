@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { Auditor, type AuditEvent } from "../src/audit";
 import { activeLocks } from "../src/agent-lock";
 import { AgentSession } from "../src/chat/agent-session";
+import { runRepl } from "../src/chat/repl";
 import { withFileLock } from "../src/file-lock";
 import { Ledger } from "../src/ledger";
 import { ProfileManager } from "../src/providers/profile-manager";
@@ -544,6 +545,46 @@ test("the REPL removal preflight blocks when the project layer becomes unreadabl
   } finally {
     session.close();
   }
+});
+
+/**
+ * REPL wiring (#974): the REPL reads the project layer (the manager) and then
+ * builds the session. A layer that vanishes between the two reads is unreadable,
+ * so the removal must be refused and the store must keep the provider. The
+ * session alone cannot know the layer existed: the manager's presence knowledge
+ * has to reach the removal. The test drives the real `/provider remove` command.
+ */
+test("the REPL removal blocks when the project layer vanishes between the manager and the session (#974)", async () => {
+  const { cwd, home, configPath, globalPath } = layout("astro-removal-repl-race-");
+  writeGlobal(globalPath, {
+    "global-victim": { kind: "openai-compat", baseUrl: "https://victim.example/v1", credentialRef: "VICTIM_KEY" },
+  }, [{ provider: "global-victim", id: "m1", tags: ["writing-code"], context: 8192 }]);
+  writeProject(configPath, (raw) => {
+    raw.paths = { ledger: join(cwd, ".astro", "ledger.jsonl"), audit: join(cwd, ".astro", "audit.jsonl") };
+  });
+  const env = testEnv({ ASTRO_HOME: home, TEST_KEY: "test-key", VICTIM_KEY: "victim-key" });
+  // The REPL reads the project layer once (the manager) and then builds the session.
+  const layer = loadProjectLayer(configPath, { env });
+  const manager = new ProfileManager({
+    project: layer.config, projectRefs: layer.refs, configPath, cwd, env,
+  });
+  // The layer vanishes between the manager's read and the session's construction.
+  rmSync(configPath);
+  const session = new AgentSession({ configPath, cwd, env, allowMissingConfig: true, model: "global-victim/m1" });
+  const out: string[] = [];
+  const lines = ["/provider remove global-victim", "/exit"];
+  const io = {
+    // The confirmation only happens when the preflight allows the removal.
+    read: async (prompt: string): Promise<string | null> => (prompt.startsWith("remove ") ? "s" : lines.shift() ?? null),
+    write: (text: string): void => { out.push(text); },
+  };
+  try {
+    await runRepl(session, io, { manager, cwd, interactive: false });
+  } finally {
+    await session.close();
+  }
+  expect(out.join("\n")).toContain('removal of "global-victim" refused');
+  expect(readFileSync(globalPath, "utf8")).toContain("global-victim"); // zero mutation
 });
 
 test("the TUI removal preflight blocks when the project layer was created after the manager (#974)", async () => {
