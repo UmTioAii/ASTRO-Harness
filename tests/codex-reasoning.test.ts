@@ -98,6 +98,26 @@ describe("#961 registry-level call resolution", () => {
     expect(resolveCallProfile(entry!.call, { lvl: 4 }).effort).toBe("xhigh");
   });
 
+  test("a partial user map only allows the levels it actually maps", () => {
+    const config = {
+      version: "2.2.0",
+      providers: { codex: { kind: "codex-oauth", credentialsPath: "~/.codex/auth.json" } },
+      models: [
+        {
+          provider: "codex",
+          id: "gpt-5.5",
+          call: { effort: { param: "reasoning.effort", map: { "0": "low", "4": "max" } as never } },
+        },
+      ],
+    } as unknown as AstroConfig;
+
+    const entry = new Registry(config).get("codex/gpt-5.5");
+    expect(entry?.call?.effort?.levels).toEqual(["0"]);
+    const applied = resolveCallProfile(entry!.call, { lvl: 4 });
+    expect(applied.lvl).toBe(0);
+    expect(applied.effort).toBe("low");
+  });
+
   test("catalogEntry hands out an independent call profile", () => {
     const first = catalogEntry("codex")!.cards.find((entry) => entry.id === "gpt-6-luna")!;
     (first.call!.effort!.map as Record<string, string>)["4"] = "mutated";

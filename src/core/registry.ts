@@ -17,7 +17,16 @@ function resolveCall(user: CallConfig | undefined, card: CardFacts | undefined):
   if (effort === undefined) return base;
   if (effort.levels !== undefined) return base;
   if (card === undefined) return base;
-  return { ...base, effort: { ...effort, levels: [...card.efforts] } };
+  // A user map may cover only part of the card's levels. Inheriting the full
+  // list would let a clamp land on a level with no mapping, which sends nothing;
+  // the allowed set is the intersection, and an empty one fails closed.
+  const levels = card.efforts.filter((level) => effort.map[level] !== undefined);
+  if (levels.length === 0) {
+    throw new ConfigError(
+      `model "${card.id}" call.effort.map covers none of the supported levels (${card.efforts.join(",")})`,
+    );
+  }
+  return { ...base, effort: { ...effort, levels } };
 }
 
 /** Modelo da configuração com o status sempre resolvido. */
