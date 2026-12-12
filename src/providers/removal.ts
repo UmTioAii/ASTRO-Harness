@@ -57,8 +57,6 @@ export interface RemovalInput {
   readonly env: NodeJS.ProcessEnv;
   readonly run: string;
   readonly vault?: RemovalVaultView;
-  /** In-memory project layer (TUI); absent reads `configPath` from disk. */
-  readonly project?: unknown;
 }
 
 export interface RemovalContext {
@@ -170,11 +168,7 @@ function accountRefsOf(sources: ReferenceSourceSet, kind: RemovalKind, target: s
 
 /** Raw layer read: never runs merge-level narrowing, fails closed on unreadable layers. */
 function readSourcesOf(input: RemovalInput): ReferenceSourceSet {
-  return referenceSourcesForRemoval(
-    input.project !== undefined
-      ? { project: input.project, configPath: input.configPath, env: input.env }
-      : { configPath: input.configPath, env: input.env },
-  );
+  return referenceSourcesForRemoval({ configPath: input.configPath, env: input.env });
 }
 
 function readRevision(vault: RemovalVaultView | undefined, credId: string): string | undefined {

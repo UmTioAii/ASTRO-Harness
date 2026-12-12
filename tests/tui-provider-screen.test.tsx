@@ -1119,7 +1119,19 @@ test("remover com bloqueio de projeto mostra bloqueios e não pede confirmação
     ...base,
     models: [...base.models, { provider: "g", id: "m9", tags: ["writing-code"], context: 8192 }],
   } as unknown as AstroConfig; // o projeto referencia o provider global do store
-  const m = new ProfileManager({ project: projectRefG, env: { ASTRO_HOME: home, GLOBAL_KEY: "x" } });
+  // A remoção lê a camada crua do projeto (#974): o bloqueio vem do arquivo.
+  const projectDir = mkdtempSync(join(tmpdir(), "astro-tui-rm-project-"));
+  const configPath = join(projectDir, "astro.config.json");
+  writeFileSync(configPath, JSON.stringify({
+    providers: { p: { kind: "openai-compat", baseUrl: "https://p.example/v1", credentialRef: "KEY" } },
+    models: [
+      { provider: "p", id: "m1", tags: ["writing-code"], context: 8192 },
+      { provider: "g", id: "m9", tags: ["writing-code"], context: 8192 },
+    ],
+    agent: { model: "p/m1", maxSteps: 2, tools: ["read_file"] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+  const m = new ProfileManager({ project: projectRefG, configPath, env: { ASTRO_HOME: home, GLOBAL_KEY: "x" } });
   const instance = render(
     <ProviderScreen manager={m} colors={colors} onClose={() => undefined} onActivate={() => undefined} />,
   );

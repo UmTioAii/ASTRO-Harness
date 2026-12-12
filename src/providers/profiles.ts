@@ -1226,13 +1226,13 @@ export function loadEffectiveConfig(
  * project/global/store layers only. Unlike `readReferenceSources` it never runs
  * the merge-level narrowing validation (`assertNarrowed`): a shared credential
  * across endpoints is exactly what the removal blockers must report, not a crash.
- * It also accepts an in-memory project layer (the TUI holds a validated config,
- * not a file path). It never resolves credentials; an unreadable/corrupt layer
- * throws so the caller fails closed.
+ * The project layer is always the raw file: a merged config would make a global
+ * provider look like a project declaration and block its removal (#974). It never
+ * resolves credentials; an unreadable/corrupt layer throws so the caller fails
+ * closed.
  */
 export function referenceSourcesForRemoval(options: {
   configPath?: string;
-  project?: unknown;
   env?: NodeJS.ProcessEnv;
 }): ReferenceSourceSet {
   const env = { ...process.env, ...options.env };
@@ -1241,16 +1241,9 @@ export function referenceSourcesForRemoval(options: {
     assertLayerSchema(value);
     return value;
   };
-  let project: Record<string, unknown> | undefined;
-  if (options.project !== undefined) {
-    if (!isPlainObject(options.project)) throw new ConfigError("invalid project layer");
-    project = canonicalizeConfigAliases(
-      inspectConfigDocument(options.project, { ...(options.configPath === undefined ? {} : { source: options.configPath }) }).document,
-    );
-    assertLayerSchema(project);
-  } else if (options.configPath !== undefined && existsSync(options.configPath)) {
-    project = readLayer(options.configPath);
-  }
+  const project = options.configPath !== undefined && existsSync(options.configPath)
+    ? readLayer(options.configPath)
+    : undefined;
   const useGlobal = env.ASTRO_NO_GLOBAL_CONFIG !== "1";
   const globalPath = globalConfigPath(env);
   const global = useGlobal && existsSync(globalPath) ? readLayer(globalPath) : undefined;

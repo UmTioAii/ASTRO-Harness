@@ -1486,7 +1486,7 @@ async function main(argv: string[]): Promise<number> {
       const configPath = resolve(o.configPath);
       const project = loadProjectConfig(configPath, { env: process.env });
       const manager = new ProfileManager({
-        project, projectRefs: projectLayerRefs(configPath), env: process.env,
+        project, projectRefs: projectLayerRefs(configPath), configPath, env: process.env,
         ...(o.provider === undefined ? {} : { provider: o.provider }),
       });
       // Task 10 (#805, spec §7): one subagent runtime per chat process, no

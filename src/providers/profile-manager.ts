@@ -56,10 +56,12 @@ export class GlobalStoreDisabledError extends Error {
 export interface ProfileManagerOptions {
   storePath?: string;
   project?: AstroConfig;
-  /** Providers/modelos declarados na camada de projeto (sem os herdados de `$ASTRO_HOME/config.json`). */
+  /** Providers and models declared in the project layer (without the ones inherited from `$ASTRO_HOME/config.json`). */
   projectRefs?: { providers: string[]; modelProviders: string[] };
+  /** Project config file: the removal reads its raw layer, never the merged config (#974). */
+  configPath?: string;
   env?: NodeJS.ProcessEnv;
-  /** Flag `--provider` da execução: alinha o marcador ativo com o loader. */
+  /** The run's `--provider` flag: aligns the active marker with the loader. */
   provider?: string;
 }
 
@@ -121,7 +123,9 @@ export class ProfileManager {
   readonly #storeInjected: boolean;
   readonly #project: AstroConfig | undefined;
   readonly #projectRefs: { providers: string[]; modelProviders: string[] };
-  /** Providers declarados à mão na camada global (fora do store) e por isso não editáveis. */
+  /** Project config file; the removal reads its raw layer (#974). */
+  readonly #configPath: string;
+  /** Providers declared by hand in the global layer (outside the store), so not editable. */
   #globalProviders: string[];
   readonly #env: NodeJS.ProcessEnv;
   readonly #provider: string | undefined;
@@ -134,6 +138,7 @@ export class ProfileManager {
       providers: Object.keys(opts.project?.providers ?? {}),
       modelProviders: (opts.project?.models ?? []).map((model) => model.provider),
     };
+    this.#configPath = opts.configPath ?? join(process.cwd(), "astro.config.json");
     this.#globalProviders = [];
     this.#provider = opts.provider;
     this.#storePath = opts.storePath ?? profilesPath(this.#env);
@@ -233,14 +238,16 @@ export class ProfileManager {
 
   /**
    * PL-5 (#668): preflight input + guarded commit context for the TUI removal,
-   * built from this manager's own layers (the TUI holds an in-memory project
-   * layer, not a config file path). The target lock is the global store lock,
-   * fail-closed; audit/ledger default to the project's `paths` under the cwd.
+   * built from this manager's own layers. The project layer is read from the
+   * raw config file, never from the merged config: a merged config makes a
+   * global provider look like a project declaration and blocks its removal
+   * (#974). The target lock is the global store lock, fail-closed; audit/ledger
+   * default to the project's `paths` under the cwd.
    */
   removalSupport(target: string, mutate: () => void): RemovalSupport {
     const env = this.#env;
     const cwd = process.cwd();
-    const configPath = join(cwd, "astro.config.json");
+    const configPath = this.#configPath;
     const globalPath = globalConfigPath(env);
     const project = this.#project;
     const auditPath = resolve(cwd, project?.paths.audit ?? DEFAULT_PATHS.audit);
@@ -253,16 +260,13 @@ export class ProfileManager {
         env,
         run: "tui",
         vault: new Vault(vaultPath(env)),
-        ...(project === undefined ? {} : { project }),
       },
       context: {
         run: "tui",
         auditor: new Auditor(auditPath),
         isTurnActive: () => false,
         accountLocks: () => activeLocks(new Ledger(ledgerPath)).map((lock) => ({ accountRef: lock.accountRef })),
-        readSources: () => referenceSourcesForRemoval(
-          project === undefined ? { configPath, env } : { project, configPath, env },
-        ),
+        readSources: () => referenceSourcesForRemoval({ configPath, env }),
         withTargetLock: (critical) => withFileLock(`${globalPath}.lock`, critical),
         mutate,
       },

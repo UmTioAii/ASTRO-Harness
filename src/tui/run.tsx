@@ -284,6 +284,7 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
     const manager = new ProfileManager({
       project,
       projectRefs: projectLayerRefs(configPath),
+      configPath,
       env: opts.env ?? process.env,
       ...(opts.provider === undefined ? {} : { provider: opts.provider }),
     });
