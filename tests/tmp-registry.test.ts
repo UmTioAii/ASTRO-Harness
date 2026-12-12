@@ -31,15 +31,17 @@ test("importing the temp registry outside the test runner does not throw (#967)"
 });
 
 test("a directory created outside the test runner is removed on process exit (#967)", async () => {
-  const marker = join(import.meta.dir, "tmp-registry-probe.txt");
+  // The child prints the directory path on stdout: no shared marker file in the
+  // source tree, so concurrent runs cannot overwrite each other.
   const script = `
     const { makeTmpDir } = await import(${JSON.stringify(registry)});
-    const dir = makeTmpDir("astro-registry-probe-");
-    await Bun.write(${JSON.stringify(marker)}, dir);
+    console.log(makeTmpDir("astro-registry-probe-"));
   `;
   const proc = Bun.spawn([process.execPath, "-e", script], { stdout: "pipe", stderr: "pipe" });
-  await proc.exited;
-  const dir = (await Bun.file(marker).text()).trim();
-  await Bun.file(marker).delete();
+  const stdout = await new Response(proc.stdout).text();
+  const code = await proc.exited;
+  expect(code).toBe(0);
+  const dir = stdout.trim();
+  expect(dir).not.toBe("");
   expect(existsSync(dir)).toBe(false);
 });
