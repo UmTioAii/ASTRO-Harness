@@ -43,6 +43,10 @@ test("a declared destination resolves the call its own card declares", () => {
 test("a destination with its own configured call keeps the user map", () => {
   const destination = fallbackModelFor(config, "codex", { ...primary, id: "gpt-6.1-sol" } as ModelEntry);
   expect(destination.call?.effort?.map["4"]).toBe("custom");
+  // A raw config entry carries the map but not the levels, so these two also
+  // prove the destination went through the resolver.
+  expect(destination.call?.effort?.param).toBe("reasoning.effort");
+  expect(destination.call?.effort?.levels).toEqual(["0", "1", "2", "3", "4"]);
 });
 
 test("an undeclared destination never inherits the primary protocol path", () => {
