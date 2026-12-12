@@ -6,7 +6,8 @@
  *
  * The presence comes from the layer read the caller already did, never from a
  * later stat: a layer that vanishes between that read and this tracker must not
- * look like a layer that never existed.
+ * look like a layer that never existed. A live stat may only confirm presence
+ * (fail-closed), never infer absence.
  */
 import { existsSync } from "node:fs";
 
@@ -25,7 +26,11 @@ export class ProjectLayer {
     this.#present = true;
   }
 
-  /** Only a layer that never existed may be absent; a vanished one is unreadable and blocks the removal. */
+  /**
+   * Only a layer that never existed may be absent; a vanished one is unreadable and
+   * blocks the removal. A layer that exists right now is present: the stat here can
+   * only confirm presence, never infer absence.
+   */
   allowMissing(): boolean {
     if (existsSync(this.#configPath)) {
       this.#present = true;

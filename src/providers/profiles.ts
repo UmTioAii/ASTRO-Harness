@@ -214,22 +214,33 @@ export class ProfileStoreMigratedError extends Error {
   }
 }
 
+/** The project layer in one read: the merged config, what the raw layer declares and whether it was read (#974). */
+export interface ProjectLayerSnapshot {
+  /** The merged config (global + project); undefined when there is no project layer. */
+  readonly config?: AstroConfig;
+  /** What the raw project layer declares, plus the proof that the layer was read. */
+  readonly refs: { providers: string[]; modelProviders: string[]; present: boolean };
+}
+
 /**
- * Providers e modelos declarados na camada de projeto (o `loadProjectConfig` devolve a config mesclada com a global).
- * `present` confirma que a camada crua foi mesmo lida: uma camada que some depois
- * dessa leitura é ilegível, não ausente (#974).
+ * One read of the raw project layer: the merged config, the declared refs and the
+ * layer's presence all come from it. A layer that vanishes after this read is
+ * unreadable, not absent (#974).
  */
-export function projectLayerRefs(configPath: string): { providers: string[]; modelProviders: string[]; present: boolean } {
-  if (!existsSync(configPath)) return { providers: [], modelProviders: [], present: false };
+export function loadProjectLayer(configPath: string, opts: { env?: NodeJS.ProcessEnv } = {}): ProjectLayerSnapshot {
+  if (!existsSync(configPath)) return { refs: { providers: [], modelProviders: [], present: false } };
   const raw = loadConfigRaw(configPath);
   return {
-    providers: isPlainObject(raw.providers) ? Object.keys(raw.providers) : [],
-    modelProviders: Array.isArray(raw.models)
-      ? raw.models.flatMap((model) => (
-          isPlainObject(model) && typeof model.provider === "string" ? [model.provider] : []
-        ))
-      : [],
-    present: true,
+    config: validateProjectLayer(raw, opts.env ?? process.env, configPath),
+    refs: {
+      providers: isPlainObject(raw.providers) ? Object.keys(raw.providers) : [],
+      modelProviders: Array.isArray(raw.models)
+        ? raw.models.flatMap((model) => (
+            isPlainObject(model) && typeof model.provider === "string" ? [model.provider] : []
+          ))
+        : [],
+      present: true,
+    },
   };
 }
 
@@ -577,11 +588,10 @@ export function validateProjectLayer(
   return validateConfig(declared, { aliasesResolved: true });
 }
 
-/** Config do projeto mesclada com a camada global (validada); ausente = undefined.
- * `chat`/`tui` não validam o projeto isolado: ele pode depender do global. */
+/** The project config merged with the global layer (validated); absent = undefined.
+ * `chat`/`tui` do not validate the project alone: it may depend on the global one. */
 export function loadProjectConfig(configPath: string, opts: { env?: NodeJS.ProcessEnv } = {}): AstroConfig | undefined {
-  if (!existsSync(configPath)) return undefined;
-  return validateProjectLayer(loadConfigRaw(configPath), opts.env ?? process.env, configPath);
+  return loadProjectLayer(configPath, opts).config;
 }
 
 export type ProviderSource = "project" | "global" | "env";

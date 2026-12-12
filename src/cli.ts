@@ -7,7 +7,7 @@ import { denyDisplayPath, isPermissionMode, nonInteractiveApprover, type Permiss
 import { defaultArgs, isInteractive, routeArgv } from "./cli-default";
 import { versionLine } from "./version";
 import { validateConfig, writeConfigFileAtomic } from "./core/config";
-import { loadEffectiveConfig, loadProjectConfig, projectLayerRefs } from "./providers/profiles";
+import { loadEffectiveConfig, loadProjectLayer } from "./providers/profiles";
 import { ProfileManager } from "./providers/profile-manager";
 import { formatVaultImport, importVaultCredential } from "./providers/vault-import";
 import { formatCodexLogout, logoutCodex } from "./providers/codex-logout";
@@ -1484,9 +1484,9 @@ async function main(argv: string[]): Promise<number> {
       }
       io = boot.io;
       const configPath = resolve(o.configPath);
-      const project = loadProjectConfig(configPath, { env: process.env });
+      const layer = loadProjectLayer(configPath, { env: process.env });
       const manager = new ProfileManager({
-        project, projectRefs: projectLayerRefs(configPath), configPath, cwd: base, env: process.env,
+        project: layer.config, projectRefs: layer.refs, configPath, cwd: base, env: process.env,
         ...(o.provider === undefined ? {} : { provider: o.provider }),
       });
       // Task 10 (#805, spec §7): one subagent runtime per chat process, no

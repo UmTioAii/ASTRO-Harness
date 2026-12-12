@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { ConfigError, DEFAULT_PATHS, type AstroConfig } from "../core/config";
 import { Auditor } from "../audit";
 import { ProfileManager } from "../providers/profile-manager";
-import { NoProviderError, NO_PROVIDER_MESSAGE, loadEffectiveConfig, loadProjectConfig, projectLayerRefs } from "../providers/profiles";
+import { NoProviderError, NO_PROVIDER_MESSAGE, loadEffectiveConfig, loadProjectLayer, type ProjectLayerSnapshot } from "../providers/profiles";
 import { redactSecrets } from "../sanitize-external";
 import { runSetup } from "../chat/setup";
 import { runSetupInk } from "./setup-ink";
@@ -85,21 +85,22 @@ export function declaredModelFor(
 }
 
 /**
- * The TUI's provider manager: the merged config for the UI, the raw project layer
- * and the project `configPath` for the removal preflight (#974). The manager reads
- * the same file the application reads and writes.
+ * The TUI's provider manager: the project layer read once (merged config, declared
+ * refs and presence) and the project `configPath` for the removal preflight (#974).
+ * The manager reads the same file the application reads and writes.
  */
 export function tuiProfileManager(configPath: string, opts: {
   env?: NodeJS.ProcessEnv;
   provider?: string;
   /** The project directory: the removal's audit and ledger paths resolve against it. */
   cwd?: string;
-  /** The merged config, when the caller already loaded it. */
-  project?: AstroConfig;
+  /** The project layer the caller read: one read, one truth (#974). */
+  layer?: ProjectLayerSnapshot;
 }): ProfileManager {
+  const layer = opts.layer ?? loadProjectLayer(configPath, { env: opts.env });
   return new ProfileManager({
-    project: opts.project ?? loadProjectConfig(configPath, { env: opts.env }),
-    projectRefs: projectLayerRefs(configPath),
+    project: layer.config,
+    projectRefs: layer.refs,
     configPath,
     cwd: opts.cwd,
     env: opts.env ?? process.env,
@@ -296,7 +297,8 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
     // Chave digitada no setup vai para o cofre (ADR-0019); o perfil guarda só o ref.
     const vault = new Vault(vaultPath(opts.env ?? process.env));
     const { saveSecret, discardSecret } = createSecretHandlers(vault);
-    const project = loadProjectConfig(configPath, { env: opts.env });
+    const layer = loadProjectLayer(configPath, { env: opts.env });
+    const project = layer.config;
     // Q4 (#838): the question tool pauses on the panel, which resolves this bridge.
     // #910: bounded by tools.question.timeoutMs; dismissal/timeout audit metadata only (I-04).
     const questionBridge = createQuestionBridge({
@@ -305,7 +307,7 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       run: "tui",
     });
     const manager = tuiProfileManager(configPath, {
-      project,
+      layer,
       cwd,
       env: opts.env,
       ...(opts.provider === undefined ? {} : { provider: opts.provider }),

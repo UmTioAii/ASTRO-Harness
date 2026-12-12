@@ -18,7 +18,7 @@ import { AgentSession } from "../src/chat/agent-session";
 import { withFileLock } from "../src/file-lock";
 import { Ledger } from "../src/ledger";
 import { ProfileManager } from "../src/providers/profile-manager";
-import { loadProjectConfig, profileStoreFromConfig, projectLayerRefs } from "../src/providers/profiles";
+import { loadProjectLayer, profileStoreFromConfig } from "../src/providers/profiles";
 import { readReferenceSources, type ReferenceSourceSet } from "../src/providers/references";
 import { tuiProfileManager } from "../src/tui/run";
 import { Vault, type VaultBackend } from "../src/vault";
@@ -476,7 +476,7 @@ test("the TUI removal preflight reads the raw project layer, not the merged conf
   const { cwd, configPath, env } = tuiVictim("astro-removal-tui-");
   writeProjectLayer(cwd, configPath);
   // The merged config hides the layer origin: the global provider is visible in it.
-  const merged = loadProjectConfig(configPath, { env });
+  const merged = loadProjectLayer(configPath, { env }).config;
   expect(merged?.providers["global-victim"]).toBeDefined();
 
   const manager = tuiManager(configPath, env);
@@ -564,15 +564,15 @@ test("the TUI removal preflight blocks when the project layer was created after 
   expect(readFileSync(globalPath, "utf8")).toContain("global-victim");
 });
 
-test("the TUI removal preflight blocks when the project layer vanishes between the merged read and the raw read (#974)", async () => {
+test("the TUI removal preflight blocks when the project layer vanishes right after the one read (#974)", async () => {
   const service = await loadRemoval();
   const { cwd, configPath, globalPath, env } = tuiVictim("astro-removal-tui-read-vanish-");
   writeProjectLayer(cwd, configPath);
-  // The production order (src/tui/run.tsx): the merged config is read, then the manager reads the raw layer.
-  const merged = loadProjectConfig(configPath, { env });
-  // The layer vanishes between the two reads: it existed, so it is unreadable, not absent.
+  // One read of the raw layer: the merged config, the declared refs and the presence.
+  const layer = loadProjectLayer(configPath, { env });
+  // The layer vanishes right after that read: it existed, so it is unreadable.
   rmSync(configPath);
-  const manager = tuiProfileManager(configPath, { project: merged, cwd, env });
+  const manager = tuiProfileManager(configPath, { layer, cwd, env });
   let mutated = false;
   const support = manager.removalSupport("global-victim", () => { mutated = true; });
   const pre = service.preflightRemoval(support.input);
