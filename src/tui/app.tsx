@@ -30,7 +30,7 @@ import { useAlarms } from "./alarms";
 import { AppFrame } from "./app-frame";
 import { frameBudget } from "./frame-budget";
 import { useStatusLog } from "./use-status-log"; import { useModelRefresh } from "./use-model-refresh";
-import { useTurnClock } from "./use-turn-clock"; import { usePager } from "./use-pager";
+import { activityGlyphFor, useSpinnerClock, useTurnClock } from "./use-turn-clock"; import { usePager } from "./use-pager";
 
 export interface TuiAppProps {
   session: ChatSession;
@@ -272,9 +272,9 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
     setFiles,
   });
 
-  // The clock hook sits below `const turn` and above the consent return: above it,
-  // `turn` does not exist yet; below it the hook order breaks whenever a modal renders first.
-  const clockTick = useTurnClock(turn.busy, turn.liveTimeline);
+  // The clock hooks sit below `const turn` and above the consent return: above them,
+  // `turn` does not exist yet; below them the hook order breaks whenever a modal renders first.
+  const clockTick = useTurnClock(turn.busy, turn.liveTimeline); const spinnerFrame = useSpinnerClock(turn.busy); // #916: 80 ms activity-line spinner frame
 
   const screenView = renderScreen(
     {
@@ -340,7 +340,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       ? { kind: "streaming", partial: "" }
       : { kind: "thinking", elapsedMs: clockTick * 1000 };
   const liveView = turn.liveTimeline?.view(liveState, timelineStatus, timelineExpanded);
-  const liveViewWithVerbosity = liveView === undefined ? undefined : { ...liveView, verbosity };
+  const liveViewWithVerbosity = liveView === undefined ? undefined : { ...liveView, verbosity, activityGlyph: activityGlyphFor({ tty: process.stdout.isTTY === true, verbosity, frame: spinnerFrame }) }; // #916: glyph only on the live view, never in <Static>
   const composerMark = renderTimelineZones({ state: { kind: "done" }, status: timelineStatus }, width).composer[0] ?? "❯";
   const inputLines = input.split("\n");
   const banner = modeBanner(mode);
