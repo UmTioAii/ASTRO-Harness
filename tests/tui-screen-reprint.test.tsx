@@ -14,7 +14,7 @@
  */
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync } from "node:fs";
+import { makeTmpDir } from "./tmp";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TuiApp, WELCOME } from "../src/tui/app";
@@ -72,7 +72,7 @@ class FakeSession implements ChatSession {
 }
 
 function profileManager(): ProfileManager {
-  const home = mkdtempSync(join(tmpdir(), "astro-tui-reprint-home-"));
+  const home = makeTmpDir("astro-tui-reprint-home-");
   return new ProfileManager({
     project: validateConfig({
       providers: { p: { kind: "openai-compat", baseUrl: "https://p.example/v1", credentialRef: "KEY" } },
@@ -118,7 +118,7 @@ function press(app: App, text: string): void {
 
 /** Mounts the app, commits one turn (two `<Static>` entries), and returns the frame cursor. */
 async function mountWithTranscript(approvals?: ApprovalBridge): Promise<App> {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-reprint-"));
+  const cwd = makeTmpDir("astro-tui-reprint-");
   const sessionApi = new SessionApi(join(cwd, ".astro"));
   const instance = render(
     <TuiApp

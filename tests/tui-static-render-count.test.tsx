@@ -6,9 +6,8 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
 import { Text } from "ink";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { makeTmpDir } from "./tmp";
 import { SessionApi } from "../src/chat/session-api";
 import { AppFrame, type AppFrameProps } from "../src/tui/app-frame";
 import { TuiApp, WELCOME } from "../src/tui/app";
@@ -44,7 +43,7 @@ function fakeSession(mode: "ask" | "bypass" = "ask") {
 }
 
 test("each transcript entry renders once and survives opening a screen (#920)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-static-count-"));
+  const cwd = makeTmpDir("astro-static-count-");
   const sessionApi = new SessionApi(join(cwd, ".astro"));
   const counts = new Map<string, number>();
   const instance = render(
@@ -77,12 +76,11 @@ test("each transcript entry renders once and survives opening a screen (#920)", 
   } finally {
     instance.unmount();
     sessionApi.close();
-    rmSync(cwd, { recursive: true, force: true });
   }
 }, 20_000);
 
 test("the consent overlay keeps the frame mounted (#920)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-consent-frame-"));
+  const cwd = makeTmpDir("astro-consent-frame-");
   const sessionApi = new SessionApi(join(cwd, ".astro"));
   const consent = createConsentBridge();
   const counts = new Map<string, number>();
@@ -114,12 +112,11 @@ test("the consent overlay keeps the frame mounted (#920)", async () => {
   } finally {
     instance.unmount();
     sessionApi.close();
-    rmSync(cwd, { recursive: true, force: true });
   }
 }, 20_000);
 
 test("the bypass banner stays visible while a screen is open (#920)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-banner-screen-"));
+  const cwd = makeTmpDir("astro-banner-screen-");
   const sessionApi = new SessionApi(join(cwd, ".astro"));
   const instance = render(
     <TuiApp session={fakeSession("bypass") as never} cwd={cwd} sessionApi={sessionApi} />,
@@ -139,7 +136,6 @@ test("the bypass banner stays visible while a screen is open (#920)", async () =
   } finally {
     instance.unmount();
     sessionApi.close();
-    rmSync(cwd, { recursive: true, force: true });
   }
 }, 20_000);
 
