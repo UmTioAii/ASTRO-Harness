@@ -259,8 +259,9 @@ export async function discoverProviderModels(
     if (!response.ok) {
       // A failed response is never read, but its body still holds the socket. A
       // custom fetch may never settle `cancel`, so the deadline bounds it (#931).
+      const failedBody = response.body;
       await Promise.race([
-        Promise.resolve().then(() => response.body?.cancel()).catch(() => undefined),
+        Promise.resolve().then(() => failedBody?.cancel()).catch(() => undefined),
         deadline,
       ]).catch(() => undefined);
       return { provider, models: [], source: "network", error: "discovery_unavailable" };
