@@ -11,7 +11,7 @@ ADR-0012 fixes `lvl` 0–4 and the per-provider map; the v3.0 plan asked for a d
 
 ## Decision
 
-**Two scales.** Display uses `low|medium|high|max|ultra`; the API/ledger uses `lvl` 0..4. Map: low=0, medium=1, high=2, max=3, ultra=4. `models[].call.effort` declares only `param` and `map` (0..4); `call.effort.max` and `ultra+` (N=5) wait for a future slice. The TUI shows only the available labels.
+**Two scales.** Display uses `low|medium|high|max|ultra`; the API/ledger uses `lvl` 0..4. Map: low=0, medium=1, high=2, max=3, ultra=4. `models[].call.effort` declares only `param` and `map` (0..4); `call.effort.max` and `ultra+` (N=5) wait for a future slice. The resolved profile also carries `levels`, the intersection of the model's `efforts` with the mapped keys, so a selection above the model's ceiling is clamped instead of sent (a card may supply the default profile). The TUI shows only the available labels.
 
 **Baseline.** `sessionBaseline` = effort approved at session start (`/effort`, `ASTRO_EFFORT` or the config default); immutable for the session; `usage` records the initial `lvl` and every `effort.jump` repeats the baseline. The parent inherits the baseline; it does not set the subagent's.
 
