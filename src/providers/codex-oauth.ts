@@ -47,6 +47,8 @@ interface CodexOAuthProviderOptions {
 const DEFAULT_BASE_URL = "https://chatgpt.com/backend-api/codex";
 const EXPIRY_SKEW_SECONDS = 60;
 const MAX_ERROR_DETAIL_LENGTH = 300;
+/** Codex-owned body keys: a call profile cannot add, remove or overwrite them. */
+const OWNED_BODY_KEYS: ReadonlySet<string> = new Set(["store", "tool_choice", "parallel_tool_calls"]);
 
 type ResponsesContentPart =
   | { type: "input_text"; text: string }
@@ -87,9 +89,9 @@ interface ResponsesRequestBody {
   instructions?: string;
   tools?: WireTool[];
   /**
-   * Tool-scoped: only sent alongside `tools`, so a tool-free request stays
-   * byte-identical to the previous contract. `auto` keeps today's behavior
-   * (the model decides whether to call a tool).
+   * Tool-scoped: only sent alongside `tools`, so a tool-free request gains no
+   * tool-scoped key. `auto` keeps today's behavior (the model decides whether
+   * to call a tool).
    */
   tool_choice?: "auto";
   /**
@@ -698,13 +700,23 @@ export class CodexOAuthProvider implements Provider {
       body.parallel_tool_calls = false;
     }
     const call = applyCallToBody(body as unknown as Record<string, unknown>, this.call, req.call);
-    // A call profile can remove or overwrite `store` through `forbidden` or a
-    // param path, which would bring the 400 back through configuration. The
-    // provider owns this key, so it is re-asserted after the profile is applied
-    // and is no longer reported as stripped.
-    body.store = false;
+    // The Codex adapter owns these keys. A call profile that targets them would
+    // bring back the 400 (store, tool_choice) or the stale-context hazard
+    // (parallel_tool_calls), so the body values are re-asserted below. The
+    // applied profile must not keep claiming a value that never reached the wire.
+    if (this.call?.effort !== undefined && OWNED_BODY_KEYS.has(this.call.effort.param)) {
+      delete call.effort;
+    }
+    if (this.call?.thinking !== undefined && OWNED_BODY_KEYS.has(this.call.thinking.param)) {
+      delete call.thinking;
+    }
     if (call.stripped.length > 0) {
-      call.stripped = call.stripped.filter((item) => item.name !== "store");
+      call.stripped = call.stripped.filter((item) => !OWNED_BODY_KEYS.has(item.name));
+    }
+    body.store = false;
+    if (body.tools !== undefined) {
+      body.tool_choice = "auto";
+      body.parallel_tool_calls = false;
     }
     return { body, call };
   }

@@ -247,6 +247,44 @@ test("P0-1: a call profile cannot strip store:false", async () => {
   expect(r.call?.stripped ?? []).toEqual([]);
 });
 
+test("P0-1: a param path cannot overwrite store", async () => {
+  let body: Record<string, unknown> = {};
+  const fetchFn = async (_url: string, init?: RequestInit) => {
+    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return sse([{ type: "response.completed", response: { usage: {} } }]);
+  };
+  const p = new CodexOAuthProvider({
+    credentialsPath: authPath(4102444800),
+    fetchFn,
+    call: { thinking: { mode: "always", on: "high", param: "store" } },
+  });
+  const r = await p.complete({ model: "m", messages: [{ role: "user", content: "oi" }] });
+  expect(body.store).toBe(false);
+  // The ledger must not report a thinking value that never reached the wire.
+  expect(r.call?.thinking).toBeUndefined();
+});
+
+test("P0-1: a call profile cannot drop the tool flags", async () => {
+  let body: Record<string, unknown> = {};
+  const fetchFn = async (_url: string, init?: RequestInit) => {
+    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return sse([{ type: "response.completed", response: { usage: {} } }]);
+  };
+  const p = new CodexOAuthProvider({
+    credentialsPath: authPath(4102444800),
+    fetchFn,
+    call: { forbidden: ["parallel_tool_calls", "tool_choice"] },
+  });
+  await p.complete({
+    model: "m",
+    messages: [{ role: "user", content: "oi" }],
+    tools: [{ name: "read_file", description: "reads", parameters: { type: "object" } }],
+  });
+  expect(body.store).toBe(false);
+  expect(body.tool_choice).toBe("auto");
+  expect(body.parallel_tool_calls).toBe(false);
+});
+
 const summaryEvents = (text: string): object[] => [
   { type: "response.reasoning_summary_text.delta", item_id: "rs1", output_index: 0, summary_index: 0, delta: text.slice(0, 6) },
   { type: "response.reasoning_summary_text.delta", item_id: "rs1", output_index: 0, summary_index: 0, delta: text.slice(6) },
