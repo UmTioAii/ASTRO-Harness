@@ -27,7 +27,7 @@ function manager() {
   const home = mkdtempSync(join(tmpdir(), "astro-tui-provider-"));
   // The removal's audit/ledger resolve against the manager's cwd: a temp dir keeps the checkout clean.
   const projectDir = mkdtempSync(join(tmpdir(), "astro-tui-project-"));
-  return new ProfileManager({ project: project(), cwd: projectDir, env: { ASTRO_HOME: home } });
+  return new ProfileManager({ project: project(), configPath: join(projectDir, "astro.config.json"), cwd: projectDir, env: { ASTRO_HOME: home } });
 }
 
 function codexManager() {
@@ -39,7 +39,7 @@ function codexManager() {
     agent: { model: "c/gpt-5.5", maxSteps: 2, tools: ["read_file"] },
     paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
   });
-  return new ProfileManager({ project, cwd: projectDir, env: { ASTRO_HOME: home } });
+  return new ProfileManager({ project, configPath: join(projectDir, "astro.config.json"), cwd: projectDir, env: { ASTRO_HOME: home } });
 }
 
 async function waitFor(check: () => boolean): Promise<void> {
@@ -1195,7 +1195,8 @@ test("fluxo de remoção não exibe canário, revisão ou valores crus na UI (#6
   const canary = ["s", "k", "-"].join("") + "live-tui-removal-abcdef12345";
   const cred = vault.create({ providerId: "casa", label: "casa key", secret: canary });
   const revision = vault.read(cred.id)!.revision!;
-  const m = new ProfileManager({ project: project(), cwd: mkdtempSync(join(tmpdir(), "astro-tui-cancel-project-")), env: { ASTRO_HOME: home } });
+  const cancelDir = mkdtempSync(join(tmpdir(), "astro-tui-cancel-project-"));
+  const m = new ProfileManager({ project: project(), configPath: join(cancelDir, "astro.config.json"), cwd: cancelDir, env: { ASTRO_HOME: home } });
   const added = m.add({
     name: "Casa",
     kind: "openai-compat",
