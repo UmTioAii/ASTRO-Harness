@@ -1,4 +1,5 @@
 /** TUI editor completions: `/` commands and `@` files (pure). */
+import { HELP_GROUPS, type HelpGroup } from "../chat/commands";
 import { searchFiles } from "./files";
 import { listWindow } from "./viewport";
 
@@ -57,6 +58,17 @@ export function completionItems(
 /** Command description for the suggestion panel. */
 export function commandDescription(name: string, commands: readonly CommandInfo[] = COMMANDS): string | undefined {
   return commands.find((command) => command.name === name)?.description;
+}
+
+/**
+ * #917: the /help group label of a command name, shown as a dim prefix in the
+ * completion panel. `@file` items and unknown names have no group.
+ */
+export function commandGroup(name: string, groups: readonly HelpGroup[] = HELP_GROUPS): string | undefined {
+  for (const group of groups) {
+    if (group.entries.some((entry) => entry.names.includes(name))) return group.header;
+  }
+  return undefined;
 }
 
 export const MAX_VISIBLE_SUGGESTIONS = 8;

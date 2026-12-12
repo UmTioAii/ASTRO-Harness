@@ -12,7 +12,7 @@ const SCREENS = ["esc"];
 
 test("/help lists the composer, leader and approval bindings (#595)", () => {
   const help = HELP_TEXT;
-  expect(help).toContain("TUI shortcuts");
+  expect(help).toContain("Shortcuts:"); // #917: the shortcuts group header
   for (const token of [...COMPOSER, ...APPROVAL, ...SCREENS]) expect(help).toContain(token);
   for (const key of Object.keys(KEYBINDS)) expect(help.toLowerCase()).toContain(key);
 });

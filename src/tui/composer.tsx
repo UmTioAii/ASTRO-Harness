@@ -2,7 +2,7 @@
 import { Box, Text } from "ink";
 import type { ReactElement } from "react";
 import { sanitizePromptText } from "../sanitize-external";
-import { commandDescription } from "./editor";
+import { commandDescription, commandGroup } from "./editor";
 import { isKittyAnnounced } from "./render-options";
 import type { ThemeColors } from "./theme";
 import { COMPOSER_ROWS, estimateRows } from "./viewport";
@@ -48,8 +48,10 @@ export function composerChromeRows(input: string, busy: boolean, suggestions: re
   if (win.start > 0) rows += 1;
   for (const item of suggestions.slice(win.start, win.end)) {
     const description = commandDescription(item);
-    // The component draws a two-column prefix (`"> "` or `"  "`) before the item.
-    rows += estimateRows(`${item}${description === undefined ? "" : `  ${description}`}`, Math.max(1, width - 2));
+    const group = commandGroup(item);
+    // The component draws a two-column prefix (`"> "` or `"  "`), the item, then the dim group and description.
+    const suffix = `${group === undefined ? "" : `  ${group}`}${description === undefined ? "" : `  ${description}`}`;
+    rows += estimateRows(`${item}${suffix}`, Math.max(1, width - 2));
   }
   if (win.end < suggestions.length) rows += 1;
   return rows;
@@ -113,9 +115,12 @@ export function Composer({
         const index = win.start + offset;
         const isSelected = index === selectedIndex;
         const description = commandDescription(item);
+        // #917: the /help group rides as a dim prefix between the command name and the description.
+        const group = commandGroup(item);
         return (
           <Text key={item} {...suggestionStyle(isSelected, colors)}>
             {isSelected ? "> " : "  "}{item}
+            {group === undefined ? null : <Text dimColor>{`  ${group}`}</Text>}
             {description === undefined ? null : <Text dimColor>{`  ${description}`}</Text>}
           </Text>
         );

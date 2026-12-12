@@ -3,6 +3,8 @@ import {
   COMMAND_NAMES, HELP_TEXT, modeListText, parseCommand, resolveModeCommand, resolveShellCommand, suggestCommand,
   unknownCommandMessage,
 } from "../src/chat/commands";
+// Namespace import: the #917 exports must fail only the new describe in RED, never the rest of the file.
+import * as commandsModule from "../src/chat/commands";
 import { detailsLines, formatUptime } from "../src/chat/repl";
 import type { SessionSnapshot } from "../src/chat/agent-session";
 
@@ -200,5 +202,47 @@ describe("comandos do chat (T1, #62)", () => {
     expect(COMMAND_NAMES).toContain("timeline");
     expect(HELP_TEXT).toContain("/timeline");
     expect(suggestCommand("timelin")).toBe("/timeline");
+  });
+});
+
+describe("/help groups (#917)", () => {
+  const groups = (commandsModule as { HELP_GROUPS?: unknown }).HELP_GROUPS as
+    | readonly { header: string; entries: readonly { label: string; description: string }[] }[]
+    | undefined;
+
+  test("HELP_GROUPS carries the six headers in order", () => {
+    expect(groups?.map((group) => group.header)).toEqual([
+      "Session",
+      "Providers and models",
+      "Config and appearance",
+      "Attachments",
+      "Shortcuts",
+      "Approval",
+    ]);
+  });
+
+  test("HELP_TEXT derives from the table: every header and entry renders, in order", () => {
+    expect(groups).toBeDefined();
+    const lines = HELP_TEXT.split("\n");
+    let lineIndex = 0;
+    for (const group of groups ?? []) {
+      const header = `${group.header}:`;
+      while (lineIndex < lines.length && lines[lineIndex] !== header) lineIndex += 1;
+      expect(lineIndex).toBeLessThan(lines.length); // header present, after the previous group
+      lineIndex += 1;
+      for (const entry of group.entries) {
+        // Entries render as `  <label><padding>  <description>`; the padding space is the label boundary.
+        const rendered = `  ${entry.label}`;
+        while (
+          lineIndex < lines.length &&
+          !(lines[lineIndex]!.startsWith(rendered) && lines[lineIndex]!.charAt(rendered.length) === " ")
+        ) {
+          lineIndex += 1;
+        }
+        expect(lineIndex).toBeLessThan(lines.length); // entry appears under its own header
+        expect(lines[lineIndex]).toContain(entry.description); // label and description share the rendered line
+        lineIndex += 1;
+      }
+    }
   });
 });
