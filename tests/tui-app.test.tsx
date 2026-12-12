@@ -238,7 +238,7 @@ test("comandos /help, /model e /clear aparecem no painel", async () => {
   try {
     instance.stdin.write("/help");
     instance.stdin.write("\r");
-    await waitFor(() => instance.lastFrame()?.includes("Commands:") === true);
+    await waitFor(() => instance.lastFrame()?.includes("Session:") === true); // first #917 help group
 
     instance.stdin.write("/model p/m2");
     instance.stdin.write("\r");

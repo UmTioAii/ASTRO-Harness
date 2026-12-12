@@ -64,7 +64,7 @@ describe("comandos da TUI (T2, #63)", () => {
   test("ajuda, clear, modelo e provider produzem entradas", async () => {
     const session = new FakeSession();
     const help = await runCommand({ kind: "help" }, session, {});
-    expect(help.entries[0]!.text).toContain("Commands:");
+    expect(help.entries[0]!.text).toContain("Session:"); // first #917 help group
 
     expect((await runCommand({ kind: "clear" }, session, {})).entries[0]!.text).toBe("context cleared");
     expect(session.cleared).toBe(1);
