@@ -29,8 +29,10 @@ export function withoutPromptBar(entry: Pick<Entry, "kind">, text: string): stri
   // Only a timeline carries the transcript's user bar; an answer may quote the glyph.
   if (entry.kind !== "timeline") return text;
   const lines = text.split("\n");
-  if (lines[0] !== undefined && lines[0].trimStart().startsWith("▌")) {
-    return lines.slice(1).join("\n").replace(/^\n+/, "");
+  // #915: a turn opens with the dim divider row, then the user bar.
+  const bar = lines[0] !== undefined && /^\s*─+\s*$/.test(lines[0]) ? 1 : 0;
+  if (lines[bar] !== undefined && lines[bar].trimStart().startsWith("▌")) {
+    return lines.slice(bar + 1).join("\n").replace(/^\n+/, "");
   }
   return text;
 }

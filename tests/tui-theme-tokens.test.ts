@@ -11,7 +11,7 @@ const RAW_COLOR = /["'`](?:black|red|green|yellow|blue|magenta|cyan|white|gray|g
 
 const TOKEN_KEYS = [
   "text", "muted", "surface", "border", "accent", "success",
-  "warning", "error", "bypass", "userBar", "toolBar", "reasoning",
+  "warning", "error", "bypass", "userBar", "toolBar", "reasoning", "divider",
 ] as const;
 
 function tuiFiles(dir: string): string[] {
@@ -59,7 +59,7 @@ const BACKGROUND: Record<Theme, string> = { dark: "#0C0C0C", light: "#FFFFFF", c
 
 /** Primary text tokens need 4.5:1; secondary/decorative tokens need 3:1 (WCAG AA large text). */
 const PRIMARY = ["text", "accent", "success", "warning", "error", "bypass"] as const;
-const SECONDARY = ["muted", "border", "userBar", "toolBar", "reasoning"] as const;
+const SECONDARY = ["muted", "border", "userBar", "toolBar", "reasoning", "divider"] as const;
 
 function luminance(hex: string): number {
   const channel = (i: number): number => {

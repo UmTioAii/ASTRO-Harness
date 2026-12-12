@@ -53,9 +53,13 @@ class MarkdownStreamSession implements ChatSession {
   }
 }
 
-/** The lines of the frame that carry the code-block body, borders included. */
+/**
+ * The lines of the frame that carry the code-block body, borders included. Trailing
+ * padding is stripped: the committed `<Static>` column stretches to its widest line
+ * (#915 divider, #849 container border), so the box width is layout, not renderer.
+ */
 function codeLines(frame: string): string[] {
-  return frame.split("\n").filter((line) => line.includes("linha()"));
+  return frame.split("\n").filter((line) => line.includes("linha()")).map((line) => line.replace(/ +│$/, "│"));
 }
 
 test("the streamed answer and the committed answer share one renderer (#807)", async () => {

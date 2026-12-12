@@ -52,6 +52,7 @@ p · p/m1 · /tmp/astro (main)              US$ 0.001000 · ask
 exports[`thinking frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### thinking @120
 astro · /help for commands · /exit to quit
+  ────────────────────────────────────────────────────────────────────────────────────────────────────
   ▌ oi
   ▸ thinking
 
@@ -64,6 +65,7 @@ p · p/m1 · /tmp/astro (main)                  /help · ctrl+o · ctrl+t · esc
 
 ### thinking @80
 astro · /help for commands · /exit to quit
+────────────────────────────────────────────────────────────────────────────────
 ▌ oi
 ▸ thinking
 
@@ -77,6 +79,7 @@ p · p/m1 · /tmp/astro (main)                                  US$ 0.001000 · 
 
 ### thinking @60
 astro · /help for commands · /exit to quit
+  ──────────────────────────────────────────────────────────
   ▌ oi
   ▸ thinking
 
@@ -92,6 +95,7 @@ p · p/m1 · /tmp/astro (main)              US$ 0.001000 · ask
 exports[`streaming frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### streaming @120
 astro · /help for commands · /exit to quit
+  ────────────────────────────────────────────────────────────────────────────────────────────────────
   ▌ oi
 The ledger grew because every tool call appends a record.
   ▸ responding
@@ -105,6 +109,7 @@ p · p/m1 · /tmp/astro (main)                  /help · ctrl+o · ctrl+t · esc
 
 ### streaming @80
 astro · /help for commands · /exit to quit
+────────────────────────────────────────────────────────────────────────────────
 ▌ oi
 The ledger grew because every tool call appends a record.
 ▸ responding
@@ -119,6 +124,7 @@ p · p/m1 · /tmp/astro (main)                                  US$ 0.001000 · 
 
 ### streaming @60
 astro · /help for commands · /exit to quit
+  ──────────────────────────────────────────────────────────
   ▌ oi
 The ledger grew because every tool call appends a record.
   ▸ responding
@@ -135,6 +141,7 @@ p · p/m1 · /tmp/astro (main)              US$ 0.001000 · ask
 exports[`done frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### done @120
 astro · /help for commands · /exit to quit
+  ────────────────────────────────────────────────────────────────────────────────────────────────────
   ▌ oi
 
 eco:oi
@@ -147,6 +154,7 @@ p · p/m1 · /tmp/astro (main)                  /help · ctrl+o · ctrl+t · esc
 
 ### done @80
 astro · /help for commands · /exit to quit
+────────────────────────────────────────────────────────────────────────────────
 ▌ oi
 
 eco:oi
@@ -160,6 +168,7 @@ p · p/m1 · /tmp/astro (main)                                  US$ 0.001000 · 
 
 ### done @60
 astro · /help for commands · /exit to quit
+  ──────────────────────────────────────────────────────────
   ▌ oi
 
 eco:oi
@@ -175,6 +184,7 @@ p · p/m1 · /tmp/astro (main)              US$ 0.001000 · ask
 exports[`error frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### error @120
 astro · /help for commands · /exit to quit
+  ────────────────────────────────────────────────────────────────────────────────────────────────────
   ▌ oi
 
 error: network timeout
@@ -187,6 +197,7 @@ p · p/m1 · /tmp/astro (main)                  /help · ctrl+o · ctrl+t · esc
 
 ### error @80
 astro · /help for commands · /exit to quit
+────────────────────────────────────────────────────────────────────────────────
 ▌ oi
 
 error: network timeout
@@ -200,6 +211,7 @@ p · p/m1 · /tmp/astro (main)                                  US$ 0.001000 · 
 
 ### error @60
 astro · /help for commands · /exit to quit
+  ──────────────────────────────────────────────────────────
   ▌ oi
 
 error: network timeout
@@ -215,6 +227,7 @@ p · p/m1 · /tmp/astro (main)              US$ 0.001000 · ask
 exports[`approval frame at 120, 80 and 60 columns (#728): six states 1`] = `
 "### approval @120
 astro · /help for commands · /exit to quit
+  ────────────────────────────────────────────────────────────────────────────────────────────────────
   ▌ run tests
   ╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
   │ $ bun test · ▸                                                                                 │
@@ -230,6 +243,7 @@ p · p/m1 · /tmp/astro (main)                  /help · ctrl+o · ctrl+t · esc
 
 ### approval @80
 astro · /help for commands · /exit to quit
+────────────────────────────────────────────────────────────────────────────────
 ▌ run tests
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ $ bun test · ▸                                                             │
@@ -247,6 +261,7 @@ p · p/m1 · /tmp/astro (main)                                  US$ 0.001000 · 
 
 ### approval @60
 astro · /help for commands · /exit to quit
+  ──────────────────────────────────────────────────────────
   ▌ run tests
   ╭────────────────────────────────────────────────────────╮
   │ $ bun test · ▸                                       │
