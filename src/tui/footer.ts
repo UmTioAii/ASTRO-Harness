@@ -1,8 +1,9 @@
-/** Status footer of the TUI (zone 4): only fields with a value, one line (#480, #595). */
+/** Status footer of the TUI (zone 4): only fields with a value, one line (#480, #595, #914). */
 import { sanitizePromptText } from "../sanitize-external";
 import { packageVersion as manifestVersion } from "../version";
+import { isKittyAnnounced } from "./render-options";
 import type { ThemeColors } from "./theme";
-import { cellWidth, displayWidth } from "./viewport";
+import { cellWidth, displayWidth, estimateRows } from "./viewport";
 
 let cachedVersion: string | undefined;
 
@@ -37,6 +38,36 @@ export function footerModel(model: string): string {
   return sanitizePromptText(model);
 }
 
+/** Provider segment of zone 4 (#914): same redaction rule as the model (I-03). */
+export function footerProvider(provider: string): string {
+  return sanitizePromptText(provider);
+}
+
+/** #914: at 100+ columns the footer is one row; below, the hint gets a row of its own. */
+export const FOOTER_ONE_ROW_MIN_WIDTH = 100;
+
+/**
+ * #913/#914: the newline key the composer advertises — `shift+enter` only when the kitty
+ * protocol was announced, otherwise `ctrl+j` (legacy 0x0a or kitty CSI 106;5u).
+ */
+export function newlineKey(kittyAnnounced = isKittyAnnounced()): string {
+  return kittyAnnounced ? "shift+enter" : "ctrl+j";
+}
+
+/**
+ * #914: the footer hint segment names the main commands. The newline key is the same one
+ * the composer hint advertises (#913), so the footer never names a different key.
+ */
+export function footerHints(kittyAnnounced = isKittyAnnounced()): string {
+  return `/help · ctrl+o · ctrl+t · esc · ${newlineKey(kittyAnnounced)}`;
+}
+
+/** #914: rows the footer really draws — one at 100+ columns, plus the wrapped hint row below. */
+export function footerRowCount(width: number, kittyAnnounced = isKittyAnnounced()): number {
+  if (width >= FOOTER_ONE_ROW_MIN_WIDTH) return 1;
+  return 1 + estimateRows(footerHints(kittyAnnounced), width);
+}
+
 /** Mode indicator colour: only `bypass` warns (#270). */
 export function modeColor(mode: string | undefined, colors: ThemeColors): string | undefined {
   return mode === "bypass" ? colors.error : undefined;
@@ -61,8 +92,10 @@ export function budgetColor(
   return budget.warning ? colors.warning : undefined;
 }
 
-/** F12 (#895, #512): two-sided footer data. Left: model+folder; right: cost, budget, mode. */
+/** F12 (#895, #512): two-sided footer data. Left: provider+model+folder; right: cost, budget, mode. */
 export interface FooterColumnsData {
+  /** #914: provider identity, the first left segment before the model. */
+  provider?: string;
   model: string;
   place: string;
   costUsd: number | null;
@@ -71,11 +104,14 @@ export interface FooterColumnsData {
 }
 
 export interface FooterColumns {
+  provider?: string;
   model: string;
   place: string;
   cost?: string;
   budget?: string;
   mode: string;
+  /** #914: the hint segment; on its own row below 100 columns, droppable from the single row at 100+. */
+  hint?: string;
 }
 
 const FOOTER_SEPARATOR = " · ";
@@ -101,35 +137,67 @@ function truncateLine(text: string, max: number): string {
 }
 
 /**
- * F12 (#895): fits the footer in one line. Labels are gone; the folder is truncated
+ * F12 (#895, #914): fits the footer row. Labels are gone; the folder is truncated
  * with `…` and, when the width cannot hold the right side, cost then budget are
- * dropped before the mode. Returns the parts; the caller keeps the token colors.
+ * dropped before the mode. The provider counts toward the left side, before the
+ * model. At 100+ columns the hint shares the single row and is the first segment to
+ * go when the width cannot hold everything (values outrank hints); below 100 it
+ * always gets its own row and never steals width from the values. Returns the
+ * parts; the caller keeps the token colors.
  */
 export function footerColumns(data: FooterColumnsData, width: number): FooterColumns {
+  const hint = footerHints();
+  const oneRow = width >= FOOTER_ONE_ROW_MIN_WIDTH;
   const cost = data.costUsd === null ? undefined : `US$ ${data.costUsd.toFixed(6)}`;
-  const candidates: Array<Pick<FooterColumns, "cost" | "budget">> = [
-    { ...(cost === undefined ? {} : { cost }), ...(data.budget === undefined ? {} : { budget: data.budget }) },
-    { ...(data.budget === undefined ? {} : { budget: data.budget }) },
-    {},
-  ];
+  const budget = data.budget;
+  const candidates: Array<{ cost?: string; budget?: string; hint?: string }> = oneRow
+    ? [
+        { ...(cost === undefined ? {} : { cost }), ...(budget === undefined ? {} : { budget }), hint },
+        { ...(budget === undefined ? {} : { budget }), hint },
+        { ...(budget === undefined ? {} : { budget }) },
+        { hint },
+        {},
+      ]
+    : [
+        { ...(cost === undefined ? {} : { cost }), ...(budget === undefined ? {} : { budget }) },
+        { ...(budget === undefined ? {} : { budget }) },
+        {},
+      ];
   const modelWidth = displayWidth(data.model);
   const separatorWidth = displayWidth(FOOTER_SEPARATOR);
+  const providerWidth = data.provider === undefined ? 0 : displayWidth(data.provider) + separatorWidth;
   for (const candidate of candidates) {
-    const right = [candidate.cost, candidate.budget, data.mode]
+    const right = [candidate.cost, candidate.budget, candidate.hint, data.mode]
       .filter((part): part is string => part !== undefined)
       .join(FOOTER_SEPARATOR);
-    const available = width - displayWidth(right) - 1 - modelWidth - separatorWidth;
+    const available = width - displayWidth(right) - 1 - providerWidth - modelWidth - separatorWidth;
     if (available >= MIN_PLACE) {
-      return { model: data.model, place: truncateLine(data.place, available), ...candidate, mode: data.mode };
+      return {
+        ...(data.provider === undefined ? {} : { provider: data.provider }),
+        model: data.model,
+        place: truncateLine(data.place, available),
+        ...(candidate.cost === undefined ? {} : { cost: candidate.cost }),
+        ...(candidate.budget === undefined ? {} : { budget: candidate.budget }),
+        mode: data.mode,
+        ...(oneRow ? (candidate.hint === undefined ? {} : { hint: candidate.hint }) : { hint }),
+      };
     }
   }
   const modeWidth = displayWidth(data.mode);
-  if (modeWidth >= width) {
-    return { model: "", place: "", mode: truncateLine(data.mode, width) };
+  const hintWidth = oneRow ? displayWidth(hint) + separatorWidth : 0;
+  const reserve = modeWidth + 1 + hintWidth;
+  if (reserve >= width) {
+    return { model: "", place: "", mode: truncateLine(data.mode, width), ...(oneRow ? {} : { hint }) };
+  }
+  const leftBudget = width - reserve;
+  if (providerWidth >= leftBudget) {
+    return { model: truncateLine(data.model, leftBudget), place: "", mode: data.mode, ...(oneRow ? {} : { hint }) };
   }
   return {
-    model: truncateLine(data.model, Math.max(0, width - modeWidth - 1)),
+    provider: data.provider,
+    model: truncateLine(data.model, Math.max(0, leftBudget - providerWidth)),
     place: "",
     mode: data.mode,
+    ...(oneRow ? {} : { hint }),
   };
 }

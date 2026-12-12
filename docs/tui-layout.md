@@ -11,7 +11,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | 1 identity | 5-row lockup (`ASTRO` word below 60 columns) | Empty state only: no live turn and every entry is `info` |
 | 2 timeline | user bar, reasoning, tools, answer, errors, notices | Append-only history plus the live turn |
 | 3 composer | input box with `❯`, approval takeover, hint, completions | Always the line above the footer |
-| 4 status | left `model · folder`; right `cost · budget · mode` (values only, one line) | Always last |
+| 4 status | left `provider · model · folder`; middle hint, right `cost · budget · mode`; one row at ≥100 columns, the hint on its own second row below (#914) | Always last |
 
 - Zone 2 never shows a step, round or tool counter (#594). Durations (`420ms`, `4s`) and a curated cost are allowed.
 - The timeline draws `<indent>▌ <prompt>`; the committed user entry uses `▌ ` at column 0 in `userBar`, bold, with one blank line before the turn and no box (tuix-rescue D1). Reasoning keeps `▸ reasoning · 3.2s`, the body in `reasoning` when expanded, and emits no line when the provider has none (F8).
@@ -25,7 +25,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 - Full-screen lists are capped with `listRows`/`listWindow` and every row is clipped to the content width (`clipLine`), so wrapped lines cannot defeat the budget (#928): `/models`, `/providers`, `/log` and `/config` window their rows and show an `… N above/below` (or `… N more`) marker, so a 60-model list fits 80x24.
 - `ctrl+x p` opens the pager for the last committed non-prompt entry (#928): the full text (`entryTextOf` with tools/reasoning expanded, no live-area cap) with `↑↓/j/k`, page up/down and `g/G`, esc back; the same sanitization as the transcript applies, and a row wider than the box is clipped with `…` (the transcript keeps the wrapped form).
 - The model appears once, in zone 4. Version, provider, endpoint and health left the main screen; version/endpoint live in `/log`, health only as a `/log` transition.
-- Footer (F12, #512) is two sides of values: left `model · folder`, right `cost · budget · mode`; the `mode:` and `budget:` labels are gone and the token counts left the footer (`footerBase` still feeds the window title and `/log`). At 60 columns the line never wraps: `footerColumns` truncates the folder with `…` and drops cost, then budget, before the mode. Only fields with a value appear, except `model` and `mode`. `bypass` is red and also paints the input border.
+- Footer (F12, #512, #914) is two sides of values plus a hint segment: left `provider · model · folder` — the provider is the first segment, colored through the F11 provider tint token and redacted like the model (I-03) — right `cost · budget · mode`, and the hint `/help · ctrl+o · ctrl+t · esc · <newline key>`, naming the same newline key the composer advertises (#913). The `mode:` and `budget:` labels are gone and the token counts left the footer (`footerBase` still feeds the window title and `/log`). At 100+ columns everything is one row and the row still ends with the mode; below 100 the hint gets its own second row. `footerColumns` truncates the folder with `…` and drops cost, then budget, before the mode, counting the provider toward the left side and the hint toward the single row at 100+. Only fields with a value appear, except `provider`, `model`, `mode` and the hint. `bypass` is red and also paints the input border.
 - The selected completion carries the `surface` background in addition to its accent color; unselected ones stay dim (`suggestionStyle`, F12).
 
 ## Widths
@@ -37,7 +37,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | 60–79 | 2-column indent, no durations, last model segment |
 | below 60 | No indent, `ASTRO` text wordmark |
 
-`renderTimeline` never emits a line wider than the supplied width; the property test covers 40–200. Ink wraps the untouched footer and approval text if the terminal is narrower.
+`renderTimeline` never emits a line wider than the supplied width; the property test covers 40–200. The footer is fitted by `footerColumns` (one row at 100+ columns, the hint row below 100 wraps when narrower than the hint); Ink wraps the untouched approval text if the terminal is narrower.
 
 ## States
 

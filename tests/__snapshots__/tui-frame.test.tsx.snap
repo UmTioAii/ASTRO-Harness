@@ -13,7 +13,8 @@ exports[`empty frame at 80 columns is pinned across the extraction (#595) 1`] = 
 │ ❯                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
   enter sends · ctrl+j new line
-p/m1 · /tmp/astro (main)                                      US$ 0.001000 · ask"
+p · p/m1 · /tmp/astro (main)                                  US$ 0.001000 · ask
+/help · ctrl+o · ctrl+t · esc · ctrl+j"
 `;
 
 exports[`completed turn frame at 80 columns is pinned across the extraction (#595) 1`] = `
@@ -26,5 +27,6 @@ eco:oi
 │ ❯                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
   enter sends · ctrl+j new line
-p/m1 · /tmp/astro (main)                                      US$ 0.001000 · ask"
+p · p/m1 · /tmp/astro (main)                                  US$ 0.001000 · ask
+/help · ctrl+o · ctrl+t · esc · ctrl+j"
 `;

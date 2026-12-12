@@ -12,7 +12,7 @@ import type { ApprovalBridge, ApprovalQuestion } from "./approvals";
 import type { PendingQuestion, QuestionBridge } from "./question-bridge";
 import { ConsentScreen } from "./consent-screen";
 import type { ShellRunner } from "./shell";
-import { budgetColor, footerModel, modeBanner, modeColor } from "./footer";
+import { budgetColor, footerModel, footerRowCount, modeBanner, modeColor } from "./footer";
 import { tailLog } from "./log";
 import { errorLine } from "./error-hint";
 import { indexFiles } from "./files";
@@ -346,7 +346,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const inputLines = input.split("\n");
   const banner = modeBanner(mode);
   // Live-area cap (#726, #784): the dynamic chrome is priced in wrapped rows; the committed
-  // `<Static>` scrollback is not, but the hidden-history marker is a live line (#908).
+  // `<Static>` scrollback is not (#908 marker aside). #914: below 100 columns the footer draws an extra hint row, subtracted from the priced rows below.
   const frameCost = frameBudget({
     rows,
     width,
@@ -370,8 +370,8 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       historyLimit={historyLimit}
       {...(pendingQuestion === undefined ? {} : { pendingQuestion })}
       {...(liveViewWithVerbosity === undefined ? {} : { liveView: liveViewWithVerbosity })}
-      liveRows={frameCost.liveRows}
-      panelMaxRows={frameCost.panelMaxRows}
+      liveRows={Math.max(0, frameCost.liveRows - (footerRowCount(width) - 1))}
+      panelMaxRows={Math.max(0, frameCost.panelMaxRows - (footerRowCount(width) - 1))}
       timelineExpanded={timelineExpanded}
       verbosity={verbosity}
       colors={colors}
@@ -387,7 +387,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       suggestions={suggestions}
       selectedIndex={selectedIndex}
       win={win}
-      footerModel={footerModel(status.model)}
+      footerProvider={session.providerName?.()} footerModel={footerModel(status.model)}
       footerPlace={place}
       costUsd={status.costUsd}
       {...(budget === undefined ? {} : { budgetText: budgetSegment(budget) })}

@@ -43,6 +43,8 @@ export interface AppFrameProps {
   suggestions: readonly string[];
   selectedIndex: number;
   win: Window;
+  /** #914: provider identity for the footer's first left segment. */
+  footerProvider?: string;
   footerModel: string;
   footerPlace: string;
   costUsd: number | null;
@@ -56,7 +58,7 @@ export interface AppFrameProps {
 export function AppFrame({
   width, entries, showIdentity, identityView, historyLimit, pendingQuestion, liveView, liveRows, panelMaxRows,
   timelineExpanded, verbosity, colors, toasts, queued, banner, mode, question, input, inputLines,
-  composerMark, busy, suggestions, selectedIndex, win, footerModel, footerPlace, costUsd,
+  composerMark, busy, suggestions, selectedIndex, win, footerProvider, footerModel, footerPlace, costUsd,
   budgetText, budgetTone, tint, screen,
 }: AppFrameProps): ReactElement {
   // #908: the `<Static>` receives the full, monotonic entries array keyed by stable ids,
@@ -115,6 +117,7 @@ export function AppFrame({
             win={win}
           />
           <FooterView
+            {...(footerProvider === undefined ? {} : { provider: footerProvider })}
             model={footerModel}
             place={footerPlace}
             costUsd={costUsd}
