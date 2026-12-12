@@ -82,9 +82,18 @@ export type EnterAction = "apply-completion" | "run";
  * → "run"; prefixo de comando de barra → "apply-completion", que `keys.ts`
  * aplica **e** envia na mesma pressão. Completions de `@arquivo` ficam em
  * "run" (fora de escopo).
+ *
+ * Uma linha que é um comando exato sempre roda (#969): o painel filtra por
+ * prefixo, então `/mode` também casa com `/model` e destaca `/model`. Sem
+ * esta regra, o Enter executa `/model` em vez do `/mode` digitado.
  */
-export function enterAction(line: string, suggestion: string | undefined): EnterAction {
+export function enterAction(
+  line: string,
+  suggestion: string | undefined,
+  commands: readonly CommandInfo[] = COMMANDS,
+): EnterAction {
   if (suggestion === undefined) return "run";
   if (!line.startsWith("/") || line.includes(" ")) return "run";
+  if (commands.some((command) => command.name === line)) return "run";
   return line === suggestion ? "run" : "apply-completion";
 }
