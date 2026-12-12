@@ -1227,13 +1227,16 @@ export function loadEffectiveConfig(
  * the merge-level narrowing validation (`assertNarrowed`): a shared credential
  * across endpoints is exactly what the removal blockers must report, not a crash.
  * The project layer is always the raw file: a merged config would make a global
- * provider look like a project declaration and block its removal (#974). It never
- * resolves credentials; an unreadable/corrupt layer throws so the caller fails
- * closed.
+ * provider look like a project declaration and block its removal (#974). A
+ * project file that is gone is an unreadable source and throws, so the caller
+ * fails closed; `allowMissing` is for the caller that had no project layer to
+ * begin with. It never resolves credentials; an unreadable/corrupt layer throws
+ * so the caller fails closed.
  */
 export function referenceSourcesForRemoval(options: {
-  configPath?: string;
+  configPath: string;
   env?: NodeJS.ProcessEnv;
+  readonly allowMissing?: boolean;
 }): ReferenceSourceSet {
   const env = { ...process.env, ...options.env };
   const readLayer = (path: string): Record<string, unknown> => {
@@ -1241,9 +1244,10 @@ export function referenceSourcesForRemoval(options: {
     assertLayerSchema(value);
     return value;
   };
-  const project = options.configPath !== undefined && existsSync(options.configPath)
-    ? readLayer(options.configPath)
-    : undefined;
+  const project = existsSync(options.configPath) ? readLayer(options.configPath) : undefined;
+  if (project === undefined && options.allowMissing !== true) {
+    throw new ConfigError(`configuration not found: "${options.configPath}"`);
+  }
   const useGlobal = env.ASTRO_NO_GLOBAL_CONFIG !== "1";
   const globalPath = globalConfigPath(env);
   const global = useGlobal && existsSync(globalPath) ? readLayer(globalPath) : undefined;

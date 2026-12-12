@@ -57,6 +57,8 @@ export interface RemovalInput {
   readonly env: NodeJS.ProcessEnv;
   readonly run: string;
   readonly vault?: RemovalVaultView;
+  /** The caller had no project layer to begin with; a missing file is absent, not unreadable. */
+  readonly allowMissingProject?: boolean;
 }
 
 export interface RemovalContext {
@@ -168,7 +170,11 @@ function accountRefsOf(sources: ReferenceSourceSet, kind: RemovalKind, target: s
 
 /** Raw layer read: never runs merge-level narrowing, fails closed on unreadable layers. */
 function readSourcesOf(input: RemovalInput): ReferenceSourceSet {
-  return referenceSourcesForRemoval({ configPath: input.configPath, env: input.env });
+  return referenceSourcesForRemoval({
+    configPath: input.configPath,
+    env: input.env,
+    allowMissing: input.allowMissingProject,
+  });
 }
 
 function readRevision(vault: RemovalVaultView | undefined, credId: string): string | undefined {

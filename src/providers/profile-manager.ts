@@ -1,4 +1,5 @@
 /** CRUD de perfis de provider: store global + visão do projeto, com guardas. */
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DEFAULT_PATHS, isPlainObject, type AstroConfig, type ProviderConfig } from "../core/config";
 import { globalConfigPath } from "../astro-home";
@@ -125,6 +126,8 @@ export class ProfileManager {
   readonly #projectRefs: { providers: string[]; modelProviders: string[] };
   /** Project config file; the removal reads its raw layer (#974). */
   readonly #configPath: string;
+  /** The project layer existed when this manager was built: a later absence is an unreadable source. */
+  readonly #projectLayerRequired: boolean;
   /** Providers declared by hand in the global layer (outside the store), so not editable. */
   #globalProviders: string[];
   readonly #env: NodeJS.ProcessEnv;
@@ -139,6 +142,7 @@ export class ProfileManager {
       modelProviders: (opts.project?.models ?? []).map((model) => model.provider),
     };
     this.#configPath = opts.configPath ?? join(process.cwd(), "astro.config.json");
+    this.#projectLayerRequired = existsSync(this.#configPath);
     this.#globalProviders = [];
     this.#provider = opts.provider;
     this.#storePath = opts.storePath ?? profilesPath(this.#env);
@@ -241,8 +245,10 @@ export class ProfileManager {
    * built from this manager's own layers. The project layer is read from the
    * raw config file, never from the merged config: a merged config makes a
    * global provider look like a project declaration and blocks its removal
-   * (#974). The target lock is the global store lock, fail-closed; audit/ledger
-   * default to the project's `paths` under the cwd.
+   * (#974). A project file that existed when this manager was built and is gone
+   * now is an unreadable source, so the removal fails closed instead of losing
+   * the project's references. The target lock is the global store lock,
+   * fail-closed; audit/ledger default to the project's `paths` under the cwd.
    */
   removalSupport(target: string, mutate: () => void): RemovalSupport {
     const env = this.#env;
@@ -260,13 +266,14 @@ export class ProfileManager {
         env,
         run: "tui",
         vault: new Vault(vaultPath(env)),
+        allowMissingProject: !this.#projectLayerRequired,
       },
       context: {
         run: "tui",
         auditor: new Auditor(auditPath),
         isTurnActive: () => false,
         accountLocks: () => activeLocks(new Ledger(ledgerPath)).map((lock) => ({ accountRef: lock.accountRef })),
-        readSources: () => referenceSourcesForRemoval({ configPath, env }),
+        readSources: () => referenceSourcesForRemoval({ configPath, env, allowMissing: !this.#projectLayerRequired }),
         withTargetLock: (critical) => withFileLock(`${globalPath}.lock`, critical),
         mutate,
       },
