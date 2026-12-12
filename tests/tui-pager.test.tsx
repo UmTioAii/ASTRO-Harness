@@ -42,6 +42,8 @@ test("the pager drops the transcript user bar from a timeline entry (#928)", () 
   expect(withoutPromptBar({ kind: "timeline" }, "▌ my secret prompt\nanswer body")).toBe("answer body");
   // timelineLayout indents the bar at <60 and >=120 columns; the guard must still match.
   expect(withoutPromptBar({ kind: "timeline" }, "  ▌ my secret prompt\nanswer body")).toBe("answer body");
+  // #915: the dim divider opens the turn, so the bar is the second row.
+  expect(withoutPromptBar({ kind: "timeline" }, "────────\n▌ my secret prompt\nanswer body")).toBe("answer body");
   expect(withoutPromptBar({ kind: "assistant" }, "▌ quoted line\nbody")).toBe("▌ quoted line\nbody");
   expect(withoutPromptBar({ kind: "timeline" }, "answer body")).toBe("answer body");
 });

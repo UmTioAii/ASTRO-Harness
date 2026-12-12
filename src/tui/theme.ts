@@ -58,6 +58,8 @@ export type ThemeColors = {
   userBar: string;
   toolBar: string;
   reasoning: string;
+  /** #915: the dim `─` divider that opens each turn. */
+  divider: string;
 };
 
 const DEFAULT_CONFIG: TuiConfig = { theme: "dark", verbosity: "standard", streamThrottleMs: 40 };
@@ -190,20 +192,20 @@ export function getThemeColors(theme: Theme): ThemeColors {
     return {
       text: "black", muted: "gray", surface: "white", border: "gray",
       accent: "blue", success: "#0B6A0A", warning: "#8A6D00", error: "red",
-      bypass: "red", userBar: "blue", toolBar: "magenta", reasoning: "gray",
+      bypass: "red", userBar: "blue", toolBar: "magenta", reasoning: "gray", divider: "gray",
     };
   }
   if (theme === "contrast") {
     return {
       text: "whiteBright", muted: "white", surface: "black", border: "white",
       accent: "whiteBright", success: "greenBright", warning: "yellowBright", error: "redBright",
-      bypass: "redBright", userBar: "whiteBright", toolBar: "cyanBright", reasoning: "white",
+      bypass: "redBright", userBar: "whiteBright", toolBar: "cyanBright", reasoning: "white", divider: "white",
     };
   }
   return {
     text: "white", muted: "gray", surface: "black", border: "gray",
     accent: "cyan", success: "green", warning: "yellow", error: "redBright",
-    bypass: "redBright", userBar: "cyan", toolBar: "magentaBright", reasoning: "gray",
+    bypass: "redBright", userBar: "cyan", toolBar: "magentaBright", reasoning: "gray", divider: "gray",
   };
 }
 

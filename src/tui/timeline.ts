@@ -169,17 +169,44 @@ function answerLines(markdown: string): string[] {
 }
 
 const GLYPH: Record<TimelineToolStatus, string> = { running: "▸", ok: "✓", failed: "✗" };
+
+/**
+ * #915: theme-token name of a row span. Every token is a `ThemeColors` key; only
+ * `src/tui/theme.ts` names the raw colors behind them.
+ */
+export type TimelineSpanToken = "toolBar" | "success" | "error" | "userBar" | "divider" | "reasoning";
+
+/**
+ * #915: one styled segment of a rendered row. `start`/`end` are string indices into the
+ * line (what `String.slice` consumes), so the Ink shell can slice rows directly.
+ */
+export interface TimelineRowSpan { readonly start: number; readonly end: number; readonly token: TimelineSpanToken }
+
+/** #915: the span-returning twin of `renderTimeline` — same lines, plus per-row spans. */
+export interface SpannedTimeline {
+  readonly lines: readonly string[];
+  readonly spans: ReadonlyArray<readonly TimelineRowSpan[]>;
+}
+
 /** Rendered body plus the structural pin flags the live-area cap needs (#726). */
 interface RenderedTimeline {
   readonly lines: readonly string[];
   readonly priorities: readonly number[];
   /** F8 (#870): indices of the expanded reasoning body lines, for the Ink tint. */
   readonly reasoningRows: readonly number[];
+  /** #915: per-row spans, parallel to `lines`. */
+  readonly spans: ReadonlyArray<readonly TimelineRowSpan[]>;
 }
 
-/** `renderTimeline` keeps its public shape; the flags stay internal to the cap. */
+/** `renderTimeline` keeps its public shape (plain strings); the flags stay internal to the cap. */
 export function renderTimeline(view: TimelineView, width: number): string[] {
   return [...renderTimelineWithFlags(view, width).lines];
+}
+
+/** #915: the same render as `renderTimeline`, plus the row spans parallel to the lines. */
+export function renderTimelineSpans(view: TimelineView, width: number): SpannedTimeline {
+  const rendered = renderTimelineWithFlags(view, width);
+  return { lines: [...rendered.lines], spans: rendered.spans.map((row) => [...row]) };
 }
 
 function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTimeline {
@@ -190,9 +217,22 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
   const priorities: number[] = [];
   /** F8 (#870): the expanded reasoning body rows, parallel to `lines`. */
   const reasoningRows: number[] = [];
+  /** #915: row spans, parallel to `lines`. */
+  const spans: TimelineRowSpan[][] = [];
   const push = (text: string, priority = -1): void => {
     lines.push(text);
     priorities.push(priority);
+    spans.push([]);
+  };
+  /** #915: styles the whole just-pushed row (from the indent on) with `token`. */
+  const spanRow = (token: TimelineSpanToken): void => {
+    const line = lines[lines.length - 1]!;
+    spans[spans.length - 1] = [{ start: layout.indent.length, end: line.length, token }];
+  };
+  /** #915: styles only the first `chars` after the indent of the just-pushed row (the `▌ ` bar). */
+  const spanPrefix = (chars: number, token: TimelineSpanToken): void => {
+    const line = lines[lines.length - 1]!;
+    spans[spans.length - 1] = [{ start: layout.indent.length, end: Math.min(line.length, layout.indent.length + chars), token }];
   };
   const add = (text: string, priority = -1): void => { push(`${layout.indent}${clipLine(inline(text), layout.contentWidth)}`, priority);
   };
@@ -209,7 +249,18 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
     const clipped = clipLine(text, inner);
     return `${layout.indent}│ ${clipped}${" ".repeat(Math.max(0, inner - displayWidth(clipped)))} │`;
   };
-  
+  /**
+   * #915: the dim divider that opens each turn, as wide as a container border. Built in
+   * display columns (`─` is East-Asian-Ambiguous), never by string length, so the
+   * `displayWidth <= width` guarantee holds in every width band.
+   */
+  const turnDivider = (): string => {
+    const target = displayWidth(layout.indent) + layout.contentWidth;
+    let row = layout.indent;
+    while (displayWidth(row) + cellWidth("─") <= target) row += "─";
+    return row;
+  };
+
   // Determine expansion based on verbosity and explicit expanded flags
   const reasoningExpanded = verbosity === "full" || view.expanded?.reasoning === true;
   const toolsExpanded = verbosity === "full" || view.expanded?.tools === true;
@@ -221,7 +272,7 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
         if (verbosity === "minimal") return;
         add(`▸ reasoning${time(item.durationMs)}`);
         // Whole-block redaction before splitting: a multi-line secret dies here (I-03).
-        if (reasoningExpanded) for (const line of sanitizeBlockText(item.text).split("\n")) { reasoningRows.push(lines.length); addBlock(line, "  "); }
+        if (reasoningExpanded) for (const line of sanitizeBlockText(item.text).split("\n")) { reasoningRows.push(lines.length); addBlock(line, "  "); spanRow("reasoning"); }
         return;
       case "tool": {
         // minimal: skip tool entries entirely
@@ -229,12 +280,15 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
         // A failed tool is evidence that a dangerous call did not run: it is pinned.
         const headerPriority = item.status === "failed" ? 0 : -1;
         const bodyPriority = item.status === "failed" ? 1 : -1;
+        // #915: the body takes the status tone; a running body stays on the tool bar tone.
+        const bodyToken: TimelineSpanToken = item.status === "failed" ? "error" : item.status === "ok" ? "success" : "toolBar";
         const body = view.results !== undefined && Object.hasOwn(view.results, item.callId) ? view.results[item.callId] : undefined;
         if (!CONTAINER_TOOLS.has(item.name) || layout.contentWidth < 6) {
           add(`${GLYPH[item.status]} ${toolLabel(item.name, item.arguments)}${time(item.durationMs)}`, headerPriority);
+          spanRow("toolBar");
           if (toolsExpanded && body !== undefined) {
             // Per-line sanitizing alone leaves a secret spanning lines intact (I-03).
-            for (const line of sanitizeBlockText(body).split("\n")) addBlock(line, "  ", bodyPriority);
+            for (const line of sanitizeBlockText(body).split("\n")) { addBlock(line, "  ", bodyPriority); spanRow(bodyToken); }
           }
           return;
         }
@@ -242,17 +296,19 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
         const duration = layout.durations && item.durationMs !== undefined && item.durationMs > 0 ? ` ${formatDuration(item.durationMs)}` : "";
         const header = `${containerLabel(item.name, item.arguments)} · ${GLYPH[item.status]}${duration}`;
         push(border("╭", "╮"), -1);
-        for (const row of wrapToRows(inline(header), inner)) push(boxRow(row), headerPriority);
+        spanRow("toolBar");
+        for (const row of wrapToRows(inline(header), inner)) { push(boxRow(row), headerPriority); spanRow("toolBar"); }
         if (body !== undefined) {
           // Whole-block redaction before splitting: a multi-line secret dies here (I-03).
           const all = sanitizeBlockText(body).split("\n");
           // A trailing newline is not a row: it would spend a body slot and skew the marker.
           if (all.length > 1 && all.at(-1) === "") all.pop();
           const hidden = toolsExpanded ? 0 : Math.max(0, all.length - TOOL_BODY_ROWS);
-          if (hidden > 0) push(boxRow(`… ${hidden} lines above`), bodyPriority);
-          for (const line of hidden > 0 ? all.slice(-TOOL_BODY_ROWS) : all) push(boxRow(line), bodyPriority);
+          if (hidden > 0) { push(boxRow(`… ${hidden} lines above`), bodyPriority); spanRow(bodyToken); }
+          for (const line of hidden > 0 ? all.slice(-TOOL_BODY_ROWS) : all) { push(boxRow(line), bodyPriority); spanRow(bodyToken); }
         }
         push(border("╰", "╯"), -1);
+        spanRow("toolBar");
         return;
       }
       case "answer":
@@ -288,7 +344,12 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
     push("");
   } else {
     if (view.turn !== undefined) {
+      // #915: a dim divider opens each turn — live and committed paths alike, because both
+      // render through this function (app-frame for the live zone, EntryLine for `<Static>`).
+      push(turnDivider(), -1);
+      spanRow("divider");
       add(`▌ ${view.turn.prompt}`);
+      spanPrefix(2, "userBar");
       for (const item of view.turn.entries) entry(item);
     }
     if (view.state.kind === "thinking") add(`▸ thinking${time(view.state.elapsedMs)}`);
@@ -319,7 +380,7 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
     parts.push(`US$ ${view.status.costUsd.toFixed(6)}`);
   }
   add(parts.join(" · "));
-  return { lines, priorities, reasoningRows };
+  return { lines, priorities, reasoningRows, spans };
 }
 
 /** The four TUIX zones (#635), split from the rendered frame so Ink only joins strings. */
@@ -330,6 +391,12 @@ export interface TimelineZones {
   readonly status: readonly string[];
   /** F8 (#870): indices in `timeline` that belong to the expanded reasoning body. */
   readonly reasoning: readonly number[];
+  /**
+   * #915: per-row spans parallel to `timeline`. Remapped after the live-area cap exactly
+   * like `reasoning`: kept when the cap left the body intact, dropped (`[]`) when it rewrote
+   * the indices.
+   */
+  readonly spans: ReadonlyArray<readonly TimelineRowSpan[]>;
   /**
    * F4 (#807): when `answerAsComponent` is set and the turn is streaming, the live answer is
    * returned here (with its rendered row count) instead of being projected into `timeline`
@@ -445,6 +512,10 @@ export function renderTimelineZones(view: TimelineView, width: number, maxLiveRo
     const reasoning = cappedMain.length === mainBody.length
       ? rendered.reasoningRows.filter((index) => index < mainBody.length)
       : [];
+    // #915: spans parallel to `timeline` (cappedMain + tail = the body), dropped when capped.
+    const spans = cappedMain.length === mainBody.length
+      ? rendered.spans.slice(0, boundary)
+      : [];
     return {
       identity: [],
       timeline: [...cappedMain, ...tail],
@@ -453,6 +524,7 @@ export function renderTimelineZones(view: TimelineView, width: number, maxLiveRo
       liveAnswer: { markdown: answerText, rows: liveAnswer.rows, hiddenRows },
       fixedTailRows: tail.length,
       reasoning,
+      spans,
     };
   }
   // Only the live timeline is clipped: the empty-state identity keeps its full wordmark.
@@ -462,11 +534,16 @@ export function renderTimelineZones(view: TimelineView, width: number, maxLiveRo
   const reasoning = view.state.kind === "empty" || liveBody.length !== body.length
     ? []
     : rendered.reasoningRows.filter((index) => index < boundary);
+  // #915: same remap rule for the row spans, parallel to `timeline`.
+  const spans = view.state.kind === "empty" || liveBody.length !== body.length
+    ? []
+    : rendered.spans.slice(0, boundary);
   return {
     identity: view.state.kind === "empty" ? body : [],
     timeline: view.state.kind === "empty" ? [] : liveBody,
     composer: rendered.lines.slice(boundary, boundary + composerLength),
     status: rendered.lines.slice(boundary + composerLength),
     reasoning,
+    spans,
   };
 }

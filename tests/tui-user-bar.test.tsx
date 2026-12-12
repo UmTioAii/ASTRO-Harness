@@ -17,11 +17,14 @@ const view = (entries: TimelineEntry[], expanded?: TimelineView["expanded"]): Ti
 describe("user bar and reasoning shape (F8, #870)", () => {
   test("the prompt carries the bar at column 0, not the old chevron", () => {
     const lines = renderTimeline(view([]), 80);
-    expect(lines[0]).toBe(`▌ ${prompt}`);
-    expect(lines[0]).not.toContain(">");
+    // #915: a dim divider opens the turn, then the bar row.
+    expect(lines[0]).toMatch(/^─+$/);
+    expect(lines[1]).toBe(`▌ ${prompt}`);
+    expect(lines[1]).not.toContain(">");
     expect(displayWidth("▌")).toBe(2);
     const wide = renderTimeline(view([]), 120);
-    expect(wide[0]).toBe(`  ▌ ${prompt}`);
+    expect(wide[0]).toMatch(/^ {2}─+$/);
+    expect(wide[1]).toBe(`  ▌ ${prompt}`);
   });
 
   test("the committed user entry uses the bar in text and Ink", () => {
@@ -35,7 +38,7 @@ describe("user bar and reasoning shape (F8, #870)", () => {
     const zones = renderTimelineZones(view([{ kind: "reasoning", text: "step one\nstep two", durationMs: 3200 }], { reasoning: true }), 80);
     expect(zones.reasoning).toHaveLength(2);
     for (const index of zones.reasoning) expect(zones.timeline[index]).toContain("step");
-    expect(zones.timeline[0]).toContain("▌");
+    expect(zones.timeline[1]).toContain("▌");
   });
 
   test("collapsed or absent reasoning exposes no body rows and no placeholder", () => {

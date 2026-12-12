@@ -5,8 +5,8 @@
  * committed answer, inserted before the activity line and capped to the live budget.
  */
 import { Box, Text } from "ink";
-import type { ReactElement } from "react";
-import { renderTimelineZones, type TimelineView } from "./timeline";
+import type { ReactElement, ReactNode } from "react";
+import { renderTimelineZones, type TimelineRowSpan, type TimelineView } from "./timeline";
 import { Markdown } from "./markdown";
 import type { ThemeColors } from "./theme";
 
@@ -30,21 +30,37 @@ export function TimelineZone({ view, width, zone, dimColor, maxLiveRows, colors,
   const zones = renderTimelineZones(view, width, maxLiveRows, answerAsComponent);
   const zoneLines = zones[zone];
   const answer = zone === "timeline" ? zones.liveAnswer : undefined;
-  const reasoning = new Set(zone === "timeline" ? zones.reasoning : []);
-  /** F8 (#870): one Text with the reasoning body tinted, blank rows preserved. */
-  const styled = (lines: readonly string[], offset: number): ReactElement => {
-    if (colors === undefined || reasoning.size === 0) return <Text dimColor={dimColor}>{lines.join("\n")}</Text>;
-    const groups: Array<{ text: string; tinted: boolean }> = [];
-    lines.forEach((line, index) => {
-      const tinted = reasoning.has(offset + index);
-      const last = groups.at(-1);
-      if (last !== undefined && last.tinted === tinted) last.text += `\n${line}`;
-      else groups.push({ text: line, tinted });
+  // #915: row spans are parallel to the timeline zone only; the other zones stay plain.
+  const zoneSpans: ReadonlyArray<readonly TimelineRowSpan[]> = zone === "timeline" ? zones.spans : [];
+  /** #915: one row as segments — plain gaps plus one colored `<Text>` per span. */
+  const segments = (line: string, rowSpans: readonly TimelineRowSpan[] | undefined): ReactNode[] => {
+    if (colors === undefined || rowSpans === undefined || rowSpans.length === 0) return [line];
+    const out: ReactNode[] = [];
+    let cursor = 0;
+    rowSpans.forEach((span, index) => {
+      if (span.start > cursor) out.push(line.slice(cursor, span.start));
+      out.push(<Text key={index} color={colors[span.token]}>{line.slice(span.start, span.end)}</Text>);
+      cursor = span.end;
     });
+    if (cursor < line.length) out.push(line.slice(cursor));
+    return out;
+  };
+  /**
+   * #915: rows carrying spans render per-row segments (F8 reasoning tint included, now a
+   * `reasoning` span); each row is its own `<Text>` with the newline as a child, exactly
+   * like the joined string the plain path renders.
+   */
+  const styled = (lines: readonly string[], offset: number): ReactElement => {
+    const rows = lines.map((line, index) => ({ line, spans: zoneSpans[offset + index] }));
+    if (colors === undefined || rows.every((row) => row.spans === undefined || row.spans.length === 0)) {
+      return <Text dimColor={dimColor}>{lines.join("\n")}</Text>;
+    }
     return (
       <Text dimColor={dimColor}>
-        {groups.map((group, index) => (
-          <Text key={index} color={group.tinted ? colors.reasoning : undefined}>{`${index > 0 ? "\n" : ""}${group.text}`}</Text>
+        {rows.map((row, index) => (
+          <Text key={index}>
+            {[...(index > 0 ? ["\n"] : []), ...segments(row.line, row.spans)]}
+          </Text>
         ))}
       </Text>
     );
