@@ -14,9 +14,11 @@ One-line summary: ASTRO owns an independent Codex OAuth grant per ChatGPT accoun
 
 ## Context
 
-PL-3 makes `auth.json` read-only for ASTRO. Refresh can rotate the refresh token, so ASTRO discards the rotation and a restart reuses a stale token, failing with `refresh_token_reused` until manual re-login. Writing the shared file would only move the failure to the Codex CLI: the backend detects reuse per token and revokes per token (`/oauth/revoke`), so two clients on one lineage break each other.
+PL-3 makes `auth.json` read-only for ASTRO. Refresh can rotate the refresh token, so ASTRO discards the rotation and a restart reuses a stale token. Writing the shared file instead would hand ASTRO the CLI's credential, which the CLI may rotate or overwrite at any time.
 
 The login flow already produces an independent grant (`codex-login.ts`); only the persistence destination is wrong (`saveCodexAuth` writes the shared file).
+
+**Measured (2026-12-12).** A two-grant probe on one account showed independent lineages: rotating one grant did not invalidate the other, revoking one left the other working and killed only the revoked one, and reuse of an old token was tolerated instead of being rejected with `refresh_token_reused`. The decision therefore rests on ownership and on not clobbering the CLI file, not on mutual invalidation. Evidence: #963.
 
 ## Decision
 
@@ -40,7 +42,7 @@ The login flow already produces an independent grant (`codex-login.ts`); only th
 
 ## Validation before implementation
 
-- Two-grant probe: authorize twice for the same account, keep both lineages valid, then confirm that rotating one does not invalidate the other and that `/oauth/revoke` targets only the revoked token. Per-token reuse and revoke are observed in `openai/codex` (`login/src/auth/manager.rs`, `login/src/auth/revoke.rs`), not publicly documented; the probe turns the observation into evidence before any code.
+- Two-grant probe — **done on 2026-12-12**: both lineages stayed valid across rotation, `/oauth/revoke` killed only the revoked grant, and old-token reuse was tolerated. Evidence recorded on #963.
 - Tests: rotation persisted, single-flight, revision change rejected, account divergence reported, revoke failure still deletes locally, and `auth.json` byte-identical after a full refresh cycle.
 - Rollback: revert the change; the vault entry is ignored and the read-only fallback keeps the provider usable.
 
@@ -48,6 +50,6 @@ The login flow already produces an independent grant (`codex-login.ts`); only th
 
 | Risk | Mitigation |
 |---|---|
-| Backend may cap concurrent sessions per account. | Two-grant probe gates implementation. |
+| Backend may change reuse or revocation semantics. | Re-run the two-grant probe when the client contract changes. |
 | Vault deleted without revoking leaves a valid orphan. | Revoke on delete; document the window. |
 | Non-Windows stores the secret in clear `0600`. | ADR-0019 limitation, tracked separately. |
