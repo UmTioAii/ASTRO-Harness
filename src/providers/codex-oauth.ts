@@ -47,6 +47,13 @@ interface CodexOAuthProviderOptions {
 const DEFAULT_BASE_URL = "https://chatgpt.com/backend-api/codex";
 const EXPIRY_SKEW_SECONDS = 60;
 const MAX_ERROR_DETAIL_LENGTH = 300;
+/** Codex-owned body keys: a call profile cannot add, remove or overwrite them. */
+const OWNED_BODY_KEYS: ReadonlySet<string> = new Set(["store", "tool_choice", "parallel_tool_calls"]);
+
+/** True when a configured param path targets a Codex-owned body key (`store.x` included). */
+function ownsBodyKey(path: string): boolean {
+  return OWNED_BODY_KEYS.has(path.split(".")[0] ?? "");
+}
 
 type ResponsesContentPart =
   | { type: "input_text"; text: string }
@@ -86,6 +93,20 @@ interface ResponsesRequestBody {
   input: ResponsesInputItem[];
   instructions?: string;
   tools?: WireTool[];
+  /**
+   * Tool-scoped: only sent alongside `tools`, so a tool-free request gains no
+   * tool-scoped key. `auto` keeps today's behavior (the model decides whether
+   * to call a tool).
+   */
+  tool_choice?: "auto";
+  /**
+   * ASTRO runs tool calls strictly one at a time with no re-plan between them
+   * (`core/session.ts`), so the model must not plan several calls from stale
+   * context. Literal type: changing the contract requires an explicit edit.
+   */
+  parallel_tool_calls?: false;
+  /** Required by the Codex backend: the server rejects the request without `false`. */
+  store: false;
   stream: true;
 }
 
@@ -668,7 +689,9 @@ export class CodexOAuthProvider implements Provider {
 
   private bodyFor(req: CompletionRequest): { body: ResponsesRequestBody; call: AppliedCallProfile } {
     const { instructions, input } = toInput(req.messages);
-    const body: ResponsesRequestBody = { model: req.model, input, stream: true };
+    // `store: false` is a Codex backend contract: the server answers 400
+    // ("Store must be set to false") when the field is missing or true.
+    const body: ResponsesRequestBody = { model: req.model, input, store: false, stream: true };
 
     if (instructions.length > 0) body.instructions = instructions;
     if (req.tools !== undefined && req.tools.length > 0) {
@@ -678,8 +701,36 @@ export class CodexOAuthProvider implements Provider {
         description: tool.description,
         parameters: tool.parameters,
       }));
+      body.tool_choice = "auto";
+      body.parallel_tool_calls = false;
     }
     const call = applyCallToBody(body as unknown as Record<string, unknown>, this.call, req.call);
+    // The Codex adapter owns these keys. A call profile that targets them would
+    // bring back the 400 (store, tool_choice) or the stale-context hazard
+    // (parallel_tool_calls), so the body values are re-asserted below. The
+    // applied profile must not keep claiming a value that never reached the wire.
+    // Paths are compared by root, the same way `applyCallToBody` resolves them,
+    // so a nested path such as `store.x` also counts as targeting `store`.
+    if (this.call?.effort !== undefined && ownsBodyKey(this.call.effort.param)) {
+      delete call.effort;
+      delete call.lvl;
+    }
+    if (this.call?.thinking !== undefined && ownsBodyKey(this.call.thinking.param)) {
+      delete call.thinking;
+    }
+    if (call.stripped.length > 0) {
+      call.stripped = call.stripped.filter((item) => !ownsBodyKey(item.name));
+    }
+    body.store = false;
+    if (body.tools !== undefined) {
+      body.tool_choice = "auto";
+      body.parallel_tool_calls = false;
+    } else {
+      // A param path may have injected a tool-scoped key into a tool-free
+      // request; the contract says those keys only travel with `tools`.
+      delete body.tool_choice;
+      delete body.parallel_tool_calls;
+    }
     return { body, call };
   }
 
