@@ -58,6 +58,23 @@ export function resetDiscoveryCache(): void {
   CACHE.clear();
 }
 
+/** Test hook: how many discovery entries the process currently holds. */
+export function discoveryCacheSize(): number {
+  return CACHE.size;
+}
+
+/**
+ * Drops entries past their TTL before a write. Partitioning by credential means
+ * a rotating token adds one key per token, so without this the map would grow for
+ * the whole process lifetime (#955).
+ */
+function pruneCache(now: number, ttlMs: number): void {
+  for (const [key, entry] of CACHE) {
+    // A backward clock jump keeps the entry until it is overwritten.
+    if (now >= entry.at && now - entry.at >= ttlMs) CACHE.delete(key);
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -259,6 +276,7 @@ export async function discoverProviderModels(
     const models = parseModels(payload);
     if (models === undefined) return { provider, models: [], source: "network", error: "discovery_invalid" };
 
+    pruneCache(now, ttlMs);
     CACHE.set(cacheKey, { at: now, models });
     return { provider, models: copyModels(models), source: "network" };
   } finally {
