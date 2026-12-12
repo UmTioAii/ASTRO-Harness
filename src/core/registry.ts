@@ -16,7 +16,7 @@ function effortsById(id: string): readonly EffortLevel[] | undefined {
  * supplies the default, and a user map inherits the levels the model accepts so
  * a selection the backend would reject is still clamped.
  */
-function resolveCall(user: CallConfig | undefined, card: CardFacts | undefined, id: string): CallConfig | undefined {
+export function resolveModelCall(user: CallConfig | undefined, card: CardFacts | undefined, id: string): CallConfig | undefined {
   const base = user ?? card?.call;
   if (base === undefined) return undefined;
   const effort = base.effort;
@@ -60,7 +60,7 @@ export class Registry {
       const price = config.pricing?.[key] ?? model.price;
       // One resolution point: user configuration wins, the provider card supplies
       // the default. `callFor` and the request body read this same entry.
-      const call = resolveCall(model.call, cardFor(key, PROVIDER_CATALOG), model.id);
+      const call = resolveModelCall(model.call, cardFor(key, PROVIDER_CATALOG), model.id);
       this.#models.set(key, {
         ...model,
         status: model.status ?? "active",
@@ -94,7 +94,7 @@ export class Registry {
     if (this.#models.has(key) || !this.#providers.has(model.provider) || model.status !== "active") return false;
     // A session-only model must resolve the same card default as the constructor,
     // otherwise switching to it silently loses the reasoning profile.
-    const call = resolveCall(model.call, cardFor(key, PROVIDER_CATALOG), model.id);
+    const call = resolveModelCall(model.call, cardFor(key, PROVIDER_CATALOG), model.id);
     this.#models.set(key, { ...model, ...(call === undefined ? {} : { call }) });
     return true;
   }
