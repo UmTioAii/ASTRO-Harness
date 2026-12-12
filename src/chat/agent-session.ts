@@ -784,7 +784,7 @@ export class AgentSession {
         env,
         run: this.id,
         vault: new Vault(vaultPath(env)),
-        allowMissingProject: this.#projectLayer.allowMissing(),
+        allowMissingProject: () => this.#projectLayer.allowMissing(),
       },
       context: {
         run: this.id,

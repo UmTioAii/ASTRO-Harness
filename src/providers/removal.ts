@@ -57,8 +57,11 @@ export interface RemovalInput {
   readonly env: NodeJS.ProcessEnv;
   readonly run: string;
   readonly vault?: RemovalVaultView;
-  /** The caller had no project layer to begin with; a missing file is absent, not unreadable. */
-  readonly allowMissingProject?: boolean;
+  /**
+   * The project layer's presence, evaluated at the moment of the read: a layer that
+   * never existed may be absent, a layer known and gone now is unreadable (#974).
+   */
+  readonly allowMissingProject?: () => boolean;
 }
 
 export interface RemovalContext {
@@ -173,7 +176,9 @@ function readSourcesOf(input: RemovalInput): ReferenceSourceSet {
   return referenceSourcesForRemoval({
     configPath: input.configPath,
     env: input.env,
-    allowMissing: input.allowMissingProject,
+    // Evaluated now, never from a snapshot: the commit's fallback must see the
+    // layer as it is, not as the preflight saw it (#974).
+    allowMissing: input.allowMissingProject?.() === true,
   });
 }
 

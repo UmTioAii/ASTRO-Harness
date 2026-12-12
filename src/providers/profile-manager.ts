@@ -273,7 +273,7 @@ export class ProfileManager {
         env,
         run: "tui",
         vault: new Vault(vaultPath(env)),
-        allowMissingProject: this.#projectLayer.allowMissing(),
+        allowMissingProject: () => this.#projectLayer.allowMissing(),
       },
       context: {
         run: "tui",
