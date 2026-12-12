@@ -81,6 +81,16 @@ describe("enterAction - semântica do Enter com o menu aberto (#741, #560)", () 
     const applied = applyCompletion("/re", "/resume");
     expect(enterAction(applied, "/resume")).toBe("run");
   });
+
+  test("comando exato roda mesmo com outra sugestão destacada (#969)", () => {
+    // "/mode" casa com "/model" por prefixo: o painel destaca "/model", mas a
+    // linha é um comando exato e a pressão deve rodar "/mode" (#969).
+    expect(completionItems("/mode")).toEqual(["/model", "/mode"]);
+    expect(enterAction("/mode", "/model")).toBe("run");
+    // prefixo (não exato) continua aplicando a sugestão destacada
+    expect(enterAction("/mo", "/model")).toBe("apply-completion");
+    expect(enterAction("/re", "/resume")).toBe("apply-completion");
+  });
 });
 
 /**
