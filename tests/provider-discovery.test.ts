@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { discoverProviderModels, resetDiscoveryCache } from "../src/providers/discovery";
+import {
+  DISCOVERY_TTL_MS,
+  discoverProviderModels,
+  discoveryCacheSize,
+  resetDiscoveryCache,
+} from "../src/providers/discovery";
 
 const openai = { kind: "openai-compat", baseUrl: "https://provider.example/v1" } as const;
 
@@ -433,5 +438,21 @@ describe("provider discovery hardening (#931)", () => {
     expect(calls).toBe(2);
     expect(afterJump.source).toBe("network");
     expect(afterJump.models.map((model) => model.id)).toEqual(["model-2"]);
+  });
+});
+
+describe("provider discovery cache lifecycle (#955)", () => {
+  test("an expired entry is pruned on the next write", async () => {
+    const fetchFn = async () => Response.json({ data: [{ id: "model" }] });
+    await discoverProviderModels("p", openai, { apiKey: "token-a", now: () => 0, fetchFn });
+    expect(discoveryCacheSize()).toBe(1);
+
+    // A rotated credential is a different cache key; the stale one must not pile up.
+    await discoverProviderModels("p", openai, {
+      apiKey: "token-b",
+      now: () => DISCOVERY_TTL_MS + 1,
+      fetchFn,
+    });
+    expect(discoveryCacheSize()).toBe(1);
   });
 });

@@ -58,6 +58,23 @@ export function resetDiscoveryCache(): void {
   CACHE.clear();
 }
 
+/** Test hook: how many discovery entries the process currently holds. */
+export function discoveryCacheSize(): number {
+  return CACHE.size;
+}
+
+/**
+ * Drops entries past their TTL before a write. Partitioning by credential means
+ * a rotating token adds one key per token, so without this the map would grow for
+ * the whole process lifetime (#955).
+ */
+function pruneCache(now: number, ttlMs: number): void {
+  for (const [key, entry] of CACHE) {
+    // A backward clock jump keeps the entry until it is overwritten.
+    if (now >= entry.at && now - entry.at >= ttlMs) CACHE.delete(key);
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -151,7 +168,9 @@ async function readJsonBody(response: Response, deadline: Promise<never>): Promi
     }
     return JSON.parse(new TextDecoder().decode(bytes));
   } catch (error) {
-    await reader.cancel().catch(() => undefined);
+    // `cancel()` is specified to return a promise, but a synchronous throw would
+    // escape the chain; defer it so any throw still lands in the catch (#955).
+    await Promise.resolve().then(() => reader.cancel()).catch(() => undefined);
     throw error;
   }
 }
@@ -240,7 +259,11 @@ export async function discoverProviderModels(
     if (!response.ok) {
       // A failed response is never read, but its body still holds the socket. A
       // custom fetch may never settle `cancel`, so the deadline bounds it (#931).
-      await Promise.race([response.body?.cancel().catch(() => undefined), deadline]).catch(() => undefined);
+      const failedBody = response.body;
+      await Promise.race([
+        Promise.resolve().then(() => failedBody?.cancel()).catch(() => undefined),
+        deadline,
+      ]).catch(() => undefined);
       return { provider, models: [], source: "network", error: "discovery_unavailable" };
     }
 
@@ -259,6 +282,7 @@ export async function discoverProviderModels(
     const models = parseModels(payload);
     if (models === undefined) return { provider, models: [], source: "network", error: "discovery_invalid" };
 
+    pruneCache(now, ttlMs);
     CACHE.set(cacheKey, { at: now, models });
     return { provider, models: copyModels(models), source: "network" };
   } finally {

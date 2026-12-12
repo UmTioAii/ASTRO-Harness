@@ -17,7 +17,7 @@ Four instruction layers share the prompt: `AGENTS.md` (always on, capped), `memo
 | Layer | Owner | Trigger | Persistence | Prompt cost |
 |---|---|---|---|---|
 | `AGENTS.md` | human, repo | always | file | capped at 16,000 chars |
-| `memory.md` | model, budgeted | always | `$ASTRO_HOME` + `<cwd>/.astro` | capped |
+| `memory.md` | model, budgeted | global always; project on a trusted cwd (S1) | `$ASTRO_HOME` + `<cwd>/.astro` | capped |
 | `agents.<name>` | human, config | `when` / `spawn_agent` | config + artifact | one role |
 | `SKILL.md` | human, `/name` | explicit | file | body on demand |
 
@@ -49,7 +49,7 @@ The real pattern is `/^\/((?:project|user)\/[a-z0-9][a-z0-9_-]*|[a-z0-9][a-z0-9_
 
 | Slice (each with its own issue, RED and review cycle) | Acceptance |
 |---|---|
-| S1 layers + catalog | base-then-role tested, including a declared child with its own prompt; project memory gated on trust; metadata only and bounded at 4 KiB |
+| S1 layers + catalog | base-then-role tested, including a declared child with its own prompt; project memory gated on trust, and omitted with a warning (never silently) when the trust prompt cannot be shown; metadata only and bounded at 4 KiB |
 | S2 arguments | 4 KiB cap, named-argument schema, typed errors |
 | S3 compaction | `SkillIntent` survives, body once, restore audited |
 | S4 composition/assets | `requires` resolution, composed skills validated/audited |

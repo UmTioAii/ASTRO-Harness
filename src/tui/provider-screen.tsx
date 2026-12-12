@@ -666,9 +666,18 @@ export function ProviderScreen({
         </Box>
       ) : null}
       <Text dimColor>
-        {clipLine(["m menu", "a add", "e edit",
-          ...(onSelectModel === undefined ? [] : ["→ models"]),
-          "enter activate", "esc back"].join(" · "), content)}
+        {clipLine([
+          "m menu", "a add",
+          // Mirror exactly what the menu offers for this selection (#955). A
+          // project/env profile still shows edit/remove there and explains the
+          // refusal, so the footer keeps the same promise.
+          ...(current === undefined ? [] : ["e edit", "d remove"]),
+          ...(onTest === undefined || current === undefined ? [] : ["t test"]),
+          ...(onLogin === undefined || current?.kind !== "codex-oauth" ? [] : ["l login"]),
+          ...(onSelectModel === undefined || current === undefined ? [] : ["→ models"]),
+          ...(current === undefined ? [] : ["enter activate"]),
+          "esc back",
+        ].join(" · "), content)}
       </Text>
       {message === undefined ? null : <Text color={messageOk ? colors.accent : colors.error}>{message}</Text>}
     </Box>
