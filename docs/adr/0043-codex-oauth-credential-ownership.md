@@ -14,7 +14,7 @@ One-line summary: ASTRO owns an independent Codex OAuth grant per ChatGPT accoun
 
 ## Context
 
-PL-3 makes `auth.json` read-only for ASTRO. Refresh can rotate the refresh token, so ASTRO discards the rotation and a restart reuses a stale token. Writing the shared file instead would hand ASTRO the CLI's credential, which the CLI may rotate or overwrite at any time.
+PL-3 makes `auth.json` read-only for ASTRO. Refresh can rotate the refresh token, so ASTRO discards the rotation and a restart may present a token the server has already replaced. The probe tolerated that reuse, but tolerance is not a guarantee, so CR-3 is a reliability measure rather than a hard failure. Writing the shared file instead would hand ASTRO the CLI's credential, which the CLI may rotate or overwrite at any time.
 
 The login flow already produces an independent grant (`codex-login.ts`); only the persistence destination is wrong (`saveCodexAuth` writes the shared file).
 
