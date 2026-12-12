@@ -182,7 +182,8 @@ async function serializedBody(req: CompletionRequest): Promise<Record<string, un
  */
 async function completeWithCall(
   call: CallConfig,
-  req: Partial<CompletionRequest> = {},
+  // `model` and `messages` are fixed: the helper standardizes the request shape.
+  req: Omit<Partial<CompletionRequest>, "model" | "messages"> = {},
 ): Promise<{ body: Record<string, unknown>; response: CompletionResponse }> {
   let body: Record<string, unknown> = {};
   const fetchFn = async (_url: string, init?: RequestInit) => {
