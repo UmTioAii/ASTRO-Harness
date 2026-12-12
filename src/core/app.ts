@@ -16,7 +16,7 @@ import { ProfileFallbackProvider, type ProfileChainEntry } from "../providers/pr
 import { createRoutedProvider, type ModelRouting } from "../providers/model-routing";
 import type { ChatMessage, CompletionRequest, CompletionResponse, ImagePart, Provider, ProviderAttemptObserver } from "../providers/types";
 import type { AttachmentMeta } from "../attachments/model";
-import { Registry, type ModelEntry } from "./registry";
+import { Registry, resolveModelCall, type ModelEntry } from "./registry";
 import { sendTelemetry } from "../telemetry";
 import { tracerFromEnv } from "../tracing";
 import { Metrics, MetricsCollector } from "../metrics";
@@ -600,6 +600,26 @@ function auditedCost(
 }
 
 /**
+ * Resolves a fallback destination as a `ModelEntry`. A declared destination keeps
+ * its own card call profile; only when the destination is not declared does the
+ * primary's call get dropped, because another provider's parameter path would
+ * break the request (#961).
+ */
+export function fallbackModelFor(config: AstroConfig, provider: string, primary: ModelEntry): ModelEntry {
+  const destination = config.models.find((entry) => entry.provider === provider && entry.id === primary.id);
+  if (destination === undefined) {
+    const { call: _primaryCall, ...withoutCall } = primary;
+    return { ...withoutCall, provider };
+  }
+  const call = resolveModelCall(destination.call, cardFor(`${provider}/${destination.id}`, PROVIDER_CATALOG), destination.id);
+  return {
+    ...destination,
+    status: destination.status ?? "active",
+    ...(call === undefined ? {} : { call }),
+  };
+}
+
+/**
  * Cadeia C6 de um modelo (F-31c), com providers criados sob demanda. Com
  * `profile`, a cadeia é sempre montada (mesmo sem fallback de provider) para
  * aplicar o retry da F-01 e atribuir `provider.*` ao profile.
@@ -662,14 +682,7 @@ function providerChain(
         create: leafFactory(model.provider, model),
       },
       ...(primaryConfig?.fallback ?? []).map((name) => {
-        // O fallback pode ser outro kind/provider: usa a entrada de `models[]`
-        // do destino quando declarada; sem ela, não herda o `call` do primário
-        // (parâmetro de outro protocolo quebraria a chamada).
-        const destination = config.models.find((entry) => entry.provider === name && entry.id === model.id);
-        const { call: _primaryCall, ...withoutCall } = model;
-        const fallbackModel: ModelEntry = destination === undefined
-          ? { ...withoutCall, provider: name }
-          : { ...destination, status: destination.status ?? "active" };
+        const fallbackModel = fallbackModelFor(config, name, model);
         return {
           name,
           priority: config.providers[name]?.priority ?? DEFAULT_PRIORITY,
