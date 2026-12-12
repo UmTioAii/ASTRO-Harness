@@ -600,11 +600,6 @@ function auditedCost(
 }
 
 /**
- * Cadeia C6 de um modelo (F-31c), com providers criados sob demanda. Com
- * `profile`, a cadeia é sempre montada (mesmo sem fallback de provider) para
- * aplicar o retry da F-01 e atribuir `provider.*` ao profile.
- */
-/**
  * Resolves a fallback destination as a `ModelEntry`. A declared destination keeps
  * its own card call profile; only when the destination is not declared does the
  * primary's call get dropped, because another provider's parameter path would
@@ -624,6 +619,11 @@ export function fallbackModelFor(config: AstroConfig, provider: string, primary:
   };
 }
 
+/**
+ * Cadeia C6 de um modelo (F-31c), com providers criados sob demanda. Com
+ * `profile`, a cadeia é sempre montada (mesmo sem fallback de provider) para
+ * aplicar o retry da F-01 e atribuir `provider.*` ao profile.
+ */
 function providerChain(
   config: AstroConfig,
   model: ModelEntry,
