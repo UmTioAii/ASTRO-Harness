@@ -17,7 +17,8 @@ import { activeLocks } from "../src/agent-lock";
 import { AgentSession } from "../src/chat/agent-session";
 import { withFileLock } from "../src/file-lock";
 import { Ledger } from "../src/ledger";
-import { profileStoreFromConfig } from "../src/providers/profiles";
+import { ProfileManager } from "../src/providers/profile-manager";
+import { loadProjectConfig, profileStoreFromConfig, projectLayerRefs } from "../src/providers/profiles";
 import { readReferenceSources, type ReferenceSourceSet } from "../src/providers/references";
 import { Vault, type VaultBackend } from "../src/vault";
 import { testEnv } from "./setup";
@@ -440,6 +441,69 @@ test("preflight, blockers and audit never carry secret canaries, revisions or ra
   expect(pre.operationId).toMatch(/^[A-Za-z0-9_-]+$/);
   expect(pre.operationId).not.toBe(again.operationId);
   expect(pre.operationId).not.toContain(CANARY);
+});
+
+/**
+ * TUI wiring (#974): `run.tsx` hands the manager the **merged** config (global +
+ * project), so the removal preflight must not read that object as the project
+ * layer — it reads the raw project file, exactly as the REPL path does.
+ */
+function tuiManager(configPath: string, env: NodeJS.ProcessEnv): ProfileManager {
+  const project = loadProjectConfig(configPath, { env });
+  return new ProfileManager({
+    project,
+    projectRefs: projectLayerRefs(configPath),
+    configPath,
+    env,
+  });
+}
+
+test("the TUI removal preflight reads the raw project layer, not the merged config (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, home, configPath, globalPath } = layout("astro-removal-tui-");
+  // The global layer owns the victim; the project layer declares its own provider only.
+  writeGlobal(globalPath, {
+    "global-victim": { kind: "openai-compat", baseUrl: "https://victim.example/v1", credentialRef: "VICTIM_KEY" },
+  }, [{ provider: "global-victim", id: "m1", tags: ["writing-code"], context: 8192 }]);
+  writeProject(configPath, (raw) => {
+    raw.paths = { ledger: join(cwd, ".astro", "ledger.jsonl"), audit: join(cwd, ".astro", "audit.jsonl") };
+  });
+  const env = testEnv({ ASTRO_HOME: home, TEST_KEY: "test-key", VICTIM_KEY: "victim-key" });
+  // The merged config hides the layer origin: the global provider is visible in it.
+  const merged = loadProjectConfig(configPath, { env });
+  expect(merged?.providers["global-victim"]).toBeDefined();
+
+  const manager = tuiManager(configPath, env);
+  const support = manager.removalSupport("global-victim", () => {});
+  const pre = service.preflightRemoval(support.input);
+  expect(pre.allowed).toBe(true);
+  expect(pre.blockers.map((blocker) => blocker.reason)).toEqual([]);
+});
+
+test("the TUI removal preflight still blocks a provider the project declares or references (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, home, configPath, globalPath } = layout("astro-removal-tui-blocked-");
+  writeGlobal(globalPath, {
+    "global-victim": { kind: "openai-compat", baseUrl: "https://victim.example/v1", credentialRef: "VICTIM_KEY" },
+  }, [{ provider: "global-victim", id: "m1", tags: ["writing-code"], context: 8192 }]);
+  const env = testEnv({ ASTRO_HOME: home, TEST_KEY: "test-key", VICTIM_KEY: "victim-key" });
+  const reasons = (): string[] => {
+    const manager = tuiManager(configPath, env);
+    const support = manager.removalSupport("global-victim", () => {});
+    return service.preflightRemoval(support.input).blockers.map((blocker) => blocker.reason);
+  };
+  // The project declares the provider: the shadowing blocker keeps it blocked.
+  writeProject(configPath, (raw) => {
+    raw.providers["global-victim"] = { kind: "openai-compat", baseUrl: "https://p.example/v1", credentialRef: "TEST_KEY" };
+    raw.paths = { ledger: join(cwd, ".astro", "ledger.jsonl"), audit: join(cwd, ".astro", "audit.jsonl") };
+  });
+  expect(reasons()).toContain("project layer shadows the stored provider");
+  // The project selects a model of the provider: the selection blocker keeps it blocked.
+  writeProject(configPath, (raw) => {
+    raw.agent.model = "global-victim/m1";
+    raw.paths = { ledger: join(cwd, ".astro", "ledger.jsonl"), audit: join(cwd, ".astro", "audit.jsonl") };
+  });
+  expect(reasons()).toContain("model selection survives the removal");
 });
 
 test("AgentSession exposes isTurnActive() for the removal context (#668)", () => {
