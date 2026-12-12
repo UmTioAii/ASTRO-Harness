@@ -139,17 +139,18 @@ test("the bypass banner stays visible while a screen is open (#920)", async () =
   }
 }, 20_000);
 
-test("a pending question shows a marker while a screen is open (#920)", () => {
+function frameWithQuestion(index: number, total: number): string {
   const props = {
     width: 80,
     entries: [],
     showIdentity: false,
     identityView: { state: { kind: "empty" } },
     historyLimit: 200,
+    // `index` is zero-based, as `question-bridge.ts` creates it.
     pendingQuestion: {
       question: { id: "q1", kind: "approval", tool: "run_command", detail: "x" },
-      index: 1,
-      total: 1,
+      index,
+      total,
       resolve: () => undefined,
       dismiss: () => undefined,
     },
@@ -174,10 +175,17 @@ test("a pending question shows a marker while a screen is open (#920)", () => {
   };
   const instance = render(<AppFrame {...(props as unknown as AppFrameProps)} />);
   try {
-    const frame = instance.lastFrame() ?? "";
-    expect(frame).toContain("… 1 pending question");
-    expect(frame).toContain("screen body");
+    return instance.lastFrame() ?? "";
   } finally {
     instance.unmount();
   }
+}
+
+test("a pending question shows a marker while a screen is open (#920)", () => {
+  const single = frameWithQuestion(0, 1);
+  expect(single).toContain("… 1 pending question");
+  expect(single).toContain("screen body");
+
+  // Three questions, the second one showing: two remain from the current one.
+  expect(frameWithQuestion(1, 3)).toContain("… 2 pending questions");
 });

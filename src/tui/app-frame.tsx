@@ -72,8 +72,8 @@ export function AppFrame({
   // live; it is rendered here, by the Static-owning component, as the first line of the
   // live area directly below the committed transcript.
   const hidden = hiddenCount(entries.length, historyLimit);
-  // #920: questions queued behind the current one, shown above an open screen.
-  const pendingRemaining = pendingQuestion === undefined ? 0 : pendingQuestion.total - pendingQuestion.index + 1;
+  // #920: questions queued from the current one (zero-based `index`).
+  const pendingRemaining = pendingQuestion === undefined ? 0 : pendingQuestion.total - pendingQuestion.index;
   return (
     <Box flexDirection="column">
       {/* #907: the transcript keeps one `<Static>` for the whole session. */}
