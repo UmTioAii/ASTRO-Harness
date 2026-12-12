@@ -1,5 +1,4 @@
 /** CRUD de perfis de provider: store global + visão do projeto, com guardas. */
-import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DEFAULT_PATHS, isPlainObject, type AstroConfig, type ProviderConfig } from "../core/config";
 import { globalConfigPath } from "../astro-home";
@@ -28,6 +27,7 @@ import {
   type ProviderStore,
 } from "./profiles";
 import type { RemovalSupport } from "./removal";
+import { ProjectLayer } from "./project-layer";
 
 export interface ProfileDraft {
   name: string;
@@ -57,6 +57,8 @@ export class GlobalStoreDisabledError extends Error {
 export interface ProfileManagerOptions {
   storePath?: string;
   project?: AstroConfig;
+  /** The project directory: the removal's audit and ledger paths resolve against it (default: the process cwd). */
+  cwd?: string;
   /** Providers and models declared in the project layer (without the ones inherited from `$ASTRO_HOME/config.json`). */
   projectRefs?: { providers: string[]; modelProviders: string[] };
   /** Project config file: the removal reads its raw layer, never the merged config (#974). */
@@ -126,8 +128,10 @@ export class ProfileManager {
   readonly #projectRefs: { providers: string[]; modelProviders: string[] };
   /** Project config file; the removal reads its raw layer (#974). */
   readonly #configPath: string;
-  /** The project layer existed when this manager was built: a later absence is an unreadable source. */
-  readonly #projectLayerRequired: boolean;
+  /** The project layer's presence: a vanished layer is unreadable, not absent (#974). */
+  readonly #projectLayer: ProjectLayer;
+  /** The project directory: the removal's audit and ledger paths resolve against it. */
+  readonly #cwd: string;
   /** Providers declared by hand in the global layer (outside the store), so not editable. */
   #globalProviders: string[];
   readonly #env: NodeJS.ProcessEnv;
@@ -142,7 +146,8 @@ export class ProfileManager {
       modelProviders: (opts.project?.models ?? []).map((model) => model.provider),
     };
     this.#configPath = opts.configPath ?? join(process.cwd(), "astro.config.json");
-    this.#projectLayerRequired = existsSync(this.#configPath);
+    this.#projectLayer = new ProjectLayer(this.#configPath);
+    this.#cwd = opts.cwd ?? process.cwd();
     this.#globalProviders = [];
     this.#provider = opts.provider;
     this.#storePath = opts.storePath ?? profilesPath(this.#env);
@@ -245,14 +250,14 @@ export class ProfileManager {
    * built from this manager's own layers. The project layer is read from the
    * raw config file, never from the merged config: a merged config makes a
    * global provider look like a project declaration and blocks its removal
-   * (#974). A project file that existed when this manager was built and is gone
-   * now is an unreadable source, so the removal fails closed instead of losing
-   * the project's references. The target lock is the global store lock,
+   * (#974). A project file that this manager knows and is gone now is an
+   * unreadable source, so the removal fails closed instead of losing the
+   * project's references. The target lock is the global store lock,
    * fail-closed; audit/ledger default to the project's `paths` under the cwd.
    */
   removalSupport(target: string, mutate: () => void): RemovalSupport {
     const env = this.#env;
-    const cwd = process.cwd();
+    const cwd = this.#cwd;
     const configPath = this.#configPath;
     const globalPath = globalConfigPath(env);
     const project = this.#project;
@@ -266,18 +271,23 @@ export class ProfileManager {
         env,
         run: "tui",
         vault: new Vault(vaultPath(env)),
-        allowMissingProject: !this.#projectLayerRequired,
+        allowMissingProject: this.#projectLayer.allowMissing(),
       },
       context: {
         run: "tui",
         auditor: new Auditor(auditPath),
         isTurnActive: () => false,
         accountLocks: () => activeLocks(new Ledger(ledgerPath)).map((lock) => ({ accountRef: lock.accountRef })),
-        readSources: () => referenceSourcesForRemoval({ configPath, env, allowMissing: !this.#projectLayerRequired }),
+        readSources: () => referenceSourcesForRemoval({ configPath, env, allowMissing: this.#projectLayer.allowMissing() }),
         withTargetLock: (critical) => withFileLock(`${globalPath}.lock`, critical),
         mutate,
       },
     };
+  }
+
+  /** The setup created the project layer after this manager was built: a later absence is unreadable (#974). */
+  noteProjectLayer(): void {
+    this.#projectLayer.markPresent();
   }
 
   use(id: string): ProviderProfile {

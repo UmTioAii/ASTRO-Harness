@@ -57,6 +57,7 @@ import { globalConfigPath } from "../astro-home";
 import { activeLocks } from "../agent-lock";
 import { withFileLock } from "../file-lock";
 import { Vault, vaultPath } from "../vault";
+import { ProjectLayer } from "../providers/project-layer";
 
 export interface AgentSessionOptions {
   configPath: string;
@@ -261,6 +262,8 @@ export class AgentSession {
   readonly id = randomUUID();
   readonly startedAt = new Date().toISOString();
   readonly #configPath: string;
+  /** The project layer's presence: a vanished layer is unreadable, not absent (#974). */
+  readonly #projectLayer: ProjectLayer;
   readonly #cwd: string;
   readonly #env: Record<string, string | undefined> | undefined;
   readonly #artifactRoot: string;
@@ -351,6 +354,7 @@ export class AgentSession {
     this.#config = effective.config;
     this.#warnings = effective.warnings;
     this.#allowMissing = opts.allowMissingConfig === true;
+    this.#projectLayer = new ProjectLayer(opts.configPath);
     this.#providerFlag = opts.provider;
     this.#registry = new Registry(this.#config);
     this.#hydrateCatalogModels();
@@ -765,6 +769,8 @@ export class AgentSession {
    * PL-5 (#668): preflight input + guarded commit context for `/provider remove`.
    * Sources, ledger and audit come from the session's own files; the target lock
    * is the global store lock, fail-closed. `mutate` is supplied by the caller.
+   * The project layer is read from the raw config file: a layer this session knows
+   * and that is gone now is unreadable, so the removal fails closed (#974).
    */
   removalSupport(target: string, mutate: () => void): RemovalSupport {
     const env = this.#env ?? process.env;
@@ -776,14 +782,14 @@ export class AgentSession {
         env,
         run: this.id,
         vault: new Vault(vaultPath(env)),
-        allowMissingProject: this.#allowMissing,
+        allowMissingProject: this.#projectLayer.allowMissing(),
       },
       context: {
         run: this.id,
         auditor: new Auditor(this.#auditPath),
         isTurnActive: () => this.#busy,
         accountLocks: () => activeLocks(this.#ledger).map((lock) => ({ accountRef: lock.accountRef })),
-        readSources: () => readReferenceSources({ configPath: this.#configPath, env, allowMissing: this.#allowMissing }),
+        readSources: () => readReferenceSources({ configPath: this.#configPath, env, allowMissing: this.#projectLayer.allowMissing() }),
         withTargetLock: (critical) => withFileLock(`${globalConfigPath(env)}.lock`, critical),
         mutate,
       },

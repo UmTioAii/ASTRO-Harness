@@ -1,7 +1,7 @@
 /** Bootstrap da TUI: Ink é carregado por import dinâmico só neste comando. */
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
-import { ConfigError, DEFAULT_PATHS } from "../core/config";
+import { ConfigError, DEFAULT_PATHS, type AstroConfig } from "../core/config";
 import { Auditor } from "../audit";
 import { ProfileManager } from "../providers/profile-manager";
 import { NoProviderError, NO_PROVIDER_MESSAGE, loadEffectiveConfig, loadProjectConfig, projectLayerRefs } from "../providers/profiles";
@@ -82,6 +82,29 @@ export function declaredModelFor(
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The TUI's provider manager: the merged config for the UI, the raw project layer
+ * and the project `configPath` for the removal preflight (#974). The manager reads
+ * the same file the application reads and writes.
+ */
+export function tuiProfileManager(configPath: string, opts: {
+  env?: NodeJS.ProcessEnv;
+  provider?: string;
+  /** The project directory: the removal's audit and ledger paths resolve against it. */
+  cwd?: string;
+  /** The merged config, when the caller already loaded it. */
+  project?: AstroConfig;
+}): ProfileManager {
+  return new ProfileManager({
+    project: opts.project ?? loadProjectConfig(configPath, { env: opts.env }),
+    projectRefs: projectLayerRefs(configPath),
+    configPath,
+    cwd: opts.cwd,
+    env: opts.env ?? process.env,
+    ...(opts.provider === undefined ? {} : { provider: opts.provider }),
+  });
 }
 
 /** Decisão de boot da TUI (#497): `--provider` e `agent.model` declarado desligam o modelo salvo. */
@@ -281,11 +304,10 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       audit: new Auditor(resolve(cwd, project?.paths?.audit ?? DEFAULT_PATHS.audit)),
       run: "tui",
     });
-    const manager = new ProfileManager({
+    const manager = tuiProfileManager(configPath, {
       project,
-      projectRefs: projectLayerRefs(configPath),
-      configPath,
-      env: opts.env ?? process.env,
+      cwd,
+      env: opts.env,
       ...(opts.provider === undefined ? {} : { provider: opts.provider }),
     });
     // #616: a saved provider whose credential no longer resolves gets the credential step before the chat opens.
@@ -352,7 +374,9 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
         const configured = await setupProvider(manager, cwd, saveSecret, discardSecret);
         // #611: the wizard also owns the project layer after an in-TUI provider setup.
         if (configured) {
-          await runSetup(configPath, { env: opts.env ?? process.env, allowMissing: opts.allowMissingConfig === true, acceptDefaults: true });
+          const outcome = await runSetup(configPath, { env: opts.env ?? process.env, allowMissing: opts.allowMissingConfig === true, acceptDefaults: true });
+          // The project layer exists from now on: a later absence is unreadable (#974).
+          if (outcome.projectCreated) manager.noteProjectLayer();
         }
         return configured;
       },
