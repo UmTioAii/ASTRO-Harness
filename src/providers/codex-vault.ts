@@ -15,8 +15,10 @@ export interface CodexVaultTokens extends CodexTokens {
 }
 
 /** Vault provider id for one account; the account id is part of the key. */
+const CODEX_VAULT_PREFIX = "codex-oauth:";
+
 export function codexVaultProviderId(accountId: string): string {
-  return `codex-oauth:${accountId}`;
+  return `${CODEX_VAULT_PREFIX}${accountId}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -44,6 +46,15 @@ function parseTokens(value: string, accountId: string): CodexVaultTokens | undef
     expiresAt,
     ...(typeof idToken === "string" && idToken.length > 0 ? { idToken } : {}),
   };
+}
+
+/** Every active account id; more than one cannot be resolved without a choice. */
+export function activeCodexVaultAccounts(vault: Vault): string[] {
+  return vault
+    .list()
+    .filter((entry) => entry.active && entry.providerId.startsWith(CODEX_VAULT_PREFIX))
+    .map((entry) => entry.providerId.slice(CODEX_VAULT_PREFIX.length))
+    .sort();
 }
 
 /** Active vault entry for the account, with the revision PL-3 captures. */

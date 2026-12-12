@@ -1,8 +1,6 @@
-/** Login device flow do Codex (#226): código, polling, exchange e escrita 0600. */
-import { mkdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+/** Login device flow do Codex (#226): código, polling e exchange. O grant vai para o vault (ADR-0043). */
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { throwIfAborted } from "../abort";
 import { isRedirectRefusal } from "../url-safety";
 import { codexAccountId } from "./codex-auth";
@@ -262,25 +260,4 @@ export function expandHomePath(path: string): string {
   if (path === "~") return homedir();
   if (path.startsWith("~/") || path.startsWith("~\\")) return join(homedir(), path.slice(2));
   return path;
-}
-
-/** Grava o `auth.json` no formato lido por `readCodexAuth`; atômico e 0600. */
-export function saveCodexAuth(path: string, tokens: CodexLoginTokens): void {
-  const payload = {
-    tokens: {
-      access_token: tokens.accessToken,
-      refresh_token: tokens.refreshToken,
-      ...(tokens.idToken === undefined ? {} : { id_token: tokens.idToken }),
-      account_id: tokens.accountId,
-    },
-  };
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" });
-    renameSync(tmp, path);
-  } catch (error) {
-    try { unlinkSync(tmp); } catch { /* tmp já não existe */ }
-    throw error;
-  }
 }
