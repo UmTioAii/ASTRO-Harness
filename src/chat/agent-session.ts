@@ -773,9 +773,15 @@ export class AgentSession {
    * is the global store lock, fail-closed. `mutate` is supplied by the caller.
    * The project layer is read from the raw config file: a layer this session knows
    * and that is gone now is unreadable, so the removal fails closed (#974).
+   *
+   * The presence of the project layer is the union of what this session and the
+   * caller know: the REPL's manager reads the layer before the session exists, so
+   * a layer that vanishes in between is unreadable for the removal too.
    */
-  removalSupport(target: string, mutate: () => void): RemovalSupport {
+  removalSupport(target: string, mutate: () => void, opts?: { projectLayer?: ProjectLayer }): RemovalSupport {
     const env = this.#env ?? process.env;
+    const layers = [this.#projectLayer, ...(opts?.projectLayer === undefined ? [] : [opts.projectLayer])];
+    const allowMissing = (): boolean => layers.every((layer) => layer.allowMissing());
     return {
       input: {
         kind: "provider",
@@ -784,14 +790,14 @@ export class AgentSession {
         env,
         run: this.id,
         vault: new Vault(vaultPath(env)),
-        allowMissingProject: () => this.#projectLayer.allowMissing(),
+        allowMissingProject: allowMissing,
       },
       context: {
         run: this.id,
         auditor: new Auditor(this.#auditPath),
         isTurnActive: () => this.#busy,
         accountLocks: () => activeLocks(this.#ledger).map((lock) => ({ accountRef: lock.accountRef })),
-        readSources: () => readReferenceSources({ configPath: this.#configPath, env, allowMissing: this.#projectLayer.allowMissing() }),
+        readSources: () => readReferenceSources({ configPath: this.#configPath, env, allowMissing: allowMissing() }),
         withTargetLock: (critical) => withFileLock(`${globalConfigPath(env)}.lock`, critical),
         mutate,
       },

@@ -233,6 +233,12 @@ export class ProfileManager {
   }
 
   /**
+   * The presence tracker of the project layer (#974): the chat runtime shares it
+   * with the session, so both know the same layer.
+   */
+  get projectLayer(): ProjectLayer { return this.#projectLayer; }
+
+  /**
    * PL-5 (#668) add-compensation path, separate from the guarded interactive
    * removal: removes exactly the profile the failed transaction added, by id,
    * with no confirmation and no removal audit. Idempotent — a repeated call or

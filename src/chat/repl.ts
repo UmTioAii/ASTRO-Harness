@@ -18,6 +18,7 @@ import {
   type EditableConfigKey,
 } from "../core/config-edit";
 import type { ProfileManager, ProfileView } from "../providers/profile-manager";
+import type { ProjectLayer } from "../providers/project-layer";
 import { commitRemoval, denyRemoval, preflightRemoval, type RemovalSupport } from "../providers/removal";
 import type { ModelInfo, ProviderInfo, SendTurnOptions, SessionSnapshot, TurnResult, RefreshModelsResult } from "./agent-session";
 import { safeServedRef } from "../core/session";
@@ -97,8 +98,13 @@ export interface ChatSession {
   loginCodex?(name: string, signal?: AbortSignal): Promise<CodexLoginStart>;
   /** Reloads config/profiles from disk (after /provider add|edit|remove). */
   reload?(): void;
-  /** PL-5 (#668): preflight input + guarded commit context for `/provider remove`; absent = removal unavailable. */
-  removalSupport?(target: string, mutate: () => void): RemovalSupport;
+  /**
+   * PL-5 (#668): preflight input + guarded commit context for `/provider remove`;
+   * absent = removal unavailable. `opts.projectLayer` carries the manager's
+   * presence knowledge: the manager reads the project layer before the session
+   * exists, so a layer that vanishes in between is unreadable (#974).
+   */
+  removalSupport?(target: string, mutate: () => void, opts?: { projectLayer?: ProjectLayer }): RemovalSupport;
   snapshot(): SessionSnapshot;
   /**
    * Task 10 (#805): async idempotent close; the parent epoch closes before the
@@ -361,7 +367,7 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
               : `provider "${target.id}" is ephemeral (env) and cannot be removed`);
             continue;
           }
-          const support = session.removalSupport?.(target.id, () => manager.remove(target.id));
+          const support = session.removalSupport?.(target.id, () => manager.remove(target.id), { projectLayer: manager.projectLayer });
           if (support === undefined) {
             io.write("removal unavailable in this session");
             continue;
