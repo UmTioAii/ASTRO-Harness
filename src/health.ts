@@ -79,7 +79,12 @@ export interface HealthOptions {
   /** Timeout por check de provider (ms); default 5000. */
   timeoutMs?: number;
   fetchLike?: typeof fetch;
-  /** Leitor do cofre injetável em testes; default lê o `ASTRO_HOME` do env. */
+  /**
+   * Injected vault reader for `vault:<id>` credential refs; defaults to the
+   * `ASTRO_HOME` of `env`. The `codex-oauth` path ignores it: it needs the
+   * listing/resolve API and always uses `ASTRO_HOME` (ADR-0043), so a codex test
+   * must pass a private `ASTRO_HOME`.
+   */
   vault?: VaultReader;
 }
 

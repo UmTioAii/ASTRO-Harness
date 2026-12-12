@@ -713,19 +713,32 @@ function readableFile(path: string): boolean {
 
 /**
  * ADR-0043: the vault grant is the live credential; the CLI file is a read-only
- * fallback. The fact carries only the source name, never the secret (I-03).
+ * fallback. The fact carries only the source name, never the secret (I-03). The
+ * four states mirror what the provider does, so doctor never reports `ok` for a
+ * state where every turn fails: two active grants and an unusable grant have no
+ * fallback, and an unreadable vault is a finding rather than a crash.
  */
 function codexCredentialFact(
   env: NodeJS.ProcessEnv,
   credentialsPath: string,
 ): Pick<ProviderFact, "credentialsReadable" | "credentialsSource"> {
-  const store = new Vault(vaultPath(env));
-  const accounts = activeCodexVaultAccounts(store);
-  if (accounts.length === 1 && lookupCodexVault(store, accounts[0]!).kind === "grant") {
-    return { credentialsReadable: true, credentialsSource: "vault" };
+  try {
+    const store = new Vault(vaultPath(env));
+    const accounts = activeCodexVaultAccounts(store);
+    if (accounts.length > 1) return { credentialsReadable: false, credentialsSource: "ambiguous" };
+    if (accounts.length === 1) {
+      return lookupCodexVault(store, accounts[0]!).kind === "grant"
+        ? { credentialsReadable: true, credentialsSource: "vault" }
+        : { credentialsReadable: false, credentialsSource: "unreadable" };
+    }
+  } catch {
+    // A corrupt vault is a credential finding, not a config failure: it must not
+    // drop the other checks (ADR-0019).
+    return { credentialsReadable: false, credentialsSource: "unreadable" };
   }
-  if (readableFile(credentialsPath)) return { credentialsReadable: true, credentialsSource: "file" };
-  return { credentialsReadable: false };
+  return readableFile(credentialsPath)
+    ? { credentialsReadable: true, credentialsSource: "file" }
+    : { credentialsReadable: false };
 }
 
 /** Só nomes de env referenciados por headers (`env:NOME`); valores nunca entram no fato (I-03). */

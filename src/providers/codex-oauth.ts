@@ -643,7 +643,7 @@ export class CodexOAuthProvider implements Provider {
     if (accounts.length > 1) {
       throw new ProviderError(
         "auth",
-        `more than one active Codex OAuth grant in the vault (${accounts.length}); remove one entry from the vault before using this provider`,
+        `more than one active Codex OAuth grant in the vault (${accounts.length}); remove one entry from ${vault.path} before using this provider`,
       );
     }
     const account = accounts[0];
@@ -699,20 +699,31 @@ export class CodexOAuthProvider implements Provider {
     if (claim !== undefined && claim !== tokens.accountId) {
       throw new CredentialChangedError(ref);
     }
-    // CR-3/CR-6: rotation is persisted only in the vault and only if the entry
-    // still carries the revision the refresh started from. A concurrent rotation
-    // or a deletion wins: failing closed avoids overwriting a newer lineage or
-    // resurrecting a revoked grant.
-    if (vault !== undefined && grant !== undefined && !rotateCodexVault(vault, grant, tokens)) {
-      const current = lookupCodexVault(vault, grant.tokens.accountId);
-      // A newer grant exists: the next attempt reads it, so retrying is the fix.
-      // A removed entry means the credential is gone: only a login restores it.
-      throw new ProviderError(
-        "auth",
-        current.kind === "grant"
-          ? "the Codex grant rotated in another process during the refresh; retry the turn"
-          : "the Codex grant was removed from the vault during the refresh; log in again",
-      );
+    // CR-3: rotation is persisted only in the vault and only if the entry still
+    // carries the revision the refresh started from. A concurrent rotation or a
+    // deletion wins: failing closed avoids overwriting a newer lineage or
+    // resurrecting a revoked grant. (CR-6 single-flight is a follow-up: two
+    // concurrent calls in this process can each refresh, and the loser retries.)
+    if (vault !== undefined && grant !== undefined) {
+      let persisted: boolean;
+      try {
+        persisted = rotateCodexVault(vault, grant, tokens);
+      } catch {
+        // A lock or write failure must not surface as a raw error classified as
+        // a request problem: the credential in the vault is unchanged.
+        throw new ProviderError("outage", "the rotated Codex grant could not be persisted; the credential in the vault is unchanged");
+      }
+      if (!persisted) {
+        const current = lookupCodexVault(vault, grant.tokens.accountId);
+        // A newer grant exists: the next attempt reads it, so retrying is the fix.
+        // A removed entry means the credential is gone: only a login restores it.
+        throw new ProviderError(
+          "auth",
+          current.kind === "grant"
+            ? "the Codex grant rotated in another process during the refresh; retry the turn"
+            : "the Codex grant was removed from the vault during the refresh; log in again",
+        );
+      }
     }
     return { tokens, ref, origin };
   }
