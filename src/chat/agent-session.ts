@@ -354,7 +354,9 @@ export class AgentSession {
     this.#config = effective.config;
     this.#warnings = effective.warnings;
     this.#allowMissing = opts.allowMissingConfig === true;
-    this.#projectLayer = new ProjectLayer(opts.configPath);
+    // The effective config carries the project layer only when it was really read:
+    // a layer that vanishes after this load is unreadable, not absent (#974).
+    this.#projectLayer = new ProjectLayer(opts.configPath, { present: effective.references.sources.project !== undefined });
     this.#providerFlag = opts.provider;
     this.#registry = new Registry(this.#config);
     this.#hydrateCatalogModels();

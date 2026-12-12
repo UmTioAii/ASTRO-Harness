@@ -3,27 +3,34 @@
  * absent layer from an unreadable one (#974): a layer that existed and is gone
  * now is unreadable (the removal blocks), while a layer that never existed is
  * absent (the removal may proceed).
+ *
+ * The presence comes from the layer read the caller already did, never from a
+ * later stat: a layer that vanishes between that read and this tracker must not
+ * look like a layer that never existed.
  */
 import { existsSync } from "node:fs";
 
 export class ProjectLayer {
   readonly #configPath: string;
-  /** The layer existed at least once: a later absence is unreadable, not absent. */
-  #existed: boolean;
+  /** The layer was read (or written) at least once: a later absence is unreadable, not absent. */
+  #present: boolean;
 
-  constructor(configPath: string) {
+  constructor(configPath: string, opts: { present?: boolean } = {}) {
     this.#configPath = configPath;
-    this.#existed = existsSync(configPath);
+    this.#present = opts.present === true;
   }
 
   /** The layer was created after this object was built (the setup wrote it): it must not vanish unnoticed. */
   markPresent(): void {
-    this.#existed = true;
+    this.#present = true;
   }
 
   /** Only a layer that never existed may be absent; a vanished one is unreadable and blocks the removal. */
   allowMissing(): boolean {
-    if (existsSync(this.#configPath)) this.#existed = true;
-    return !this.#existed;
+    if (existsSync(this.#configPath)) {
+      this.#present = true;
+      return false;
+    }
+    return !this.#present;
   }
 }

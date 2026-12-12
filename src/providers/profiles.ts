@@ -214,9 +214,13 @@ export class ProfileStoreMigratedError extends Error {
   }
 }
 
-/** Providers e modelos declarados na camada de projeto (o `loadProjectConfig` devolve a config mesclada com a global). */
-export function projectLayerRefs(configPath: string): { providers: string[]; modelProviders: string[] } {
-  if (!existsSync(configPath)) return { providers: [], modelProviders: [] };
+/**
+ * Providers e modelos declarados na camada de projeto (o `loadProjectConfig` devolve a config mesclada com a global).
+ * `present` confirma que a camada crua foi mesmo lida: uma camada que some depois
+ * dessa leitura é ilegível, não ausente (#974).
+ */
+export function projectLayerRefs(configPath: string): { providers: string[]; modelProviders: string[]; present: boolean } {
+  if (!existsSync(configPath)) return { providers: [], modelProviders: [], present: false };
   const raw = loadConfigRaw(configPath);
   return {
     providers: isPlainObject(raw.providers) ? Object.keys(raw.providers) : [],
@@ -225,6 +229,7 @@ export function projectLayerRefs(configPath: string): { providers: string[]; mod
           isPlainObject(model) && typeof model.provider === "string" ? [model.provider] : []
         ))
       : [],
+    present: true,
   };
 }
 

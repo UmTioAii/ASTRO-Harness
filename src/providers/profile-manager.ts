@@ -60,7 +60,7 @@ export interface ProfileManagerOptions {
   /** The project directory: the removal's audit and ledger paths resolve against it (default: the process cwd). */
   cwd?: string;
   /** Providers and models declared in the project layer (without the ones inherited from `$ASTRO_HOME/config.json`). */
-  projectRefs?: { providers: string[]; modelProviders: string[] };
+  projectRefs?: { providers: string[]; modelProviders: string[]; present?: boolean };
   /** Project config file: the removal reads its raw layer, never the merged config (#974). */
   configPath?: string;
   env?: NodeJS.ProcessEnv;
@@ -145,9 +145,11 @@ export class ProfileManager {
       providers: Object.keys(opts.project?.providers ?? {}),
       modelProviders: (opts.project?.models ?? []).map((model) => model.provider),
     };
-    this.#configPath = opts.configPath ?? join(process.cwd(), "astro.config.json");
-    this.#projectLayer = new ProjectLayer(this.#configPath);
     this.#cwd = opts.cwd ?? process.cwd();
+    this.#configPath = opts.configPath ?? join(this.#cwd, "astro.config.json");
+    // The raw layer read tells the tracker the project layer exists (#974): a layer
+    // that vanishes right after that read is unreadable, not absent.
+    this.#projectLayer = new ProjectLayer(this.#configPath, { present: opts.projectRefs?.present === true });
     this.#globalProviders = [];
     this.#provider = opts.provider;
     this.#storePath = opts.storePath ?? profilesPath(this.#env);
