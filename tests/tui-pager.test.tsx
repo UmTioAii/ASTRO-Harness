@@ -28,13 +28,15 @@ test("the pager caps the frame, clips long lines and scrolls one line at a time 
   const instance = render(<PrintScreen title="report" lines={lines} colors={colors} onClose={() => undefined} />);
   expect(rowsOf(instance)).toBeLessThanOrEqual(24);
   expect(widest(instance)).toBeLessThanOrEqual(104);
-  expect(frameOf(instance)).toContain("0:");
+  expect(frameOf(instance)).toContain("1-18 / 100");
   instance.stdin.write("j");
-  await waitFor(() => frameOf(instance).includes("1:"));
+  // The first page already contains "1:", so the position marker is what proves
+  // a one-line scroll (#955).
+  await waitFor(() => /\b2-\d+ \/ 100/.test(frameOf(instance)));
   instance.stdin.write("G");
-  await waitFor(() => frameOf(instance).includes("99:"));
+  await waitFor(() => frameOf(instance).includes("83-100 / 100"));
   instance.stdin.write("g");
-  await waitFor(() => frameOf(instance).includes("0:"));
+  await waitFor(() => frameOf(instance).includes("1-18 / 100"));
   instance.unmount();
 });
 
