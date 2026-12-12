@@ -40,7 +40,7 @@ export interface CodexLoginOptions {
 
 export interface CodexLoginStart {
   device: CodexDeviceCode;
-  /** Resolve depois do exchange; a gravação do `auth.json` é do chamador. */
+  /** Resolve depois do exchange; quem chama grava o grant (vault, ADR-0043). */
   done: Promise<CodexLoginTokens>;
 }
 

@@ -519,12 +519,10 @@ export function ProviderScreen({
   });
 
   if (loginTarget !== undefined) {
-    const shownPath = (loginTarget.credentialsPath ?? "~/.codex/auth.json")
-      .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "?");
     return (
       <Box flexDirection="column" borderStyle="round" paddingX={1}>
         <Text color={colors.warning}>Codex login: {loginTarget.name}</Text>
-        <Text>writes to {shownPath}</Text>
+        <Text>stores the grant in the ASTRO vault (ADR-0043); the Codex CLI file is not written</Text>
         <Text dimColor>enter confirm · esc cancel</Text>
       </Box>
     );

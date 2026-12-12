@@ -12,6 +12,7 @@ import { Registry } from "./core/registry";
 import { isRedirectRefusal } from "./url-safety";
 import { CredentialMissingError, credentialMissingMessage, resolveCredentialValue, type VaultReader } from "./credential-ref";
 import { isVaultCredentialRef, isVaultRef } from "./secrets";
+import { activeCodexVaultAccounts, lookupCodexVault } from "./providers/codex-vault";
 import { Vault, vaultMeta, vaultPath, vaultPlainWarning } from "./vault";
 
 // Predicates: PluginProviderConfig (kind: string) sobrepõe os literais dos
@@ -22,6 +23,38 @@ function isOpenAICompat(p: ProviderConfig): p is OpenAICompatProviderConfig {
 
 function isCodexOAuth(p: ProviderConfig): p is CodexOAuthProviderConfig {
   return p.kind === "codex-oauth";
+}
+
+/**
+ * ADR-0043: a vault-only install must not be reported as unavailable. The vault
+ * grant is the live source; the CLI file is a read-only fallback. Never returns a
+ * secret, only a status and a sanitized detail (I-03). A corrupt vault is a
+ * finding, not a crash: health must report the state it is asked to diagnose.
+ */
+function codexCredential(
+  provider: CodexOAuthProviderConfig,
+  env: Record<string, string | undefined>,
+): { ok: boolean; detail: string } {
+  try {
+    const store = new Vault(vaultPath(env));
+    const accounts = activeCodexVaultAccounts(store);
+    if (accounts.length > 1) {
+      return { ok: false, detail: `more than one active vault grant (${accounts.length}); remove one` };
+    }
+    if (accounts.length === 1) {
+      return lookupCodexVault(store, accounts[0]!).kind === "grant"
+        ? { ok: true, detail: "credentials: vault" }
+        : { ok: false, detail: "vault grant unreadable; log in again" };
+    }
+  } catch {
+    return { ok: false, detail: "vault unreadable" };
+  }
+  try {
+    readFileSync(expandHome(provider.credentialsPath), "utf8");
+    return { ok: true, detail: "credentials file readable (fallback)" };
+  } catch (error) {
+    return { ok: false, detail: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 export type CheckStatus = "ok" | "warn" | "down";
@@ -222,16 +255,10 @@ export async function runHealthCheck(
     }
 
     if (isCodexOAuth(provider)) {
-      // codex-oauth: arquivo de credenciais legível; conectividade exigiria
+      // codex-oauth: grant do vault ou arquivo legível; conectividade exigiria
       // refresh de token - fora do escopo do health, verifica o essencial
-      const credentialsPath = expandHome(provider.credentialsPath);
-      try {
-        readFileSync(credentialsPath, "utf8");
-        checks.push({ name: `provider:${name}`, status: "ok", priority: provider.priority ?? DEFAULT_PRIORITY, detail: "credentials readable" });
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        checks.push({ name: `provider:${name}`, status: "down", priority: provider.priority ?? DEFAULT_PRIORITY, detail });
-      }
+      const result = codexCredential(provider, env);
+      checks.push({ name: `provider:${name}`, status: result.ok ? "ok" : "down", priority: provider.priority ?? DEFAULT_PRIORITY, detail: result.detail });
       continue;
     }
 
@@ -311,12 +338,11 @@ export async function testProvider(
     };
   }
   if (isCodexOAuth(provider)) {
-    try {
-      readFileSync(expandHome(provider.credentialsPath), "utf8");
-      return { name: `provider:${name}`, status: "ok", priority: provider.priority ?? DEFAULT_PRIORITY, detail: "credentials readable" };
-    } catch (error) {
-      return { name: `provider:${name}`, status: "down", priority: provider.priority ?? DEFAULT_PRIORITY, detail: error instanceof Error ? error.message : String(error) };
-    }
+    const result = codexCredential(provider, env);
+    return {
+      name: `provider:${name}`, status: result.ok ? "ok" : "down", priority: provider.priority ?? DEFAULT_PRIORITY,
+      detail: result.detail,
+    };
   }
   return { name: `provider:${name}`, status: "ok", priority: provider.priority ?? DEFAULT_PRIORITY, detail: `kind "${provider.kind}" from a plugin; no automatic check` };
 }

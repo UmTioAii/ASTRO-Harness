@@ -57,15 +57,36 @@ export function activeCodexVaultAccounts(vault: Vault): string[] {
     .sort();
 }
 
+/** One resolved grant: tokens, entry id for the error/audit ref, and the revision. */
+export interface CodexVaultGrant {
+  tokens: CodexVaultTokens;
+  id: string;
+  revision: string;
+}
+
+/** Result of a lookup: absence (fallback applies) is distinct from a bad entry. */
+export type CodexVaultLookup =
+  | { kind: "none" }
+  | { kind: "invalid" }
+  | { kind: "grant"; grant: CodexVaultGrant };
+
+export function lookupCodexVault(vault: Vault, accountId: string): CodexVaultLookup {
+  const entry = vault.resolve(codexVaultProviderId(accountId));
+  if (entry === undefined) return { kind: "none" };
+  const tokens = parseTokens(entry.value, accountId);
+  return tokens === undefined
+    ? { kind: "invalid" }
+    : { kind: "grant", grant: { tokens, id: entry.id, revision: entry.revision } };
+}
+
 /** Active vault entry for the account, with the revision PL-3 captures. */
 export function readCodexVault(
   vault: Vault,
   accountId: string,
 ): { tokens: CodexVaultTokens; revision: string } | undefined {
-  const entry = vault.resolve(codexVaultProviderId(accountId));
-  if (entry === undefined) return undefined;
-  const tokens = parseTokens(entry.value, accountId);
-  return tokens === undefined ? undefined : { tokens, revision: entry.revision };
+  const lookup = lookupCodexVault(vault, accountId);
+  if (lookup.kind !== "grant") return undefined;
+  return { tokens: lookup.grant.tokens, revision: lookup.grant.revision };
 }
 
 /** Creates the account entry, or rotates the existing one in place. */
@@ -78,6 +99,25 @@ export function saveCodexVault(vault: Vault, tokens: CodexVaultTokens, now: Date
     return;
   }
   vault.rotate(existing.id, secret, now);
+}
+
+/**
+ * CR-3: persists a rotation only when the entry still carries the revision the
+ * refresh started from. `false` means another process rotated it or removed it
+ * first, and the caller must fail closed instead of overwriting a newer lineage.
+ * The `id_token` from the entry is carried over: a refresh response has none.
+ */
+export function rotateCodexVault(
+  vault: Vault,
+  grant: CodexVaultGrant,
+  tokens: CodexTokens,
+  now: Date = new Date(),
+): boolean {
+  const payload: CodexVaultTokens = {
+    ...tokens,
+    ...(grant.tokens.idToken === undefined ? {} : { idToken: grant.tokens.idToken }),
+  };
+  return vault.rotateExpected(grant.id, grant.revision, JSON.stringify(payload), now);
 }
 
 /** Removes the account entry; `false` when there was nothing to remove. */

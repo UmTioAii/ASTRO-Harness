@@ -22,6 +22,8 @@ import { resolveAstroHome } from "./permissions";
 import { projectSkillsRoot as projectSkillsRootFor, skillsUserRoot } from "./home-layout";
 import { redactSecrets } from "./sanitize-external";
 import { isVaultCredentialRef, isVaultRef } from "./secrets";
+import { Vault, vaultPath } from "./vault";
+import { activeCodexVaultAccounts, lookupCodexVault } from "./providers/codex-vault";
 import { loadSkillsFromRoot } from "./skills/loader";
 
 export type CheckLevel = "ok" | "warn" | "fail";
@@ -70,8 +72,10 @@ export interface ProviderFact {
   id: string;
   credentialRef?: string;
   kind?: string;
-  /** `codex-oauth`: o arquivo de credenciais está legível no disco. */
+  /** `codex-oauth`: a usable credential exists (vault grant or readable file). */
   credentialsReadable?: boolean;
+  /** `codex-oauth`: where the credential lives, or why there is none (ADR-0043). */
+  credentialsSource?: "vault" | "file" | "ambiguous" | "unreadable";
 }
 
 /** Active model override facts (#625); absent when nothing changed. */
@@ -241,9 +245,18 @@ function credentialChecks(
     const name = `credential:${provider.id}`;
     const label = `credential ${provider.id}`;
     if (provider.credentialsReadable !== undefined) {
-      return provider.credentialsReadable
-        ? { name, level: "ok", label, detail: "credentials file readable" } satisfies Check
-        : { name, level: "warn", label, detail: "credentials file missing or unreadable" } satisfies Check;
+      if (provider.credentialsSource === "ambiguous") {
+        return { name, level: "warn", label, detail: "more than one active vault grant; remove one" } satisfies Check;
+      }
+      if (provider.credentialsSource === "unreadable") {
+        return { name, level: "warn", label, detail: "vault grant missing or unreadable; log in again" } satisfies Check;
+      }
+      if (!provider.credentialsReadable) {
+        return { name, level: "warn", label, detail: "credentials missing: vault grant absent and file unreadable" } satisfies Check;
+      }
+      return provider.credentialsSource === "vault"
+        ? { name, level: "ok", label, detail: "credential in the ASTRO vault (ADR-0043)" } satisfies Check
+        : { name, level: "ok", label, detail: "credentials file readable (fallback)" } satisfies Check;
     }
     if (provider.credentialRef === undefined) return { name, level: "ok", label, detail: "no key" } satisfies Check;
     if (isVaultRef(provider.credentialRef)) {
@@ -698,6 +711,23 @@ function readableFile(path: string): boolean {
   }
 }
 
+/**
+ * ADR-0043: the vault grant is the live credential; the CLI file is a read-only
+ * fallback. The fact carries only the source name, never the secret (I-03).
+ */
+function codexCredentialFact(
+  env: NodeJS.ProcessEnv,
+  credentialsPath: string,
+): Pick<ProviderFact, "credentialsReadable" | "credentialsSource"> {
+  const store = new Vault(vaultPath(env));
+  const accounts = activeCodexVaultAccounts(store);
+  if (accounts.length === 1 && lookupCodexVault(store, accounts[0]!).kind === "grant") {
+    return { credentialsReadable: true, credentialsSource: "vault" };
+  }
+  if (readableFile(credentialsPath)) return { credentialsReadable: true, credentialsSource: "file" };
+  return { credentialsReadable: false };
+}
+
 /** Só nomes de env referenciados por headers (`env:NOME`); valores nunca entram no fato (I-03). */
 function readMcpFact(
   servers: Record<string, MCPServerConfig> | undefined,
@@ -785,7 +815,7 @@ function readConfig(
         ? { credentialRef: provider.credentialRef }
         : {}),
       ...("credentialsPath" in provider && typeof provider.credentialsPath === "string"
-        ? { credentialsReadable: readableFile(provider.credentialsPath) }
+        ? codexCredentialFact(env, provider.credentialsPath)
         : {}),
     }));
     return { ...base, present: true, versionDeclared: config.version !== undefined, providers, mcp: readMcpFact(config.mcpServers, env) };

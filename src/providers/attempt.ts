@@ -36,11 +36,25 @@ export interface CredentialSource {
   revision?: string;
   /** Codex account claim, when the source is the auth file. */
   accountId?: string;
+  /**
+   * Where the value came from when one frozen ref can serve two sources (Codex:
+   * the ASTRO vault or the CLI file). The comparison covers it, so a source
+   * switch inside a turn is rejected instead of resetting the guard.
+   */
+  origin?: "vault" | "file";
 }
 
 export interface CredentialCaptureInput {
-  /** Frozen `credentialRef` (env name, `vault:<id>` or Codex credentials path). */
+  /**
+   * Frozen `credentialRef` (env name, `vault:<id>` or Codex credentials path).
+   * Always the capture key: a source switch can never start a new capture.
+   */
   ref: string;
+  /**
+   * Name shown in `CredentialChangedError` when the source in use is not the
+   * frozen ref (Codex vault grant: `vault:<id>`). Never a secret.
+   */
+  displayRef?: string;
   /** Quota domain of the destination; captures are keyed by ref + domain. */
   quotaDomain?: string;
   /** Reads the current credential source; called once per capture. */
@@ -70,7 +84,8 @@ class Capture implements CapturedCredential {
   sameAs(source: CredentialSource): boolean {
     return this.#source.value === source.value
       && this.#source.revision === source.revision
-      && this.#source.accountId === source.accountId;
+      && this.#source.accountId === source.accountId
+      && this.#source.origin === source.origin;
   }
   toJSON(): Record<string, string> {
     return { ref: this.ref, quotaDomain: this.quotaDomain, credential: "[REDACTED]" };
@@ -96,7 +111,7 @@ export class TurnCredentialGuard {
       this.#captures.set(key, capture);
       return capture;
     }
-    if (!existing.sameAs(current)) throw new CredentialChangedError(input.ref);
+    if (!existing.sameAs(current)) throw new CredentialChangedError(input.displayRef ?? input.ref);
     return existing;
   }
 }
