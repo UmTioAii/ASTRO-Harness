@@ -8,9 +8,11 @@
  * The marker is counted per captured frame instead of over the concatenation of the
  * frames: `ink-testing-library` renders through Ink's debug path, which writes the
  * accumulated `<Static>` output at the head of every frame, so concatenating frames
- * repeats the transcript even when nothing was reprinted. Per frame, the answer is
- * exact: zero copies means the transcript left the screen, two copies mean it was
- * printed twice.
+ * repeats the transcript even when nothing was reprinted. Per frame the count can
+ * only show presence (≥1) or absence (0): a remount resets Ink's static accumulator,
+ * so a reprint is indistinguishable from a first print here. Remount detection lives
+ * in `tests/tui-static-render-count.test.tsx` (#920): a render-callback seam counts
+ * renders per entry id, and a `key`-forced remount grows the counts.
  */
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
@@ -95,7 +97,10 @@ function copies(frames: readonly string[], needle: string, from = 0): number[] {
   return frames.slice(from).map((frame) => frame.replace(/\s+/g, " ").split(needle).length - 1);
 }
 
-/** One copy per frame: `0` means the transcript left the screen, `2` that it was printed twice. */
+/** One copy per frame: `0` means the transcript left the screen. Counts >1 are not
+ * meaningful here — Ink's debug path resets the static accumulator on remount, so a
+ * reprint is indistinguishable from a first print; remount detection lives in
+ * tests/tui-static-render-count.test.tsx (#920). */
 function expectOncePerFrame(app: App, marker: string, from = 0): void {
   const seen = copies(app.instance.frames, marker, from);
   const scope = `copies of "${marker}" from frame ${from}`;

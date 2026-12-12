@@ -139,21 +139,13 @@ test("the bypass banner stays visible while a screen is open (#920)", async () =
   }
 }, 20_000);
 
-function frameWithQuestion(index: number, total: number): string {
-  const props = {
+function frameProps(extra: Partial<AppFrameProps> = {}): AppFrameProps {
+  return {
     width: 80,
     entries: [],
     showIdentity: false,
     identityView: { state: { kind: "empty" } },
     historyLimit: 200,
-    // `index` is zero-based, as `question-bridge.ts` creates it.
-    pendingQuestion: {
-      question: { id: "q1", kind: "approval", tool: "run_command", detail: "x" },
-      index,
-      total,
-      resolve: () => undefined,
-      dismiss: () => undefined,
-    },
     liveRows: 0,
     timelineExpanded: false,
     verbosity: "normal",
@@ -171,9 +163,29 @@ function frameWithQuestion(index: number, total: number): string {
     footerModel: "p/m1",
     footerPlace: "local",
     costUsd: null,
+    ...extra,
+  } as unknown as AppFrameProps;
+}
+
+function frameWithQuestion(index: number, total: number): string {
+  const props = frameProps({
+    // `index` is zero-based, as `question-bridge.ts` creates it.
+    pendingQuestion: {
+      question: {
+        id: "q1",
+        header: "approval",
+        question: "run it?",
+        options: [{ label: "yes", description: "run" }],
+        multiple: false,
+      },
+      index,
+      total,
+      resolve: () => undefined,
+      dismiss: () => undefined,
+    },
     screen: <Text>screen body</Text>,
-  };
-  const instance = render(<AppFrame {...(props as unknown as AppFrameProps)} />);
+  });
+  const instance = render(<AppFrame {...props} />);
   try {
     return instance.lastFrame() ?? "";
   } finally {
@@ -188,4 +200,23 @@ test("a pending question shows a marker while a screen is open (#920)", () => {
 
   // Three questions, the second one showing: two remain from the current one.
   expect(frameWithQuestion(1, 3)).toContain("… 2 pending questions");
+});
+
+test("a key-forced remount grows the render counts, so the seam detects it (#920)", () => {
+  // AC1 probe: changing `key` remounts AppFrame, every `<Static>` entry re-renders
+  // and the per-id counts grow — so the render-once invariant above fails if the
+  // frame ever remounts mid-session.
+  const counts = new Map<string, number>();
+  const props = frameProps({
+    entries: [{ id: "probe-1", kind: "info", text: "probe entry" }],
+    onEntryRender: (id: string) => counts.set(id, (counts.get(id) ?? 0) + 1),
+  });
+  const instance = render(<AppFrame key="a" {...props} />);
+  try {
+    expect(counts.get("probe-1")).toBe(1);
+    instance.rerender(<AppFrame key="b" {...props} />);
+    expect(counts.get("probe-1")).toBeGreaterThan(1);
+  } finally {
+    instance.unmount();
+  }
 });
