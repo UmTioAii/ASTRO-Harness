@@ -10,7 +10,8 @@ import { join } from "node:path";
 import { validateConfig } from "../src/core/config";
 import { runHealthCheck } from "../src/health";
 import { CodexOAuthProvider } from "../src/providers/codex-oauth";
-import { codexVaultProviderId, saveCodexVault, type CodexVaultTokens } from "../src/providers/codex-vault";
+import { TurnCredentialGuard } from "../src/providers/attempt";
+import { codexVaultProviderId, removeCodexVault, saveCodexVault, type CodexVaultTokens } from "../src/providers/codex-vault";
 import type { CompletionRequest, ProviderError } from "../src/providers/types";
 import { Vault, vaultPath, type VaultBackend } from "../src/vault";
 import { makeTmpDir } from "./tmp";
@@ -123,6 +124,32 @@ test("a refresh rotates the vault entry and leaves the CLI file byte-identical",
   // a refresh response carries no id_token: the entry keeps the one the login wrote
   expect(stored.idToken).toBe("id-token-kept");
   expect(readFileSync(path, "utf8")).toBe(cliContent);
+});
+
+test("switching from the vault grant to the CLI file inside a turn is rejected", async () => {
+  const store = vault();
+  const tokens = grant("acct_switch");
+  saveCodexVault(store, tokens);
+  // The file carries the same secret and the same account, so only the source
+  // differs: without the origin in the compared material the switch would pass.
+  const path = cliFile(
+    JSON.stringify({ tokens: { access_token: tokens.accessToken, refresh_token: tokens.refreshToken, account_id: tokens.accountId } }),
+  );
+  const guard = new TurnCredentialGuard();
+  const provider = new CodexOAuthProvider({
+    credentialsPath: path,
+    fetchFn: async () => done(),
+    vault: store,
+    credentialGuard: guard,
+  });
+
+  await provider.complete(request); // authorized by the vault grant
+  removeCodexVault(store, "acct_switch"); // the grant disappears mid-turn
+
+  const error = (await provider.complete(request).catch((value) => value)) as ProviderError & { code?: string };
+  expect(error.errClass).toBe("auth");
+  expect(error.code).toBe("credential_changed");
+  expect(error.message).not.toContain("acct_");
 });
 
 test("a refresh sourced from the file never writes to the vault", async () => {
