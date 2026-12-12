@@ -71,12 +71,27 @@ export const PROVIDER_CATALOG: readonly CatalogEntry[] = SEEDS.map(composeEntry)
 
 /** A caller gets copies: mutating a card or model never corrupts the shared seed (#949). */
 function copyCard(card: ModelCard): ModelCard {
+  const effort = card.call?.effort;
   return {
     ...card,
     tags: [...card.tags],
     efforts: [...card.efforts],
     modalities: { input: [...card.modalities.input], output: [...card.modalities.output] },
     price: card.price === null ? null : { ...card.price },
+    // `call` is part of the seed too: clone the map and the level list so a
+    // consumer mutation cannot reach `PROVIDER_CATALOG` (#955).
+    ...(card.call === undefined ? {} : {
+      call: {
+        ...card.call,
+        ...(effort === undefined ? {} : {
+          effort: {
+            ...effort,
+            map: { ...effort.map },
+            ...(effort.levels === undefined ? {} : { levels: [...effort.levels] }),
+          },
+        }),
+      },
+    }),
   };
 }
 

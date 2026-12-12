@@ -4,7 +4,7 @@ import { resolveCallProfile, type EffortLevel } from "../src/call-profile";
 import { Registry } from "../src/core/registry";
 import type { AstroConfig } from "../src/core/config";
 import { ModelOverrideError } from "../src/models/overrides";
-import { composeEntry } from "../src/providers/catalog";
+import { composeEntry, catalogEntry } from "../src/providers/catalog";
 import { codexAdapter } from "../src/providers/codex/adapter";
 import { CODEX_EFFORT_MAP } from "../src/providers/codex/codex_models";
 import { nvidiaAdapter } from "../src/providers/nvidia/adapter";
@@ -78,5 +78,31 @@ describe("#961 registry-level call resolution", () => {
   test("the resolved call is what the request body serializes", () => {
     const applied = resolveCallProfile(card("gpt-6-luna").call, { lvl: 3 });
     expect(applied.effort).toBe("xhigh");
+  });
+
+  test("a user call inherits the model levels, so a rejected level is clamped", () => {
+    const config = {
+      version: "2.2.0",
+      providers: { codex: { kind: "codex-oauth", credentialsPath: "~/.codex/auth.json" } },
+      models: [
+        {
+          provider: "codex",
+          id: "gpt-5.5",
+          call: { effort: { param: "reasoning.effort", map: { ...CODEX_EFFORT_MAP } } },
+        },
+      ],
+    } as unknown as AstroConfig;
+
+    const entry = new Registry(config).get("codex/gpt-5.5");
+    expect(entry?.call?.effort?.levels).toEqual(["0", "1", "2", "3"]);
+    expect(resolveCallProfile(entry!.call, { lvl: 4 }).effort).toBe("xhigh");
+  });
+
+  test("catalogEntry hands out an independent call profile", () => {
+    const first = catalogEntry("codex")!.cards.find((entry) => entry.id === "gpt-6-luna")!;
+    (first.call!.effort!.map as Record<string, string>)["4"] = "mutated";
+
+    const second = catalogEntry("codex")!.cards.find((entry) => entry.id === "gpt-6-luna")!;
+    expect(second.call!.effort!.map["4"]).toBe("max");
   });
 });

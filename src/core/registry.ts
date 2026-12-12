@@ -1,8 +1,24 @@
 import type { AstroConfig, ModelConfig, ModelStatus, NamedAgentConfig, ProfileConfig } from "./config";
 import { ConfigError } from "./config";
 import { missingCapabilities, type Capability } from "../capabilities";
-import { cardFor } from "../models/overrides";
+import type { CallConfig } from "../call-profile";
+import { cardFor, type CardFacts } from "../models/overrides";
 import { PROVIDER_CATALOG } from "../providers/catalog";
+
+/**
+ * Resolves the call profile for one model. User configuration wins, the card
+ * supplies the default, and a user map inherits the levels the model accepts so
+ * a selection the backend would reject is still clamped.
+ */
+function resolveCall(user: CallConfig | undefined, card: CardFacts | undefined): CallConfig | undefined {
+  const base = user ?? card?.call;
+  if (base === undefined) return undefined;
+  const effort = base.effort;
+  if (effort === undefined) return base;
+  if (effort.levels !== undefined) return base;
+  if (card === undefined) return base;
+  return { ...base, effort: { ...effort, levels: [...card.efforts] } };
+}
 
 /** Modelo da configuração com o status sempre resolvido. */
 export type ModelEntry = ModelConfig & { status: ModelStatus };
@@ -27,7 +43,7 @@ export class Registry {
       const price = config.pricing?.[key] ?? model.price;
       // One resolution point: user configuration wins, the provider card supplies
       // the default. `callFor` and the request body read this same entry.
-      const call = model.call ?? cardFor(key, PROVIDER_CATALOG)?.call;
+      const call = resolveCall(model.call, cardFor(key, PROVIDER_CATALOG));
       this.#models.set(key, {
         ...model,
         status: model.status ?? "active",
