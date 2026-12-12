@@ -4,7 +4,8 @@ One-line summary: ASTRO owns an independent Codex OAuth grant per ChatGPT accoun
 
 - Status: proposed
 - Date: 2026-12-11
-- Issue: not yet opened
+- Issue: #963
+- Supersedes: D-03 (Codex credentials stay in `~/.codex/auth.json`) and the ADR-0019 clause that puts a Codex vault out of scope
 - Related decisions: ADR-0019, ADR-0041 (PL-3), D-18
 
 | Covers | Does not cover |
@@ -27,7 +28,7 @@ The login flow already produces an independent grant (`codex-login.ts`); only th
 | CR-4 | `~/.codex/auth.json` is read-only for ASTRO and used only as a fallback. |
 | CR-5 | Logout revokes ASTRO's refresh token, then deletes the entry. A failed revoke still deletes the local entry and records a sanitized warning; it never blocks the user. |
 | CR-6 | Cross-process locking serializes read→refresh→write; in-process single-flight prevents duplicate refreshes. |
-| CR-7 | Each call compares the `auth.json` account id with the vault entry and reports divergence in `astro doctor`. |
+| CR-7 | When the fallback file exists, `astro doctor` compares its account id with the vault entry and reports divergence; the call path never reads it. |
 
 ## Consequences
 
@@ -39,7 +40,7 @@ The login flow already produces an independent grant (`codex-login.ts`); only th
 
 ## Validation before implementation
 
-- Two-grant probe: authorize twice for the same account and confirm both refresh lineages stay valid, proving the backend allows concurrent sessions.
+- Two-grant probe: authorize twice for the same account, keep both lineages valid, then confirm that rotating one does not invalidate the other and that `/oauth/revoke` targets only the revoked token. Per-token reuse and revoke are observed in `openai/codex` (`login/src/auth/manager.rs`, `login/src/auth/revoke.rs`), not publicly documented; the probe turns the observation into evidence before any code.
 - Tests: rotation persisted, single-flight, revision change rejected, account divergence reported, revoke failure still deletes locally, and `auth.json` byte-identical after a full refresh cycle.
 - Rollback: revert the change; the vault entry is ignored and the read-only fallback keeps the provider usable.
 
