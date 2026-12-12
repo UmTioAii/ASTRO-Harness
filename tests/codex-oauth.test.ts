@@ -285,6 +285,61 @@ test("P0-1: a call profile cannot drop the tool flags", async () => {
   expect(body.parallel_tool_calls).toBe(false);
 });
 
+test("P0-1: a param path cannot inject a tool-scoped key without tools", async () => {
+  let body: Record<string, unknown> = {};
+  const fetchFn = async (_url: string, init?: RequestInit) => {
+    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return sse([{ type: "response.completed", response: { usage: {} } }]);
+  };
+  const p = new CodexOAuthProvider({
+    credentialsPath: authPath(4102444800),
+    fetchFn,
+    call: { thinking: { mode: "always", on: "medium", param: "tool_choice" } },
+  });
+  const r = await p.complete({ model: "m", messages: [{ role: "user", content: "oi" }] });
+  expect("tool_choice" in body).toBe(false);
+  expect("parallel_tool_calls" in body).toBe(false);
+  expect(r.call?.thinking).toBeUndefined();
+});
+
+test("P0-1: a nested param path still counts as targeting an owned key", async () => {
+  let body: Record<string, unknown> = {};
+  const fetchFn = async (_url: string, init?: RequestInit) => {
+    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return sse([{ type: "response.completed", response: { usage: {} } }]);
+  };
+  const p = new CodexOAuthProvider({
+    credentialsPath: authPath(4102444800),
+    fetchFn,
+    call: { thinking: { mode: "always", on: "high", param: "store.x" } },
+  });
+  const r = await p.complete({ model: "m", messages: [{ role: "user", content: "oi" }] });
+  expect(body.store).toBe(false);
+  expect(r.call?.thinking).toBeUndefined();
+});
+
+test("P0-1: an owned effort path leaves no lvl in the applied profile", async () => {
+  let body: Record<string, unknown> = {};
+  const fetchFn = async (_url: string, init?: RequestInit) => {
+    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return sse([{ type: "response.completed", response: { usage: {} } }]);
+  };
+  const p = new CodexOAuthProvider({
+    credentialsPath: authPath(4102444800),
+    fetchFn,
+    call: {
+      effort: {
+        param: "store",
+        map: { "0": "low", "1": "low", "2": "medium", "3": "high", "4": "xhigh" },
+      },
+    },
+  });
+  const r = await p.complete({ model: "m", messages: [{ role: "user", content: "oi" }] });
+  expect(body.store).toBe(false);
+  expect(r.call?.effort).toBeUndefined();
+  expect(r.call?.lvl).toBeUndefined();
+});
+
 const summaryEvents = (text: string): object[] => [
   { type: "response.reasoning_summary_text.delta", item_id: "rs1", output_index: 0, summary_index: 0, delta: text.slice(0, 6) },
   { type: "response.reasoning_summary_text.delta", item_id: "rs1", output_index: 0, summary_index: 0, delta: text.slice(6) },

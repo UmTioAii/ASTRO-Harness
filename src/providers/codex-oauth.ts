@@ -50,6 +50,11 @@ const MAX_ERROR_DETAIL_LENGTH = 300;
 /** Codex-owned body keys: a call profile cannot add, remove or overwrite them. */
 const OWNED_BODY_KEYS: ReadonlySet<string> = new Set(["store", "tool_choice", "parallel_tool_calls"]);
 
+/** True when a configured param path targets a Codex-owned body key (`store.x` included). */
+function ownsBodyKey(path: string): boolean {
+  return OWNED_BODY_KEYS.has(path.split(".")[0] ?? "");
+}
+
 type ResponsesContentPart =
   | { type: "input_text"; text: string }
   | { type: "output_text"; text: string }
@@ -704,19 +709,27 @@ export class CodexOAuthProvider implements Provider {
     // bring back the 400 (store, tool_choice) or the stale-context hazard
     // (parallel_tool_calls), so the body values are re-asserted below. The
     // applied profile must not keep claiming a value that never reached the wire.
-    if (this.call?.effort !== undefined && OWNED_BODY_KEYS.has(this.call.effort.param)) {
+    // Paths are compared by root, the same way `applyCallToBody` resolves them,
+    // so a nested path such as `store.x` also counts as targeting `store`.
+    if (this.call?.effort !== undefined && ownsBodyKey(this.call.effort.param)) {
       delete call.effort;
+      delete call.lvl;
     }
-    if (this.call?.thinking !== undefined && OWNED_BODY_KEYS.has(this.call.thinking.param)) {
+    if (this.call?.thinking !== undefined && ownsBodyKey(this.call.thinking.param)) {
       delete call.thinking;
     }
     if (call.stripped.length > 0) {
-      call.stripped = call.stripped.filter((item) => !OWNED_BODY_KEYS.has(item.name));
+      call.stripped = call.stripped.filter((item) => !ownsBodyKey(item.name));
     }
     body.store = false;
     if (body.tools !== undefined) {
       body.tool_choice = "auto";
       body.parallel_tool_calls = false;
+    } else {
+      // A param path may have injected a tool-scoped key into a tool-free
+      // request; the contract says those keys only travel with `tools`.
+      delete body.tool_choice;
+      delete body.parallel_tool_calls;
     }
     return { body, call };
   }
