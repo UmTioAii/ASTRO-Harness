@@ -1,0 +1,82 @@
+import { describe, expect, test } from "bun:test";
+
+import { resolveCallProfile, type EffortLevel } from "../src/call-profile";
+import { Registry } from "../src/core/registry";
+import type { AstroConfig } from "../src/core/config";
+import { ModelOverrideError } from "../src/models/overrides";
+import { composeEntry } from "../src/providers/catalog";
+import { codexAdapter } from "../src/providers/codex/adapter";
+import { CODEX_EFFORT_MAP } from "../src/providers/codex/codex_models";
+import { nvidiaAdapter } from "../src/providers/nvidia/adapter";
+import { effectiveCard, type ProviderModel } from "../src/providers/seed";
+
+const codex = composeEntry(codexAdapter);
+const card = (id: string) => codex.cards.find((entry) => entry.id === id)!;
+
+const offer = (call: ProviderModel["call"]): ProviderModel => ({
+  ref: "gpt-6-luna",
+  price: null,
+  free: false,
+  call,
+});
+
+describe("#961 registry-level call resolution", () => {
+  test("the card carries the wire effort map and the model's own levels", () => {
+    const luna = card("gpt-6-luna");
+    expect(luna.call?.effort?.param).toBe("reasoning.effort");
+    expect(luna.call?.effort?.map).toEqual(CODEX_EFFORT_MAP);
+    expect(luna.call?.effort?.levels).toEqual(["0", "1", "2", "3", "4"]);
+  });
+
+  test("gpt-5.5 keeps its supported range and clamps a higher selection", () => {
+    const legacy = card("gpt-5.5");
+    expect(legacy.efforts).toEqual(["0", "1", "2", "3"]);
+    expect(legacy.call?.effort?.levels).toEqual(["0", "1", "2", "3"]);
+    const applied = resolveCallProfile(legacy.call, { lvl: 4 });
+    expect(applied.lvl).toBe(3);
+    expect(applied.effort).toBe("xhigh");
+  });
+
+  test("a level without a mapping fails closed at composition", () => {
+    const partial = { "0": "low", "1": "medium" } as unknown as Record<EffortLevel, string>;
+    expect(() => effectiveCard(offer({ effort: { param: "reasoning.effort", map: partial } }))).toThrow(
+      ModelOverrideError,
+    );
+  });
+
+  test("a provider without a call profile keeps none (NVIDIA NIM stays untouched)", () => {
+    const nvidia = composeEntry(nvidiaAdapter);
+    expect(nvidia.cards.length).toBeGreaterThan(0);
+    expect(nvidia.cards.every((entry) => entry.call === undefined)).toBe(true);
+  });
+
+  test("the registry defaults call from the card and lets user config win", () => {
+    const config = {
+      version: "2.2.0",
+      providers: {
+        codex: { kind: "codex-oauth", credentialsPath: "~/.codex/auth.json" },
+      },
+      models: [
+        { provider: "codex", id: "gpt-6-luna" },
+        {
+          provider: "codex",
+          id: "gpt-6.1-sol",
+          call: { effort: { param: "reasoning.effort", map: { ...CODEX_EFFORT_MAP, "4": "custom" } } },
+        },
+      ],
+    } as unknown as AstroConfig;
+
+    const registry = new Registry(config);
+    const fromCard = registry.get("codex/gpt-6-luna");
+    expect(fromCard?.call?.effort?.param).toBe("reasoning.effort");
+    expect(fromCard?.call?.effort?.levels).toEqual(["0", "1", "2", "3", "4"]);
+
+    const fromUser = registry.get("codex/gpt-6.1-sol");
+    expect(fromUser?.call?.effort?.map["4"]).toBe("custom");
+  });
+
+  test("the resolved call is what the request body serializes", () => {
+    const applied = resolveCallProfile(card("gpt-6-luna").call, { lvl: 3 });
+    expect(applied.effort).toBe("xhigh");
+  });
+});
