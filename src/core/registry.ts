@@ -1,6 +1,8 @@
 import type { AstroConfig, ModelConfig, ModelStatus, NamedAgentConfig, ProfileConfig } from "./config";
 import { ConfigError } from "./config";
 import { missingCapabilities, type Capability } from "../capabilities";
+import { cardFor } from "../models/overrides";
+import { PROVIDER_CATALOG } from "../providers/catalog";
 
 /** Modelo da configuração com o status sempre resolvido. */
 export type ModelEntry = ModelConfig & { status: ModelStatus };
@@ -23,7 +25,15 @@ export class Registry {
       const key = `${model.provider}/${model.id}`;
       // C6: a tabela global de preços sobrescreve model.price — uma só fonte para todos os consumidores (D-10)
       const price = config.pricing?.[key] ?? model.price;
-      this.#models.set(key, { ...model, status: model.status ?? "active", ...(price === undefined ? {} : { price }) });
+      // One resolution point: user configuration wins, the provider card supplies
+      // the default. `callFor` and the request body read this same entry.
+      const call = model.call ?? cardFor(key, PROVIDER_CATALOG)?.call;
+      this.#models.set(key, {
+        ...model,
+        status: model.status ?? "active",
+        ...(price === undefined ? {} : { price }),
+        ...(call === undefined ? {} : { call }),
+      });
     }
     if (config.modelPool) {
       for (const [name, profile] of Object.entries(config.modelPool)) {

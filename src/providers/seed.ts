@@ -3,10 +3,11 @@
  * `adapter.ts` describes transport, credentials and quota, and `catalog.ts` only
  * composes. Model facts live in `src/models/catalog.ts`.
  */
+import type { CallConfig, EffortLevel } from "../call-profile";
 import type { ModelStatus, PriceConfig } from "../core/config";
 import type { ModelFacts, ModelId } from "../models/catalog";
 import { modelFacts } from "../models/catalog";
-import { validateFacts } from "../models/overrides";
+import { ModelOverrideError, validateFacts } from "../models/overrides";
 import type { ProfileModel } from "./profiles";
 
 /** How the provider receives the call. */
@@ -30,6 +31,11 @@ export interface ProviderModel {
   callMethod?: CallMethod;
   /** Facts this gateway changes; precedence override > catalog fact. */
   overrides?: Partial<ModelFacts>;
+  /**
+   * Wire call profile for this offer (e.g. the effort parameter path). The
+   * allowed levels are derived from the effective facts at composition time.
+   */
+  call?: CallConfig;
 }
 
 /** Effective card after offer overrides are applied over the catalog facts. */
@@ -41,6 +47,8 @@ export interface ModelCard extends ModelFacts {
   readonly callMethod: CallMethod;
   readonly price: PriceConfig | null;
   readonly free: boolean;
+  /** Resolved call profile, including the levels the model actually accepts. */
+  readonly call?: CallConfig;
 }
 
 /** Descriptor of the provider; the wire adapter is still shared by kind. */
@@ -57,12 +65,29 @@ export interface ProviderAdapterSeed {
 
 const DEFAULT_CALL_METHOD: CallMethod = "chat-completions";
 
+/** Resolves the offer's call profile against the effective facts. */
+function effectiveCall(offer: ProviderModel, efforts: readonly EffortLevel[]): CallConfig | undefined {
+  const call = offer.call;
+  if (call === undefined) return undefined;
+  const effort = call.effort;
+  if (effort === undefined) return call;
+  // A level the card advertises without a mapping would be an option that never
+  // reaches the wire, so it fails closed here, at composition, like a bad fact.
+  const missing = efforts.filter((level) => effort.map[level] === undefined);
+  if (missing.length > 0) {
+    throw new ModelOverrideError(offer.ref, "efforts", `call.effort.map misses ${missing.join(",")}`, "override");
+  }
+  // The allowed set also clamps a runtime selection the model would reject.
+  return { ...call, effort: { ...effort, levels: [...efforts] } };
+}
+
 /** Resolves an offer into the complete card the catalog and UI consume. */
 export function effectiveCard(offer: ProviderModel): ModelCard {
   const overrides = offer.overrides ?? {};
   const merged: ModelFacts = { ...modelFacts(offer.ref), ...overrides };
   // A malformed override fails closed here, at resolution, before any call (#625).
   validateFacts(offer.ref, merged, overrides);
+  const call = effectiveCall(offer, merged.efforts);
   // A narrower gateway context must not leave an output cap bigger than the window.
   const maxOutput = Math.min(merged.maxOutput, merged.context);
   return {
@@ -72,6 +97,7 @@ export function effectiveCard(offer: ProviderModel): ModelCard {
     reasoning: merged.reasoning,
     reasoningOffAllowed: merged.reasoningOffAllowed,
     efforts: [...merged.efforts],
+    ...(call === undefined ? {} : { call }),
     tools: merged.tools,
     modalities: { input: [...merged.modalities.input], output: [...merged.modalities.output] },
     tags: [...merged.tags],
