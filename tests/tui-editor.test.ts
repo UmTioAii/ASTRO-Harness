@@ -4,7 +4,11 @@ import { Text } from "ink";
 import { createElement, useRef, useState } from "react";
 import type { ChatSession } from "../src/chat/repl";
 import { COMMANDS, applyCompletion, commandDescription, completionItems, enterAction, suggestionWindow } from "../src/tui/editor";
+// Namespace import: the #917 export must fail only the new describes in RED, never the rest of the file.
+import * as editorModule from "../src/tui/editor";
+import { Composer } from "../src/tui/composer";
 import { useTuiKeys } from "../src/tui/keys";
+import { getThemeColors } from "../src/tui/theme";
 import { waitFor } from "./helpers/wait";
 
 const files = ["src/app.ts", "notas/ideias.md"];
@@ -168,4 +172,49 @@ describe("key decoder: newline bindings (#913)", () => {
       }
     }, 30_000);
   }
+});
+
+describe("commandGroup (#917)", () => {
+  const commandGroup = (editorModule as unknown as { commandGroup?: (name: string) => string | undefined }).commandGroup;
+
+  test("every COMMANDS entry resolves to one of the HELP_GROUPS headers", () => {
+    expect(commandGroup).toBeDefined();
+    for (const command of COMMANDS) expect(commandGroup?.(command.name)).toBeDefined();
+  });
+
+  test("spot-checks map commands to their groups; @files have no group", () => {
+    expect(commandGroup?.("/mode")).toBe("Config and appearance");
+    expect(commandGroup?.("/model")).toBe("Providers and models");
+    expect(commandGroup?.("/attach")).toBe("Attachments");
+    expect(commandGroup?.("/exit")).toBe("Session");
+    expect(commandGroup?.("/clear")).toBe("Session");
+    expect(commandGroup?.("@src/app.ts")).toBeUndefined();
+  });
+});
+
+describe("composer panel group prefix (#917)", () => {
+  test("each command suggestion renders its group as a dim prefix next to the name", () => {
+    const instance = render(
+      createElement(Composer, {
+        colors: getThemeColors("dark"),
+        mode: "ask",
+        input: "/mo",
+        inputLines: ["/mo"],
+        composerMark: "❯",
+        busy: false,
+        suggestions: ["/mode", "/model"],
+        selectedIndex: 0,
+        win: { start: 0, end: 2 },
+      }),
+    );
+    try {
+      const frame = instance.lastFrame() ?? "";
+      expect(frame).toContain("/mode");
+      expect(frame).toContain("Config and appearance");
+      expect(frame).toContain("/model");
+      expect(frame).toContain("Providers and models");
+    } finally {
+      instance.unmount();
+    }
+  });
 });
