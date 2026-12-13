@@ -42,10 +42,19 @@ const stripAnsi = (text: string): string =>
  * fake-TTY child sometimes fails by timeout with nothing in the test output, so the
  * failure is unactionable; this throws with the tail of what the child printed.
  */
-function timeoutEvidence(label: string, out: string, err: string): Error {
-  const tail = (text: string): string => text.slice(-1500);
+function timeoutEvidence(label: string, out: string, err: string, exit: number | null): Error {
+  // The root cause is usually printed once at the start (preload or config error)
+  // while the tail is full of TUI frames, so keep both ends.
+  const excerpt = (text: string): string =>
+    text.length <= 1500 ? text : `${text.slice(0, 400)}\n[...]\n${text.slice(-1100)}`;
   return new Error(
-    [`${label} timed out`, "--- child stdout (tail) ---", tail(out), "--- child stderr (tail) ---", tail(err)].join("\n"),
+    [
+      `${label} timed out (child exit code: ${exit === null ? "alive" : exit})`,
+      "--- child stdout (head/tail) ---",
+      excerpt(out),
+      "--- child stderr (head/tail) ---",
+      excerpt(err),
+    ].join("\n"),
   );
 }
 
@@ -153,7 +162,7 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
       if (check()) return;
       await Bun.sleep(50);
     }
-    if (!check()) throw timeoutEvidence(label, out, err);
+    if (!check()) throw timeoutEvidence(label, out, err, proc.exitCode);
   };
 
   try {
@@ -194,8 +203,8 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
     // Clean shutdown during the turn: ctrl+c exits 0 (ordered close, no hang).
     await proc.stdin.write("\u0003");
     await proc.stdin.flush();
-    const exit = await Promise.race([proc.exited, Bun.sleep(waitBudget).then(() => undefined)]);
-    expect(exit).toBe(0);
+    await waitFor(() => proc.exitCode !== null, waitBudget, "ordered shutdown");
+    expect(proc.exitCode).toBe(0);
   } finally {
     releaseAll();
     if (proc.exitCode === null) proc.kill();
@@ -287,7 +296,7 @@ test("bun run dev (fake TTY): ctrl+c during an automatic wake turn still audits 
       if (check()) return;
       await Bun.sleep(50);
     }
-    if (!check()) throw timeoutEvidence(label, out, err);
+    if (!check()) throw timeoutEvidence(label, out, err, proc.exitCode);
   };
   try {
     await waitFor(() => plain().includes("p/m1") || proc.exitCode !== null, 120_000, "boot");
@@ -302,8 +311,8 @@ test("bun run dev (fake TTY): ctrl+c during an automatic wake turn still audits 
     await waitFor(() => wakeStarted, 120_000, "wake start");
     await proc.stdin.write("\u0003");
     await proc.stdin.flush();
-    const exit = await Promise.race([proc.exited, Bun.sleep(waitBudget).then(() => undefined)]);
-    expect(exit).toBe(0);
+    await waitFor(() => proc.exitCode !== null, waitBudget, "ordered shutdown");
+    expect(proc.exitCode).toBe(0);
   } finally {
     release();
     if (proc.exitCode === null) proc.kill();
