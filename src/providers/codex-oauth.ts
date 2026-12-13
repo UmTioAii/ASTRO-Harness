@@ -755,8 +755,8 @@ export class CodexOAuthProvider implements Provider {
   ): Promise<CodexTokens> {
     let refreshed = tokens;
     // The refresh has its own timeout (I-09): a hung auth endpoint must not hold the
-    // run forever, and the internal timer also bounds an abandoned refresh. At most
-    // this single refresh per logical call; `auth` is never retried.
+    // run forever. At most this single refresh per logical call; `auth` is never
+    // retried.
     // No caller signal reaches the shared refresh: cancelling one turn must not
     // cancel the rotation the others (and the vault) depend on. Only the internal
     // timeout can end it, which also bounds an abandoned refresh.

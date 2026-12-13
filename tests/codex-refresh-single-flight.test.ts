@@ -192,8 +192,6 @@ test("the same fallback file shares one refresh too", async () => {
   expect(authorized).toEqual([`Bearer ${rotated}`, `Bearer ${rotated}`]);
 });
 
-
-
 test("two vaults in one process never share a refresh", async () => {
   const vaultA = store();
   const vaultB = store();
