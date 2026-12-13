@@ -336,28 +336,37 @@ test("the ambiguity error names the vault path", async () => {
 test("a vault that turns unreadable after the CAS still fails as auth", async () => {
   const real = vault();
   saveCodexVault(real, grant("acct_cas", 1));
-  // rotateExpected loses the CAS, then the follow-up read throws: both are vault
-  // conditions and must reach the caller as auth, never as a raw error.
+  // The vault works until the CAS is lost, then the follow-up read throws: the
+  // test must reach the post-CAS guard, not fail earlier in vaultGrant.
+  let casLost = false;
   const stub = {
     path: real.path,
     list: () => real.list(),
     read: (id: string) => real.read(id),
-    resolve: () => {
-      throw new Error("invalid vault at stub");
+    resolve: (id: string) => {
+      if (casLost) throw new Error("invalid vault at stub");
+      return real.resolve(id);
     },
     removeExpected: () => false,
-    rotateExpected: () => false,
+    rotateExpected: () => {
+      casLost = true;
+      return false;
+    },
   } as unknown as Vault;
+  const calls: string[] = [];
   const provider = new CodexOAuthProvider({
     credentialsPath: join(makeTmpDir("astro-codex-cas-auth-"), "auth.json"),
-    fetchFn: async (url: string) =>
-      url.includes("/oauth/token")
+    fetchFn: async (url: string) => {
+      calls.push(url);
+      return url.includes("/oauth/token")
         ? Response.json({ access_token: jwt({ exp: 4102444800 }), refresh_token: "rotated" })
-        : done(),
+        : done();
+    },
     vault: stub,
   });
 
   const error = (await provider.complete(request).catch((value) => value)) as ProviderError;
+  expect(calls.some((url) => url.includes("/oauth/token"))).toBe(true); // the refresh ran
   expect(error.errClass).toBe("auth");
   expect(error.message).toMatch(/unreadable/i);
   expect(error.message).toContain(real.path);

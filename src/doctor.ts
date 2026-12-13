@@ -776,7 +776,7 @@ function codexCredentialFact(
     ? {
         credentialsReadable: false,
         credentialsSource: "unusable",
-        credentialsDetail: `the fallback file at ${credentialsPath} cannot be read; log in again or remove it`,
+        credentialsDetail: `the fallback file at ${expandHome(credentialsPath)} cannot be used; log in to Codex again`,
       }
     : { credentialsReadable: true, credentialsSource: "file" };
 }

@@ -1146,10 +1146,40 @@ test("doctor never lets a token or an account id reach the detail", () => {
   const after = readFileSync(authPath);
 
   expect(after.equals(before)).toBe(true); // doctor only reads the fallback file
-  const detail = report.checks.find((item) => item.label === "credential codex")?.detail ?? "";
+  const check = report.checks.find((item) => item.label === "credential codex");
+  expect(check).toBeDefined();
+  expect(check?.level).toBe("warn");
+  const detail = check?.detail ?? "";
   expect(detail).not.toContain(accessToken);
   expect(detail).not.toContain("refresh-vault");
   expect(detail).not.toContain("refresh-file");
   expect(detail).not.toContain("acct_vault");
   expect(detail).not.toContain("acct_file");
+});
+
+test("doctor keeps the vault source when the fallback file is unreadable", () => {
+  const jwt = (payload: object) => ["e30", Buffer.from(JSON.stringify(payload)).toString("base64url"), "sig"].join(".");
+  const cwd = makeTmpDir("astro-doctor-vault-badfile-cwd-");
+  const home = makeTmpDir("astro-doctor-vault-badfile-home-");
+  const authPath = join(makeTmpDir("astro-doctor-vault-badfile-auth-"), "auth.json");
+  writeFileSync(authPath, JSON.stringify({ tokens: { access_token: "x" } })); // readable, unparsable
+  writeFileSync(join(cwd, "astro.config.json"), JSON.stringify({
+    providers: { codex: { kind: "codex-oauth", credentialsPath: authPath } },
+    models: [{ provider: "codex", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "codex/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+  const env = { ASTRO_HOME: home };
+  saveCodexVault(new Vault(vaultPath(env)), {
+    accessToken: jwt({ exp: 4102444800 }),
+    refreshToken: "refresh",
+    accountId: "acct_v",
+    expiresAt: 4102444800,
+  });
+
+  const facts = collectFacts(cwd, { projectCwd: cwd, env, checkPrivate: () => true });
+  const provider = facts.config.providers?.find((entry) => entry.id === "codex");
+  expect(provider?.credentialsSource).toBe("vault");
+  expect(provider?.credentialsDivergence).toBeUndefined();
+  expect(runChecks(facts).checks.find((item) => item.label === "credential codex")?.level).toBe("ok");
 });
