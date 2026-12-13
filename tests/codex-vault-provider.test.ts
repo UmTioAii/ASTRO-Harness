@@ -386,7 +386,8 @@ test("a readable but invalid fallback file is reported instead of ok", async () 
   const check = (await runHealthCheck(config, home)).checks.find((entry) => entry.name === "provider:c")!;
 
   expect(check.status).toBe("down");
-  expect(check.detail).toMatch(/invalid|missing/i);
+  expect(check.detail).toMatch(/cannot be used/i);
+  expect(check.detail).toContain(bad);
 });
 
 test("two grants with a broken first blob still report the ambiguity", async () => {
