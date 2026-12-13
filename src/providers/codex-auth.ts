@@ -94,6 +94,42 @@ export function readCodexAuth(path: string): CodexTokens {
   return { accessToken, refreshToken, accountId, expiresAt };
 }
 
+const REVOKE_URL = "https://auth.openai.com/oauth/revoke";
+
+/**
+ * CR-5 (#963): revokes ASTRO's own refresh token. Best effort on purpose: a
+ * rejected or unreachable endpoint returns `false` so the caller can still delete
+ * the local entry. The token never appears in an error, only in the request body
+ * (I-03). Abort propagates so a cancelled logout does not hang.
+ */
+export async function revokeCodexToken(
+  token: string,
+  fetchFn: FetchLike,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  throwIfAborted(signal);
+  const body = new URLSearchParams({
+    token,
+    token_type_hint: "refresh_token",
+    client_id: CLIENT_ID,
+  }).toString();
+  try {
+    const response = await fetchFn(REVOKE_URL, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body,
+      redirect: "error", // the refresh token never follows to another host (I-03)
+      signal,
+    });
+    // Drain the body: some runtimes keep the socket open otherwise.
+    await response.text().catch(() => "");
+    return response.ok;
+  } catch (error) {
+    if (isAbortError(error, signal)) throw error;
+    return false;
+  }
+}
+
 /**
  * Renova os tokens em memória via endpoint OAuth do Codex.
  * Não grava no `auth.json`; o arquivo de credenciais permanece somente leitura.

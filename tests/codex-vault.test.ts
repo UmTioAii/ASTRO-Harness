@@ -9,7 +9,6 @@ import type { CodexVaultTokens } from "../src/providers/codex-vault";
 import {
   codexVaultProviderId,
   readCodexVault,
-  removeCodexVault,
   saveCodexVault,
 } from "../src/providers/codex-vault";
 import { Vault, type VaultBackend } from "../src/vault";
@@ -83,11 +82,20 @@ test("a corrupted secret reads as absent", () => {
   expect(readCodexVault(store, "acct_a")).toBeUndefined();
 });
 
-test("removing the entry deletes it and reports the change", () => {
+test("an entry is only removable by compare-and-delete on the revision", () => {
   const store = vault();
   saveCodexVault(store, token("acct_a"));
+  const entry = store.list()[0]!;
+  const revision = store.read(entry.id)!.revision;
 
-  expect(removeCodexVault(store, "acct_a")).toBe(true);
+  expect(store.removeExpected(entry.id, revision)).toBe(true);
   expect(readCodexVault(store, "acct_a")).toBeUndefined();
-  expect(removeCodexVault(store, "acct_a")).toBe(false);
+  expect(store.removeExpected(entry.id, revision)).toBe(false);
+
+  // a stale revision never deletes a rotated entry
+  saveCodexVault(store, token("acct_a"));
+  const stale = store.read(store.list()[0]!.id)!.revision;
+  store.rotate(store.list()[0]!.id, JSON.stringify(token("acct_a")));
+  expect(store.removeExpected(store.list()[0]!.id, stale)).toBe(false);
+  expect(readCodexVault(store, "acct_a")).toBeDefined();
 });

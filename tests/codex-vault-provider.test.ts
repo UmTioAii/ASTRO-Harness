@@ -11,7 +11,7 @@ import { validateConfig } from "../src/core/config";
 import { runHealthCheck } from "../src/health";
 import { CodexOAuthProvider } from "../src/providers/codex-oauth";
 import { TurnCredentialGuard } from "../src/providers/attempt";
-import { codexVaultProviderId, removeCodexVault, saveCodexVault, type CodexVaultTokens } from "../src/providers/codex-vault";
+import { codexVaultProviderId, saveCodexVault, type CodexVaultTokens } from "../src/providers/codex-vault";
 import type { CompletionRequest, ProviderError } from "../src/providers/types";
 import { Vault, vaultPath, type VaultBackend } from "../src/vault";
 import { makeTmpDir } from "./tmp";
@@ -144,7 +144,7 @@ test("switching from the vault grant to the CLI file inside a turn is rejected",
   });
 
   await provider.complete(request); // authorized by the vault grant
-  removeCodexVault(store, "acct_switch"); // the grant disappears mid-turn
+  store.remove(store.list()[0]!.id); // the grant disappears mid-turn
 
   const error = (await provider.complete(request).catch((value) => value)) as ProviderError & { code?: string };
   expect(error.errClass).toBe("auth");

@@ -215,7 +215,7 @@ All commands run as `astro <command>`. From a clone, `bun src/cli.ts <command>` 
 | `astro continue <run-id> [--task ...]` | Starts a new run from a saved checkpoint, optionally with another agent. |
 | `astro health` | Validates config, credentials, and provider connectivity (`GET /models`). Reports `ok`, `degraded`, or `down`. |
 | `astro doctor [--json] [--fix] [--online]` | Local diagnostics: versions, dependencies, build, config, credential names, skills, MCP, permissions. See [`docs/doctor.md`](docs/doctor.md). |
-| `astro providers <health\|list\|test\|vault-import>` | Inspects providers, tests credentials, imports secrets into the vault. |
+| `astro providers <health\|list\|test\|vault-import\|logout>` | Inspects providers, tests credentials, imports secrets into the vault, logs out of the Codex grant. |
 | `astro pool <list\|health>` | Inspects the model pool and per-profile health. |
 | `astro agents list` / `astro models list [--seeds] [--json]` | Lists declared agents and the model catalog. |
 | `astro locks [release <run>]` | Inspects and releases per-account run locks. |

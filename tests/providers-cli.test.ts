@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";  import { dirname, join, resolve } from
 import { fileURLToPath } from "node:url";
 import { ConfigError, validateConfig } from "../src/core/config";
 import { formatProvidersList, runHealthCheck, testProvider } from "../src/health";
-import { saveVault } from "../src/vault";
+import { Vault, saveVault, vaultPath } from "../src/vault";
 import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -113,4 +113,74 @@ describe("providers avançados (C6b)", () => {
     expect(probeOut).not.toContain(SENTINEL);
     expect(probeErr).not.toContain(SENTINEL);
   }, 20_000);
+});
+
+describe("providers logout (CR-5, #963)", () => {
+  async function run(args: string[], env: Record<string, string>) {
+    const proc = Bun.spawn([process.execPath, "src/cli.ts", ...args], {
+      cwd: root,
+      env: { ...process.env, ...env },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+    const code = await proc.exited;
+    return { code, out, err };
+  }
+
+  test("sem grant: diz que nao ha nada e sai != 0", async () => {
+    const home = makeTmpDir("astro-logout-empty-");
+    const run1 = await run(["providers", "logout"], { ASTRO_HOME: home });
+    expect(run1.out).toContain("no Codex grant");
+    expect(run1.code).toBe(1);
+    expect(run1.err).toBe("");
+  });
+
+  test("entry ilegivel e removida sem rede e sem vazar segredo", async () => {
+    const home = makeTmpDir("astro-logout-bad-");
+    const vault = new Vault(vaultPath({ ASTRO_HOME: home }));
+    vault.create({ providerId: "codex-oauth:acct_bad", label: "acct_bad", secret: "{not json" });
+
+    const result = await run(["providers", "logout"], { ASTRO_HOME: home });
+
+    expect(result.code).toBe(0);
+    expect(result.out).toContain("logged out: acct_bad");
+    expect(result.out).toContain("no token to revoke");
+    expect(result.out).not.toContain("not json");
+  });
+
+  test("dois grants ativos exigem a conta e nao tocam a rede", async () => {
+    const home = makeTmpDir("astro-logout-two-");
+    const vault = new Vault(vaultPath({ ASTRO_HOME: home }));
+    const jwt = ["e30", Buffer.from(JSON.stringify({ exp: 4102444800 })).toString("base64url"), "sig"].join(".");
+    for (const account of ["acct_one", "acct_two"]) {
+      vault.create({
+        providerId: `codex-oauth:${account}`,
+        label: account,
+        secret: JSON.stringify({ accessToken: jwt, refreshToken: "r", accountId: account, expiresAt: 4102444800 }),
+      });
+    }
+
+    const result = await run(["providers", "logout"], { ASTRO_HOME: home });
+
+    expect(result.code).toBe(1);
+    expect(result.err).toMatch(/more than one/i);
+    expect(vault.list().length).toBe(2);
+  });
+
+  test("cofre so com entradas inativas exige a conta e sai != 0", async () => {
+    const home = makeTmpDir("astro-logout-inactive-");
+    const vault = new Vault(vaultPath({ ASTRO_HOME: home }));
+    const providerId = "codex-oauth:acct_stale";
+    vault.create({ providerId, label: "acct_stale", secret: JSON.stringify({ refreshToken: "r" }) });
+    vault.create({ providerId, label: "acct_stale", secret: JSON.stringify({ refreshToken: "r2" }) });
+    const active = vault.list().find((entry) => entry.active)!;
+    vault.remove(active.id);
+
+    const result = await run(["providers", "logout"], { ASTRO_HOME: home });
+
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("no active Codex grant");
+    expect(vault.list().length).toBe(1);
+  });
 });
