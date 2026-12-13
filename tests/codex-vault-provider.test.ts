@@ -332,3 +332,50 @@ test("the ambiguity error names the vault path", async () => {
   const error = (await provider.complete(request).catch((value) => value)) as ProviderError;
   expect(error.message).toContain(store.path);
 });
+
+test("a vault that turns unreadable after the CAS still fails as auth", async () => {
+  const real = vault();
+  saveCodexVault(real, grant("acct_cas", 1));
+  // rotateExpected loses the CAS, then the follow-up read throws: both are vault
+  // conditions and must reach the caller as auth, never as a raw error.
+  const stub = {
+    path: real.path,
+    list: () => real.list(),
+    read: (id: string) => real.read(id),
+    resolve: () => {
+      throw new Error("invalid vault at stub");
+    },
+    removeExpected: () => false,
+    rotateExpected: () => false,
+  } as unknown as Vault;
+  const provider = new CodexOAuthProvider({
+    credentialsPath: join(makeTmpDir("astro-codex-cas-auth-"), "auth.json"),
+    fetchFn: async (url: string) =>
+      url.includes("/oauth/token")
+        ? Response.json({ access_token: jwt({ exp: 4102444800 }), refresh_token: "rotated" })
+        : done(),
+    vault: stub,
+  });
+
+  const error = (await provider.complete(request).catch((value) => value)) as ProviderError;
+  expect(error.errClass).toBe("auth");
+  expect(error.message).toMatch(/unreadable/i);
+  expect(error.message).toContain(real.path);
+});
+
+test("a readable but invalid fallback file is reported instead of ok", async () => {
+  const home = { ASTRO_HOME: makeTmpDir("astro-health-invalid-file-") };
+  const bad = join(makeTmpDir("astro-health-invalid-auth-"), "auth.json");
+  writeFileSync(bad, JSON.stringify({ tokens: { access_token: "x" } })); // no refresh token
+  const config = validateConfig({
+    providers: { c: { kind: "codex-oauth", credentialsPath: bad } },
+    models: [{ provider: "c", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "c/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  });
+
+  const check = (await runHealthCheck(config, home)).checks.find((entry) => entry.name === "provider:c")!;
+
+  expect(check.status).toBe("down");
+  expect(check.detail).toMatch(/invalid|missing/i);
+});

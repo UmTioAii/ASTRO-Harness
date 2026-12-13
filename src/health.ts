@@ -13,6 +13,7 @@ import { isRedirectRefusal } from "./url-safety";
 import { CredentialMissingError, credentialMissingMessage, resolveCredentialValue, type VaultReader } from "./credential-ref";
 import { isVaultCredentialRef, isVaultRef } from "./secrets";
 import { activeCodexVaultAccounts, lookupCodexVault } from "./providers/codex-vault";
+import { readCodexAuth } from "./providers/codex-auth";
 import { Vault, vaultMeta, vaultPath, vaultPlainWarning } from "./vault";
 
 // Predicates: PluginProviderConfig (kind: string) sobrepõe os literais dos
@@ -44,13 +45,14 @@ function codexCredential(
     if (accounts.length === 1) {
       return lookupCodexVault(store, accounts[0]!).kind === "grant"
         ? { ok: true, detail: "credentials: vault" }
-        : { ok: false, detail: "vault grant unreadable; log in again" };
+        : { ok: false, detail: `the vault grant at ${vaultPath(env)} cannot be read; log in again` };
     }
   } catch {
     return { ok: false, detail: `vault unreadable at ${vaultPath(env)}; repair or remove it` };
   }
   try {
-    readFileSync(expandHome(provider.credentialsPath), "utf8");
+    // The fallback must parse: a readable but invalid file fails every turn.
+    readCodexAuth(expandHome(provider.credentialsPath));
     return { ok: true, detail: "credentials file readable (fallback)" };
   } catch (error) {
     return { ok: false, detail: error instanceof Error ? error.message : String(error) };

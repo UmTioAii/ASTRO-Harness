@@ -31,7 +31,7 @@ Local diagnosis of ASTRO: versions, dependencies, config, credentials by name an
 
 A secret never enters the output: `name`, label and detail go through `redactSecrets` (I-03). `name` is a stable slug; `label` is display only.
 
-For `codex-oauth`, `credential <id>` reports where the grant lives - the ASTRO vault or the read-only fallback file - and warns when the vault grant and the fallback file hold different accounts (ADR-0043 CR-7). The account ids never reach the detail.
+For `codex-oauth`, `credential <id>` reports where the grant lives - the ASTRO vault or the read-only fallback file - and warns when the vault grant and the fallback file hold different accounts (ADR-0043 CR-7). It also tells the three failure states apart: ambiguous (more than one active grant), unusable (a grant or a fallback file that does not parse) and unreadable (a vault that cannot be opened); the messages name the vault path and never an account id or a token.
 
 The `model` check only appears when the active model has a provider override (#625): it shows the effective value next to the catalog value (`context 64000 (catalog 400000)`). A malformed override becomes `fail` naming the field and the offer does not enter the catalog; without an override the output is the same as before.
 

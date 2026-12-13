@@ -745,7 +745,7 @@ function codexCredentialFact(
         return {
           credentialsReadable: false,
           credentialsSource: "unusable",
-          credentialsDetail: "the vault grant cannot be read; log in again",
+          credentialsDetail: `the vault grant at ${path} cannot be read; log in again`,
         };
       }
       // CR-7: the call path never reads the file while a grant exists, but the
@@ -770,9 +770,15 @@ function codexCredentialFact(
       credentialsDetail: `vault unreadable at ${path}; repair or remove it`,
     };
   }
-  return readableFile(credentialsPath)
-    ? { credentialsReadable: true, credentialsSource: "file" }
-    : { credentialsReadable: false };
+  // No grant: the fallback must actually parse, or every turn fails on it.
+  if (!readableFile(credentialsPath)) return { credentialsReadable: false };
+  return codexAuthAccount(credentialsPath) === undefined
+    ? {
+        credentialsReadable: false,
+        credentialsSource: "unusable",
+        credentialsDetail: `the fallback file at ${credentialsPath} cannot be read; log in again or remove it`,
+      }
+    : { credentialsReadable: true, credentialsSource: "file" };
 }
 
 /** Account id of the fallback file, or `undefined` when it cannot be read. */

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 
 import { join, relative, sep } from "node:path";
 import {
@@ -1027,8 +1027,9 @@ test("an unusable grant and an unreadable vault are different findings", () => {
   const unusableEnv = { ASTRO_HOME: unusableHome };
   new Vault(vaultPath(unusableEnv)).create({ providerId: "codex-oauth:acct_bad", label: "acct_bad", secret: "{not json" });
 
-  const unusable = runChecks(collectFacts(unusableCwd, { projectCwd: unusableCwd, env: unusableEnv, checkPrivate: () => true }))
-    .checks.find((item) => item.label === "credential codex")!;
+  const unusableFacts = collectFacts(unusableCwd, { projectCwd: unusableCwd, env: unusableEnv, checkPrivate: () => true });
+  expect(unusableFacts.config.providers?.[0]?.credentialsSource).toBe("unusable");
+  const unusable = runChecks(unusableFacts).checks.find((item) => item.label === "credential codex")!;
   expect(unusable.level).toBe("warn");
   expect(unusable.detail).toMatch(/log in again/i);
 
@@ -1043,9 +1044,112 @@ test("an unusable grant and an unreadable vault are different findings", () => {
   const brokenEnv = { ASTRO_HOME: brokenHome };
   writeFileSync(vaultPath(brokenEnv), "{not a vault");
 
-  const broken = runChecks(collectFacts(brokenCwd, { projectCwd: brokenCwd, env: brokenEnv, checkPrivate: () => true }))
-    .checks.find((item) => item.label === "credential codex")!;
+  const brokenFacts = collectFacts(brokenCwd, { projectCwd: brokenCwd, env: brokenEnv, checkPrivate: () => true });
+  expect(brokenFacts.config.providers?.[0]?.credentialsSource).toBe("unreadable");
+  const broken = runChecks(brokenFacts).checks.find((item) => item.label === "credential codex")!;
   expect(broken.level).toBe("warn");
   expect(broken.detail).toMatch(/repair|remove/i);
   expect(broken.detail).toContain(vaultPath(brokenEnv));
+
+  // a readable file that does not parse is neither ok nor the vault's problem
+  const staleCwd = makeTmpDir("astro-doctor-stale-cwd-");
+  const staleHome = makeTmpDir("astro-doctor-stale-home-");
+  const staleAuth = join(makeTmpDir("astro-doctor-stale-auth-"), "auth.json");
+  writeFileSync(staleAuth, JSON.stringify({ tokens: { access_token: "x" } }));
+  writeFileSync(join(staleCwd, "astro.config.json"), JSON.stringify({
+    providers: { codex: { kind: "codex-oauth", credentialsPath: staleAuth } },
+    models: [{ provider: "codex", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "codex/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+  const staleEnv = { ASTRO_HOME: staleHome };
+  const staleFacts = collectFacts(staleCwd, { projectCwd: staleCwd, env: staleEnv, checkPrivate: () => true });
+  expect(staleFacts.config.providers?.[0]?.credentialsSource).toBe("unusable");
+  const stale = runChecks(staleFacts).checks.find((item) => item.label === "credential codex")!;
+  expect(stale.level).toBe("warn");
+  expect(stale.detail).toContain(staleAuth);
+});
+
+test("doctor accepts the same account and an id_token-derived account", () => {
+  const jwt = (payload: object) => ["e30", Buffer.from(JSON.stringify(payload)).toString("base64url"), "sig"].join(".");
+  const writeConfig = (authPath: string) => {
+    const cwd = makeTmpDir("astro-doctor-same-cwd-");
+    writeFileSync(join(cwd, "astro.config.json"), JSON.stringify({
+      providers: { codex: { kind: "codex-oauth", credentialsPath: authPath } },
+      models: [{ provider: "codex", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+      agent: { model: "codex/gpt-5.5", maxSteps: 1, tools: [] },
+      paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+    }));
+    return cwd;
+  };
+  const vaultGrant = (home: string) => {
+    const env = { ASTRO_HOME: home };
+    saveCodexVault(new Vault(vaultPath(env)), {
+      accessToken: jwt({ exp: 4102444800 }),
+      refreshToken: "refresh",
+      accountId: "acct_same",
+      expiresAt: 4102444800,
+    });
+    return env;
+  };
+
+  // (a) same account id on both sides: no divergence, so the check stays ok
+  const same = join(makeTmpDir("astro-doctor-same-auth-"), "auth.json");
+  writeFileSync(same, JSON.stringify({ tokens: { access_token: jwt({ exp: 4102444800 }), refresh_token: "r", account_id: "acct_same" } }));
+  const sameCwd = writeConfig(same);
+  const sameEnv = vaultGrant(makeTmpDir("astro-doctor-same-home-"));
+  const sameFacts = collectFacts(sameCwd, { projectCwd: sameCwd, env: sameEnv, checkPrivate: () => true });
+  const sameProvider = sameFacts.config.providers?.find((entry) => entry.id === "codex");
+  expect(sameProvider?.credentialsSource).toBe("vault");
+  expect(sameProvider?.credentialsDivergence).toBeUndefined();
+  expect(runChecks(sameFacts).checks.find((item) => item.label === "credential codex")?.level).toBe("ok");
+
+  // (b) the account comes from the id_token claim: still the same account
+  const viaIdToken = join(makeTmpDir("astro-doctor-idt-auth-"), "auth.json");
+  writeFileSync(viaIdToken, JSON.stringify({
+    tokens: {
+      access_token: jwt({ exp: 4102444800 }),
+      refresh_token: "r",
+      id_token: jwt({ "https://api.openai.com/auth": { chatgpt_account_id: "acct_same" } }),
+    },
+  }));
+  const idCwd = writeConfig(viaIdToken);
+  const idEnv = vaultGrant(makeTmpDir("astro-doctor-idt-home-"));
+  const idFacts = collectFacts(idCwd, { projectCwd: idCwd, env: idEnv, checkPrivate: () => true });
+  expect(idFacts.config.providers?.find((entry) => entry.id === "codex")?.credentialsDivergence).toBeUndefined();
+});
+
+test("doctor never lets a token or an account id reach the detail", () => {
+  const jwt = (payload: object) => ["e30", Buffer.from(JSON.stringify(payload)).toString("base64url"), "sig"].join(".");
+  const cwd = makeTmpDir("astro-doctor-leak-cwd-");
+  const home = makeTmpDir("astro-doctor-leak-home-");
+  const authPath = join(makeTmpDir("astro-doctor-leak-auth-"), "auth.json");
+  const accessToken = jwt({ exp: 4102444800 });
+  writeFileSync(authPath, JSON.stringify({ tokens: { access_token: accessToken, refresh_token: "refresh-file", account_id: "acct_file" } }));
+  writeFileSync(join(cwd, "astro.config.json"), JSON.stringify({
+    providers: { codex: { kind: "codex-oauth", credentialsPath: authPath } },
+    models: [{ provider: "codex", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "codex/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+  const env = { ASTRO_HOME: home };
+  saveCodexVault(new Vault(vaultPath(env)), {
+    accessToken,
+    refreshToken: "refresh-vault",
+    accountId: "acct_vault",
+    expiresAt: 4102444800,
+  });
+
+  const before = readFileSync(authPath);
+  const facts = collectFacts(cwd, { projectCwd: cwd, env, checkPrivate: () => true });
+  const report = runChecks(facts);
+  const after = readFileSync(authPath);
+
+  expect(after.equals(before)).toBe(true); // doctor only reads the fallback file
+  const detail = report.checks.find((item) => item.label === "credential codex")?.detail ?? "";
+  expect(detail).not.toContain(accessToken);
+  expect(detail).not.toContain("refresh-vault");
+  expect(detail).not.toContain("refresh-file");
+  expect(detail).not.toContain("acct_vault");
+  expect(detail).not.toContain("acct_file");
 });

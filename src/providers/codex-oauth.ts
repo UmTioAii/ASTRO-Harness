@@ -724,7 +724,14 @@ export class CodexOAuthProvider implements Provider {
         throw new ProviderError("outage", "the rotated Codex grant could not be persisted; the credential in the vault is unchanged");
       }
       if (!persisted) {
-        const current = lookupCodexVault(vault, grant.tokens.accountId);
+        let current: ReturnType<typeof lookupCodexVault>;
+        try {
+          current = lookupCodexVault(vault, grant.tokens.accountId);
+        } catch {
+          // The vault became unreadable between the failed rotation and this read:
+          // still a credential condition, never a raw `invalid_request`.
+          throw new ProviderError("auth", `the Codex vault at ${vault.path} is unreadable; repair or remove it`);
+        }
         // A newer grant exists: the next attempt reads it, so retrying is the fix.
         // A removed entry means the credential is gone: only a login restores it.
         throw new ProviderError(
