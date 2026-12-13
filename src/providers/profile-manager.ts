@@ -10,6 +10,7 @@ import { Vault, vaultPath } from "../vault";
 import {
   envProviderAllowed,
   envProviderClaimed,
+  envProviderClaimedVars,
   envProviderSelector,
   loadGlobalConfig,
   loadGlobalProfileStore,
@@ -67,6 +68,18 @@ function reservedEnvId(id: string, env: NodeJS.ProcessEnv): boolean {
   // `env` é o id legado, sempre reservado. Os três conjuntos só reservam o id
   // quando estão em uso no ambiente; sem as variáveis, o perfil salvo não colide.
   return id === "env" || envProviderClaimed(id, env);
+}
+
+/**
+ * Recusa por id reservado (#996): nomeia as variáveis do conjunto presentes no
+ * ambiente e a saída — nunca os valores (I-03).
+ */
+function reservedIdMessage(id: string, env: NodeJS.ProcessEnv): string {
+  const claimed = envProviderClaimedVars(id, env);
+  const detail = claimed.length > 0
+    ? ` (${claimed.join(" and ")} ${claimed.length === 1 ? "is" : "are"} set in this session); unset it or choose another name`
+    : "; choose another name";
+  return `"${id}" is reserved for the ephemeral environment profile${detail}`;
 }
 
 function slug(name: string): string {
@@ -160,7 +173,7 @@ export class ProfileManager {
     this.#reload();
     const name = draft.name.trim();
     const id = slug(name);
-    if (reservedEnvId(id, this.#env)) throw new Error(`"${id}" is reserved for the ephemeral environment profile`);
+    if (reservedEnvId(id, this.#env)) throw new Error(reservedIdMessage(id, this.#env));
     this.#assertNoConfigCollision(name);
     if (this.#store.profiles.some((profile) => profile.id === id)) {
       throw new Error(`a provider with this name already exists: "${name}"`);
@@ -179,7 +192,7 @@ export class ProfileManager {
     // Renomear para o próprio id de um perfil salvo é permitido; criar um id
     // reservado pelo ambiente não é (#472).
     if (slug(name) !== id && reservedEnvId(slug(name), this.#env)) {
-      throw new Error(`"${slug(name)}" is reserved for the ephemeral environment profile`);
+      throw new Error(reservedIdMessage(slug(name), this.#env));
     }
     this.#assertNoConfigCollision(name);
     const profile: ProviderProfile = { ...draft, id, name };

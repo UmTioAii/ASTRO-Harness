@@ -90,14 +90,21 @@ async function setupFull(configPath: string, env: NodeJS.ProcessEnv, opts: Setup
     return noWrites("full", { preset, notice: "no default provider available: run `astro setup` without --yes to choose one" });
   }
   const manager = new ProfileManager({ env });
+  // #996: a failure reason must survive the Ink screen unmount — it travels in the outcome notice.
+  let failure: string | undefined;
   const saved = await runProviderWizard(opts.io, manager, {
     mode: "add",
     // Fail closed: a ref the environment does not provide would 401 on the first request.
     validate: (draft) => draft.credentialRef !== undefined && !manager.credentialPresent(draft.credentialRef)
       ? `${draft.credentialRef} is not set; export it or paste the key in the provider screen (vault)`
       : undefined,
+    onFailed: (reason) => { failure = reason; },
   });
-  if (saved === undefined) return noWrites("cancelled", { notice: "setup cancelled; nothing written" });
+  if (saved === undefined) {
+    return noWrites("cancelled", {
+      notice: failure === undefined ? "setup cancelled; nothing written" : redactSecrets(failure),
+    });
+  }
   const model = `${saved.id}/${saved.models[0]!.id}`;
   return { flow: "full", globalCreated: true, preset, projectCreated: writeProjectLayer(configPath, { preset, agent: { model } }, env) };
 }

@@ -107,6 +107,32 @@ describe("setup wizard — one layer per run (#611)", () => {
 
     expect(outcome.flow).toBe("cancelled");
     expect(out.join("\n")).toContain("MISSING_KEY");
+    // RED #996: the durable notice must carry the reason, not just the io transcript.
+    expect(outcome.notice).toContain("MISSING_KEY");
+    expect(existsSync(join(cwd, "astro.config.json"))).toBe(false);
+    expect(existsSync(join(home, "config.json"))).toBe(false);
+  });
+
+  test("full setup notice carries the reserved-id reason and never the secret (#996)", async () => {
+    const cwd = tempDir("astro-setup-reserved-996-");
+    const home = tempDir("astro-setup-reserved-996-home-");
+    // sentinel construído em runtime para não disparar o gate de segredos (GitGuardian/gitleaks)
+    const secret = ["sk", "-sentinel-996-"].join("") + "nao-vazar";
+    // preset default, catalog "nvidia", name fallback "NVIDIA" (-> id "nvidia", claimed by NVIDIA_API_KEY)
+    const { io, out } = fakeIO(["", "nvidia", "", "", "", "", ""]);
+
+    const outcome = await run(join(cwd, "astro.config.json"), {
+      env: { ASTRO_HOME: home, NVIDIA_API_KEY: secret },
+      allowMissing: true,
+      io,
+    });
+
+    expect(outcome.flow).toBe("cancelled");
+    expect(out.join("\n")).toContain("reserved");
+    // RED #996: the notice (the only line that survives the Ink screen unmount) must say why.
+    expect(outcome.notice).toContain("reserved");
+    expect(outcome.notice).toContain("NVIDIA_API_KEY");
+    expect(outcome.notice).not.toContain(secret); // I-03
     expect(existsSync(join(cwd, "astro.config.json"))).toBe(false);
     expect(existsSync(join(home, "config.json"))).toBe(false);
   });

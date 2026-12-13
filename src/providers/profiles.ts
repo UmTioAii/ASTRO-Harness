@@ -687,6 +687,13 @@ export function envProviderClaimed(id: string, env: NodeJS.ProcessEnv): boolean 
   return spec !== undefined && (envValue(env, spec.keyVar) !== undefined || envValue(env, spec.modelVar) !== undefined);
 }
 
+/** Nomes das variáveis do conjunto presentes no ambiente — nunca os valores (I-03). */
+export function envProviderClaimedVars(id: string, env: NodeJS.ProcessEnv): string[] {
+  const spec = envProviderSpec(id);
+  if (spec === undefined) return [];
+  return [spec.keyVar, spec.modelVar].filter((name) => envValue(env, name) !== undefined);
+}
+
 /** Modelo `provider/id` escolhido pelas camadas (`agent.model` ou o do `agent.profile`). */
 function layerModelRef(layers: Record<string, unknown>): string | undefined {
   const agent = isPlainObject(layers.agent) ? layers.agent : {};

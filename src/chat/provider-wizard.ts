@@ -20,6 +20,8 @@ export interface WizardOptions {
   clearCredentialOnEmpty?: boolean;
   /** Distinguishes cancellation from validation and persistence failures. */
   onCancel?: () => void;
+  /** #996: failure reason (validation or persistence), never called on cancel. */
+  onFailed?: (reason: string) => void;
   onUse?: (id: string) => void;
   /** Last check before saving; a returned message aborts without writing. */
   validate?: (draft: ProfileDraft) => string | undefined;
@@ -218,6 +220,7 @@ export async function runProviderWizard(
   const invalid = opts.validate?.(draft);
   if (invalid !== undefined) {
     io.write(invalid);
+    opts.onFailed?.(invalid);
     return undefined;
   }
 
@@ -245,7 +248,9 @@ export async function runProviderWizard(
     ...(opts.discardSecret === undefined ? {} : { discardSecret: opts.discardSecret }),
   });
   if (result.saved === undefined) {
-    io.write(`error: ${result.error ?? "failed to save"}`);
+    const reason = result.error ?? "failed to save";
+    io.write(`error: ${reason}`);
+    opts.onFailed?.(reason);
     return undefined;
   }
   const saved = result.saved;

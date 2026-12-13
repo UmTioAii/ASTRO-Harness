@@ -507,6 +507,38 @@ test("add pelo catálogo na TUI persiste quotaDomain", async () => {
   instance.unmount();
 });
 
+test("add pelo catálogo com id reservado pelo ambiente mostra a variável que reserva o id (#996)", async () => {
+  // sentinel construído em runtime para não disparar o gate de segredos (GitGuardian/gitleaks)
+  const secret = ["sk", "-sentinel-996-"].join("") + "nao-vazar";
+  const home = mkdtempSync(join(tmpdir(), "astro-tui-provider-996-"));
+  const m = new ProfileManager({ project: project(), env: { ASTRO_HOME: home, NVIDIA_API_KEY: secret } });
+  const instance = render(
+    <ProviderScreen manager={m} colors={colors} initial={{ mode: "add" }} onClose={() => undefined} onActivate={() => undefined} />,
+  );
+  try {
+    await waitFor(() => instance.lastFrame()?.includes("Start from?") === true);
+    instance.stdin.write("\u001B[B");
+    await waitFor(() => instance.lastFrame()?.includes("> nvidia") === true);
+    instance.stdin.write("\r");
+    await waitFor(() => instance.lastFrame()?.includes("Name") === true);
+    for (const label of ["Base URL", "Models", "Key variable", "Confirm"]) {
+      instance.stdin.write("\r");
+      await waitFor(() => instance.lastFrame()?.includes(label) === true);
+    }
+    instance.stdin.write("\r"); // confirm with the default "y"
+    await waitFor(() => instance.lastFrame()?.includes("reserved") === true);
+    // the box wraps long lines and keeps its border glyphs: strip both before matching
+    const frame = (instance.lastFrame() ?? "").replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
+    // RED #996: the error must name the claiming variable and the remedy, never the value.
+    expect(frame).toContain("NVIDIA_API_KEY is set in this session");
+    expect(frame).toMatch(/unset it or choose another name/);
+    expect(frame).not.toContain(secret); // I-03
+    expect(m.list().some((item) => item.id === "nvidia")).toBe(false); // refused: nothing saved
+  } finally {
+    instance.unmount();
+  }
+});
+
 test("falha de ativação aparece na tela", async () => {
   const instance = render(
     <ProviderScreen
