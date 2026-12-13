@@ -56,7 +56,7 @@ The layers and merge rules come from ADR-0029; this section applies the cut to t
 | sessions | `$ASTRO_HOME/projects/<chave>/sessions.db` (SQLite; the `sessions/` beside it is the imported v1 JSON; #468) | no command | picker: lists/renames/deletes/resumes | lists/resumes/deletes (TTY) | shared; renaming is TUI-only |
 | `--allow-critical`/`--allow-sensitive`/`--i-understand` | invocation | entry | inherits | inherits | CLI-only: the allowlist is an explicit act (ADR-0027) |
 | `--artifact-root` | `chat`/TUI invocation | entry | inherits | inherits | CLI-only at entry, shared in the session |
-| `config push/pull`, `providers vault-import`, `doctor --fix`, `config migrate` | layer 3/2, `$ASTRO_HOME` | runs | does not expose | does not expose | CLI-only: administrative operation |
+| `config push/pull`, `providers vault-import`, `providers logout`, `doctor --fix`, `config migrate` | layer 3/2, `$ASTRO_HOME` | runs | does not expose | does not expose | CLI-only: administrative operation |
 | first run / provider setup | the setup wizard (#611) runs at the terms gate, before any read: no global and no project → full wizard (profile → provider → model); global present and project absent → project mini-setup (profile + active model from global), without touching global; project present → does not run. Each layer is born once (`wx` 0600), never overwritten. Without TTY it does not ask and does not write (a warning line, defaults in memory); `astro setup` reopens and `--yes` accepts defaults in a terminal; a provider coming from the environment generates the short flow, without writing a layer | `run` requires config | opens automatic setup | error with instructions | common contract when S3 (#469) defines creation |
 
 ## Flag versus saved value (Q-10)
