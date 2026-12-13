@@ -94,9 +94,10 @@ export async function logoutCodex(input: CodexLogoutInput): Promise<CodexLogoutR
     if (active.length === 0 && accounts.size > 0) {
       // The candidates are printed so the message is actionable: nothing else in
       // the CLI lists vault entries by account.
-      throw new Error(
-        `no active Codex grant; name the account to clean up (found: ${[...accounts.keys()].join(", ")})`,
-      );
+      const found = [...accounts.entries()]
+        .map(([account, info]) => `${account} (${info.total} entries)`)
+        .join(", ");
+      throw new Error(`no active Codex grant; name the account to clean up (found: ${found})`);
     }
     if (active.length > 1) {
       throw new Error(`more than one active Codex grant (${active.length}); name the account`);
@@ -111,13 +112,16 @@ export async function logoutCodex(input: CodexLogoutInput): Promise<CodexLogoutR
     const providerId = codexVaultProviderId(account);
     let previousToken: string | undefined;
     let stalls = 0;
-    let entryFailed = false;
+    let finished = false;
     // Bounded: each pass either deletes one entry or records a failed compare-and-set.
     for (let guard = 0; guard < 64; guard++) {
       // Re-list every pass: a concurrent login can remove and re-create the entry
       // with a different id, and a captured id would then look gone.
       const listed = vault.list().find((candidate) => candidate.providerId === providerId);
-      if (listed === undefined) break; // nothing left for this account
+      if (listed === undefined) {
+        finished = true;
+        break; // nothing left for this account
+      }
       const entry = vault.read(listed.id);
       if (entry === undefined) {
         // No progress: the entry keeps disappearing between list and read.
@@ -131,21 +135,23 @@ export async function logoutCodex(input: CodexLogoutInput): Promise<CodexLogoutR
         attempted++;
         const outcome = await revokeWithDeadline(token, fetchFn, signal, timeoutMs);
         if (outcome === "aborted") throw new Error("logout cancelled; the grant was kept");
+        // Counted per attempt, not per entry: a failed token whose only local copy
+        // this delete destroys must stay visible even if a later token succeeds.
         if (outcome === "revoked") revoked++;
-        // Sticky for the entry: a later success on a rotated token must not erase a
-        // token whose only local copy this delete is about to destroy.
-        else entryFailed = true;
+        else failed++;
         previousToken = token;
       }
       if (vault.removeExpected(entry.id, entry.revision)) {
         if (!removed.includes(account)) removed.push(account);
-        if (entryFailed) failed++;
         previousToken = undefined; // the next duplicate may hold another token
         stalls = 0;
-        entryFailed = false;
         continue;
       }
       if (++stalls > 3) throw new Error(CHANGED);
+    }
+    // Leaving through the ceiling with entries still there is a failure, not success.
+    if (!finished && vault.list().some((entry) => entry.providerId === providerId)) {
+      throw new Error(CHANGED);
     }
   }
   return {
@@ -183,9 +189,12 @@ async function revokeWithDeadline(
 /** One sanitized line for the CLI; the token and the account id never mix. */
 export function formatCodexLogout(result: CodexLogoutResult): string {
   if (result.removed.length === 0) {
-    return result.revoked > 0
-      ? "token revoked; the vault entry was already gone"
-      : "no Codex grant in the vault";
+    const head =
+      result.revoked > 0
+        ? "token revoked; the vault entry was already gone"
+        : "no Codex grant in the vault";
+    // A failure without a deletion still has to be reported (CR-5).
+    return result.warning === undefined ? head : [head, `warning: ${result.warning}`].join("\n");
   }
   const accounts = result.removed.join(", ");
   const revoke =

@@ -236,6 +236,10 @@ test("a payload that only carries a refresh token is still revoked", async () =>
 test("a revoke that lands after the entry is gone reports the token, not a no-op", () => {
   expect(formatCodexLogout({ removed: [], revoked: 1, attempted: 1 })).toContain("already gone");
   expect(formatCodexLogout({ removed: [], revoked: 0, attempted: 0 })).toBe("no Codex grant in the vault");
+  // a failure without a deletion still reports the warning
+  const failedOnly = formatCodexLogout({ removed: [], revoked: 0, attempted: 1, failed: 1, warning: "the remote revoke failed" });
+  expect(failedOnly).toContain("no Codex grant");
+  expect(failedOnly).toContain("warning:");
 });
 
 test("a hung revoke hits its deadline, warns and still deletes the entry", async () => {
@@ -372,4 +376,26 @@ test("a vault with only inactive entries demands a name and names the candidates
   await expect(logoutCodex({ vault, fetchFn })).rejects.toThrow(/found: acct_left/);
   expect(calls).toEqual([]);
   expect(vault.list().length).toBe(1); // the inactive entry is preserved
+});
+
+test("both tokens of a rotated entry count when both revokes fail", async () => {
+  const vault = store();
+  saveCodexVault(vault, grant("acct_both"));
+  const entryId = vault.list()[0]!.id;
+  const seen: string[] = [];
+  const fetchFn = async (_url: string, init?: RequestInit) => {
+    const token = new URLSearchParams(String(init?.body)).get("token")!;
+    seen.push(token);
+    if (seen.length === 1) {
+      vault.rotate(entryId, JSON.stringify({ ...grant("acct_both"), refreshToken: "refresh-later" }));
+    }
+    return new Response("{}", { status: 500 });
+  };
+
+  const result = await logoutCodex({ vault, fetchFn });
+
+  expect(result.attempted).toBe(2);
+  expect(result.failed).toBe(2);
+  expect(formatCodexLogout(result)).toContain("2 of 2");
+  expect(vault.list()).toEqual([]);
 });
