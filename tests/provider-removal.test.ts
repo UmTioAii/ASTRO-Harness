@@ -15,13 +15,13 @@ import { dirname, join } from "node:path";
 import { Auditor, type AuditEvent } from "../src/audit";
 import { activeLocks } from "../src/agent-lock";
 import { AgentSession } from "../src/chat/agent-session";
+import { createChatRuntime } from "../src/chat/chat-runtime";
 import { runRepl } from "../src/chat/repl";
 import { withFileLock } from "../src/file-lock";
 import { Ledger } from "../src/ledger";
 import { ProfileManager } from "../src/providers/profile-manager";
 import { loadProjectLayer, profileStoreFromConfig, type ProjectLayerSnapshot } from "../src/providers/profiles";
 import { readReferenceSources, type ReferenceSourceSet } from "../src/providers/references";
-import { tuiProfileManager } from "../src/tui/run";
 import { Vault, type VaultBackend } from "../src/vault";
 import { testEnv } from "./setup";
 import { makeTmpDir } from "./tmp";
@@ -449,32 +449,16 @@ test("preflight, blockers and audit never carry secret canaries, revisions or ra
  * TUI wiring (#974): `run.tsx` hands the manager the **merged** config (global +
  * project), so the removal preflight must not read that object as the project
  * layer — it reads the raw project file, exactly as the REPL path does. The
- * manager comes from the production factory, so the wiring itself is under test.
+ * manager comes from the production runtime factory (`createChatRuntime`, used by
+ * both `src/cli.ts` and `src/tui/run.tsx`), so the wiring itself is under test.
  */
 const tuiManager = (configPath: string, env: NodeJS.ProcessEnv): ProfileManager =>
-  tuiProfileManager(configPath, { cwd: dirname(configPath), env });
-
-/**
- * The production runtime wiring (absent on HEAD): one project-layer read, one
- * presence tracker and the manager and the session that share it (#974).
- */
-interface ChatRuntimeFactory {
-  createChatRuntime(opts: {
-    layer: ProjectLayerSnapshot;
-    configPath: string;
-    cwd: string;
-    env: NodeJS.ProcessEnv;
-    provider?: string;
-  }): {
-    manager: ProfileManager;
-    createSession(opts: { allowMissingConfig?: boolean; model?: string }): AgentSession;
-  };
-}
-
-/** Expected RED on HEAD: the production runtime wiring does not exist yet. */
-async function loadChatRuntime(): Promise<ChatRuntimeFactory> {
-  return (await import("../src/chat/chat-runtime")) as unknown as ChatRuntimeFactory;
-}
+  createChatRuntime({
+    layer: loadProjectLayer(configPath, { env }),
+    configPath,
+    cwd: dirname(configPath),
+    env,
+  }).manager;
 
 /** A global victim plus the env of a temp home: the fixture of every TUI removal case. */
 function tuiVictim(prefix: string) {
@@ -577,7 +561,6 @@ test("the REPL removal preflight blocks when the project layer becomes unreadabl
  * has to reach the removal. The test drives the real `/provider remove` command.
  */
 test("the REPL removal blocks when the project layer vanishes between the manager and the session (#974)", async () => {
-  const runtime = await loadChatRuntime(); // RED on HEAD: the production runtime wiring is absent
   const { cwd, home, configPath, globalPath } = layout("astro-removal-repl-race-");
   writeGlobal(globalPath, {
     "global-victim": { kind: "openai-compat", baseUrl: "https://victim.example/v1", credentialRef: "VICTIM_KEY" },
@@ -590,7 +573,7 @@ test("the REPL removal blocks when the project layer vanishes between the manage
   const layer = loadProjectLayer(configPath, { env });
   // The layer vanishes between the read and the runtime's construction.
   rmSync(configPath);
-  const { manager, createSession } = runtime.createChatRuntime({ layer, configPath, cwd, env });
+  const { manager, createSession } = createChatRuntime({ layer, configPath, cwd, env });
   const session = createSession({ allowMissingConfig: true, model: "global-victim/m1" });
   const out: string[] = [];
   const lines = ["/provider remove global-victim", "/exit"];
@@ -618,18 +601,16 @@ test("the TUI removal blocks when the session knows a project layer the manager 
   const service = await loadRemoval();
   const { cwd, configPath, globalPath, env } = tuiVictim("astro-removal-tui-order-");
   // The manager reads an absent project layer: its tracker never saw one.
-  const manager = tuiManager(configPath, env);
+  const layer = loadProjectLayer(configPath, { env });
+  const runtime = createChatRuntime({ layer, configPath, cwd, env });
   // The layer appears before the session is built: the session's read sees it.
   writeProjectLayer(cwd, configPath);
-  const session = new AgentSession({
-    configPath, cwd, env, allowMissingConfig: true, model: "global-victim/m1",
-    projectLayer: manager.projectLayer,
-  });
+  const session = runtime.createSession({ allowMissingConfig: true, model: "global-victim/m1" });
   try {
     // The layer disappears before the provider screen removes the provider.
     rmSync(configPath);
     let mutated = false;
-    const support = manager.removalSupport("global-victim", () => { mutated = true; });
+    const support = runtime.manager.removalSupport("global-victim", () => { mutated = true; });
     const pre = service.preflightRemoval(support.input);
     expect(pre.allowed).toBe(false);
     expect(pre.blockers.map((blocker) => blocker.reason)).toContain("reference sources unreadable");
@@ -667,7 +648,7 @@ test("the TUI removal preflight blocks when the project layer vanishes right aft
   const layer = loadProjectLayer(configPath, { env });
   // The layer vanishes right after that read: it existed, so it is unreadable.
   rmSync(configPath);
-  const manager = tuiProfileManager(configPath, { layer, cwd, env });
+  const manager = createChatRuntime({ layer, configPath, cwd, env }).manager;
   let mutated = false;
   const support = manager.removalSupport("global-victim", () => { mutated = true; });
   const pre = service.preflightRemoval(support.input);
@@ -682,7 +663,7 @@ test("the TUI removal commit fails closed when the project layer appears and van
   const service = await loadRemoval();
   const { cwd, configPath, globalPath, env } = tuiVictim("astro-removal-tui-commit-vanish-");
   // No project layer at preflight: the global provider is removable.
-  const manager = tuiProfileManager(configPath, { cwd, env });
+  const manager = tuiManager(configPath, env);
   let mutated = false;
   const support = manager.removalSupport("global-victim", () => { mutated = true; });
   const pre = service.preflightRemoval(support.input);

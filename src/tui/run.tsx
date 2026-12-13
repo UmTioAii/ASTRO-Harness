@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { ConfigError, DEFAULT_PATHS, type AstroConfig } from "../core/config";
 import { Auditor } from "../audit";
 import { ProfileManager } from "../providers/profile-manager";
-import { NoProviderError, NO_PROVIDER_MESSAGE, loadEffectiveConfig, loadProjectLayer, type ProjectLayerSnapshot } from "../providers/profiles";
+import { NoProviderError, NO_PROVIDER_MESSAGE, loadEffectiveConfig, loadProjectLayer } from "../providers/profiles";
 import { redactSecrets } from "../sanitize-external";
 import { runSetup } from "../chat/setup";
 import { runSetupInk } from "./setup-ink";
@@ -82,30 +82,6 @@ export function declaredModelFor(
   } catch {
     return undefined;
   }
-}
-
-/**
- * The TUI's provider manager: the project layer read once (merged config, declared
- * refs and presence) and the project `configPath` for the removal preflight (#974).
- * The manager reads the same file the application reads and writes.
- */
-export function tuiProfileManager(configPath: string, opts: {
-  env?: NodeJS.ProcessEnv;
-  provider?: string;
-  /** The project directory: the removal's audit and ledger paths resolve against it. */
-  cwd?: string;
-  /** The project layer the caller read: one read, one truth (#974). */
-  layer?: ProjectLayerSnapshot;
-}): ProfileManager {
-  const layer = opts.layer ?? loadProjectLayer(configPath, { env: opts.env });
-  return new ProfileManager({
-    project: layer.config,
-    projectRefs: layer.refs,
-    configPath,
-    cwd: opts.cwd,
-    env: opts.env ?? process.env,
-    ...(opts.provider === undefined ? {} : { provider: opts.provider }),
-  });
 }
 
 /** Decisão de boot da TUI (#497): `--provider` e `agent.model` declarado desligam o modelo salvo. */
@@ -284,9 +260,9 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       cwd: opts.cwd,
     });
     if (outcome.notice !== undefined) console.error(`warning: ${redactSecrets(outcome.notice)}`);
-    const [{ render }, { AgentSession }, { openSessionApi }, { TuiApp }, { createSubagentProcessRuntime }] = await Promise.all([
+    const [{ render }, { createChatRuntime }, { openSessionApi }, { TuiApp }, { createSubagentProcessRuntime }] = await Promise.all([
       import("ink"),
-      import("../chat/agent-session"),
+      import("../chat/chat-runtime"),
       import("../chat/session-api"),
       import("./app"),
       import("../subagents/execution"),
@@ -306,12 +282,17 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       audit: new Auditor(resolve(cwd, project?.paths?.audit ?? DEFAULT_PATHS.audit)),
       run: "tui",
     });
-    const manager = tuiProfileManager(configPath, {
+    // #974: one project-layer read, one presence tracker: the manager and every
+    // session of this process share it, so a layer that vanishes is unreadable
+    // for both, whatever the read order.
+    const runtime = createChatRuntime({
       layer,
+      configPath,
       cwd,
-      env: opts.env,
+      env: opts.env ?? process.env,
       ...(opts.provider === undefined ? {} : { provider: opts.provider }),
     });
+    const manager = runtime.manager;
     // #616: a saved provider whose credential no longer resolves gets the credential step before the chat opens.
     const credential = await recoverActiveCredential({
       probe: () => probeActiveCredential({
@@ -341,9 +322,7 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       ...(opts.provider === undefined ? {} : { provider: opts.provider }),
       allowMissingConfig: opts.allowMissingConfig === true,
     });
-    const createSession = (model?: string) => new AgentSession({
-      configPath, cwd, env: opts.env ?? process.env,
-      ...(opts.provider === undefined ? {} : { provider: opts.provider }),
+    const createSession = (model?: string) => runtime.createSession({
       allowMissingConfig: opts.allowMissingConfig === true,
       approveSwap: approvals.approveSwap,
       onBudgetExceeded: approvals.onBudgetExceeded,

@@ -18,7 +18,6 @@ import {
   type EditableConfigKey,
 } from "../core/config-edit";
 import type { ProfileManager, ProfileView } from "../providers/profile-manager";
-import type { ProjectLayer } from "../providers/project-layer";
 import { commitRemoval, denyRemoval, preflightRemoval, type RemovalSupport } from "../providers/removal";
 import type { ModelInfo, ProviderInfo, SendTurnOptions, SessionSnapshot, TurnResult, RefreshModelsResult } from "./agent-session";
 import { safeServedRef } from "../core/session";
@@ -100,11 +99,10 @@ export interface ChatSession {
   reload?(): void;
   /**
    * PL-5 (#668): preflight input + guarded commit context for `/provider remove`;
-   * absent = removal unavailable. `opts.projectLayer` carries the manager's
-   * presence knowledge: the manager reads the project layer before the session
-   * exists, so a layer that vanishes in between is unreadable (#974).
+   * absent = removal unavailable. The session and the manager share the project
+   * layer's presence, so a layer that vanishes is unreadable for both (#974).
    */
-  removalSupport?(target: string, mutate: () => void, opts?: { projectLayer?: ProjectLayer }): RemovalSupport;
+  removalSupport?(target: string, mutate: () => void): RemovalSupport;
   snapshot(): SessionSnapshot;
   /**
    * Task 10 (#805): async idempotent close; the parent epoch closes before the
@@ -367,7 +365,7 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
               : `provider "${target.id}" is ephemeral (env) and cannot be removed`);
             continue;
           }
-          const support = session.removalSupport?.(target.id, () => manager.remove(target.id), { projectLayer: manager.projectLayer });
+          const support = session.removalSupport?.(target.id, () => manager.remove(target.id));
           if (support === undefined) {
             io.write("removal unavailable in this session");
             continue;
