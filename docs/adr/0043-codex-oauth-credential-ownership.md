@@ -29,7 +29,7 @@ The login flow already produces an independent grant (`codex-login.ts`); only th
 | CR-3 | Refresh rotation is persisted only in the vault, atomically (tmp+rename, `0600`). |
 | CR-4 | `~/.codex/auth.json` is read-only for ASTRO and used only as a fallback. |
 | CR-5 | Logout revokes ASTRO's refresh token, then deletes the entry. A failed revoke still deletes the local entry and records a sanitized warning; it never blocks the user. |
-| CR-6 | Cross-process locking serializes read→refresh→write; in-process single-flight prevents duplicate refreshes. The shared refresh is not tied to one caller's cancellation: a cancelled turn stops waiting, the refresh and its persisted rotation continue for the others. |
+| CR-6 | Cross-process locking serializes read→refresh→write; in-process single-flight prevents duplicate refreshes. The shared refresh is not tied to one caller's cancellation: a cancelled turn stops waiting, the refresh and its persisted rotation continue for the others, and an abandoned refresh ends at the provider timeout instead of being aborted mid-rotation. |
 | CR-7 | When the fallback file exists, `astro doctor` compares its account id with the vault entry and reports divergence; the call path never reads it. |
 
 ## Consequences

@@ -737,6 +737,9 @@ export class CodexOAuthProvider implements Provider {
     const run = this.refreshTokens(tokens, grant, vault, ref).finally(() => {
       REFRESH_IN_FLIGHT.delete(key);
     });
+    // A waiter that cancels leaves the refresh running for the others; if it ends
+    // unsettled, the entry is already removed and the next call retries.
+    void run.catch(() => {});
     REFRESH_IN_FLIGHT.set(key, run);
     return { tokens: await waitWithoutCancelling(run, signal), ref, origin };
   }
@@ -752,13 +755,15 @@ export class CodexOAuthProvider implements Provider {
     // O refresh também tem timeout próprio (I-09): endpoint de auth pendurado
     // não pode travar o run para sempre. At most this single refresh per logical
     // call; `auth` is never retried.
-    // No caller signal here: cancelling one waiter must not cancel the rotation that
-    // the others (and the vault) depend on. The internal timeout still applies.
+    // No caller signal reaches the shared refresh: cancelling one turn must not
+    // cancel the rotation the others (and the vault) depend on. Only the internal
+    // timeout can end it, which also bounds an abandoned refresh.
     const net = networkCall(undefined, { headersMs: this.timeoutMs, chunkMs: this.chunkTimeoutMs });
     try {
       refreshed = await refreshCodexTokens(refreshed, this.fetchFn, net.signal);
     } catch (error) {
-      // O timer próprio vence sobre o abort do caller na mesma janela (#519).
+      // No caller signal reaches this call: only the internal timers can abort it, so
+      // a timed-out refresh is always `network_timeout`.
       const own = net.ownTimeout(error);
       if (own !== undefined || net.timedOut()) {
         throw new ProviderError(

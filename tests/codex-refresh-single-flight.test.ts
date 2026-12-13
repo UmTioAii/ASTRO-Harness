@@ -118,6 +118,7 @@ test("a cancelled caller does not cancel the refresh for the others", async () =
   const vault = store();
   saveCodexVault(vault, grant("acct_abort"));
   let refreshCalls = 0;
+  let refreshAborted = false;
   let releaseRefresh: (() => void) | undefined;
   const gate = new Promise<void>((resolve) => {
     releaseRefresh = resolve;
@@ -125,7 +126,19 @@ test("a cancelled caller does not cancel the refresh for the others", async () =
   const fetchFn = async (url: string, init?: RequestInit) => {
     if (url.includes("/oauth/token")) {
       refreshCalls++;
-      await gate;
+      const signal = init?.signal;
+      await new Promise<void>((resolve, reject) => {
+        if (signal?.aborted === true) {
+          refreshAborted = true;
+          reject(new DOMException("aborted", "AbortError"));
+          return;
+        }
+        signal?.addEventListener("abort", () => {
+          refreshAborted = true;
+          reject(new DOMException("aborted", "AbortError"));
+        });
+        void gate.then(resolve);
+      });
       return Response.json({ access_token: jwt({ exp: 4102444800 }), refresh_token: "rotated-abort" });
     }
     expect(init?.signal?.aborted).toBe(false); // the survivor reaches the request
@@ -137,16 +150,18 @@ test("a cancelled caller does not cancel the refresh for the others", async () =
     vault,
   });
   const controller = new AbortController();
-  const cancelled = provider.complete(request, controller.signal);
+  const cancelled = provider.complete(request, controller.signal).then(() => "ok" as const, () => "aborted" as const);
   const survivor = provider.complete(request);
 
   await new Promise((resolve) => setTimeout(resolve, 10));
   controller.abort();
+  // the cancelled turn stops waiting while the refresh is still gated
+  expect(await cancelled).toBe("aborted");
   releaseRefresh!();
 
-  await expect(cancelled).rejects.toThrow();
   await survivor; // the refresh still lands and the vault is rotated once
   expect(refreshCalls).toBe(1);
+  expect(refreshAborted).toBe(false); // a cancelled waiter never aborts the POST
   const stored = JSON.parse(vault.resolve("codex-oauth:acct_abort")!.value) as CodexVaultTokens;
   expect(stored.refreshToken).toBe("rotated-abort");
 });
@@ -173,5 +188,30 @@ test("the same fallback file shares one refresh too", async () => {
   await Promise.all([provider.complete(request), provider.complete(request)]);
 
   expect(refreshCalls).toBe(1);
-  expect(authorized).toHaveLength(2);
+  const rotated = jwt({ exp: 4102444800 });
+  expect(authorized).toEqual([`Bearer ${rotated}`, `Bearer ${rotated}`]);
+});
+
+
+
+test("two vaults in one process never share a refresh", async () => {
+  const vaultA = store();
+  const vaultB = store();
+  saveCodexVault(vaultA, grant("acct_same_id"));
+  saveCodexVault(vaultB, grant("acct_same_id"));
+  let refreshCalls = 0;
+  const fetchFn = async (url: string) => {
+    if (url.includes("/oauth/token")) {
+      refreshCalls++;
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      return Response.json({ access_token: jwt({ exp: 4102444800 }), refresh_token: "rotated" });
+    }
+    return done();
+  };
+  const a = new CodexOAuthProvider({ credentialsPath: join(makeTmpDir("astro-codex-va-"), "auth.json"), fetchFn, vault: vaultA });
+  const b = new CodexOAuthProvider({ credentialsPath: join(makeTmpDir("astro-codex-vb-"), "auth.json"), fetchFn, vault: vaultB });
+
+  await Promise.all([a.complete(request), b.complete(request)]);
+
+  expect(refreshCalls).toBe(2); // each vault keeps its own lineage
 });
