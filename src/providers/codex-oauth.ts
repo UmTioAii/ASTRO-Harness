@@ -430,6 +430,13 @@ function parseSse(
 }
 
 /**
+ * CR-6: one refresh per process. Two logical calls that start from the same expired
+ * grant would otherwise both POST, and the compare-and-set would reject the loser.
+ * The key carries no secret: ref, account and expiry identify the lineage.
+ */
+const REFRESH_IN_FLIGHT = new Map<string, Promise<CodexTokens>>();
+
+/**
  * Provider do Codex via Responses API. Usa o grant do vault do ASTRO (ADR-0043)
  * e cai para o `auth.json` do CLI apenas como fallback somente leitura; renova em
  * memória, persiste a rotação no vault e consome o stream SSE.
@@ -684,17 +691,39 @@ export class CodexOAuthProvider implements Provider {
     // not used (review #985).
     const ref = grant === undefined ? this.credentialsPath : `vault:${grant.id}`;
     const origin: "vault" | "file" = grant === undefined ? "file" : "vault";
-    let tokens = grant?.tokens ?? readCodexAuth(this.credentialsPath);
+    const tokens = grant?.tokens ?? readCodexAuth(this.credentialsPath);
     if (tokens.expiresAt - this.now() / 1000 >= EXPIRY_SKEW_SECONDS) {
       return { tokens, ref, origin };
     }
+    // CR-6: join an in-flight refresh for the same lineage instead of starting a
+    // second one. A cancelled or failed refresh is removed, so the next call retries.
+    const key = `${ref}\0${tokens.accountId}\0${tokens.expiresAt}`;
+    const pending = REFRESH_IN_FLIGHT.get(key);
+    if (pending !== undefined) {
+      return { tokens: await pending, ref, origin };
+    }
+    const run = this.refreshTokens(tokens, grant, vault, ref, signal).finally(() => {
+      REFRESH_IN_FLIGHT.delete(key);
+    });
+    REFRESH_IN_FLIGHT.set(key, run);
+    return { tokens: await run, ref, origin };
+  }
 
+  /** The single refresh path: network, account claim check, and the CR-3 CAS write. */
+  private async refreshTokens(
+    tokens: CodexTokens,
+    grant: CodexVaultGrant | undefined,
+    vault: Vault | undefined,
+    ref: string,
+    signal: AbortSignal | undefined,
+  ): Promise<CodexTokens> {
+    let refreshed = tokens;
     // O refresh também tem timeout próprio (I-09): endpoint de auth pendurado
     // não pode travar o run para sempre. At most this single refresh per logical
     // call; `auth` is never retried.
     const net = networkCall(signal, { headersMs: this.timeoutMs, chunkMs: this.chunkTimeoutMs });
     try {
-      tokens = await refreshCodexTokens(tokens, this.fetchFn, net.signal);
+      refreshed = await refreshCodexTokens(refreshed, this.fetchFn, net.signal);
     } catch (error) {
       // O timer próprio vence sobre o abort do caller na mesma janela (#519).
       const own = net.ownTimeout(error);
@@ -711,8 +740,8 @@ export class CodexOAuthProvider implements Provider {
     }
     // The refreshed access token must keep the captured account: a conflicting
     // account claim fails as `auth` before the request (PL-3).
-    const claim = codexAccountId(tokens.accessToken);
-    if (claim !== undefined && claim !== tokens.accountId) {
+    const claim = codexAccountId(refreshed.accessToken);
+    if (claim !== undefined && claim !== refreshed.accountId) {
       throw new CredentialChangedError(ref);
     }
     // CR-3: rotation is persisted only in the vault and only if the entry still
@@ -723,7 +752,7 @@ export class CodexOAuthProvider implements Provider {
     if (vault !== undefined && grant !== undefined) {
       let persisted: boolean;
       try {
-        persisted = rotateCodexVault(vault, grant, tokens);
+        persisted = rotateCodexVault(vault, grant, refreshed);
       } catch {
         // A lock or write failure must not surface as a raw error classified as
         // a request problem: the credential in the vault is unchanged.
@@ -748,7 +777,7 @@ export class CodexOAuthProvider implements Provider {
         );
       }
     }
-    return { tokens, ref, origin };
+    return refreshed;
   }
 
   private headersFor(tokens: CodexTokens): Headers {
