@@ -724,7 +724,7 @@ test("a vault-only Codex install passes the run preflight", async () => {
   const cwd = makeTmpDir("astro-preflight-vault-cwd-");
   const home = makeTmpDir("astro-preflight-vault-home-");
   const jwt = ["e30", Buffer.from(JSON.stringify({ exp: 4102444800 })).toString("base64url"), "sig"].join(".");
-  const env = { ASTRO_HOME: home };
+  const env = testEnv({ ASTRO_HOME: home });
   saveCodexVault(new Vault(vaultPath(env)), {
     accessToken: jwt,
     refreshToken: "refresh",
@@ -753,7 +753,7 @@ test("a vault-only Codex install passes the run preflight", async () => {
     let error: unknown;
     try {
       await runTask({
-        configPath, cwd, task: "oi", env: testEnv({ ASTRO_HOME: home }),
+        configPath, cwd, task: "oi", env,
         permissionMode: "bypass", approveTool: () => true,
       });
     } catch (caught) {
@@ -761,6 +761,7 @@ test("a vault-only Codex install passes the run preflight", async () => {
     }
 
     // the request reached the mock and failed as auth, never as a broken reference
+    expect(error).toBeInstanceOf(Error);
     expect(hits).toBe(1);
     expect((error as { code?: string }).code).not.toBe("broken_reference");
     expect((error as { errClass?: string }).errClass).toBe("auth");
