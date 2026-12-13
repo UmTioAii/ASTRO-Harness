@@ -8,15 +8,56 @@
   <a href="https://github.com/UmTioAii/ASTRO-Harness/actions/workflows/ci.yml"><img src="https://github.com/UmTioAii/ASTRO-Harness/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
 </p>
 
-<p align="center">ASTRO</p>
+<h1 align="center">ASTRO — a local, terminal-first harness for AI coding agents</h1>
 
-ASTRO is a local, terminal-first harness for AI coding agents. It is built around one question: **after the agent acts, can you say what it did, what it cost, and who allowed it?**
+ASTRO runs AI coding agents on your machine under governance you can prove. It is built around one question: **after the agent acts, can you say what it did, what it cost, and who allowed it?**
 
-Every request becomes a session that plans, reads, writes, and runs code inside a declared scope. Model calls are metered in an append-only ledger. Tool calls pass an allowlist, a permission gate, and path confinement. Every decision lands in a sanitized audit log. It runs on your machine, against the providers you choose, with no hosted service, no account, and no telemetry by default.
+Every request becomes a session that plans, reads, writes, and runs code inside a declared scope. Model calls are metered in an append-only ledger. Tool calls pass an allowlist, a permission gate, and path confinement. Every decision lands in a sanitized audit log. It runs on your machine, against the providers you choose — OpenAI-compatible endpoints, Codex OAuth, NVIDIA NIM, OpenRouter, or a zero-config provider from environment variables — with no hosted service, no account, and no telemetry by default.
 
-> **Status: alpha.** Interfaces can still change. The current plan is in [`docs/alpha.5-roadmap.md`](docs/alpha.5-roadmap.md). Known limitations are listed [below](#current-limitations).
+> **Status: alpha.** Interfaces can still change. The current plan is in [`docs/alpha.6-roadmap.md`](docs/alpha.6-roadmap.md). Known limitations are listed [below](#current-limitations).
+
+## Contents
+
+- [Why ASTRO?](#why-astro)
+- [Quick start](#quick-start)
+- [Feature highlights](#feature-highlights)
+- [Install and first run](#install-and-first-run)
+- [Concepts in one minute](#concepts-in-one-minute)
+- [CLI commands](#cli-commands)
+- [Inside the session (TUI and `astro chat`)](#inside-the-session-tui-and-astro-chat)
+- [Configuration](#configuration)
+- [Approvals and permission modes](#approvals-and-permission-modes)
+- [Tools](#tools)
+- [Agents, subagents, and handoffs](#agents-subagents-and-handoffs)
+- [Skills](#skills)
+- [MCP](#mcp)
+- [Web tools](#web-tools)
+- [Sessions and state](#sessions-and-state)
+- [How a run works](#how-a-run-works)
+- [Observability](#observability)
+- [Security](#security)
+- [Troubleshooting](#troubleshooting)
+- [Current limitations](#current-limitations)
+- [Development](#development)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Why ASTRO?
+
+Most coding agents stop at "the model can edit files." ASTRO adds the governance layer that matters once the agent works unattended:
+
+- **Cost you can see and cap.** Every model call appends agent, provider, model, tokens, and cost to `.astro/ledger.jsonl`. Budgets warn, ask, and hard-cut before the invoice surprises you.
+- **Approvals that leave a trail.** Tools run only from the agent allowlist, behind a permission gate and path confinement. Every decision — including shell commands, logged by hash — lands in an append-only, sanitized audit log.
+- **Scope by declaration, not inheritance.** Agents carry their own model, tools, and budget. A subagent's scope is always a subset of its parent's, and it never spawns grandchildren.
+- **Runs you can replay.** `replay`, `resume`, and `continue` recover or re-verify any run from the ledger and checkpoints. The prompt itself is never stored — only its hash.
+- **Local by default.** No account, no hosted service, no telemetry. Secrets live in the local vault and never reach logs, ledger, errors, or prompts.
+
+Details: [budget, quota and loop guards](#budget-quota-and-loop-guards) · [permission modes](#approvals-and-permission-modes) · [security guarantees](#security).
 
 ## Quick start
+
+Requires Node.js 18 or newer; the pinned Bun runtime ships with the package, so no separate Bun install is needed.
 
 ```bash
 npm install -g @umtioai/astro-harness@alpha
@@ -469,7 +510,8 @@ Ready-made examples live in [`examples/`](examples): an Ollama provider (`provid
 | [`docs/config-parity.md`](docs/config-parity.md) | Configuration ownership, parity, and precedence. |
 | [`docs/tui-layout.md`](docs/tui-layout.md) | TUI zones, states, and bindings. |
 | [`docs/subagents-migration.md`](docs/subagents-migration.md) | Background subagents (#680): what changed, limits, and how to migrate configs. |
-| [`docs/alpha.5-roadmap.md`](docs/alpha.5-roadmap.md) | Current roadmap: phases, issues, ADRs, and open decisions. |
+| [`docs/alpha.6-roadmap.md`](docs/alpha.6-roadmap.md) | Current roadmap: provider, model and credential lifecycle. |
+| [`docs/alpha.5-roadmap.md`](docs/alpha.5-roadmap.md) | History: the alpha.5 package (shipped, #903). |
 | [`docs/roadmap.md`](docs/roadmap.md) | History: completed phases F0 to F7. |
 
 ## Contributing
