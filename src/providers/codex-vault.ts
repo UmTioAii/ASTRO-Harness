@@ -120,8 +120,12 @@ export function rotateCodexVault(
   return vault.rotateExpected(grant.id, grant.revision, JSON.stringify(payload), now);
 }
 
-/** Removes the account entry; `false` when there was nothing to remove. */
-export function removeCodexVault(vault: Vault, accountId: string): boolean {
+/**
+ * Removes the account entry only when it still carries `expectedRevision`
+ * (compare-and-delete). There is deliberately no unguarded delete: a logout that
+ * revokes one token must not delete an entry a concurrent refresh just rotated.
+ */
+export function removeCodexVault(vault: Vault, accountId: string, expectedRevision: string): boolean {
   const entry = vault.resolve(codexVaultProviderId(accountId));
-  return entry === undefined ? false : vault.remove(entry.id);
+  return entry === undefined ? false : vault.removeExpected(entry.id, expectedRevision);
 }

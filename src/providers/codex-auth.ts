@@ -133,7 +133,8 @@ export async function revokeCodexToken(
 /**
  * Renova os tokens em memória via endpoint OAuth do Codex.
  * Não grava no `auth.json`; o arquivo de credenciais permanece somente leitura.
- */export async function refreshCodexTokens(
+ */
+export async function refreshCodexTokens(
   tokens: CodexTokens,
   fetchFn: FetchLike,
   signal?: AbortSignal,

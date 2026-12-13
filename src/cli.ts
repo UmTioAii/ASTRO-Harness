@@ -210,7 +210,8 @@ const USAGE = `Usage:
   astro continue <run-id> [--task "<request>"] [--agent <name>] [--config <path>] [--cwd <dir>]
   astro health [--config <path>]
   astro doctor [--json] [--fix] [--online] [--artifact-root <path>]
-  astro providers <health|list|test|vault-import|logout> [name] [--config <path>] [--apply] [--allow-plain]
+  astro providers <health|list|test|vault-import|logout> [name] [--config <path>]
+  astro providers vault-import <provider> [--apply] [--allow-plain] [--config <path>]
   astro handoff show <handoff_id> [--config <path>]
   astro cost --by-agent [--config <path>]
   astro pool <list|health> [--config <path>]
@@ -1716,12 +1717,14 @@ async function main(argv: string[]): Promise<number> {
     try {
       if (o.action === "logout") {
         // CR-5: revoke first, delete regardless; the vault comes from ASTRO_HOME.
+        // Each revoke carries its own deadline inside the module, so a hung endpoint
+        // counts as a failed revoke instead of cancelling the logout.
         const result = await logoutCodex({
           vault: new Vault(vaultPath(process.env)),
           ...(o.name === undefined ? {} : { account: o.name }),
         });
         console.log(formatCodexLogout(result));
-        return result.removed.length > 0 ? 0 : 1;
+        return result.removed.length > 0 || result.revoked > 0 ? 0 : 1;
       }
       if (o.action === "vault-import") {
         const result = importVaultCredential({
