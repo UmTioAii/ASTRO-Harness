@@ -27,6 +27,7 @@ import { resolveTaskSkill } from "../skills/executor";
 import { CredentialMissingError, resolveCredentialSource, resolveCredentialValue } from "../credential-ref";
 import { TurnCredentialGuard, attachCredentialIdentity, credentialIdentityOf } from "../providers/attempt";
 import { Vault, vaultPath } from "../vault";
+import { activeCodexVaultAccounts } from "../providers/codex-vault";
 import { cardFor } from "../models/overrides";
 import { PROVIDER_CATALOG } from "../providers/catalog";
 import type { AuditEvent } from "../audit";
@@ -882,8 +883,17 @@ function assertCredentialAvailable(
     }
   }
   if (isCodexOAuth(provider)) {
+    // ADR-0043: the vault grant is the credential; the CLI file is only the fallback
+    // when the vault holds no entry. A present-but-unusable grant or two active
+    // grants are provider errors (auth) with the vault path, not broken references.
+    let hasGrant = false;
+    try {
+      hasGrant = activeCodexVaultAccounts(new Vault(vaultPath(env))).length > 0;
+    } catch {
+      hasGrant = false;
+    }
     const credentialsPath = providerCredentialRefFor(provider);
-    if (credentialsPath === undefined || !existsSync(credentialsPath)) {
+    if (!hasGrant && (credentialsPath === undefined || !existsSync(credentialsPath))) {
       throw referenceFailure(references, {
         kind: "credential",
         pointer: `/providers/${pointerName}/credentialsPath`,
