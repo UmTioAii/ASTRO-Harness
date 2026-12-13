@@ -102,7 +102,7 @@ test("logout with no grant does nothing and touches no network", async () => {
 
   const result = await logoutCodex({ vault, fetchFn });
 
-  expect(result).toEqual({ revoked: 0, removed: [] });
+  expect(result).toEqual({ revoked: 0, removed: [], attempted: 0 });
   expect(calls).toEqual([]);
 });
 
@@ -234,8 +234,8 @@ test("a payload that only carries a refresh token is still revoked", async () =>
 });
 
 test("a revoke that lands after the entry is gone reports the token, not a no-op", () => {
-  expect(formatCodexLogout({ removed: [], revoked: 1 })).toContain("already gone");
-  expect(formatCodexLogout({ removed: [], revoked: 0 })).toBe("no Codex grant in the vault");
+  expect(formatCodexLogout({ removed: [], revoked: 1, attempted: 1 })).toContain("already gone");
+  expect(formatCodexLogout({ removed: [], revoked: 0, attempted: 0 })).toBe("no Codex grant in the vault");
 });
 
 test("a hung revoke hits its deadline, warns and still deletes the entry", async () => {
@@ -313,6 +313,8 @@ test("a duplicate whose revoke failed keeps the warning even when the other one 
   expect(result.removed).toEqual(["acct_mixed"]);
   expect(result.revoked).toBe(1);
   expect(result.warning).toMatch(/revoke/i); // the destroyed token must not vanish silently
+  expect(result.attempted).toBe(2);
+  expect(formatCodexLogout(result)).toContain("1 of 2"); // two tokens attempted, one revoked
   expect(vault.list()).toEqual([]);
 });
 
@@ -355,4 +357,19 @@ test("an AbortError from the fetcher itself counts as a failed revoke", async ()
   expect(result.warning).toMatch(/revoke/i);
   expect(result.removed).toEqual(["acct_wrap"]);
   expect(vault.list()).toEqual([]);
+});
+
+test("a vault with only inactive entries demands a name and names the candidates", async () => {
+  const vault = store();
+  const providerId = codexVaultProviderId("acct_left");
+  vault.create({ providerId, label: "acct_left", secret: JSON.stringify({ ...grant("acct_left"), refreshToken: "refresh-left" }) });
+  vault.create({ providerId, label: "acct_left", secret: JSON.stringify({ ...grant("acct_left"), refreshToken: "refresh-stay" }) });
+  const active = vault.list().find((entry) => entry.active)!;
+  vault.remove(active.id);
+  const { calls, fetchFn } = recorder();
+
+  await expect(logoutCodex({ vault, fetchFn })).rejects.toThrow(/name the account/i);
+  await expect(logoutCodex({ vault, fetchFn })).rejects.toThrow(/found: acct_left/);
+  expect(calls).toEqual([]);
+  expect(vault.list().length).toBe(1); // the inactive entry is preserved
 });

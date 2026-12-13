@@ -167,4 +167,20 @@ describe("providers logout (CR-5, #963)", () => {
     expect(result.err).toMatch(/more than one/i);
     expect(vault.list().length).toBe(2);
   });
+
+  test("cofre so com entradas inativas exige a conta e sai != 0", async () => {
+    const home = makeTmpDir("astro-logout-inactive-");
+    const vault = new Vault(vaultPath({ ASTRO_HOME: home }));
+    const providerId = "codex-oauth:acct_stale";
+    vault.create({ providerId, label: "acct_stale", secret: JSON.stringify({ refreshToken: "r" }) });
+    vault.create({ providerId, label: "acct_stale", secret: JSON.stringify({ refreshToken: "r2" }) });
+    const active = vault.list().find((entry) => entry.active)!;
+    vault.remove(active.id);
+
+    const result = await run(["providers", "logout"], { ASTRO_HOME: home });
+
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("no active Codex grant");
+    expect(vault.list().length).toBe(1);
+  });
 });

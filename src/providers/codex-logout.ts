@@ -33,6 +33,8 @@ export interface CodexLogoutResult {
   revoked: number;
   /** Entries deleted whose token could not be revoked. */
   failed?: number;
+  /** Revoke requests sent, one per distinct token. */
+  attempted: number;
   /** Sanitized reason when the remote revoke failed; the entry is gone anyway. */
   warning?: string;
 }
@@ -90,7 +92,11 @@ export async function logoutCodex(input: CodexLogoutInput): Promise<CodexLogoutR
     // kept by a leftover inactive entry has to be named, so a cleanup never
     // revokes a lineage the user did not ask for.
     if (active.length === 0 && accounts.size > 0) {
-      throw new Error("no active Codex grant; name the account to clean up");
+      // The candidates are printed so the message is actionable: nothing else in
+      // the CLI lists vault entries by account.
+      throw new Error(
+        `no active Codex grant; name the account to clean up (found: ${[...accounts.keys()].join(", ")})`,
+      );
     }
     if (active.length > 1) {
       throw new Error(`more than one active Codex grant (${active.length}); name the account`);
@@ -100,51 +106,52 @@ export async function logoutCodex(input: CodexLogoutInput): Promise<CodexLogoutR
   const removed: string[] = [];
   let revoked = 0;
   let failed = 0;
+  let attempted = 0;
   for (const account of targets) {
     const providerId = codexVaultProviderId(account);
     let previousToken: string | undefined;
-    let conflicts = 0;
+    let stalls = 0;
     let entryFailed = false;
     // Bounded: each pass either deletes one entry or records a failed compare-and-set.
-    for (let guard = 0; guard < 16; guard++) {
+    for (let guard = 0; guard < 64; guard++) {
       // Re-list every pass: a concurrent login can remove and re-create the entry
       // with a different id, and a captured id would then look gone.
       const listed = vault.list().find((candidate) => candidate.providerId === providerId);
-      if (listed === undefined) {
-        if (guard === 15) throw new Error(CHANGED);
-        break; // nothing left for this account
-      }
+      if (listed === undefined) break; // nothing left for this account
       const entry = vault.read(listed.id);
-      if (entry === undefined) continue;
+      if (entry === undefined) {
+        // No progress: the entry keeps disappearing between list and read.
+        if (++stalls > 3) throw new Error(CHANGED);
+        continue;
+      }
       const token = refreshTokenOf(entry.value);
       // A rotation that kept the same refresh token only changed the revision:
       // revoking it again would report a failure for a token already revoked.
       if (token !== undefined && token !== previousToken) {
+        attempted++;
         const outcome = await revokeWithDeadline(token, fetchFn, signal, timeoutMs);
         if (outcome === "aborted") throw new Error("logout cancelled; the grant was kept");
-        if (outcome === "revoked") {
-          revoked++;
-          entryFailed = false;
-        } else {
-          entryFailed = true;
-        }
+        if (outcome === "revoked") revoked++;
+        // Sticky for the entry: a later success on a rotated token must not erase a
+        // token whose only local copy this delete is about to destroy.
+        else entryFailed = true;
         previousToken = token;
       }
       if (vault.removeExpected(entry.id, entry.revision)) {
         if (!removed.includes(account)) removed.push(account);
         if (entryFailed) failed++;
         previousToken = undefined; // the next duplicate may hold another token
-        conflicts = 0;
+        stalls = 0;
         entryFailed = false;
         continue;
       }
-      conflicts++;
-      if (conflicts > 2) throw new Error(CHANGED);
+      if (++stalls > 3) throw new Error(CHANGED);
     }
   }
   return {
     removed,
     revoked,
+    attempted,
     ...(failed === 0 ? {} : { failed, warning: REVOKE_FAILED }),
   };
 }
@@ -183,7 +190,7 @@ export function formatCodexLogout(result: CodexLogoutResult): string {
   const accounts = result.removed.join(", ");
   const revoke =
     result.failed !== undefined
-      ? `revoke failed for ${result.failed} of ${result.removed.length} tokens`
+      ? `revoke failed for ${result.failed} of ${result.attempted} tokens`
       : result.revoked > 0
         ? "token revoked"
         : "no token to revoke";
