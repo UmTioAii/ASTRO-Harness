@@ -432,7 +432,8 @@ function parseSse(
 /**
  * CR-6: one refresh per process. Two logical calls that start from the same expired
  * grant would otherwise both POST, and the compare-and-set would reject the loser.
- * The key carries no secret: ref, account and expiry identify the lineage.
+ * The key carries no secret: vault path, ref, account and expiry identify the lineage
+ * (the path keeps two vaults in one process apart).
  */
 const REFRESH_IN_FLIGHT = new Map<string, Promise<CodexTokens>>();
 
@@ -753,9 +754,9 @@ export class CodexOAuthProvider implements Provider {
     ref: string,
   ): Promise<CodexTokens> {
     let refreshed = tokens;
-    // O refresh também tem timeout próprio (I-09): endpoint de auth pendurado
-    // não pode travar o run para sempre. At most this single refresh per logical
-    // call; `auth` is never retried.
+    // The refresh has its own timeout (I-09): a hung auth endpoint must not hold the
+    // run forever, and the internal timer also bounds an abandoned refresh. At most
+    // this single refresh per logical call; `auth` is never retried.
     // No caller signal reaches the shared refresh: cancelling one turn must not
     // cancel the rotation the others (and the vault) depend on. Only the internal
     // timeout can end it, which also bounds an abandoned refresh.
