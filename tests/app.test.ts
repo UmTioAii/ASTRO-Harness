@@ -8,6 +8,8 @@ import { Registry } from "../src/core/registry";
 import { Ledger } from "../src/ledger";
 import { Metrics } from "../src/metrics";
 import { TurnCredentialGuard } from "../src/providers/attempt";
+import { saveCodexVault } from "../src/providers/codex-vault";
+import { Vault, vaultPath } from "../src/vault";
 import * as profiles from "../src/providers/profiles";
 import { testEnv } from "./setup";
 import { makeTmpDir } from "./tmp";
@@ -716,4 +718,40 @@ test("RunReport mantém o model solicitado e expõe servedModels de quem atendeu
     down.stop(true);
     up.stop(true);
   }
+});
+
+test("a vault-only Codex install passes the run preflight", async () => {
+  const cwd = makeTmpDir("astro-preflight-vault-cwd-");
+  const home = makeTmpDir("astro-preflight-vault-home-");
+  const jwt = ["e30", Buffer.from(JSON.stringify({ exp: 4102444800 })).toString("base64url"), "sig"].join(".");
+  const env = { ASTRO_HOME: home };
+  saveCodexVault(new Vault(vaultPath(env)), {
+    accessToken: jwt,
+    refreshToken: "refresh",
+    accountId: "acct_preflight",
+    expiresAt: 4102444800,
+  });
+  const configPath = join(cwd, "astro.config.json");
+  writeFileSync(configPath, JSON.stringify({
+    providers: {
+      codex: { kind: "codex-oauth", credentialsPath: join(home, "missing-auth.json") },
+    },
+    models: [{ provider: "codex", id: "gpt-6.2-astra", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "codex/gpt-6.2-astra", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+
+  let error: unknown;
+  try {
+    await runTask({
+      configPath, cwd, task: "oi", env,
+      permissionMode: "bypass", approveTool: () => true,
+    });
+  } catch (caught) {
+    error = caught;
+  }
+
+  // the turn fails later (no reachable endpoint), never as a broken reference
+  expect(error).not.toBeUndefined();
+  expect((error as { code?: string }).code).not.toBe("broken_reference");
 });
