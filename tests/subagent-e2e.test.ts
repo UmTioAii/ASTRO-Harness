@@ -39,10 +39,29 @@ const stripAnsi = (text: string): string =>
   text.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").replace(/\u001b\][^\u0007]*\u0007/g, "");
 
 /**
- * #983: a wait that times out must carry evidence. On the windows-latest runner the
+ * #983: a failing wait must carry evidence. On the windows-latest runner the
  * fake-TTY child sometimes fails by timeout with nothing in the test output, so the
- * failure is unactionable; this throws with the tail of what the child printed.
+ * failure is unactionable. The dump keeps the head and the tail of the child output:
+ * the root cause is usually printed once at the start, while the tail is full of TUI
+ * frames. ANSI codes are stripped and the text is redacted before it reaches the CI
+ * log (I-03).
  */
+function childDump(out: string, err: string, exit: number | null): string {
+  const excerpt = (text: string): string => {
+    const clean = redactSecrets(stripAnsi(text).replace(/\r/g, "\n"));
+    if (clean.length <= 1500) return clean;
+    const omitted = clean.length - 1500;
+    return `${clean.slice(0, 400)}\n[... ${omitted} chars omitted ...]\n${clean.slice(-1100)}`;
+  };
+  return [
+    `child exit code: ${exit === null ? "alive" : exit}`,
+    "--- child stdout (head/tail) ---",
+    excerpt(out),
+    "--- child stderr (head/tail) ---",
+    excerpt(err),
+  ].join("\n");
+}
+
 function timeoutEvidence(
   label: string,
   out: string,
@@ -50,24 +69,7 @@ function timeoutEvidence(
   exit: number | null,
   ms: number,
 ): Error {
-  // The root cause is usually printed once at the start (preload or config error)
-  // while the tail is full of TUI frames, so keep both ends. ANSI codes are
-  // stripped and the text is redacted before it reaches the CI log (I-03).
-  const excerpt = (text: string): string => {
-    const clean = redactSecrets(stripAnsi(text).replace(/\r/g, "\n"));
-    if (clean.length <= 1500) return clean;
-    const omitted = clean.length - 1500;
-    return `${clean.slice(0, 400)}\n[... ${omitted} chars omitted ...]\n${clean.slice(-1100)}`;
-  };
-  return new Error(
-    [
-      `${label} timed out after ${ms}ms (child exit code: ${exit === null ? "alive" : exit})`,
-      "--- child stdout (head/tail) ---",
-      excerpt(out),
-      "--- child stderr (head/tail) ---",
-      excerpt(err),
-    ].join("\n"),
-  );
+  return new Error(`${label} timed out after ${ms}ms\n${childDump(out, err, exit)}`);
 }
 
 interface Gate { inFlight: number; maxInFlight: number; waiters: Array<() => void> }
@@ -216,7 +218,7 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
     await proc.stdin.write("\u0003");
     await proc.stdin.flush();
     await waitFor(() => proc.exitCode !== null, waitBudget, "ordered shutdown");
-    expect(proc.exitCode).toBe(0);
+    expect(proc.exitCode, `unexpected exit\n${childDump(out, err, proc.exitCode)}`).toBe(0);
   } finally {
     releaseAll();
     if (proc.exitCode === null) proc.kill();
