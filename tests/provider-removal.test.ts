@@ -19,7 +19,7 @@ import { runRepl } from "../src/chat/repl";
 import { withFileLock } from "../src/file-lock";
 import { Ledger } from "../src/ledger";
 import { ProfileManager } from "../src/providers/profile-manager";
-import { loadProjectLayer, profileStoreFromConfig } from "../src/providers/profiles";
+import { loadProjectLayer, profileStoreFromConfig, type ProjectLayerSnapshot } from "../src/providers/profiles";
 import { readReferenceSources, type ReferenceSourceSet } from "../src/providers/references";
 import { tuiProfileManager } from "../src/tui/run";
 import { Vault, type VaultBackend } from "../src/vault";
@@ -454,6 +454,28 @@ test("preflight, blockers and audit never carry secret canaries, revisions or ra
 const tuiManager = (configPath: string, env: NodeJS.ProcessEnv): ProfileManager =>
   tuiProfileManager(configPath, { cwd: dirname(configPath), env });
 
+/**
+ * The production runtime wiring (absent on HEAD): one project-layer read, one
+ * presence tracker and the manager and the session that share it (#974).
+ */
+interface ChatRuntimeFactory {
+  createChatRuntime(opts: {
+    layer: ProjectLayerSnapshot;
+    configPath: string;
+    cwd: string;
+    env: NodeJS.ProcessEnv;
+    provider?: string;
+  }): {
+    manager: ProfileManager;
+    createSession(opts: { allowMissingConfig?: boolean; model?: string }): AgentSession;
+  };
+}
+
+/** Expected RED on HEAD: the production runtime wiring does not exist yet. */
+async function loadChatRuntime(): Promise<ChatRuntimeFactory> {
+  return (await import("../src/chat/chat-runtime")) as unknown as ChatRuntimeFactory;
+}
+
 /** A global victim plus the env of a temp home: the fixture of every TUI removal case. */
 function tuiVictim(prefix: string) {
   const { cwd, home, configPath, globalPath } = layout(prefix);
@@ -555,6 +577,7 @@ test("the REPL removal preflight blocks when the project layer becomes unreadabl
  * has to reach the removal. The test drives the real `/provider remove` command.
  */
 test("the REPL removal blocks when the project layer vanishes between the manager and the session (#974)", async () => {
+  const runtime = await loadChatRuntime(); // RED on HEAD: the production runtime wiring is absent
   const { cwd, home, configPath, globalPath } = layout("astro-removal-repl-race-");
   writeGlobal(globalPath, {
     "global-victim": { kind: "openai-compat", baseUrl: "https://victim.example/v1", credentialRef: "VICTIM_KEY" },
@@ -563,14 +586,12 @@ test("the REPL removal blocks when the project layer vanishes between the manage
     raw.paths = { ledger: join(cwd, ".astro", "ledger.jsonl"), audit: join(cwd, ".astro", "audit.jsonl") };
   });
   const env = testEnv({ ASTRO_HOME: home, TEST_KEY: "test-key", VICTIM_KEY: "victim-key" });
-  // The REPL reads the project layer once (the manager) and then builds the session.
+  // The REPL reads the project layer once and builds the runtime that owns it.
   const layer = loadProjectLayer(configPath, { env });
-  const manager = new ProfileManager({
-    project: layer.config, projectRefs: layer.refs, configPath, cwd, env,
-  });
-  // The layer vanishes between the manager's read and the session's construction.
+  // The layer vanishes between the read and the runtime's construction.
   rmSync(configPath);
-  const session = new AgentSession({ configPath, cwd, env, allowMissingConfig: true, model: "global-victim/m1" });
+  const { manager, createSession } = runtime.createChatRuntime({ layer, configPath, cwd, env });
+  const session = createSession({ allowMissingConfig: true, model: "global-victim/m1" });
   const out: string[] = [];
   const lines = ["/provider remove global-victim", "/exit"];
   const io = {
@@ -585,6 +606,39 @@ test("the REPL removal blocks when the project layer vanishes between the manage
   }
   expect(out.join("\n")).toContain('removal of "global-victim" refused');
   expect(readFileSync(globalPath, "utf8")).toContain("global-victim"); // zero mutation
+});
+
+/**
+ * TUI wiring (#974), the other read order: the manager reads an absent project
+ * layer, the layer appears before the session is built (the session's read sees
+ * it) and disappears before the provider screen removes the provider. The layer
+ * is known by the session, so the manager's removal must fail closed too.
+ */
+test("the TUI removal blocks when the session knows a project layer the manager never read (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, configPath, globalPath, env } = tuiVictim("astro-removal-tui-order-");
+  // The manager reads an absent project layer: its tracker never saw one.
+  const manager = tuiManager(configPath, env);
+  // The layer appears before the session is built: the session's read sees it.
+  writeProjectLayer(cwd, configPath);
+  const session = new AgentSession({
+    configPath, cwd, env, allowMissingConfig: true, model: "global-victim/m1",
+    projectLayer: manager.projectLayer,
+  });
+  try {
+    // The layer disappears before the provider screen removes the provider.
+    rmSync(configPath);
+    let mutated = false;
+    const support = manager.removalSupport("global-victim", () => { mutated = true; });
+    const pre = service.preflightRemoval(support.input);
+    expect(pre.allowed).toBe(false);
+    expect(pre.blockers.map((blocker) => blocker.reason)).toContain("reference sources unreadable");
+    expect(service.commitRemoval(pre, support.context)).toBe("denied");
+    expect(mutated).toBe(false); // zero mutation: the store keeps the provider
+    expect(readFileSync(globalPath, "utf8")).toContain("global-victim");
+  } finally {
+    await session.close();
+  }
 });
 
 test("the TUI removal preflight blocks when the project layer was created after the manager (#974)", async () => {
