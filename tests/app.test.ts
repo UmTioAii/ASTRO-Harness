@@ -8,6 +8,8 @@ import { Registry } from "../src/core/registry";
 import { Ledger } from "../src/ledger";
 import { Metrics } from "../src/metrics";
 import { TurnCredentialGuard } from "../src/providers/attempt";
+import { saveCodexVault } from "../src/providers/codex-vault";
+import { Vault, vaultPath } from "../src/vault";
 import * as profiles from "../src/providers/profiles";
 import { testEnv } from "./setup";
 import { makeTmpDir } from "./tmp";
@@ -715,5 +717,56 @@ test("RunReport mantém o model solicitado e expõe servedModels de quem atendeu
   } finally {
     down.stop(true);
     up.stop(true);
+  }
+});
+
+test("a vault-only Codex install passes the run preflight", async () => {
+  const cwd = makeTmpDir("astro-preflight-vault-cwd-");
+  const home = makeTmpDir("astro-preflight-vault-home-");
+  const jwt = ["e30", Buffer.from(JSON.stringify({ exp: 4102444800 })).toString("base64url"), "sig"].join(".");
+  const env = testEnv({ ASTRO_HOME: home });
+  saveCodexVault(new Vault(vaultPath(env)), {
+    accessToken: jwt,
+    refreshToken: "refresh",
+    accountId: "acct_preflight",
+    expiresAt: 4102444800,
+  });
+  // A loopback mock keeps the test hermetic: the turn reaches the endpoint and the
+  // 401 comes back as auth, proving the preflight accepted the vault grant.
+  let hits = 0;
+  const server = Bun.serve({ port: 0, fetch: () => { hits++; return new Response("nope", { status: 401 }); } });
+  try {
+    const configPath = join(cwd, "astro.config.json");
+    writeFileSync(configPath, JSON.stringify({
+      providers: {
+        codex: {
+          kind: "codex-oauth",
+          credentialsPath: join(home, "missing-auth.json"),
+          baseUrl: `http://127.0.0.1:${server.port}`,
+        },
+      },
+      models: [{ provider: "codex", id: "gpt-6.2-astra", tags: ["writing-code"], context: 8192 }],
+      agent: { model: "codex/gpt-6.2-astra", maxSteps: 1, tools: [] },
+      paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+    }));
+
+    let error: unknown;
+    try {
+      await runTask({
+        configPath, cwd, task: "oi", env,
+        permissionMode: "bypass", approveTool: () => true,
+      });
+    } catch (caught) {
+      error = caught;
+    }
+
+    // the request reached the mock and failed as auth, never as a broken reference
+    expect(error).toBeInstanceOf(Error);
+    expect(hits).toBe(1);
+    expect((error as { code?: string }).code).not.toBe("broken_reference");
+    expect((error as { errClass?: string }).errClass).toBe("auth");
+    expect((error as { status?: number }).status).toBe(401);
+  } finally {
+    server.stop(true);
   }
 });
