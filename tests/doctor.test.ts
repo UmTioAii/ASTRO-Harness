@@ -983,3 +983,69 @@ test("a corrupt vault is a credential finding, not a config failure", () => {
   expect(check?.level).toBe("warn");
   expect(check?.detail).toMatch(/unreadable/i);
 });
+
+test("codex-oauth warns when the fallback file holds another account", () => {
+  const cwd = makeTmpDir("astro-doctor-divergence-cwd-");
+  const home = makeTmpDir("astro-doctor-divergence-home-");
+  const authPath = join(makeTmpDir("astro-doctor-divergence-auth-"), "auth.json");
+  const jwt = (payload: object) => ["e30", Buffer.from(JSON.stringify(payload)).toString("base64url"), "sig"].join(".");
+  writeFileSync(authPath, JSON.stringify({ tokens: { access_token: jwt({ exp: 4102444800 }), refresh_token: "r", account_id: "acct_file" } }));
+  writeFileSync(join(cwd, "astro.config.json"), JSON.stringify({
+    providers: { codex: { kind: "codex-oauth", credentialsPath: authPath } },
+    models: [{ provider: "codex", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "codex/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+  const env = { ASTRO_HOME: home };
+  saveCodexVault(new Vault(vaultPath(env)), {
+    accessToken: jwt({ exp: 4102444800 }),
+    refreshToken: "refresh",
+    accountId: "acct_vault",
+    expiresAt: 4102444800,
+  });
+
+  const facts = collectFacts(cwd, { projectCwd: cwd, env, checkPrivate: () => true });
+  const provider = facts.config.providers?.find((entry) => entry.id === "codex");
+  expect(provider?.credentialsSource).toBe("vault");
+  expect(provider?.credentialsDivergence).toBe(true);
+  const check = runChecks(facts).checks.find((item) => item.label === "credential codex");
+  expect(check?.level).toBe("warn");
+  expect(check?.detail).toMatch(/different account|divergen/i);
+  expect(check?.detail).not.toContain("acct_vault");
+  expect(check?.detail).not.toContain("acct_file");
+});
+
+test("an unusable grant and an unreadable vault are different findings", () => {
+  const unusableCwd = makeTmpDir("astro-doctor-unusable-cwd-");
+  const unusableHome = makeTmpDir("astro-doctor-unusable-home-");
+  writeFileSync(join(unusableCwd, "astro.config.json"), JSON.stringify({
+    providers: { codex: { kind: "codex-oauth", credentialsPath: join(unusableHome, "auth.json") } },
+    models: [{ provider: "codex", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "codex/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+  const unusableEnv = { ASTRO_HOME: unusableHome };
+  new Vault(vaultPath(unusableEnv)).create({ providerId: "codex-oauth:acct_bad", label: "acct_bad", secret: "{not json" });
+
+  const unusable = runChecks(collectFacts(unusableCwd, { projectCwd: unusableCwd, env: unusableEnv, checkPrivate: () => true }))
+    .checks.find((item) => item.label === "credential codex")!;
+  expect(unusable.level).toBe("warn");
+  expect(unusable.detail).toMatch(/log in again/i);
+
+  const brokenCwd = makeTmpDir("astro-doctor-broken-cwd-");
+  const brokenHome = makeTmpDir("astro-doctor-broken-home-");
+  writeFileSync(join(brokenCwd, "astro.config.json"), JSON.stringify({
+    providers: { codex: { kind: "codex-oauth", credentialsPath: join(brokenHome, "auth.json") } },
+    models: [{ provider: "codex", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "codex/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+  const brokenEnv = { ASTRO_HOME: brokenHome };
+  writeFileSync(vaultPath(brokenEnv), "{not a vault");
+
+  const broken = runChecks(collectFacts(brokenCwd, { projectCwd: brokenCwd, env: brokenEnv, checkPrivate: () => true }))
+    .checks.find((item) => item.label === "credential codex")!;
+  expect(broken.level).toBe("warn");
+  expect(broken.detail).toMatch(/repair|remove/i);
+  expect(broken.detail).toContain(vaultPath(brokenEnv));
+});
