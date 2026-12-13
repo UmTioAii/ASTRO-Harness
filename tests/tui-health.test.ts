@@ -48,6 +48,9 @@ test("Codex credential findings are auth, not an outage", () => {
   expect(codex("the vault grant is active; the fallback file holds a different account and is ignored")).not.toBe("auth");
   // a detail whose only signal is the relogin instruction stays auth
   expect(codex("the Codex refresh token was rejected; log in to Codex again")).toBe("auth");
+  // a status code wins: the real refresh error is classified by its HTTP code, and
+  // that detail never reaches a health check anyway (it is a provider error)
+  expect(codex("Codex credential refresh rejected (HTTP 400); log in to Codex again")).toBe("invalid_request");
   // the negatives that must stay where they are
   expect(codex("timeout de 5000ms")).toBe("outage");
   expect(codex("Unable to connect")).toBe("outage");
