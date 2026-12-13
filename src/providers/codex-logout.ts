@@ -24,6 +24,8 @@ export interface CodexLogoutInput {
   signal?: AbortSignal;
   /** Deadline for one revoke request; defaults to `REVOKE_TIMEOUT_MS`. */
   timeoutMs?: number;
+  /** Safety bound on delete passes; defaults to `CODEX_LOGOUT_MAX_PASSES`. */
+  maxPasses?: number;
 }
 
 export interface CodexLogoutResult {
@@ -31,11 +33,11 @@ export interface CodexLogoutResult {
   removed: string[];
   /** How many refresh tokens the endpoint accepted for revocation. */
   revoked: number;
-  /** Entries deleted whose token could not be revoked. */
+  /** Revoke attempts the endpoint rejected; one per distinct token. */
   failed?: number;
   /** Revoke requests sent, one per distinct token. */
   attempted: number;
-  /** Sanitized reason when the remote revoke failed; the entry is gone anyway. */
+  /** Sanitized reason when a revoke failed; the entry is gone either way. */
   warning?: string;
 }
 
@@ -43,6 +45,8 @@ const REVOKE_FAILED = "the remote revoke failed; the local grant was deleted any
 const CHANGED = "the Codex grant kept changing during logout; run it again";
 /** One POST cannot hold the vault hostage: a hung endpoint is a failed revoke. */
 export const REVOKE_TIMEOUT_MS = 10_000;
+/** Safety bound on delete passes: a churning entry must fail, never loop forever. */
+export const CODEX_LOGOUT_MAX_PASSES = 64;
 
 /**
  * A revoked token needs the JSON to parse only far enough to find `refreshToken`:
@@ -84,6 +88,7 @@ function accountsWithEntries(vault: Vault): Map<string, { active: number; total:
 export async function logoutCodex(input: CodexLogoutInput): Promise<CodexLogoutResult> {
   const { vault, signal } = input;
   const timeoutMs = input.timeoutMs ?? REVOKE_TIMEOUT_MS;
+  const maxPasses = input.maxPasses ?? CODEX_LOGOUT_MAX_PASSES;
   const fetchFn = input.fetchFn ?? fetch;
   const accounts = accountsWithEntries(vault);
   const active = [...accounts.entries()].filter(([, info]) => info.active > 0).map(([account]) => account);
@@ -114,7 +119,7 @@ export async function logoutCodex(input: CodexLogoutInput): Promise<CodexLogoutR
     let stalls = 0;
     let finished = false;
     // Bounded: each pass either deletes one entry or records a failed compare-and-set.
-    for (let guard = 0; guard < 64; guard++) {
+    for (let guard = 0; guard < maxPasses; guard++) {
       // Re-list every pass: a concurrent login can remove and re-create the entry
       // with a different id, and a captured id would then look gone.
       const listed = vault.list().find((candidate) => candidate.providerId === providerId);

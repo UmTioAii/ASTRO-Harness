@@ -399,3 +399,34 @@ test("both tokens of a rotated entry count when both revokes fail", async () => 
   expect(formatCodexLogout(result)).toContain("2 of 2");
   expect(vault.list()).toEqual([]);
 });
+
+test("more entries than the loop ceiling fails loudly and keeps the rest", async () => {
+  const vault = store();
+  const providerId = codexVaultProviderId("acct_many");
+  for (let index = 0; index < 65; index++) {
+    vault.create({
+      providerId,
+      label: "acct_many",
+      secret: JSON.stringify({ ...grant("acct_many"), refreshToken: `refresh-${index}` }),
+    });
+  }
+  const fetchFn = async () => new Response("{}", { status: 200 });
+
+  await expect(logoutCodex({ vault, fetchFn })).rejects.toThrow(/kept changing/);
+  expect(vault.list().length).toBeGreaterThan(0); // the ceiling stopped before the end
+});
+
+test("a ceiling that lands exactly on the last delete returns normally", async () => {
+  const vault = store();
+  const providerId = codexVaultProviderId("acct_two_dups");
+  for (const index of [0, 1]) {
+    vault.create({ providerId, label: "acct_two_dups", secret: JSON.stringify({ ...grant("acct_two_dups"), refreshToken: `refresh-${index}` }) });
+  }
+  const fetchFn = async () => new Response("{}", { status: 200 });
+
+  const result = await logoutCodex({ vault, fetchFn, maxPasses: 2 });
+
+  expect(result.removed).toEqual(["acct_two_dups"]);
+  expect(result.revoked).toBe(2);
+  expect(vault.list()).toEqual([]);
+});
