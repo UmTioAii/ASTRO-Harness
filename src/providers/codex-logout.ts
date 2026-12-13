@@ -12,7 +12,7 @@
  */
 import type { FetchLike } from "./types";
 import { revokeCodexToken } from "./codex-auth";
-import { codexVaultProviderId } from "./codex-vault";
+import { codexVaultAccountOf, codexVaultProviderId } from "./codex-vault";
 import type { Vault } from "../vault";
 
 export interface CodexLogoutInput {
@@ -58,14 +58,12 @@ function refreshTokenOf(secret: string): string | undefined {
 }
 
 /** Accounts that still hold any entry: an inactive duplicate is a live grant too. */
-function accountsWithEntries(vault: Vault): Map<string, { active: number }> {
-  const byAccount = new Map<string, { active: number }>();
+function accountsWithEntries(vault: Vault): Map<string, number> {
+  const byAccount = new Map<string, number>();
   for (const entry of vault.list()) {
-    if (!entry.providerId.startsWith("codex-oauth:")) continue;
-    const account = entry.providerId.slice("codex-oauth:".length);
-    const current = byAccount.get(account) ?? { active: 0 };
-    if (entry.active) current.active += 1;
-    byAccount.set(account, current);
+    const account = codexVaultAccountOf(entry.providerId);
+    if (account === undefined) continue;
+    byAccount.set(account, (byAccount.get(account) ?? 0) + 1);
   }
   return byAccount;
 }
@@ -81,26 +79,31 @@ export async function logoutCodex(input: CodexLogoutInput): Promise<CodexLogoutR
   const timeoutMs = input.timeoutMs ?? REVOKE_TIMEOUT_MS;
   const fetchFn = input.fetchFn ?? fetch;
   const accounts = accountsWithEntries(vault);
-  const active = [...accounts.entries()].filter(([, info]) => info.active > 0).map(([account]) => account);
-  if (input.account === undefined && active.length > 1) {
+  // Without an explicit account the command acts only when there is no ambiguity,
+  // counting every entry (an inactive duplicate is still a live grant).
+  if (input.account === undefined && accounts.size > 1) {
     throw new Error(
-      `more than one active Codex grant (${active.length}); name the account to log out`,
+      `more than one Codex grant to log out (${accounts.size}); name the account`,
     );
   }
   const targets = input.account === undefined ? [...accounts.keys()] : [input.account];
   const removed: string[] = [];
   let revoked = 0;
-  let warning: string | undefined;
+  let failed = 0;
   for (const account of targets) {
     const providerId = codexVaultProviderId(account);
     let previousToken: string | undefined;
     let conflicts = 0;
+    let entryFailed = false;
     // Bounded: each pass either deletes one entry or records a failed compare-and-set.
     for (let guard = 0; guard < 16; guard++) {
       // Re-list every pass: a concurrent login can remove and re-create the entry
       // with a different id, and a captured id would then look gone.
       const listed = vault.list().find((candidate) => candidate.providerId === providerId);
-      if (listed === undefined) break; // nothing left for this account
+      if (listed === undefined) {
+        if (guard === 15) throw new Error(CHANGED);
+        break; // nothing left for this account
+      }
       const entry = vault.read(listed.id);
       if (entry === undefined) continue;
       const token = refreshTokenOf(entry.value);
@@ -111,23 +114,25 @@ export async function logoutCodex(input: CodexLogoutInput): Promise<CodexLogoutR
         if (outcome === "aborted") throw new Error("logout cancelled; the grant was kept");
         if (outcome === "revoked") {
           revoked++;
-          warning = undefined;
+          entryFailed = false;
         } else {
-          warning = REVOKE_FAILED;
+          entryFailed = true;
         }
         previousToken = token;
       }
       if (vault.removeExpected(entry.id, entry.revision)) {
         if (!removed.includes(account)) removed.push(account);
+        if (entryFailed) failed++;
         previousToken = undefined; // the next duplicate may hold another token
         conflicts = 0;
+        entryFailed = false;
         continue;
       }
       conflicts++;
       if (conflicts > 2) throw new Error(CHANGED);
     }
   }
-  return { removed, revoked, ...(warning === undefined ? {} : { warning }) };
+  return { removed, revoked, ...(failed === 0 ? {} : { warning: REVOKE_FAILED }) };
 }
 
 /**
@@ -147,8 +152,10 @@ async function revokeWithDeadline(
     return (await revokeCodexToken(token, fetchFn, combined)) ? "revoked" : "failed";
   } catch (error) {
     if (signal?.aborted === true) return "aborted";
-    if (deadline.aborted) return "failed";
-    throw error;
+    // A deadline or a wrapper's own timeout is a failed revoke, not a cancellation:
+    // CR-5 still deletes the entry and warns.
+    void error;
+    return "failed";
   }
 }
 

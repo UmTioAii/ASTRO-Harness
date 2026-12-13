@@ -15,10 +15,15 @@ export interface CodexVaultTokens extends CodexTokens {
 }
 
 /** Vault provider id for one account; the account id is part of the key. */
-const CODEX_VAULT_PREFIX = "codex-oauth:";
+export const CODEX_VAULT_PREFIX = "codex-oauth:";
 
 export function codexVaultProviderId(accountId: string): string {
   return `${CODEX_VAULT_PREFIX}${accountId}`;
+}
+
+/** Account id of a Codex vault entry, or `undefined` for another provider. */
+export function codexVaultAccountOf(providerId: string): string | undefined {
+  return providerId.startsWith(CODEX_VAULT_PREFIX) ? providerId.slice(CODEX_VAULT_PREFIX.length) : undefined;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

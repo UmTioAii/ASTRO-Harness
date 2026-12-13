@@ -296,3 +296,58 @@ test("an entry re-created during the logout is revoked and removed", async () =>
   expect(result.removed).toEqual(["acct_reborn"]);
   expect(vault.list()).toEqual([]);
 });
+
+test("a duplicate whose revoke failed keeps the warning even when the other one succeeds", async () => {
+  const vault = store();
+  const providerId = codexVaultProviderId("acct_mixed");
+  vault.create({ providerId, label: "acct_mixed", secret: JSON.stringify({ ...grant("acct_mixed"), refreshToken: "refresh-old" }) });
+  vault.create({ providerId, label: "acct_mixed", secret: JSON.stringify({ ...grant("acct_mixed"), refreshToken: "refresh-new" }) });
+  const statuses: Record<string, number> = { "refresh-old": 500, "refresh-new": 200 };
+  const fetchFn = async (_url: string, init?: RequestInit) => {
+    const token = new URLSearchParams(String(init?.body)).get("token")!;
+    return new Response("{}", { status: statuses[token] ?? 200 });
+  };
+
+  const result = await logoutCodex({ vault, fetchFn });
+
+  expect(result.removed).toEqual(["acct_mixed"]);
+  expect(result.revoked).toBe(1);
+  expect(result.warning).toMatch(/revoke/i); // the destroyed token must not vanish silently
+  expect(vault.list()).toEqual([]);
+});
+
+test("an account kept only by an inactive duplicate still requires its name", async () => {
+  const vault = store();
+  const activeA = codexVaultProviderId("acct_a");
+  vault.create({ providerId: activeA, label: "acct_a", secret: JSON.stringify(grant("acct_a")) });
+  const inactiveB = codexVaultProviderId("acct_b");
+  vault.create({ providerId: inactiveB, label: "acct_b", secret: JSON.stringify(grant("acct_b")) });
+  vault.create({ providerId: inactiveB, label: "acct_b", secret: JSON.stringify({ ...grant("acct_b"), refreshToken: "refresh-b2" }) });
+  // simulate a stale state: only the inactive duplicate of acct_b is left
+  const entries = vault.list().filter((entry) => entry.providerId === inactiveB);
+  const activeEntry = entries.find((entry) => entry.active)!;
+  vault.remove(activeEntry.id);
+  const seen: string[] = [];
+  const fetchFn = async (_url: string, init?: RequestInit) => {
+    seen.push(new URLSearchParams(String(init?.body)).get("token")!);
+    return new Response("{}", { status: 200 });
+  };
+
+  await expect(logoutCodex({ vault, fetchFn })).rejects.toThrow(/more than one Codex grant/i);
+  expect(seen).toEqual([]);
+  expect(vault.list().length).toBe(2); // acct_a plus the inactive duplicate of acct_b
+});
+
+test("an AbortError from the fetcher itself counts as a failed revoke", async () => {
+  const vault = store();
+  saveCodexVault(vault, grant("acct_wrap"));
+  const fetchFn = async () => {
+    throw new DOMException("wrapper timeout", "AbortError");
+  };
+
+  const result = await logoutCodex({ vault, fetchFn });
+
+  expect(result.warning).toMatch(/revoke/i);
+  expect(result.removed).toEqual(["acct_wrap"]);
+  expect(vault.list()).toEqual([]);
+});
