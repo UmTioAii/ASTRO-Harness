@@ -731,27 +731,38 @@ test("a vault-only Codex install passes the run preflight", async () => {
     accountId: "acct_preflight",
     expiresAt: 4102444800,
   });
-  const configPath = join(cwd, "astro.config.json");
-  writeFileSync(configPath, JSON.stringify({
-    providers: {
-      codex: { kind: "codex-oauth", credentialsPath: join(home, "missing-auth.json") },
-    },
-    models: [{ provider: "codex", id: "gpt-6.2-astra", tags: ["writing-code"], context: 8192 }],
-    agent: { model: "codex/gpt-6.2-astra", maxSteps: 1, tools: [] },
-    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
-  }));
-
-  let error: unknown;
+  // A loopback mock keeps the test hermetic: the turn reaches the endpoint and the
+  // 401 comes back as auth, proving the preflight accepted the vault grant.
+  const server = Bun.serve({ port: 0, fetch: () => new Response("nope", { status: 401 }) });
   try {
-    await runTask({
-      configPath, cwd, task: "oi", env,
-      permissionMode: "bypass", approveTool: () => true,
-    });
-  } catch (caught) {
-    error = caught;
-  }
+    const configPath = join(cwd, "astro.config.json");
+    writeFileSync(configPath, JSON.stringify({
+      providers: {
+        codex: {
+          kind: "codex-oauth",
+          credentialsPath: join(home, "missing-auth.json"),
+          baseUrl: `http://127.0.0.1:${server.port}`,
+        },
+      },
+      models: [{ provider: "codex", id: "gpt-6.2-astra", tags: ["writing-code"], context: 8192 }],
+      agent: { model: "codex/gpt-6.2-astra", maxSteps: 1, tools: [] },
+      paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+    }));
 
-  // the turn fails later (no reachable endpoint), never as a broken reference
-  expect(error).not.toBeUndefined();
-  expect((error as { code?: string }).code).not.toBe("broken_reference");
+    let error: unknown;
+    try {
+      await runTask({
+        configPath, cwd, task: "oi", env: testEnv({ ASTRO_HOME: home }),
+        permissionMode: "bypass", approveTool: () => true,
+      });
+    } catch (caught) {
+      error = caught;
+    }
+
+    // the request reached the mock and failed as auth, never as a broken reference
+    expect((error as { code?: string }).code).not.toBe("broken_reference");
+    expect((error as { errClass?: string }).errClass).toBe("auth");
+  } finally {
+    server.stop(true);
+  }
 });
