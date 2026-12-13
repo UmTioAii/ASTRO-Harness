@@ -379,3 +379,30 @@ test("a readable but invalid fallback file is reported instead of ok", async () 
   expect(check.status).toBe("down");
   expect(check.detail).toMatch(/invalid|missing/i);
 });
+
+test("two grants with a broken first blob still report the ambiguity", async () => {
+  const real = vault();
+  saveCodexVault(real, grant("acct_one"));
+  saveCodexVault(real, grant("acct_two"));
+  // The first entry cannot be decrypted: the ambiguity action must win over
+  // "repair the vault", because removing one entry is what the user has to do.
+  const stub = {
+    path: real.path,
+    list: () => real.list(),
+    read: () => undefined,
+    resolve: () => {
+      throw new Error("invalid blob");
+    },
+    removeExpected: () => false,
+    rotateExpected: () => false,
+  } as unknown as Vault;
+  const provider = new CodexOAuthProvider({
+    credentialsPath: join(makeTmpDir("astro-codex-amb-broken-"), "auth.json"),
+    fetchFn: async () => done(),
+    vault: stub,
+  });
+
+  const error = (await provider.complete(request).catch((value) => value)) as ProviderError;
+  expect(error.message).toMatch(/more than one active/i);
+  expect(error.message).toContain(real.path);
+});

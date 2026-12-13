@@ -642,22 +642,28 @@ export class CodexOAuthProvider implements Provider {
     const unreadable = (): ProviderError =>
       new ProviderError("auth", `the Codex vault at ${vault.path} is unreadable; repair or remove it`);
     let accounts: string[];
-    let lookup: ReturnType<typeof lookupCodexVault>;
     try {
       accounts = activeCodexVaultAccounts(vault);
-      const first = accounts[0];
-      if (first === undefined) return undefined;
-      lookup = lookupCodexVault(vault, first);
     } catch {
       // A corrupt vault is a credential condition, not a request error: it must
       // reach the caller as `auth` instead of a raw failure classified as invalid.
       throw unreadable();
     }
+    // Ambiguity is decided before any entry is decrypted: with two grants and a
+    // broken first blob, "remove one entry" is the action that applies.
     if (accounts.length > 1) {
       throw new ProviderError(
         "auth",
         `more than one active Codex OAuth grant in the vault (${accounts.length}); remove one entry from ${vault.path} before using this provider`,
       );
+    }
+    const first = accounts[0];
+    if (first === undefined) return undefined;
+    let lookup: ReturnType<typeof lookupCodexVault>;
+    try {
+      lookup = lookupCodexVault(vault, first);
+    } catch {
+      throw unreadable();
     }
     if (lookup.kind === "invalid") {
       throw new ProviderError("auth", "the Codex grant in the vault is unusable; log in again");
