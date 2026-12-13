@@ -39,7 +39,7 @@ function codexCredential(
     const store = new Vault(vaultPath(env));
     const accounts = activeCodexVaultAccounts(store);
     if (accounts.length > 1) {
-      return { ok: false, detail: `more than one active vault grant (${accounts.length}); remove one` };
+      return { ok: false, detail: `more than one active vault grant (${accounts.length}) in ${vaultPath(env)}; remove one entry` };
     }
     if (accounts.length === 1) {
       return lookupCodexVault(store, accounts[0]!).kind === "grant"
@@ -47,7 +47,7 @@ function codexCredential(
         : { ok: false, detail: "vault grant unreadable; log in again" };
     }
   } catch {
-    return { ok: false, detail: "vault unreadable" };
+    return { ok: false, detail: `vault unreadable at ${vaultPath(env)}; repair or remove it` };
   }
   try {
     readFileSync(expandHome(provider.credentialsPath), "utf8");
