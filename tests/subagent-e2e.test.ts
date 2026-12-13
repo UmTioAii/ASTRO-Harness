@@ -23,6 +23,7 @@ import { SHELL_CONSENT_VERSION } from "../src/shell-consent";
 import { canonicalFolder } from "../src/trust";
 import { stepEnv } from "../scripts/release-check";
 import { testEnv } from "./setup";
+import { redactSecrets, stripInvisible } from "../src/sanitize-external";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** Fake-TTY preload shared with the packed smoke (#542): pipes pass as a terminal. */
@@ -36,6 +37,40 @@ const waitBudget = process.platform === "win32" ? 180_000 : 90_000;
 
 const stripAnsi = (text: string): string =>
   text.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").replace(/\u001b\][^\u0007]*\u0007/g, "");
+
+/**
+ * #983: a failing wait must carry evidence. On the windows-latest runner the
+ * fake-TTY child sometimes fails by timeout with nothing in the test output, so the
+ * failure is unactionable. The dump keeps the head and the tail of the child output:
+ * the root cause is usually printed once at the start, while the tail is full of TUI
+ * frames. ANSI codes are stripped and the text is redacted before it reaches the CI
+ * log (I-03).
+ */
+function childDump(out: string, err: string, exit: number | null): string {
+  const excerpt = (text: string): string => {
+    const clean = redactSecrets(stripInvisible(stripAnsi(text).replace(/\r/g, "\n")));
+    if (clean.length <= 1500) return clean;
+    const omitted = clean.length - 1500;
+    return `${clean.slice(0, 400)}\n[... ${omitted} chars omitted ...]\n${clean.slice(-1100)}`;
+  };
+  return [
+    `child exit code: ${exit === null ? "alive" : exit}`,
+    "--- child stdout (head/tail) ---",
+    excerpt(out),
+    "--- child stderr (head/tail) ---",
+    excerpt(err),
+  ].join("\n");
+}
+
+function timeoutEvidence(
+  label: string,
+  out: string,
+  err: string,
+  exit: number | null,
+  ms: number,
+): Error {
+  return new Error(`${label} timed out after ${ms}ms\n${childDump(out, err, exit)}`);
+}
 
 interface Gate { inFlight: number; maxInFlight: number; waiters: Array<() => void> }
 
@@ -135,20 +170,20 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
   void (async () => { for await (const chunk of proc.stdout) out += new TextDecoder().decode(chunk); })();
   void (async () => { for await (const chunk of proc.stderr) err += new TextDecoder().decode(chunk); })();
   const plain = (): string => stripAnsi(out);
-  const waitFor = async (check: () => boolean, ms: number): Promise<boolean> => {
+  const waitFor = async (check: () => boolean, ms: number, label: string): Promise<void> => {
     const end = Date.now() + ms;
     while (Date.now() < end) {
-      if (check()) return true;
+      if (check()) return;
       await Bun.sleep(50);
     }
-    return check();
+    if (!check()) throw timeoutEvidence(label, out, err, proc.exitCode, ms);
   };
 
   try {
     // TUI boots on the fake TTY and shows the model; fail fast with the child's
     // own output if it dies before rendering (CI runners are slow, hence 120s).
-    const booted = await waitFor(() => plain().includes("p/m1") || proc.exitCode !== null, 120_000);
-    expect(booted && proc.exitCode === null,
+    await waitFor(() => plain().includes("p/m1") || proc.exitCode !== null, 120_000, "boot");
+    expect(proc.exitCode === null,
       `TUI boot failed; exit=${proc.exitCode}\nSTDOUT tail:\n${out.slice(-2000)}\nSTDERR tail:\n${err.slice(-2000)}`).toBe(true);
     // Type the initial prompt (text and Enter as separate chunks, like a real TTY).
     await proc.stdin.write("delegue duas vezes");
@@ -157,18 +192,18 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
     await proc.stdin.write("\r");
     await proc.stdin.flush();
     // Two child provider requests genuinely in flight before either is released.
-    expect(await waitFor(() => gate.maxInFlight === 2, waitBudget)).toBe(true);
+    await waitFor(() => gate.maxInFlight === 2, waitBudget, "two subagent requests overlap");
     expect(gate.maxInFlight).toBe(2);
     // The registered tool reached the provider (RED: unregistered -> denied, overlap stays 0).
     expect(sentTools[0] ?? []).toContain("subagent");
     // Release the children: both settle and coalesce into a bounded wake turn.
     releaseAll();
-    expect(await waitFor(() => wakeCount >= 1, waitBudget)).toBe(true);
+    await waitFor(() => wakeCount >= 1, waitBudget, "wake turn");
     expect(wakeCount).toBeLessThanOrEqual(2);
     for (const wake of wakePrompts) expect(Buffer.byteLength(wake, "utf8")).toBeLessThanOrEqual(32_768 + 1_024);
     // TUI rendering: parent final answer and the automatic wake turn are on screen.
-    expect(await waitFor(() => plain().includes("PARENT-FINAL"), waitBudget)).toBe(true);
-    expect(await waitFor(() => plain().includes("WAKE-OK"), waitBudget)).toBe(true);
+    await waitFor(() => plain().includes("PARENT-FINAL"), waitBudget, "parent final");
+    await waitFor(() => plain().includes("WAKE-OK"), waitBudget, "wake result");
     // #859: Ctrl+C must land while a turn is in flight, not after an idle wait.
     // The next turn is held by the provider, so `slowStarted` proves the session
     // was busy when the signal was written; the old quiescent-idle dance hid the
@@ -178,12 +213,12 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
     await Bun.sleep(150);
     await proc.stdin.write("\r");
     await proc.stdin.flush();
-    expect(await waitFor(() => slowStarted, waitBudget)).toBe(true);
+    await waitFor(() => slowStarted, waitBudget, "slow turn start");
     // Clean shutdown during the turn: ctrl+c exits 0 (ordered close, no hang).
     await proc.stdin.write("\u0003");
     await proc.stdin.flush();
-    const exit = await Promise.race([proc.exited, Bun.sleep(waitBudget).then(() => undefined)]);
-    expect(exit).toBe(0);
+    await waitFor(() => proc.exitCode !== null, waitBudget, "ordered shutdown");
+    expect(proc.exitCode, `unexpected exit\n${childDump(out, err, proc.exitCode)}`).toBe(0);
   } finally {
     releaseAll();
     if (proc.exitCode === null) proc.kill();
@@ -198,7 +233,7 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
   const readAudit = (): ReturnType<Auditor["readAll"]> => {
     try { return existsSync(auditPath) ? new Auditor(auditPath).readAll() : []; } catch { return []; }
   };
-  expect(await waitFor(() => readAudit().some((e) => e.tipo === "run.completed"), 30_000)).toBe(true);
+  await waitFor(() => readAudit().some((e) => e.tipo === "run.completed"), 30_000, "audit run.completed");
   const audit = readAudit();
   expect(audit.filter((e) => e.tipo === "run.completed")).toHaveLength(1);
   expect(audit.some((e) => e.tipo === "subagent.admitted")).toBe(true);
@@ -269,17 +304,17 @@ test("bun run dev (fake TTY): ctrl+c during an automatic wake turn still audits 
   void (async () => { for await (const chunk of proc.stdout) out += new TextDecoder().decode(chunk); })();
   void (async () => { for await (const chunk of proc.stderr) err += new TextDecoder().decode(chunk); })();
   const plain = (): string => stripAnsi(out);
-  const waitFor = async (check: () => boolean, ms: number): Promise<boolean> => {
+  const waitFor = async (check: () => boolean, ms: number, label: string): Promise<void> => {
     const end = Date.now() + ms;
     while (Date.now() < end) {
-      if (check()) return true;
+      if (check()) return;
       await Bun.sleep(50);
     }
-    return check();
+    if (!check()) throw timeoutEvidence(label, out, err, proc.exitCode, ms);
   };
   try {
-    const booted = await waitFor(() => plain().includes("p/m1") || proc.exitCode !== null, 120_000);
-    expect(booted && proc.exitCode === null,
+    await waitFor(() => plain().includes("p/m1") || proc.exitCode !== null, 120_000, "boot");
+    expect(proc.exitCode === null,
       `TUI boot failed; exit=${proc.exitCode}\nSTDOUT tail:\n${out.slice(-2000)}\nSTDERR tail:\n${err.slice(-2000)}`).toBe(true);
     await proc.stdin.write("delegue");
     await proc.stdin.flush();
@@ -287,11 +322,11 @@ test("bun run dev (fake TTY): ctrl+c during an automatic wake turn still audits 
     await proc.stdin.write("\r");
     await proc.stdin.flush();
     // The wake request reached the provider and is held there: the session is busy.
-    expect(await waitFor(() => wakeStarted, 120_000)).toBe(true);
+    await waitFor(() => wakeStarted, 120_000, "wake start");
     await proc.stdin.write("\u0003");
     await proc.stdin.flush();
-    const exit = await Promise.race([proc.exited, Bun.sleep(waitBudget).then(() => undefined)]);
-    expect(exit).toBe(0);
+    await waitFor(() => proc.exitCode !== null, waitBudget, "ordered shutdown");
+    expect(proc.exitCode).toBe(0);
   } finally {
     release();
     if (proc.exitCode === null) proc.kill();
@@ -301,7 +336,7 @@ test("bun run dev (fake TTY): ctrl+c during an automatic wake turn still audits 
   const readAudit = (): ReturnType<Auditor["readAll"]> => {
     try { return existsSync(auditPath) ? new Auditor(auditPath).readAll() : []; } catch { return []; }
   };
-  expect(await waitFor(() => readAudit().some((e) => e.tipo === "run.completed"), 30_000)).toBe(true);
+  await waitFor(() => readAudit().some((e) => e.tipo === "run.completed"), 30_000, "audit run.completed");
   expect(readAudit().filter((e) => e.tipo === "run.completed")).toHaveLength(1);
 }, 900_000);
 

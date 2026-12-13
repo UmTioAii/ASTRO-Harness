@@ -81,7 +81,7 @@ The TUI and the REPL **do not** create their own configuration store. The contra
 | `$ASTRO_HOME/config.json` | global config: providers, models, preferences; the provider keeps only a credential reference; `mcpServers.*.env`/`args` are screened for secrets before use, same screening as `config push` (#496/#524) | CLI/TUI/REPL | user; import from #459; TUI/REPL CRUD (#492); `vault-import --apply` (#491) |
 | `astro.config.json`/`--config` | project policy | CLI/TUI/REPL | user; TUI `/config` (`permissions.mode`); `config pull`; `vault-import` of a project provider |
 | `$ASTRO_HOME/state.json` | trust, `migrations.*` and the terms acceptance (`terms.version`/`terms.acceptedAt`, #479) | all | trust prompt (TTY), TUI revocation, migrations and terms acceptance (TTY) |
-| `$ASTRO_HOME/vault.json` | API key secret (Codex OAuth: `~/.codex/auth.json`) | runtime | TUI wizard; `vault-import --apply` |
+| `$ASTRO_HOME/vault.json` | API key secret; Codex OAuth grant (ADR-0043), with `~/.codex/auth.json` only as a read-only fallback | runtime | TUI wizard; `vault-import --apply`; `providers logout` |
 | `$ASTRO_HOME/providers.json` | legacy store | import-only since #459 (`migrations.providers`), preserved byte for byte | write refused with `ProfileStoreMigratedError` |
 | `$ASTRO_HOME/trusted.json` | trust legacy | only before `migrations.trust` | imported and preserved; `saveTrustedStore` with an explicit path still writes |
 | `$ASTRO_HOME/tui.json` | TUI global theme and preferences (base layer) | TUI only | user (hand-edited) |
