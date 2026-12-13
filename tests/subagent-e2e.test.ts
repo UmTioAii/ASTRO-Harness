@@ -23,7 +23,7 @@ import { SHELL_CONSENT_VERSION } from "../src/shell-consent";
 import { canonicalFolder } from "../src/trust";
 import { stepEnv } from "../scripts/release-check";
 import { testEnv } from "./setup";
-import { redactSecrets } from "../src/sanitize-external";
+import { redactSecrets, stripInvisible } from "../src/sanitize-external";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** Fake-TTY preload shared with the packed smoke (#542): pipes pass as a terminal. */
@@ -48,7 +48,7 @@ const stripAnsi = (text: string): string =>
  */
 function childDump(out: string, err: string, exit: number | null): string {
   const excerpt = (text: string): string => {
-    const clean = redactSecrets(stripAnsi(text).replace(/\r/g, "\n"));
+    const clean = redactSecrets(stripInvisible(stripAnsi(text).replace(/\r/g, "\n")));
     if (clean.length <= 1500) return clean;
     const omitted = clean.length - 1500;
     return `${clean.slice(0, 400)}\n[... ${omitted} chars omitted ...]\n${clean.slice(-1100)}`;
