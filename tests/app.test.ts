@@ -733,7 +733,8 @@ test("a vault-only Codex install passes the run preflight", async () => {
   });
   // A loopback mock keeps the test hermetic: the turn reaches the endpoint and the
   // 401 comes back as auth, proving the preflight accepted the vault grant.
-  const server = Bun.serve({ port: 0, fetch: () => new Response("nope", { status: 401 }) });
+  let hits = 0;
+  const server = Bun.serve({ port: 0, fetch: () => { hits++; return new Response("nope", { status: 401 }); } });
   try {
     const configPath = join(cwd, "astro.config.json");
     writeFileSync(configPath, JSON.stringify({
@@ -760,8 +761,10 @@ test("a vault-only Codex install passes the run preflight", async () => {
     }
 
     // the request reached the mock and failed as auth, never as a broken reference
+    expect(hits).toBe(1);
     expect((error as { code?: string }).code).not.toBe("broken_reference");
     expect((error as { errClass?: string }).errClass).toBe("auth");
+    expect((error as { status?: number }).status).toBe(401);
   } finally {
     server.stop(true);
   }
