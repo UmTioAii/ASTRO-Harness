@@ -35,7 +35,7 @@ export interface CodexLogoutResult {
   revoked: number;
   /** Revoke attempts the endpoint rejected; one per distinct token. */
   failed?: number;
-  /** Revoke requests sent, one per distinct token. */
+  /** Revoke requests sent; a token repeated across entries is sent again. */
   attempted: number;
   /** Sanitized reason when a revoke failed; the entry is gone either way. */
   warning?: string;

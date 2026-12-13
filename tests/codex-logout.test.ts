@@ -413,7 +413,9 @@ test("more entries than the loop ceiling fails loudly and keeps the rest", async
   const fetchFn = async () => new Response("{}", { status: 200 });
 
   await expect(logoutCodex({ vault, fetchFn })).rejects.toThrow(/kept changing/);
-  expect(vault.list().length).toBeGreaterThan(0); // the ceiling stopped before the end
+  // exactly one entry left: 64 deletes happened, and the residual entry is what
+  // makes the ceiling throw instead of returning a partial success
+  expect(vault.list().length).toBe(1);
 });
 
 test("a ceiling that lands exactly on the last delete returns normally", async () => {
