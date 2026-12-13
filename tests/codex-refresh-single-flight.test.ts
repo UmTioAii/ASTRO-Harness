@@ -5,6 +5,7 @@
  * process inflicts on itself.
  */
 import { expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { CodexOAuthProvider } from "../src/providers/codex-oauth";
@@ -111,4 +112,66 @@ test("two provider instances in one process share the refresh", async () => {
   await Promise.all([make().complete(request), make().complete(request)]);
 
   expect(refreshCalls).toBe(1); // process-wide: the TUI and the CLI share the grant
+});
+
+test("a cancelled caller does not cancel the refresh for the others", async () => {
+  const vault = store();
+  saveCodexVault(vault, grant("acct_abort"));
+  let refreshCalls = 0;
+  let releaseRefresh: (() => void) | undefined;
+  const gate = new Promise<void>((resolve) => {
+    releaseRefresh = resolve;
+  });
+  const fetchFn = async (url: string, init?: RequestInit) => {
+    if (url.includes("/oauth/token")) {
+      refreshCalls++;
+      await gate;
+      return Response.json({ access_token: jwt({ exp: 4102444800 }), refresh_token: "rotated-abort" });
+    }
+    expect(init?.signal?.aborted).toBe(false); // the survivor reaches the request
+    return done();
+  };
+  const provider = new CodexOAuthProvider({
+    credentialsPath: join(makeTmpDir("astro-codex-abort-cli-"), "auth.json"),
+    fetchFn,
+    vault,
+  });
+  const controller = new AbortController();
+  const cancelled = provider.complete(request, controller.signal);
+  const survivor = provider.complete(request);
+
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  controller.abort();
+  releaseRefresh!();
+
+  await expect(cancelled).rejects.toThrow();
+  await survivor; // the refresh still lands and the vault is rotated once
+  expect(refreshCalls).toBe(1);
+  const stored = JSON.parse(vault.resolve("codex-oauth:acct_abort")!.value) as CodexVaultTokens;
+  expect(stored.refreshToken).toBe("rotated-abort");
+});
+
+test("the same fallback file shares one refresh too", async () => {
+  const path = join(makeTmpDir("astro-codex-file-sf-"), "auth.json");
+  writeFileSync(
+    path,
+    JSON.stringify({ tokens: { access_token: jwt({ exp: 1 }), refresh_token: "refresh-file", account_id: "acct_file" } }),
+  );
+  let refreshCalls = 0;
+  const authorized: string[] = [];
+  const fetchFn = async (url: string, init?: RequestInit) => {
+    if (url.includes("/oauth/token")) {
+      refreshCalls++;
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      return Response.json({ access_token: jwt({ exp: 4102444800 }), refresh_token: "rotated-file" });
+    }
+    authorized.push(new Headers(init?.headers).get("authorization") ?? "");
+    return done();
+  };
+  const provider = new CodexOAuthProvider({ credentialsPath: path, fetchFn });
+
+  await Promise.all([provider.complete(request), provider.complete(request)]);
+
+  expect(refreshCalls).toBe(1);
+  expect(authorized).toHaveLength(2);
 });
