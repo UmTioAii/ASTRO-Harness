@@ -23,6 +23,7 @@ import { SHELL_CONSENT_VERSION } from "../src/shell-consent";
 import { canonicalFolder } from "../src/trust";
 import { stepEnv } from "../scripts/release-check";
 import { testEnv } from "./setup";
+import { redactSecrets } from "../src/sanitize-external";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** Fake-TTY preload shared with the packed smoke (#542): pipes pass as a terminal. */
@@ -42,14 +43,25 @@ const stripAnsi = (text: string): string =>
  * fake-TTY child sometimes fails by timeout with nothing in the test output, so the
  * failure is unactionable; this throws with the tail of what the child printed.
  */
-function timeoutEvidence(label: string, out: string, err: string, exit: number | null): Error {
+function timeoutEvidence(
+  label: string,
+  out: string,
+  err: string,
+  exit: number | null,
+  ms: number,
+): Error {
   // The root cause is usually printed once at the start (preload or config error)
-  // while the tail is full of TUI frames, so keep both ends.
-  const excerpt = (text: string): string =>
-    text.length <= 1500 ? text : `${text.slice(0, 400)}\n[...]\n${text.slice(-1100)}`;
+  // while the tail is full of TUI frames, so keep both ends. ANSI codes are
+  // stripped and the text is redacted before it reaches the CI log (I-03).
+  const excerpt = (text: string): string => {
+    const clean = redactSecrets(stripAnsi(text).replace(/\r/g, "\n"));
+    if (clean.length <= 1500) return clean;
+    const omitted = clean.length - 1500;
+    return `${clean.slice(0, 400)}\n[... ${omitted} chars omitted ...]\n${clean.slice(-1100)}`;
+  };
   return new Error(
     [
-      `${label} timed out (child exit code: ${exit === null ? "alive" : exit})`,
+      `${label} timed out after ${ms}ms (child exit code: ${exit === null ? "alive" : exit})`,
       "--- child stdout (head/tail) ---",
       excerpt(out),
       "--- child stderr (head/tail) ---",
@@ -162,7 +174,7 @@ test("bun run dev (fake TTY): two subagent provider requests overlap before eith
       if (check()) return;
       await Bun.sleep(50);
     }
-    if (!check()) throw timeoutEvidence(label, out, err, proc.exitCode);
+    if (!check()) throw timeoutEvidence(label, out, err, proc.exitCode, ms);
   };
 
   try {
@@ -296,7 +308,7 @@ test("bun run dev (fake TTY): ctrl+c during an automatic wake turn still audits 
       if (check()) return;
       await Bun.sleep(50);
     }
-    if (!check()) throw timeoutEvidence(label, out, err, proc.exitCode);
+    if (!check()) throw timeoutEvidence(label, out, err, proc.exitCode, ms);
   };
   try {
     await waitFor(() => plain().includes("p/m1") || proc.exitCode !== null, 120_000, "boot");
