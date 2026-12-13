@@ -10,6 +10,7 @@ import { validateConfig, writeConfigFileAtomic } from "./core/config";
 import { loadEffectiveConfig, loadProjectConfig, projectLayerRefs } from "./providers/profiles";
 import { ProfileManager } from "./providers/profile-manager";
 import { formatVaultImport, importVaultCredential } from "./providers/vault-import";
+import { formatCodexLogout, logoutCodex } from "./providers/codex-logout";
 import { Ledger } from "./ledger";
 import { formatHandoffShow } from "./handoff/lifecycle";
 import { formatCostByAgent } from "./team";
@@ -209,7 +210,7 @@ const USAGE = `Usage:
   astro continue <run-id> [--task "<request>"] [--agent <name>] [--config <path>] [--cwd <dir>]
   astro health [--config <path>]
   astro doctor [--json] [--fix] [--online] [--artifact-root <path>]
-  astro providers <health|list|test|vault-import> [--config <path>] [--apply] [--allow-plain]
+  astro providers <health|list|test|vault-import|logout> [name] [--config <path>] [--apply] [--allow-plain]
   astro handoff show <handoff_id> [--config <path>]
   astro cost --by-agent [--config <path>]
   astro pool <list|health> [--config <path>]
@@ -340,7 +341,7 @@ interface DoctorCommand {
 }
 
 interface ProvidersCommand {
-  action: "health" | "list" | "test" | "vault-import";
+  action: "health" | "list" | "test" | "vault-import" | "logout";
   name?: string;
   configPath: string;
   apply?: boolean;
@@ -594,7 +595,7 @@ function parseArgs(argv: string[]): ParsedCommand {
 
   if (command === "providers") {
     let configPath = "astro.config.json";
-    let action: "health" | "list" | "test" | "vault-import" | undefined;
+    let action: "health" | "list" | "test" | "vault-import" | "logout" | undefined;
     let name: string | undefined;
     let apply = false;
     let allowPlain = false;
@@ -620,18 +621,18 @@ function parseArgs(argv: string[]): ParsedCommand {
       if (arg.startsWith("-")) {
         throw new UsageError(`unknown option: "${arg}"`);
       }
-      if (action === undefined && (arg === "health" || arg === "list" || arg === "test" || arg === "vault-import")) {
+      if (action === undefined && (arg === "health" || arg === "list" || arg === "test" || arg === "vault-import" || arg === "logout")) {
         action = arg;
         continue;
       }
-      if ((action === "test" || action === "vault-import") && name === undefined) {
+      if ((action === "test" || action === "vault-import" || action === "logout") && name === undefined) {
         name = arg;
         continue;
       }
       throw new UsageError(`unexpected argument: "${arg}"`);
     }
     if (action === undefined) {
-      throw new UsageError("use: providers <health|list|test|vault-import> [--config <path>]");
+      throw new UsageError("use: providers <health|list|test|vault-import|logout> [name] [--config <path>]");
     }
     if (action === "test" && name === undefined) {
       throw new UsageError("use: providers test <provider> [--config <path>]");
@@ -1713,6 +1714,15 @@ async function main(argv: string[]): Promise<number> {
   if (parsed.kind === "providers") {
     const o = parsed.options;
     try {
+      if (o.action === "logout") {
+        // CR-5: revoke first, delete regardless; the vault comes from ASTRO_HOME.
+        const result = await logoutCodex({
+          vault: new Vault(vaultPath(process.env)),
+          ...(o.name === undefined ? {} : { account: o.name }),
+        });
+        console.log(formatCodexLogout(result));
+        return result.removed.length > 0 ? 0 : 1;
+      }
       if (o.action === "vault-import") {
         const result = importVaultCredential({
           provider: o.name!,
