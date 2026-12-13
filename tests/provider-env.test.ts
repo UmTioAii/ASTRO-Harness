@@ -315,6 +315,29 @@ test("add e edit reservam os ids dos conjuntos de ambiente", () => {
   expect(() => manager.edit(created.id, { name: "openai", ...draft })).toThrow(/reserved/);
 });
 
+test("a recusa de id reservado nomeia a variável que reserva o id, nunca o valor (#996)", () => {
+  // sentinel construído em runtime para não disparar o gate de segredos (GitGuardian/gitleaks)
+  const secret = ["sk", "-sentinel-996-"].join("") + "nao-vazar";
+  const manager = new ProfileManager({ env: { ASTRO_HOME: makeTmpDir("astro-env-reserved-msg-"), NVIDIA_API_KEY: secret } });
+  const draft = { kind: "openai-compat", baseUrl: "https://x.example/v1", credentialRef: "X_KEY", models: [{ id: "x", tags: [], context: 1000 }] };
+
+  // RED #996: a mensagem precisa dizer qual variável do ambiente reclama o id e a saída.
+  const added = messageOf(() => manager.add({ name: "NVIDIA", ...draft }));
+  expect(added).toContain("reserved");
+  expect(added).toContain("NVIDIA_API_KEY");
+  expect(added).toMatch(/unset|choose another name/);
+  expect(added).not.toContain(secret); // I-03: só o nome da variável, nunca o valor
+
+  const created = manager.add({ name: "Work", ...draft });
+  const edited = messageOf(() => manager.edit(created.id, { name: "NVIDIA", ...draft }));
+  expect(edited).toContain("NVIDIA_API_KEY");
+  expect(edited).not.toContain(secret);
+
+  // `env` continua sempre reservado, sem conjunto de variáveis para nomear.
+  const legacy = messageOf(() => manager.add({ name: "env", ...draft }));
+  expect(legacy).toContain("reserved");
+});
+
 test("nenhuma mensagem de ProviderEnvError contém chave ou base URL", () => {
   const KEY = "sk-sentinel-nao-vazar";
   const HOST = "sentinel-base.example";
