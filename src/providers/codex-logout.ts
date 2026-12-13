@@ -31,6 +31,8 @@ export interface CodexLogoutResult {
   removed: string[];
   /** How many refresh tokens the endpoint accepted for revocation. */
   revoked: number;
+  /** Entries deleted whose token could not be revoked. */
+  failed?: number;
   /** Sanitized reason when the remote revoke failed; the entry is gone anyway. */
   warning?: string;
 }
@@ -58,12 +60,15 @@ function refreshTokenOf(secret: string): string | undefined {
 }
 
 /** Accounts that still hold any entry: an inactive duplicate is a live grant too. */
-function accountsWithEntries(vault: Vault): Map<string, number> {
-  const byAccount = new Map<string, number>();
+function accountsWithEntries(vault: Vault): Map<string, { active: number; total: number }> {
+  const byAccount = new Map<string, { active: number; total: number }>();
   for (const entry of vault.list()) {
     const account = codexVaultAccountOf(entry.providerId);
     if (account === undefined) continue;
-    byAccount.set(account, (byAccount.get(account) ?? 0) + 1);
+    const current = byAccount.get(account) ?? { active: 0, total: 0 };
+    current.total += 1;
+    if (entry.active) current.active += 1;
+    byAccount.set(account, current);
   }
   return byAccount;
 }
@@ -79,14 +84,19 @@ export async function logoutCodex(input: CodexLogoutInput): Promise<CodexLogoutR
   const timeoutMs = input.timeoutMs ?? REVOKE_TIMEOUT_MS;
   const fetchFn = input.fetchFn ?? fetch;
   const accounts = accountsWithEntries(vault);
-  // Without an explicit account the command acts only when there is no ambiguity,
-  // counting every entry (an inactive duplicate is still a live grant).
-  if (input.account === undefined && accounts.size > 1) {
-    throw new Error(
-      `more than one Codex grant to log out (${accounts.size}); name the account`,
-    );
+  const active = [...accounts.entries()].filter(([, info]) => info.active > 0).map(([account]) => account);
+  if (input.account === undefined) {
+    // No guess: only one active grant may be logged out implicitly. An account
+    // kept by a leftover inactive entry has to be named, so a cleanup never
+    // revokes a lineage the user did not ask for.
+    if (active.length === 0 && accounts.size > 0) {
+      throw new Error("no active Codex grant; name the account to clean up");
+    }
+    if (active.length > 1) {
+      throw new Error(`more than one active Codex grant (${active.length}); name the account`);
+    }
   }
-  const targets = input.account === undefined ? [...accounts.keys()] : [input.account];
+  const targets = input.account === undefined ? active : [input.account];
   const removed: string[] = [];
   let revoked = 0;
   let failed = 0;
@@ -132,7 +142,11 @@ export async function logoutCodex(input: CodexLogoutInput): Promise<CodexLogoutR
       if (conflicts > 2) throw new Error(CHANGED);
     }
   }
-  return { removed, revoked, ...(failed === 0 ? {} : { warning: REVOKE_FAILED }) };
+  return {
+    removed,
+    revoked,
+    ...(failed === 0 ? {} : { failed, warning: REVOKE_FAILED }),
+  };
 }
 
 /**
@@ -168,6 +182,10 @@ export function formatCodexLogout(result: CodexLogoutResult): string {
   }
   const accounts = result.removed.join(", ");
   const revoke =
-    result.warning !== undefined ? "revoke failed" : result.revoked > 0 ? "token revoked" : "no token to revoke";
+    result.failed !== undefined
+      ? `revoke failed for ${result.failed} of ${result.removed.length} tokens`
+      : result.revoked > 0
+        ? "token revoked"
+        : "no token to revoke";
   return [`logged out: ${accounts} (${revoke})`, ...(result.warning === undefined ? [] : [`warning: ${result.warning}`])].join("\n");
 }

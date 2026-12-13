@@ -118,7 +118,7 @@ export async function revokeCodexToken(
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body,
-      redirect: "error", // o refresh token nunca segue para outro host (I-03)
+      redirect: "error", // the refresh token never follows to another host (I-03)
       signal,
     });
     // Drain the body: some runtimes keep the socket open otherwise.

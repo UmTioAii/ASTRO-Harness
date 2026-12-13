@@ -316,7 +316,7 @@ test("a duplicate whose revoke failed keeps the warning even when the other one 
   expect(vault.list()).toEqual([]);
 });
 
-test("an account kept only by an inactive duplicate still requires its name", async () => {
+test("an inactive duplicate of another account is not touched without its name", async () => {
   const vault = store();
   const activeA = codexVaultProviderId("acct_a");
   vault.create({ providerId: activeA, label: "acct_a", secret: JSON.stringify(grant("acct_a")) });
@@ -333,9 +333,14 @@ test("an account kept only by an inactive duplicate still requires its name", as
     return new Response("{}", { status: 200 });
   };
 
-  await expect(logoutCodex({ vault, fetchFn })).rejects.toThrow(/more than one Codex grant/i);
-  expect(seen).toEqual([]);
-  expect(vault.list().length).toBe(2); // acct_a plus the inactive duplicate of acct_b
+  const implicit = await logoutCodex({ vault, fetchFn });
+  expect(implicit.removed).toEqual(["acct_a"]);
+  expect(vault.list().map((entry) => entry.providerId)).toEqual([codexVaultProviderId("acct_b")]);
+
+  // a named account can still be cleaned up when only its inactive duplicate is left
+  const named = await logoutCodex({ vault, fetchFn, account: "acct_b" });
+  expect(named.removed).toEqual(["acct_b"]);
+  expect(vault.list()).toEqual([]);
 });
 
 test("an AbortError from the fetcher itself counts as a failed revoke", async () => {
