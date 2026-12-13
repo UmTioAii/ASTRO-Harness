@@ -59,10 +59,18 @@ describe("providers avançados (C6b)", () => {
 
   test("testProvider com codex-oauth valida o arquivo de credenciais", async () => {
     const credPath = join(makeTmpDir("astro-c6b-"), "auth.json");
-    writeFileSync(credPath, "{}");
+    const jwt = ["e30", Buffer.from(JSON.stringify({ exp: 4102444800 })).toString("base64url"), "sig"].join(".");
+    writeFileSync(credPath, JSON.stringify({ tokens: { access_token: jwt, refresh_token: "r", account_id: "acct_cli" } }));
     const config = validateConfig(structuredClone({ ...baseConfig, providers: { ...baseConfig.providers, codex: { kind: "codex-oauth", credentialsPath: credPath } } }));
     const ok = await testProvider(config, "codex", { ASTRO_HOME: makeTmpDir("astro-codex-home-") });
     expect(ok.status).toBe("ok");
+    // a readable file that does not parse is not a usable credential
+    const brokenPath = join(makeTmpDir("astro-c6b-broken-"), "auth.json");
+    writeFileSync(brokenPath, "{}");
+    const broken = validateConfig(structuredClone({ ...baseConfig, providers: { ...baseConfig.providers, codex: { kind: "codex-oauth", credentialsPath: brokenPath } } }));
+    const down = await testProvider(broken, "codex", { ASTRO_HOME: makeTmpDir("astro-codex-home-") });
+    expect(down.status).toBe("down");
+    expect(down.detail).toContain(brokenPath);
     const missing = await testProvider(config, "codexx", {}).then(() => null, (e) => e as ConfigError);
     expect(missing?.message).toContain("codexx");
   });
