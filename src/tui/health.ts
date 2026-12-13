@@ -23,6 +23,9 @@ export function classifyProviderCheck(check: HealthCheck): HealthErrorClass | un
     if (code >= 500) return "outage";
     return "invalid_request";
   }
+  // Codex credential findings (ADR-0043) are auth: the user has to log in or
+  // repair the vault, not retry the network.
+  if (/the fallback file at .* cannot be used|the vault grant at .* cannot be read|more than one active vault grant|vault unreadable|log in to Codex again/i.test(detail)) return "auth";
   if (/timeout|abort|Unable to connect|fetch failed/i.test(detail)) return "outage";
   return "outage";
 }

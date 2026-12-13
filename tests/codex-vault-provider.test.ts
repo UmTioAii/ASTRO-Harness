@@ -257,3 +257,162 @@ test("health reports a vault-only install as available", async () => {
   expect(check.status).toBe("ok");
   expect(check.detail ?? "").toMatch(/vault/i);
 });
+
+test("health names the vault path when it cannot read it", async () => {
+  const home = { ASTRO_HOME: makeTmpDir("astro-health-corrupt-") };
+  writeFileSync(vaultPath(home), "{not a vault");
+  const config = validateConfig({
+    providers: { c: { kind: "codex-oauth", credentialsPath: join(makeTmpDir("astro-health-gone-"), "auth.json") } },
+    models: [{ provider: "c", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "c/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  });
+
+  const check = (await runHealthCheck(config, home)).checks.find((entry) => entry.name === "provider:c")!;
+
+  expect(check.status).toBe("down");
+  expect(check.detail).toContain(vaultPath(home));
+  expect(check.detail).toMatch(/repair|remove/i);
+});
+
+test("health ambiguity names the vault path", async () => {
+  const home = { ASTRO_HOME: makeTmpDir("astro-health-amb-") };
+  const store = new Vault(vaultPath(home));
+  for (const account of ["acct_one", "acct_two"]) {
+    saveCodexVault(store, {
+      accessToken: jwt({ exp: 4102444800 }),
+      refreshToken: "refresh",
+      accountId: account,
+      expiresAt: 4102444800,
+    });
+  }
+  const config = validateConfig({
+    providers: { c: { kind: "codex-oauth", credentialsPath: join(makeTmpDir("astro-health-gone-"), "auth.json") } },
+    models: [{ provider: "c", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "c/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  });
+
+  const check = (await runHealthCheck(config, home)).checks.find((entry) => entry.name === "provider:c")!;
+
+  expect(check.status).toBe("down");
+  expect(check.detail).toContain(vaultPath(home));
+});
+
+test("a corrupt vault fails the turn as auth before the network", async () => {
+  const home = makeTmpDir("astro-codex-corrupt-home-");
+  writeFileSync(vaultPath({ ASTRO_HOME: home }), "{not a vault");
+  let calls = 0;
+  const provider = new CodexOAuthProvider({
+    credentialsPath: join(makeTmpDir("astro-codex-corrupt-cli-"), "auth.json"),
+    fetchFn: async () => {
+      calls++;
+      return done();
+    },
+    vault: new Vault(vaultPath({ ASTRO_HOME: home })),
+  });
+
+  const error = (await provider.complete(request).catch((value) => value)) as ProviderError;
+  expect(error.errClass).toBe("auth");
+  expect(error.message).toMatch(/unreadable/i);
+  expect(error.message).toContain(home);
+  expect(calls).toBe(0); // nothing reached the network
+});
+
+test("the ambiguity error names the vault path", async () => {
+  const store = vault();
+  saveCodexVault(store, grant("acct_a"));
+  saveCodexVault(store, grant("acct_b"));
+  const provider = new CodexOAuthProvider({
+    credentialsPath: join(makeTmpDir("astro-codex-amb-path-"), "auth.json"),
+    fetchFn: async () => done(),
+    vault: store,
+  });
+
+  const error = (await provider.complete(request).catch((value) => value)) as ProviderError;
+  expect(error.message).toContain(store.path);
+});
+
+test("a vault that turns unreadable after the CAS still fails as auth", async () => {
+  const real = vault();
+  saveCodexVault(real, grant("acct_cas", 1));
+  // The vault works until the CAS is lost, then the follow-up read throws: the
+  // test must reach the post-CAS guard, not fail earlier in vaultGrant.
+  let casLost = false;
+  const stub = {
+    path: real.path,
+    list: () => real.list(),
+    read: (id: string) => real.read(id),
+    resolve: (id: string) => {
+      if (casLost) throw new Error("invalid vault at stub");
+      return real.resolve(id);
+    },
+    removeExpected: () => false,
+    rotateExpected: () => {
+      casLost = true;
+      return false;
+    },
+  } as unknown as Vault;
+  const calls: string[] = [];
+  const provider = new CodexOAuthProvider({
+    credentialsPath: join(makeTmpDir("astro-codex-cas-auth-"), "auth.json"),
+    fetchFn: async (url: string) => {
+      calls.push(url);
+      return url.includes("/oauth/token")
+        ? Response.json({ access_token: jwt({ exp: 4102444800 }), refresh_token: "rotated" })
+        : done();
+    },
+    vault: stub,
+  });
+
+  const error = (await provider.complete(request).catch((value) => value)) as ProviderError;
+  expect(calls.some((url) => url.includes("/oauth/token"))).toBe(true); // the refresh ran
+  expect(error.errClass).toBe("auth");
+  expect(error.message).toMatch(/unreadable/i);
+  expect(error.message).toContain(real.path);
+});
+
+test("a readable but invalid fallback file is reported instead of ok", async () => {
+  const home = { ASTRO_HOME: makeTmpDir("astro-health-invalid-file-") };
+  const bad = join(makeTmpDir("astro-health-invalid-auth-"), "auth.json");
+  writeFileSync(bad, JSON.stringify({ tokens: { access_token: "x" } })); // no refresh token
+  const config = validateConfig({
+    providers: { c: { kind: "codex-oauth", credentialsPath: bad } },
+    models: [{ provider: "c", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "c/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  });
+
+  const check = (await runHealthCheck(config, home)).checks.find((entry) => entry.name === "provider:c")!;
+
+  expect(check.status).toBe("down");
+  expect(check.detail).toMatch(/cannot be used/i);
+  expect(check.detail).toContain(bad);
+});
+
+test("two grants with a broken first blob still report the ambiguity", async () => {
+  const real = vault();
+  saveCodexVault(real, grant("acct_one"));
+  saveCodexVault(real, grant("acct_two"));
+  // The first entry cannot be decrypted: the ambiguity action must win over
+  // "repair the vault", because removing one entry is what the user has to do.
+  const stub = {
+    path: real.path,
+    list: () => real.list(),
+    read: () => undefined,
+    resolve: () => {
+      throw new Error("invalid blob");
+    },
+    removeExpected: () => false,
+    rotateExpected: () => false,
+  } as unknown as Vault;
+  const provider = new CodexOAuthProvider({
+    credentialsPath: join(makeTmpDir("astro-codex-amb-broken-"), "auth.json"),
+    fetchFn: async () => done(),
+    vault: stub,
+  });
+
+  const error = (await provider.complete(request).catch((value) => value)) as ProviderError;
+  expect(error.message).toMatch(/more than one active/i);
+  expect(error.message).toContain(real.path);
+});

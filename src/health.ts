@@ -3,7 +3,6 @@
  * dos providers (GET /models com timeout por check). Um provider fora não
  * derruba os outros: status agregado ok | degraded | down.
  */
-import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { ConfigError, type AstroConfig, type CodexOAuthProviderConfig, type OpenAICompatProviderConfig, type ProviderConfig } from "./core/config";
@@ -13,6 +12,7 @@ import { isRedirectRefusal } from "./url-safety";
 import { CredentialMissingError, credentialMissingMessage, resolveCredentialValue, type VaultReader } from "./credential-ref";
 import { isVaultCredentialRef, isVaultRef } from "./secrets";
 import { activeCodexVaultAccounts, lookupCodexVault } from "./providers/codex-vault";
+import { readCodexAuth } from "./providers/codex-auth";
 import { Vault, vaultMeta, vaultPath, vaultPlainWarning } from "./vault";
 
 // Predicates: PluginProviderConfig (kind: string) sobrepõe os literais dos
@@ -39,21 +39,25 @@ function codexCredential(
     const store = new Vault(vaultPath(env));
     const accounts = activeCodexVaultAccounts(store);
     if (accounts.length > 1) {
-      return { ok: false, detail: `more than one active vault grant (${accounts.length}); remove one` };
+      return { ok: false, detail: `more than one active vault grant (${accounts.length}) in ${vaultPath(env)}; remove one entry` };
     }
     if (accounts.length === 1) {
       return lookupCodexVault(store, accounts[0]!).kind === "grant"
         ? { ok: true, detail: "credentials: vault" }
-        : { ok: false, detail: "vault grant unreadable; log in again" };
+        : { ok: false, detail: `the vault grant at ${vaultPath(env)} cannot be read; log in again` };
     }
   } catch {
-    return { ok: false, detail: "vault unreadable" };
+    return { ok: false, detail: `vault unreadable at ${vaultPath(env)}; repair or remove it` };
   }
   try {
-    readFileSync(expandHome(provider.credentialsPath), "utf8");
+    // The fallback must parse: a readable but invalid file fails every turn.
+    readCodexAuth(expandHome(provider.credentialsPath));
     return { ok: true, detail: "credentials file readable (fallback)" };
-  } catch (error) {
-    return { ok: false, detail: error instanceof Error ? error.message : String(error) };
+  } catch {
+    return {
+      ok: false,
+      detail: `the fallback file at ${expandHome(provider.credentialsPath)} cannot be used; log in to Codex again`,
+    };
   }
 }
 

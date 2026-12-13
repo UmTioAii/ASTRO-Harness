@@ -36,6 +36,31 @@ test("classifica o check de health na taxonomia de erro do provider", () => {
   expect(classifyProviderCheck({ name: "provider:p", status: "down", detail: 'vault credential "vault:cred-12345678-abcd" is missing or empty · save the credential in the vault (/provider in the TUI)' })).toBe("auth");
 });
 
+test("Codex credential findings are auth, not an outage", () => {
+  const codex = (detail: string) => classifyProviderCheck({ name: "provider:codex", status: "down", detail });
+  // the six messages src/health.ts and src/doctor.ts emit for a Codex grant
+  expect(codex("the fallback file at C:\\x\\auth.json cannot be used; log in to Codex again")).toBe("auth");
+  expect(codex("the vault grant at C:\\x\\vault.json cannot be read; log in again")).toBe("auth");
+  expect(codex("more than one active vault grant (2) in C:\\x\\vault.json; remove one entry")).toBe("auth");
+  expect(codex("vault unreadable at C:\\x\\vault.json; repair or remove it")).toBe("auth");
+  // the divergence state is a doctor warn, never a health detail; the assertion only
+  // records that the narrowed regex does not swallow it as a credential failure
+  expect(codex("the vault grant is active; the fallback file holds a different account and is ignored")).not.toBe("auth");
+  // a detail whose only signal is the relogin instruction stays auth
+  expect(codex("the Codex refresh token was rejected; log in to Codex again")).toBe("auth");
+  // Class fixed on purpose: the status code wins. This entry is unreachable in a
+  // health check (a refresh error is a provider error) and the correct class for a
+  // rejected refresh would be auth, so moving the Codex branch above the HTTP block
+  // means updating this case deliberately.
+  expect(codex("Codex credential refresh rejected (HTTP 400); log in to Codex again")).toBe("invalid_request");
+  // the negatives that must stay where they are
+  expect(codex("timeout de 5000ms")).toBe("outage");
+  expect(codex("Unable to connect")).toBe("outage");
+  expect(codex("HTTP 500 em GET /models")).toBe("outage");
+  // the reasoning-off rejection is a request problem, never a credential one
+  expect(codex('model "gpt-5.5" cannot be used with reasoning disabled (it rejects none)')).not.toBe("auth");
+});
+
 test("probe real distingue quota esgotada de rate limit e timeout", async () => {
   const quota = await testProvider(config, "p", { KEY: "k" }, {
     timeoutMs: 100,

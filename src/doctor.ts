@@ -24,6 +24,7 @@ import { redactSecrets } from "./sanitize-external";
 import { isVaultCredentialRef, isVaultRef } from "./secrets";
 import { Vault, vaultPath } from "./vault";
 import { activeCodexVaultAccounts, lookupCodexVault } from "./providers/codex-vault";
+import { readCodexAuth } from "./providers/codex-auth";
 import { loadSkillsFromRoot } from "./skills/loader";
 
 export type CheckLevel = "ok" | "warn" | "fail";
@@ -75,7 +76,11 @@ export interface ProviderFact {
   /** `codex-oauth`: a usable credential exists (vault grant or readable file). */
   credentialsReadable?: boolean;
   /** `codex-oauth`: where the credential lives, or why there is none (ADR-0043). */
-  credentialsSource?: "vault" | "file" | "ambiguous" | "unreadable";
+  credentialsSource?: "vault" | "file" | "ambiguous" | "unusable" | "unreadable";
+  /** `codex-oauth`: the fallback file holds a different account than the grant (CR-7). */
+  credentialsDivergence?: boolean;
+  /** `codex-oauth`: sanitized finding, already safe to print (I-03). */
+  credentialsDetail?: string;
 }
 
 /** Active model override facts (#625); absent when nothing changed. */
@@ -245,11 +250,12 @@ function credentialChecks(
     const name = `credential:${provider.id}`;
     const label = `credential ${provider.id}`;
     if (provider.credentialsReadable !== undefined) {
-      if (provider.credentialsSource === "ambiguous") {
-        return { name, level: "warn", label, detail: "more than one active vault grant; remove one" } satisfies Check;
-      }
-      if (provider.credentialsSource === "unreadable") {
-        return { name, level: "warn", label, detail: "vault grant missing or unreadable; log in again" } satisfies Check;
+      const failed =
+        provider.credentialsSource === "ambiguous"
+        || provider.credentialsSource === "unusable"
+        || provider.credentialsSource === "unreadable";
+      if (failed || provider.credentialsDivergence === true) {
+        return { name, level: "warn", label, detail: provider.credentialsDetail ?? "credential problem" } satisfies Check;
       }
       if (!provider.credentialsReadable) {
         return { name, level: "warn", label, detail: "credentials missing: vault grant absent and file unreadable" } satisfies Check;
@@ -713,32 +719,76 @@ function readableFile(path: string): boolean {
 
 /**
  * ADR-0043: the vault grant is the live credential; the CLI file is a read-only
- * fallback. The fact carries only the source name, never the secret (I-03). The
- * four states mirror what the provider does, so doctor never reports `ok` for a
- * state where every turn fails: two active grants and an unusable grant have no
- * fallback, and an unreadable vault is a finding rather than a crash.
+ * fallback. Five states mirror what the provider does - `vault`, `file`,
+ * `ambiguous`, `unusable`, `unreadable` - plus `credentialsDivergence` for CR-7,
+ * so doctor never reports `ok` for a state where every turn fails. The detail is
+ * built without an account id or a token and still passes through the redaction in
+ * `sanitizeCheck` (I-03).
  */
 function codexCredentialFact(
   env: NodeJS.ProcessEnv,
   credentialsPath: string,
-): Pick<ProviderFact, "credentialsReadable" | "credentialsSource"> {
+): Pick<ProviderFact, "credentialsReadable" | "credentialsSource" | "credentialsDivergence" | "credentialsDetail"> {
+  const path = vaultPath(env);
   try {
-    const store = new Vault(vaultPath(env));
+    const store = new Vault(path);
     const accounts = activeCodexVaultAccounts(store);
-    if (accounts.length > 1) return { credentialsReadable: false, credentialsSource: "ambiguous" };
-    if (accounts.length === 1) {
-      return lookupCodexVault(store, accounts[0]!).kind === "grant"
-        ? { credentialsReadable: true, credentialsSource: "vault" }
-        : { credentialsReadable: false, credentialsSource: "unreadable" };
+    if (accounts.length > 1) {
+      return {
+        credentialsReadable: false,
+        credentialsSource: "ambiguous",
+        credentialsDetail: `more than one active vault grant (${accounts.length}); remove one entry from ${path}`,
+      };
+    }
+    const account = accounts[0];
+    if (account !== undefined) {
+      if (lookupCodexVault(store, account).kind !== "grant") {
+        return {
+          credentialsReadable: false,
+          credentialsSource: "unusable",
+          credentialsDetail: `the vault grant at ${path} cannot be read; log in again`,
+        };
+      }
+      // CR-7: the call path never reads the file while a grant exists, but the
+      // diagnostic compares both accounts and reports a divergence.
+      const fileAccount = readableFile(credentialsPath) ? codexAuthAccount(credentialsPath) : undefined;
+      if (fileAccount !== undefined && fileAccount !== account) {
+        return {
+          credentialsReadable: true,
+          credentialsSource: "vault",
+          credentialsDivergence: true,
+          credentialsDetail: "the vault grant is active; the fallback file holds a different account and is ignored",
+        };
+      }
+      return { credentialsReadable: true, credentialsSource: "vault" };
     }
   } catch {
     // A corrupt vault is a credential finding, not a config failure: it must not
     // drop the other checks (ADR-0019).
-    return { credentialsReadable: false, credentialsSource: "unreadable" };
+    return {
+      credentialsReadable: false,
+      credentialsSource: "unreadable",
+      credentialsDetail: `vault unreadable at ${path}; repair or remove it`,
+    };
   }
-  return readableFile(credentialsPath)
-    ? { credentialsReadable: true, credentialsSource: "file" }
-    : { credentialsReadable: false };
+  // No grant: the fallback must actually parse, or every turn fails on it.
+  if (!readableFile(credentialsPath)) return { credentialsReadable: false };
+  return codexAuthAccount(credentialsPath) === undefined
+    ? {
+        credentialsReadable: false,
+        credentialsSource: "unusable",
+        credentialsDetail: `the fallback file at ${expandHome(credentialsPath)} cannot be used; log in to Codex again`,
+      }
+    : { credentialsReadable: true, credentialsSource: "file" };
+}
+
+/** Account id of the fallback file, or `undefined` when it cannot be read. */
+function codexAuthAccount(credentialsPath: string): string | undefined {
+  try {
+    return readCodexAuth(expandHome(credentialsPath)).accountId;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Só nomes de env referenciados por headers (`env:NOME`); valores nunca entram no fato (I-03). */

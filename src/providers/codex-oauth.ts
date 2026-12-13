@@ -639,16 +639,32 @@ export class CodexOAuthProvider implements Provider {
   private vaultGrant(): CodexVaultGrant | undefined {
     const vault = this.vault;
     if (vault === undefined) return undefined;
-    const accounts = activeCodexVaultAccounts(vault);
+    const unreadable = (): ProviderError =>
+      new ProviderError("auth", `the Codex vault at ${vault.path} is unreadable; repair or remove it`);
+    let accounts: string[];
+    try {
+      accounts = activeCodexVaultAccounts(vault);
+    } catch {
+      // A corrupt vault is a credential condition, not a request error: it must
+      // reach the caller as `auth` instead of a raw failure classified as invalid.
+      throw unreadable();
+    }
+    // Ambiguity is decided before any entry is decrypted: with two grants and a
+    // broken first blob, "remove one entry" is the action that applies.
     if (accounts.length > 1) {
       throw new ProviderError(
         "auth",
         `more than one active Codex OAuth grant in the vault (${accounts.length}); remove one entry from ${vault.path} before using this provider`,
       );
     }
-    const account = accounts[0];
-    if (account === undefined) return undefined;
-    const lookup = lookupCodexVault(vault, account);
+    const first = accounts[0];
+    if (first === undefined) return undefined;
+    let lookup: ReturnType<typeof lookupCodexVault>;
+    try {
+      lookup = lookupCodexVault(vault, first);
+    } catch {
+      throw unreadable();
+    }
     if (lookup.kind === "invalid") {
       throw new ProviderError("auth", "the Codex grant in the vault is unusable; log in again");
     }
@@ -714,7 +730,14 @@ export class CodexOAuthProvider implements Provider {
         throw new ProviderError("outage", "the rotated Codex grant could not be persisted; the credential in the vault is unchanged");
       }
       if (!persisted) {
-        const current = lookupCodexVault(vault, grant.tokens.accountId);
+        let current: ReturnType<typeof lookupCodexVault>;
+        try {
+          current = lookupCodexVault(vault, grant.tokens.accountId);
+        } catch {
+          // The vault became unreadable between the failed rotation and this read:
+          // still a credential condition, never a raw `invalid_request`.
+          throw new ProviderError("auth", `the Codex vault at ${vault.path} is unreadable; repair or remove it`);
+        }
         // A newer grant exists: the next attempt reads it, so retrying is the fix.
         // A removed entry means the credential is gone: only a login restores it.
         throw new ProviderError(
