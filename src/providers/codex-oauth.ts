@@ -737,8 +737,9 @@ export class CodexOAuthProvider implements Provider {
     const run = this.refreshTokens(tokens, grant, vault, ref).finally(() => {
       REFRESH_IN_FLIGHT.delete(key);
     });
-    // A waiter that cancels leaves the refresh running for the others; if it ends
-    // unsettled, the entry is already removed and the next call retries.
+    // A waiter that cancels leaves the refresh running for the others. The catch
+    // only keeps an abandoned refresh from surfacing as an unhandled rejection; the
+    // entry itself leaves the map in the finally above, once the run settles.
     void run.catch(() => {});
     REFRESH_IN_FLIGHT.set(key, run);
     return { tokens: await waitWithoutCancelling(run, signal), ref, origin };
