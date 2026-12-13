@@ -3,7 +3,6 @@
  * dos providers (GET /models com timeout por check). Um provider fora não
  * derruba os outros: status agregado ok | degraded | down.
  */
-import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { ConfigError, type AstroConfig, type CodexOAuthProviderConfig, type OpenAICompatProviderConfig, type ProviderConfig } from "./core/config";
@@ -54,8 +53,11 @@ function codexCredential(
     // The fallback must parse: a readable but invalid file fails every turn.
     readCodexAuth(expandHome(provider.credentialsPath));
     return { ok: true, detail: "credentials file readable (fallback)" };
-  } catch (error) {
-    return { ok: false, detail: error instanceof Error ? error.message : String(error) };
+  } catch {
+    return {
+      ok: false,
+      detail: `the fallback file at ${expandHome(provider.credentialsPath)} cannot be used; log in to Codex again`,
+    };
   }
 }
 

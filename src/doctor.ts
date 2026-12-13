@@ -719,10 +719,11 @@ function readableFile(path: string): boolean {
 
 /**
  * ADR-0043: the vault grant is the live credential; the CLI file is a read-only
- * fallback. The fact carries only the source name, never the secret (I-03). The
- * four states mirror what the provider does, so doctor never reports `ok` for a
- * state where every turn fails: two active grants and an unusable grant have no
- * fallback, and an unreadable vault is a finding rather than a crash.
+ * fallback. Five states mirror what the provider does - `vault`, `file`,
+ * `ambiguous`, `unusable`, `unreadable` - plus `credentialsDivergence` for CR-7,
+ * so doctor never reports `ok` for a state where every turn fails. The detail is
+ * built without an account id or a token and still passes through the redaction in
+ * `sanitizeCheck` (I-03).
  */
 function codexCredentialFact(
   env: NodeJS.ProcessEnv,
