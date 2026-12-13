@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 import { revokeCodexToken } from "../src/providers/codex-auth";
 import { codexVaultProviderId, saveCodexVault, type CodexVaultTokens } from "../src/providers/codex-vault";
-import { logoutCodex } from "../src/providers/codex-logout";
+import { formatCodexLogout, logoutCodex } from "../src/providers/codex-logout";
 import { Vault, type VaultBackend } from "../src/vault";
 import { makeTmpDir } from "./tmp";
 
@@ -110,9 +110,10 @@ test("two active grants need an explicit account", async () => {
   const vault = store();
   saveCodexVault(vault, grant("acct_a"));
   saveCodexVault(vault, grant("acct_b"));
-  const { fetchFn } = recorder();
+  const { calls, fetchFn } = recorder();
 
   await expect(logoutCodex({ vault, fetchFn })).rejects.toThrow(/more than one/i);
+  expect(calls).toEqual([]); // refused before any network call
   expect(vault.list().length).toBe(2); // nothing was removed
 });
 
@@ -138,5 +139,160 @@ test("an unusable entry is deleted without attempting a revoke", async () => {
 
   expect(calls).toEqual([]);
   expect(result.removed).toEqual(["acct_bad"]);
+  expect(vault.list()).toEqual([]);
+});
+
+test("the revoke request refuses redirects and carries the login client id", async () => {
+  const seen: Array<RequestInit | undefined> = [];
+  const fetchFn = async (_url: string, init?: RequestInit) => {
+    seen.push(init);
+    return new Response("{}", { status: 200 });
+  };
+
+  await revokeCodexToken("refresh-acct_one", fetchFn);
+
+  expect(seen[0]?.redirect).toBe("error");
+  expect(seen[0]?.method).toBe("POST");
+  const body = new URLSearchParams(String(seen[0]?.body));
+  expect(body.get("client_id")).toBe("app_EMoamEEZ73f0CkXaXp7hrann");
+});
+
+test("an aborted revoke throws and keeps the entry", async () => {
+  const vault = store();
+  saveCodexVault(vault, grant("acct_abort"));
+  const controller = new AbortController();
+  controller.abort();
+  const fetchFn = async () => new Response("{}", { status: 200 });
+
+  await expect(logoutCodex({ vault, fetchFn, signal: controller.signal })).rejects.toThrow();
+  expect(vault.list().length).toBe(1); // nothing was deleted after a cancelled revoke
+});
+
+test("an entry rotated during the revoke has its new token revoked too", async () => {
+  const vault = store();
+  saveCodexVault(vault, grant("acct_race"));
+  const entryId = vault.list()[0]!.id;
+  const seen: string[] = [];
+  const fetchFn = async (_url: string, init?: RequestInit) => {
+    const token = new URLSearchParams(String(init?.body)).get("token")!;
+    seen.push(token);
+    if (seen.length === 1) {
+      // another process refreshes while the revoke is in flight
+      vault.rotate(entryId, JSON.stringify({ ...grant("acct_race"), refreshToken: "refresh-second" }));
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  const result = await logoutCodex({ vault, fetchFn });
+
+  expect(seen).toEqual(["refresh-acct_race", "refresh-second"]);
+  expect(result.removed).toEqual(["acct_race"]);
+  expect(result.revoked).toBe(2);
+  expect(vault.list()).toEqual([]);
+});
+
+test("an inactive duplicate of the same account is revoked and removed", async () => {
+  const vault = store();
+  const providerId = codexVaultProviderId("acct_dup");
+  const first = vault.create({ providerId, label: "acct_dup", secret: JSON.stringify(grant("acct_dup")) });
+  // a second login in another window creates a new entry and deactivates the first
+  vault.create({ providerId, label: "acct_dup", secret: JSON.stringify({ ...grant("acct_dup"), refreshToken: "refresh-new" }) });
+  expect(vault.list().filter((entry) => entry.providerId === providerId).length).toBe(2);
+  const seen: string[] = [];
+  const fetchFn = async (_url: string, init?: RequestInit) => {
+    seen.push(new URLSearchParams(String(init?.body)).get("token")!);
+    return new Response("{}", { status: 200 });
+  };
+
+  const result = await logoutCodex({ vault, fetchFn });
+
+  expect(result.removed).toEqual(["acct_dup"]);
+  expect(result.revoked).toBe(2);
+  expect(seen.sort()).toEqual(["refresh-acct_dup", "refresh-new"]);
+  expect(vault.list()).toEqual([]);
+  expect(first.id).toBeTruthy();
+});
+
+test("a payload that only carries a refresh token is still revoked", async () => {
+  const vault = store();
+  vault.create({
+    providerId: codexVaultProviderId("acct_partial"),
+    label: "acct_partial",
+    secret: JSON.stringify({ refreshToken: "refresh-usable", accessToken: "" }),
+  });
+  const seen: string[] = [];
+  const fetchFn = async (_url: string, init?: RequestInit) => {
+    seen.push(new URLSearchParams(String(init?.body)).get("token")!);
+    return new Response("{}", { status: 200 });
+  };
+
+  const result = await logoutCodex({ vault, fetchFn });
+
+  expect(seen).toEqual(["refresh-usable"]);
+  expect(result.revoked).toBe(1);
+  expect(result.removed).toEqual(["acct_partial"]);
+});
+
+test("a revoke that lands after the entry is gone reports the token, not a no-op", () => {
+  expect(formatCodexLogout({ removed: [], revoked: 1 })).toContain("already gone");
+  expect(formatCodexLogout({ removed: [], revoked: 0 })).toBe("no Codex grant in the vault");
+});
+
+test("a hung revoke hits its deadline, warns and still deletes the entry", async () => {
+  const vault = store();
+  saveCodexVault(vault, grant("acct_hang"));
+  // never answers, but honours the abort signal like a real fetch
+  const fetchFn = (_url: string, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+    });
+
+  const result = await logoutCodex({ vault, fetchFn, timeoutMs: 5 });
+
+  expect(result.removed).toEqual(["acct_hang"]);
+  expect(result.revoked).toBe(0);
+  expect(result.warning).toMatch(/revoke/i);
+  expect(vault.list()).toEqual([]);
+});
+
+test("two conflicting deletes fail loudly and keep the entry", async () => {
+  const vault = store();
+  saveCodexVault(vault, grant("acct_twist"));
+  const entryId = vault.list()[0]!.id;
+  let rotations = 0;
+  const fetchFn = async () => {
+    rotations++;
+    vault.rotate(entryId, JSON.stringify({ ...grant("acct_twist"), refreshToken: ["refresh-twist", rotations].join("-") }));
+    return new Response("{}", { status: 200 });
+  };
+
+  await expect(logoutCodex({ vault, fetchFn })).rejects.toThrow(/kept changing/);
+  expect(vault.list().length).toBe(1);
+});
+
+test("an entry re-created during the logout is revoked and removed", async () => {
+  const vault = store();
+  const providerId = codexVaultProviderId("acct_reborn");
+  saveCodexVault(vault, grant("acct_reborn"));
+  const seen: string[] = [];
+  const fetchFn = async (_url: string, init?: RequestInit) => {
+    seen.push(new URLSearchParams(String(init?.body)).get("token")!);
+    if (seen.length === 1) {
+      // a concurrent login deletes and re-creates the entry with a new id
+      const current = vault.list()[0]!;
+      vault.remove(current.id);
+      vault.create({
+        providerId,
+        label: "acct_reborn",
+        secret: JSON.stringify({ ...grant("acct_reborn"), refreshToken: "refresh-reborn" }),
+      });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  const result = await logoutCodex({ vault, fetchFn });
+
+  expect(seen).toEqual(["refresh-acct_reborn", "refresh-reborn"]);
+  expect(result.removed).toEqual(["acct_reborn"]);
   expect(vault.list()).toEqual([]);
 });

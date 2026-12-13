@@ -12,6 +12,6 @@ test("--help mostra os comandos com o binário astro", async () => {
   expect(out).toContain("astro chat");
   expect(out).not.toContain("astro tui");
   expect(out).toContain("astro models");
-  expect(out).toContain("providers <health|list|test|vault-import>");
+  expect(out).toContain("providers <health|list|test|vault-import|logout>");
   expect(out).not.toContain("bun src/cli.ts");
 });

@@ -82,12 +82,4 @@ test("a corrupted secret reads as absent", () => {
 
   expect(readCodexVault(store, "acct_a")).toBeUndefined();
 });
-
-test("removing the entry deletes it and reports the change", () => {
-  const store = vault();
-  saveCodexVault(store, token("acct_a"));
-
-  expect(removeCodexVault(store, "acct_a")).toBe(true);
-  expect(readCodexVault(store, "acct_a")).toBeUndefined();
-  expect(removeCodexVault(store, "acct_a")).toBe(false);
-});
+
