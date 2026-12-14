@@ -770,3 +770,46 @@ test("a vault-only Codex install passes the run preflight", async () => {
     server.stop(true);
   }
 });
+
+test("credential.acquired names the vault grant, not the fallback file", async () => {
+  const cwd = makeTmpDir("astro-acquired-ref-cwd-");
+  const home = makeTmpDir("astro-acquired-ref-home-");
+  const jwt = ["e30", Buffer.from(JSON.stringify({ exp: 4102444800 })).toString("base64url"), "sig"].join(".");
+  const env = testEnv({ ASTRO_HOME: home });
+  saveCodexVault(new Vault(vaultPath(env)), {
+    accessToken: jwt,
+    refreshToken: "refresh",
+    accountId: "acct_audit",
+    expiresAt: 4102444800,
+  });
+  const server = Bun.serve({ port: 0, fetch: () => new Response("nope", { status: 401 }) });
+  try {
+    const configPath = join(cwd, "astro.config.json");
+    writeFileSync(configPath, JSON.stringify({
+      providers: {
+        codex: {
+          kind: "codex-oauth",
+          credentialsPath: join(home, "missing-auth.json"),
+          baseUrl: `http://127.0.0.1:${server.port}`,
+        },
+      },
+      models: [{ provider: "codex", id: "gpt-6.2-astra", tags: ["writing-code"], context: 8192 }],
+      agent: { model: "codex/gpt-6.2-astra", maxSteps: 1, tools: [] },
+      paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+    }));
+
+    // The turn fails at the mock (401); the audit is written before the request.
+    await runTask({ configPath, cwd, task: "oi", env, permissionMode: "bypass", approveTool: () => true })
+      .catch(() => undefined);
+
+    const events = readFileSync(join(cwd, ".astro", "audit.jsonl"), "utf8")
+      .trim().split("\n").map((line) => JSON.parse(line) as AuditEvent);
+    const acquired = events.find((event) => event.tipo === "credential.acquired");
+    // ADR-0043: the vault grant is the credential, so the event must name it. The
+    // file path would point a reader at a file the login never writes.
+    expect((acquired?.payload as { credentialRef?: string } | undefined)?.credentialRef)
+      .toBe("vault:codex-oauth:acct_audit");
+  } finally {
+    server.stop(true);
+  }
+});
