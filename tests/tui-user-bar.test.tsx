@@ -84,6 +84,16 @@ describe("user bar and reasoning shape (F8, #870)", () => {
     expect(rebuilt).toBe(long);
   });
 
+  test("every prompt row honors the width contract even at degenerate widths 1-5 (#1002)", () => {
+    const long = "prompt longo o suficiente para estourar qualquer largura mínima do terminal";
+    for (const width of [1, 2, 3, 4, 5]) {
+      const lines = renderTimeline({ ...view([]), turn: { id: "t", prompt: long, status: "done", entries: [] } }, width);
+      for (const line of lines) {
+        expect(displayWidth(line), `@${width}: ${line}`).toBeLessThanOrEqual(width);
+      }
+    }
+  });
+
   test("a multi-line prompt renders every line under the bar, nothing dropped (#1002)", () => {
     const multi = "primeira linha do prompt\nsegunda linha do prompt\n\nquarta linha após o branco";
     const lines = renderTimeline({ ...view([]), turn: { id: "t", prompt: multi, status: "done", entries: [] } }, 80);
