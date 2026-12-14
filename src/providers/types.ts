@@ -100,9 +100,12 @@ export interface Provider {
   complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse>;
   /**
    * The credential source the next call will resolve (#1005), for kinds that can
-   * name it — `vault:<entryId>` or the fallback path for `codex-oauth`, `undefined`
-   * when the vault cannot be read. Absent for providers that do not distinguish
-   * sources; callers must not assume the field is present.
+   * name it — `vault:<entryId>` or the declared file otherwise — and `undefined`
+   * when no single usable grant can be resolved (unreadable vault, more than one
+   * active grant, or an unusable entry). Sampled before the call: a concurrent
+   * vault change between the event and the request can make it diverge (accepted
+   * limitation, #1005). Absent for providers that do not distinguish sources, and
+   * wrappers such as the fallback chain do not forward it — query the leaf.
    */
   credentialSourceRef?(): string | undefined;
 }

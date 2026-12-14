@@ -870,11 +870,15 @@ test("an ambiguous vault leaves the source out of the event", async () => {
     paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
   }));
 
-  const error = await runTask({ configPath, cwd, task: "oi", env, permissionMode: "bypass", approveTool: () => true })
-    .catch((caught) => caught as { errClass?: string });
+  let error: { errClass?: string } | undefined;
+  try {
+    await runTask({ configPath, cwd, task: "oi", env, permissionMode: "bypass", approveTool: () => true });
+  } catch (caught) {
+    error = caught as { errClass?: string };
+  }
   // The provider refuses to pick between two grants, so nobody serves the turn
   // and the event must not name either one.
-  expect(error.errClass).toBe("auth");
+  expect(error?.errClass).toBe("auth");
 
   const events = readFileSync(join(cwd, ".astro", "audit.jsonl"), "utf8")
     .trim().split("\n").map((line) => JSON.parse(line) as AuditEvent);
