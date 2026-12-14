@@ -356,13 +356,20 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
       // (the prompt is the user's own words; truncating hides what was asked).
       // Whole-block redaction before splitting, so a secret spanning lines dies here (I-03).
       const bar = "▌ ";
-      const promptBudget = Math.max(1, layout.contentWidth - displayWidth(bar));
-      const promptLines = sanitizeBlockText(view.turn.prompt).split("\n");
-      while (promptLines.at(-1) === "") promptLines.pop();
-      for (const line of promptLines) {
-        for (const row of wrapToRows(sanitizeBlockLine(line), promptBudget)) {
-          push(`${layout.indent}${bar}${row}`);
-          spanPrefix(bar.length, "userBar");
+      const promptBudget = layout.contentWidth - displayWidth(bar);
+      if (promptBudget < 1) {
+        // Degenerate width (≤3 columns): no room for the bar plus content, so the
+        // width-honoring clip is the only option left (#751 contract).
+        add(`▌ ${view.turn.prompt}`);
+        spanPrefix(2, "userBar");
+      } else {
+        const promptLines = sanitizeBlockText(view.turn.prompt).split("\n");
+        while (promptLines.at(-1) === "") promptLines.pop();
+        for (const line of promptLines) {
+          for (const row of wrapToRows(sanitizeBlockLine(line), promptBudget)) {
+            push(`${layout.indent}${bar}${row}`);
+            spanPrefix(bar.length, "userBar");
+          }
         }
       }
       for (const item of view.turn.entries) entry(item);
