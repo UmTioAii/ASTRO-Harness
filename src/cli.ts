@@ -7,8 +7,7 @@ import { denyDisplayPath, isPermissionMode, nonInteractiveApprover, type Permiss
 import { defaultArgs, isInteractive, routeArgv } from "./cli-default";
 import { versionLine } from "./version";
 import { validateConfig, writeConfigFileAtomic } from "./core/config";
-import { loadEffectiveConfig, loadProjectConfig, projectLayerRefs } from "./providers/profiles";
-import { ProfileManager } from "./providers/profile-manager";
+import { loadEffectiveConfig, loadProjectLayer } from "./providers/profiles";
 import { formatVaultImport, importVaultCredential } from "./providers/vault-import";
 import { formatCodexLogout, logoutCodex } from "./providers/codex-logout";
 import { Ledger } from "./ledger";
@@ -26,7 +25,7 @@ import { formatBenchTable, runBenchmark, selectBenchModels } from "./eval/bench"
 import { Metrics, startMetricsServer } from "./metrics";
 import { formatBudgetEstimate } from "./budget";
 import { replayRun } from "./replay";
-import { AgentSession } from "./chat/agent-session";
+import { createChatRuntime } from "./chat/chat-runtime";
 import { runRepl } from "./chat/repl";
 import { createSubagentProcessRuntime } from "./subagents/execution";
 import type { SubagentRuntime } from "./subagents/runtime";
@@ -1484,11 +1483,14 @@ async function main(argv: string[]): Promise<number> {
       }
       io = boot.io;
       const configPath = resolve(o.configPath);
-      const project = loadProjectConfig(configPath, { env: process.env });
-      const manager = new ProfileManager({
-        project, projectRefs: projectLayerRefs(configPath), env: process.env,
+      const layer = loadProjectLayer(configPath, { env: process.env });
+      // #974: one project-layer read, one presence tracker: the manager and the
+      // session share it, so a layer that vanishes is unreadable for both.
+      const runtime = createChatRuntime({
+        layer, configPath, cwd: base, env: process.env,
         ...(o.provider === undefined ? {} : { provider: o.provider }),
       });
+      const manager = runtime.manager;
       // Task 10 (#805, spec §7): one subagent runtime per chat process, no
       // globals; the session opens its parent epoch on it and the finally below
       // closes the runtime after the session (ordered epoch -> runtime).
@@ -1497,9 +1499,7 @@ async function main(argv: string[]): Promise<number> {
         ...(o.provider === undefined ? {} : { provider: o.provider }),
         allowMissingConfig: !o.configExplicit,
       });
-      const session = new AgentSession({
-        configPath, cwd: base, env: process.env,
-        ...(o.provider === undefined ? {} : { provider: o.provider }),
+      const session = runtime.createSession({
         ...(o.artifactRoot === undefined ? {} : { artifactRoot: o.artifactRoot }),
         allowMissingConfig: !o.configExplicit,
         ...allowlistOpts,

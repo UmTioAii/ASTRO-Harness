@@ -97,7 +97,11 @@ export interface ChatSession {
   loginCodex?(name: string, signal?: AbortSignal): Promise<CodexLoginStart>;
   /** Reloads config/profiles from disk (after /provider add|edit|remove). */
   reload?(): void;
-  /** PL-5 (#668): preflight input + guarded commit context for `/provider remove`; absent = removal unavailable. */
+  /**
+   * PL-5 (#668): preflight input + guarded commit context for `/provider remove`;
+   * absent = removal unavailable. The session and the manager share the project
+   * layer's presence, so a layer that vanishes is unreadable for both (#974).
+   */
   removalSupport?(target: string, mutate: () => void): RemovalSupport;
   snapshot(): SessionSnapshot;
   /**

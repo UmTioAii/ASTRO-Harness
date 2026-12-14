@@ -9,15 +9,18 @@
  * the diff (I-03, zero-secret gate).
  */
 import { expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Auditor, type AuditEvent } from "../src/audit";
 import { activeLocks } from "../src/agent-lock";
 import { AgentSession } from "../src/chat/agent-session";
+import { createChatRuntime } from "../src/chat/chat-runtime";
+import { runRepl } from "../src/chat/repl";
 import { withFileLock } from "../src/file-lock";
 import { Ledger } from "../src/ledger";
-import { profileStoreFromConfig } from "../src/providers/profiles";
+import { ProfileManager } from "../src/providers/profile-manager";
+import { loadProjectLayer, profileStoreFromConfig, type ProjectLayerSnapshot } from "../src/providers/profiles";
 import { readReferenceSources, type ReferenceSourceSet } from "../src/providers/references";
 import { Vault, type VaultBackend } from "../src/vault";
 import { testEnv } from "./setup";
@@ -440,6 +443,270 @@ test("preflight, blockers and audit never carry secret canaries, revisions or ra
   expect(pre.operationId).toMatch(/^[A-Za-z0-9_-]+$/);
   expect(pre.operationId).not.toBe(again.operationId);
   expect(pre.operationId).not.toContain(CANARY);
+});
+
+/**
+ * TUI wiring (#974): `run.tsx` hands the manager the **merged** config (global +
+ * project), so the removal preflight must not read that object as the project
+ * layer — it reads the raw project file, exactly as the REPL path does. The
+ * manager comes from the production runtime factory (`createChatRuntime`, used by
+ * both `src/cli.ts` and `src/tui/run.tsx`), so the wiring itself is under test.
+ */
+const tuiManager = (configPath: string, env: NodeJS.ProcessEnv): ProfileManager =>
+  createChatRuntime({
+    layer: loadProjectLayer(configPath, { env }),
+    configPath,
+    cwd: dirname(configPath),
+    env,
+  }).manager;
+
+/** A global victim plus the env of a temp home: the fixture of every TUI removal case. */
+function tuiVictim(prefix: string) {
+  const { cwd, home, configPath, globalPath } = layout(prefix);
+  // The global layer owns the victim; the project layer declares its own provider only.
+  writeGlobal(globalPath, {
+    "global-victim": { kind: "openai-compat", baseUrl: "https://victim.example/v1", credentialRef: "VICTIM_KEY" },
+  }, [{ provider: "global-victim", id: "m1", tags: ["writing-code"], context: 8192 }]);
+  const env = testEnv({ ASTRO_HOME: home, TEST_KEY: "test-key", VICTIM_KEY: "victim-key" });
+  return { cwd, home, configPath, globalPath, env };
+}
+
+/** The project layer of the fixture: its own provider, no reference to the victim. */
+function writeProjectLayer(cwd: string, configPath: string): void {
+  writeProject(configPath, (raw) => {
+    raw.paths = { ledger: join(cwd, ".astro", "ledger.jsonl"), audit: join(cwd, ".astro", "audit.jsonl") };
+  });
+}
+
+test("the TUI removal preflight reads the raw project layer, not the merged config (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, configPath, env } = tuiVictim("astro-removal-tui-");
+  writeProjectLayer(cwd, configPath);
+  // The merged config hides the layer origin: the global provider is visible in it.
+  const merged = loadProjectLayer(configPath, { env }).config;
+  expect(merged?.providers["global-victim"]).toBeDefined();
+
+  const manager = tuiManager(configPath, env);
+  const support = manager.removalSupport("global-victim", () => {});
+  const pre = service.preflightRemoval(support.input);
+  expect(pre.allowed).toBe(true);
+  expect(pre.blockers.map((blocker) => blocker.reason)).toEqual([]);
+});
+
+test("the TUI removal preflight still blocks a provider the project declares or references (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, configPath, env } = tuiVictim("astro-removal-tui-blocked-");
+  const reasons = (): string[] => {
+    const manager = tuiManager(configPath, env);
+    const support = manager.removalSupport("global-victim", () => {});
+    return service.preflightRemoval(support.input).blockers.map((blocker) => blocker.reason);
+  };
+  // The project declares the provider: the shadowing blocker keeps it blocked.
+  writeProject(configPath, (raw) => {
+    raw.providers["global-victim"] = { kind: "openai-compat", baseUrl: "https://p.example/v1", credentialRef: "TEST_KEY" };
+    raw.paths = { ledger: join(cwd, ".astro", "ledger.jsonl"), audit: join(cwd, ".astro", "audit.jsonl") };
+  });
+  expect(reasons()).toContain("project layer shadows the stored provider");
+  // The project selects a model of the provider: the selection blocker keeps it blocked.
+  writeProject(configPath, (raw) => {
+    raw.agent.model = "global-victim/m1";
+    raw.paths = { ledger: join(cwd, ".astro", "ledger.jsonl"), audit: join(cwd, ".astro", "audit.jsonl") };
+  });
+  expect(reasons()).toContain("model selection survives the removal");
+});
+
+test("the TUI removal preflight blocks when the project layer becomes unreadable (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, configPath, globalPath, env } = tuiVictim("astro-removal-tui-vanish-");
+  writeProjectLayer(cwd, configPath);
+  // The project layer exists when the manager is built, then disappears.
+  const manager = tuiManager(configPath, env);
+  rmSync(configPath);
+  let mutated = false;
+  const support = manager.removalSupport("global-victim", () => { mutated = true; });
+  const pre = service.preflightRemoval(support.input);
+  expect(pre.allowed).toBe(false);
+  expect(pre.blockers.map((blocker) => blocker.reason)).toContain("reference sources unreadable");
+  expect(service.commitRemoval(pre, support.context)).toBe("denied");
+  expect(mutated).toBe(false); // zero mutation: the store keeps the provider
+  expect(readFileSync(globalPath, "utf8")).toContain("global-victim");
+});
+
+test("the REPL removal preflight blocks when the project layer becomes unreadable (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, configPath, globalPath, env } = tuiVictim("astro-removal-repl-vanish-");
+  writeProjectLayer(cwd, configPath);
+  // The REPL session knows the project layer; it disappears while the session runs.
+  const session = new AgentSession({ configPath, cwd, env, allowMissingConfig: true });
+  try {
+    rmSync(configPath);
+    let mutated = false;
+    const support = session.removalSupport("global-victim", () => { mutated = true; });
+    const pre = service.preflightRemoval(support.input);
+    expect(pre.allowed).toBe(false);
+    expect(pre.blockers.map((blocker) => blocker.reason)).toContain("reference sources unreadable");
+    expect(service.commitRemoval(pre, support.context)).toBe("denied");
+    expect(mutated).toBe(false); // zero mutation: the store keeps the provider
+    expect(readFileSync(globalPath, "utf8")).toContain("global-victim");
+  } finally {
+    session.close();
+  }
+});
+
+/**
+ * REPL wiring (#974): the REPL reads the project layer (the manager) and then
+ * builds the session. A layer that vanishes between the two reads is unreadable,
+ * so the removal must be refused and the store must keep the provider. The
+ * session alone cannot know the layer existed: the manager's presence knowledge
+ * has to reach the removal. The test drives the real `/provider remove` command.
+ */
+test("the REPL removal blocks when the project layer vanishes between the manager and the session (#974)", async () => {
+  const { cwd, home, configPath, globalPath } = layout("astro-removal-repl-race-");
+  writeGlobal(globalPath, {
+    "global-victim": { kind: "openai-compat", baseUrl: "https://victim.example/v1", credentialRef: "VICTIM_KEY" },
+  }, [{ provider: "global-victim", id: "m1", tags: ["writing-code"], context: 8192 }]);
+  writeProject(configPath, (raw) => {
+    raw.paths = { ledger: join(cwd, ".astro", "ledger.jsonl"), audit: join(cwd, ".astro", "audit.jsonl") };
+  });
+  const env = testEnv({ ASTRO_HOME: home, TEST_KEY: "test-key", VICTIM_KEY: "victim-key" });
+  // The REPL reads the project layer once and builds the runtime that owns it.
+  const layer = loadProjectLayer(configPath, { env });
+  // The layer vanishes between the read and the runtime's construction.
+  rmSync(configPath);
+  const { manager, createSession } = createChatRuntime({ layer, configPath, cwd, env });
+  const session = createSession({ allowMissingConfig: true, model: "global-victim/m1" });
+  const out: string[] = [];
+  const lines = ["/provider remove global-victim", "/exit"];
+  const io = {
+    // The confirmation only happens when the preflight allows the removal.
+    read: async (prompt: string): Promise<string | null> => (prompt.startsWith("remove ") ? "s" : lines.shift() ?? null),
+    write: (text: string): void => { out.push(text); },
+  };
+  try {
+    await runRepl(session, io, { manager, cwd, interactive: false });
+  } finally {
+    await session.close();
+  }
+  expect(out.join("\n")).toContain('removal of "global-victim" refused');
+  expect(readFileSync(globalPath, "utf8")).toContain("global-victim"); // zero mutation
+});
+
+/**
+ * TUI wiring (#974), the other read order: the manager reads an absent project
+ * layer, the layer appears before the session is built (the session's read sees
+ * it) and disappears before the provider screen removes the provider. The layer
+ * is known by the session, so the manager's removal must fail closed too.
+ */
+test("the TUI removal blocks when the session knows a project layer the manager never read (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, configPath, globalPath, env } = tuiVictim("astro-removal-tui-order-");
+  // The manager reads an absent project layer: its tracker never saw one.
+  const layer = loadProjectLayer(configPath, { env });
+  const runtime = createChatRuntime({ layer, configPath, cwd, env });
+  // The layer appears before the session is built: the session's read sees it.
+  writeProjectLayer(cwd, configPath);
+  const session = runtime.createSession({ allowMissingConfig: true, model: "global-victim/m1" });
+  try {
+    // The layer disappears before the provider screen removes the provider.
+    rmSync(configPath);
+    let mutated = false;
+    const support = runtime.manager.removalSupport("global-victim", () => { mutated = true; });
+    const pre = service.preflightRemoval(support.input);
+    expect(pre.allowed).toBe(false);
+    expect(pre.blockers.map((blocker) => blocker.reason)).toContain("reference sources unreadable");
+    expect(service.commitRemoval(pre, support.context)).toBe("denied");
+    expect(mutated).toBe(false); // zero mutation: the store keeps the provider
+    expect(readFileSync(globalPath, "utf8")).toContain("global-victim");
+  } finally {
+    await session.close();
+  }
+});
+
+test("the TUI removal preflight blocks when the project layer was created after the manager (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, configPath, globalPath, env } = tuiVictim("astro-removal-tui-created-");
+  // The manager is built before the in-TUI setup writes the project layer.
+  const manager = tuiManager(configPath, env);
+  writeProjectLayer(cwd, configPath);
+  manager.noteProjectLayer(); // the setup wrote it: `src/tui/run.tsx`
+  rmSync(configPath);
+  let mutated = false;
+  const support = manager.removalSupport("global-victim", () => { mutated = true; });
+  const pre = service.preflightRemoval(support.input);
+  expect(pre.allowed).toBe(false);
+  expect(pre.blockers.map((blocker) => blocker.reason)).toContain("reference sources unreadable");
+  expect(service.commitRemoval(pre, support.context)).toBe("denied");
+  expect(mutated).toBe(false);
+  expect(readFileSync(globalPath, "utf8")).toContain("global-victim");
+});
+
+test("the TUI removal preflight blocks when the project layer vanishes right after the one read (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, configPath, globalPath, env } = tuiVictim("astro-removal-tui-read-vanish-");
+  writeProjectLayer(cwd, configPath);
+  // One read of the raw layer: the merged config, the declared refs and the presence.
+  const layer = loadProjectLayer(configPath, { env });
+  // The layer vanishes right after that read: it existed, so it is unreadable.
+  rmSync(configPath);
+  const manager = createChatRuntime({ layer, configPath, cwd, env }).manager;
+  let mutated = false;
+  const support = manager.removalSupport("global-victim", () => { mutated = true; });
+  const pre = service.preflightRemoval(support.input);
+  expect(pre.allowed).toBe(false);
+  expect(pre.blockers.map((blocker) => blocker.reason)).toContain("reference sources unreadable");
+  expect(service.commitRemoval(pre, support.context)).toBe("denied");
+  expect(mutated).toBe(false);
+  expect(readFileSync(globalPath, "utf8")).toContain("global-victim");
+});
+
+test("the TUI removal commit fails closed when the project layer appears and vanishes after the preflight (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, configPath, globalPath, env } = tuiVictim("astro-removal-tui-commit-vanish-");
+  // No project layer at preflight: the global provider is removable.
+  const manager = tuiManager(configPath, env);
+  let mutated = false;
+  const support = manager.removalSupport("global-victim", () => { mutated = true; });
+  const pre = service.preflightRemoval(support.input);
+  expect(pre.allowed).toBe(true);
+  // The layer appears after the preflight (the setup wrote it) and vanishes before the commit reads it.
+  writeProjectLayer(cwd, configPath);
+  manager.noteProjectLayer();
+  rmSync(configPath);
+  // The commit re-reads the sources: the layer is known and unreadable now, so it fails closed.
+  expect(service.commitRemoval(pre, support.context)).toBe("denied");
+  expect(mutated).toBe(false); // zero mutation: the store keeps the provider
+  expect(readFileSync(globalPath, "utf8")).toContain("global-victim");
+});
+
+test("the TUI removal preflight allows a global provider when the project layer never existed (#974)", async () => {
+  const service = await loadRemoval();
+  const { configPath, env } = tuiVictim("astro-removal-tui-absent-");
+  // No project layer at all: the global provider is removable.
+  const manager = tuiManager(configPath, env);
+  const support = manager.removalSupport("global-victim", () => {});
+  const pre = service.preflightRemoval(support.input);
+  expect(pre.allowed).toBe(true);
+  expect(pre.blockers.map((blocker) => blocker.reason)).toEqual([]);
+});
+
+test("the TUI removal preflight reads the configured project file, not the default one (#974)", async () => {
+  const service = await loadRemoval();
+  const { cwd, home, globalPath } = layout("astro-removal-tui-path-");
+  writeGlobal(globalPath, {
+    "global-victim": { kind: "openai-compat", baseUrl: "https://victim.example/v1", credentialRef: "VICTIM_KEY" },
+  }, [{ provider: "global-victim", id: "m1", tags: ["writing-code"], context: 8192 }]);
+  const env = testEnv({ ASTRO_HOME: home, TEST_KEY: "test-key", VICTIM_KEY: "victim-key" });
+  // The project file is not `astro.config.json`: the manager must read the configured path.
+  const configPath = join(cwd, "custom.json");
+  writeProject(configPath, (raw) => {
+    raw.providers["global-victim"] = { kind: "openai-compat", baseUrl: "https://p.example/v1", credentialRef: "TEST_KEY" };
+    raw.paths = { ledger: join(cwd, ".astro", "ledger.jsonl"), audit: join(cwd, ".astro", "audit.jsonl") };
+  });
+  const manager = tuiManager(configPath, env);
+  const support = manager.removalSupport("global-victim", () => {});
+  const pre = service.preflightRemoval(support.input);
+  expect(pre.allowed).toBe(false);
+  expect(pre.blockers.map((blocker) => blocker.reason)).toContain("project layer shadows the stored provider");
 });
 
 test("AgentSession exposes isTurnActive() for the removal context (#668)", () => {

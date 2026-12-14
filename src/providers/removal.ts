@@ -57,8 +57,11 @@ export interface RemovalInput {
   readonly env: NodeJS.ProcessEnv;
   readonly run: string;
   readonly vault?: RemovalVaultView;
-  /** In-memory project layer (TUI); absent reads `configPath` from disk. */
-  readonly project?: unknown;
+  /**
+   * The project layer's presence, evaluated at the moment of the read: a layer that
+   * never existed may be absent, a layer known and gone now is unreadable (#974).
+   */
+  readonly allowMissingProject?: () => boolean;
 }
 
 export interface RemovalContext {
@@ -170,11 +173,13 @@ function accountRefsOf(sources: ReferenceSourceSet, kind: RemovalKind, target: s
 
 /** Raw layer read: never runs merge-level narrowing, fails closed on unreadable layers. */
 function readSourcesOf(input: RemovalInput): ReferenceSourceSet {
-  return referenceSourcesForRemoval(
-    input.project !== undefined
-      ? { project: input.project, configPath: input.configPath, env: input.env }
-      : { configPath: input.configPath, env: input.env },
-  );
+  return referenceSourcesForRemoval({
+    configPath: input.configPath,
+    env: input.env,
+    // Evaluated now, never from a snapshot: the commit's fallback must see the
+    // layer as it is, not as the preflight saw it (#974).
+    allowMissing: input.allowMissingProject?.() === true,
+  });
 }
 
 function readRevision(vault: RemovalVaultView | undefined, credId: string): string | undefined {

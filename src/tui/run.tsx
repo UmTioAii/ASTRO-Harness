@@ -1,10 +1,10 @@
 /** Bootstrap da TUI: Ink é carregado por import dinâmico só neste comando. */
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
-import { ConfigError, DEFAULT_PATHS } from "../core/config";
+import { ConfigError, DEFAULT_PATHS, type AstroConfig } from "../core/config";
 import { Auditor } from "../audit";
 import { ProfileManager } from "../providers/profile-manager";
-import { NoProviderError, NO_PROVIDER_MESSAGE, loadEffectiveConfig, loadProjectConfig, projectLayerRefs } from "../providers/profiles";
+import { NoProviderError, NO_PROVIDER_MESSAGE, loadEffectiveConfig, loadProjectLayer } from "../providers/profiles";
 import { redactSecrets } from "../sanitize-external";
 import { runSetup } from "../chat/setup";
 import { runSetupInk } from "./setup-ink";
@@ -260,9 +260,9 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       cwd: opts.cwd,
     });
     if (outcome.notice !== undefined) console.error(`warning: ${redactSecrets(outcome.notice)}`);
-    const [{ render }, { AgentSession }, { openSessionApi }, { TuiApp }, { createSubagentProcessRuntime }] = await Promise.all([
+    const [{ render }, { createChatRuntime }, { openSessionApi }, { TuiApp }, { createSubagentProcessRuntime }] = await Promise.all([
       import("ink"),
-      import("../chat/agent-session"),
+      import("../chat/chat-runtime"),
       import("../chat/session-api"),
       import("./app"),
       import("../subagents/execution"),
@@ -273,7 +273,8 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
     // Chave digitada no setup vai para o cofre (ADR-0019); o perfil guarda só o ref.
     const vault = new Vault(vaultPath(opts.env ?? process.env));
     const { saveSecret, discardSecret } = createSecretHandlers(vault);
-    const project = loadProjectConfig(configPath, { env: opts.env });
+    const layer = loadProjectLayer(configPath, { env: opts.env });
+    const project = layer.config;
     // Q4 (#838): the question tool pauses on the panel, which resolves this bridge.
     // #910: bounded by tools.question.timeoutMs; dismissal/timeout audit metadata only (I-04).
     const questionBridge = createQuestionBridge({
@@ -281,12 +282,17 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       audit: new Auditor(resolve(cwd, project?.paths?.audit ?? DEFAULT_PATHS.audit)),
       run: "tui",
     });
-    const manager = new ProfileManager({
-      project,
-      projectRefs: projectLayerRefs(configPath),
+    // #974: one project-layer read, one presence tracker: the manager and every
+    // session of this process share it, so a layer that vanishes is unreadable
+    // for both, whatever the read order.
+    const runtime = createChatRuntime({
+      layer,
+      configPath,
+      cwd,
       env: opts.env ?? process.env,
       ...(opts.provider === undefined ? {} : { provider: opts.provider }),
     });
+    const manager = runtime.manager;
     // #616: a saved provider whose credential no longer resolves gets the credential step before the chat opens.
     const credential = await recoverActiveCredential({
       probe: () => probeActiveCredential({
@@ -316,9 +322,7 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       ...(opts.provider === undefined ? {} : { provider: opts.provider }),
       allowMissingConfig: opts.allowMissingConfig === true,
     });
-    const createSession = (model?: string) => new AgentSession({
-      configPath, cwd, env: opts.env ?? process.env,
-      ...(opts.provider === undefined ? {} : { provider: opts.provider }),
+    const createSession = (model?: string) => runtime.createSession({
       allowMissingConfig: opts.allowMissingConfig === true,
       approveSwap: approvals.approveSwap,
       onBudgetExceeded: approvals.onBudgetExceeded,
@@ -351,7 +355,9 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
         const configured = await setupProvider(manager, cwd, saveSecret, discardSecret);
         // #611: the wizard also owns the project layer after an in-TUI provider setup.
         if (configured) {
-          await runSetup(configPath, { env: opts.env ?? process.env, allowMissing: opts.allowMissingConfig === true, acceptDefaults: true });
+          const outcome = await runSetup(configPath, { env: opts.env ?? process.env, allowMissing: opts.allowMissingConfig === true, acceptDefaults: true });
+          // The project layer exists from now on: a later absence is unreadable (#974).
+          if (outcome.projectCreated) manager.noteProjectLayer();
         }
         return configured;
       },

@@ -89,7 +89,7 @@ async function setupFull(configPath: string, env: NodeJS.ProcessEnv, opts: Setup
   if (opts.io === undefined || opts.acceptDefaults === true) {
     return noWrites("full", { preset, notice: "no default provider available: run `astro setup` without --yes to choose one" });
   }
-  const manager = new ProfileManager({ env });
+  const manager = new ProfileManager({ env, configPath });
   // #996: a failure reason must survive the Ink screen unmount — it travels in the outcome notice.
   let failure: string | undefined;
   const saved = await runProviderWizard(opts.io, manager, {

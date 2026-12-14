@@ -214,17 +214,33 @@ export class ProfileStoreMigratedError extends Error {
   }
 }
 
-/** Providers e modelos declarados na camada de projeto (o `loadProjectConfig` devolve a config mesclada com a global). */
-export function projectLayerRefs(configPath: string): { providers: string[]; modelProviders: string[] } {
-  if (!existsSync(configPath)) return { providers: [], modelProviders: [] };
+/** The project layer in one read: the merged config, what the raw layer declares and whether it was read (#974). */
+export interface ProjectLayerSnapshot {
+  /** The merged config (global + project); undefined when there is no project layer. */
+  readonly config?: AstroConfig;
+  /** What the raw project layer declares, plus the proof that the layer was read. */
+  readonly refs: { providers: string[]; modelProviders: string[]; present: boolean };
+}
+
+/**
+ * One read of the raw project layer: the merged config, the declared refs and the
+ * layer's presence all come from it. A layer that vanishes after this read is
+ * unreadable, not absent (#974).
+ */
+export function loadProjectLayer(configPath: string, opts: { env?: NodeJS.ProcessEnv } = {}): ProjectLayerSnapshot {
+  if (!existsSync(configPath)) return { refs: { providers: [], modelProviders: [], present: false } };
   const raw = loadConfigRaw(configPath);
   return {
-    providers: isPlainObject(raw.providers) ? Object.keys(raw.providers) : [],
-    modelProviders: Array.isArray(raw.models)
-      ? raw.models.flatMap((model) => (
-          isPlainObject(model) && typeof model.provider === "string" ? [model.provider] : []
-        ))
-      : [],
+    config: validateProjectLayer(raw, opts.env ?? process.env, configPath),
+    refs: {
+      providers: isPlainObject(raw.providers) ? Object.keys(raw.providers) : [],
+      modelProviders: Array.isArray(raw.models)
+        ? raw.models.flatMap((model) => (
+            isPlainObject(model) && typeof model.provider === "string" ? [model.provider] : []
+          ))
+        : [],
+      present: true,
+    },
   };
 }
 
@@ -572,11 +588,10 @@ export function validateProjectLayer(
   return validateConfig(declared, { aliasesResolved: true });
 }
 
-/** Config do projeto mesclada com a camada global (validada); ausente = undefined.
- * `chat`/`tui` não validam o projeto isolado: ele pode depender do global. */
+/** The project config merged with the global layer (validated); absent = undefined.
+ * `chat`/`tui` do not validate the project alone: it may depend on the global one. */
 export function loadProjectConfig(configPath: string, opts: { env?: NodeJS.ProcessEnv } = {}): AstroConfig | undefined {
-  if (!existsSync(configPath)) return undefined;
-  return validateProjectLayer(loadConfigRaw(configPath), opts.env ?? process.env, configPath);
+  return loadProjectLayer(configPath, opts).config;
 }
 
 export type ProviderSource = "project" | "global" | "env";
@@ -1226,14 +1241,17 @@ export function loadEffectiveConfig(
  * project/global/store layers only. Unlike `readReferenceSources` it never runs
  * the merge-level narrowing validation (`assertNarrowed`): a shared credential
  * across endpoints is exactly what the removal blockers must report, not a crash.
- * It also accepts an in-memory project layer (the TUI holds a validated config,
- * not a file path). It never resolves credentials; an unreadable/corrupt layer
- * throws so the caller fails closed.
+ * The project layer is always the raw file: a merged config would make a global
+ * provider look like a project declaration and block its removal (#974). A
+ * project file that is gone is an unreadable source and throws, so the caller
+ * fails closed; `allowMissing` is for the caller that had no project layer to
+ * begin with. It never resolves credentials; an unreadable/corrupt layer throws
+ * so the caller fails closed.
  */
 export function referenceSourcesForRemoval(options: {
-  configPath?: string;
-  project?: unknown;
+  configPath: string;
   env?: NodeJS.ProcessEnv;
+  readonly allowMissing?: boolean;
 }): ReferenceSourceSet {
   const env = { ...process.env, ...options.env };
   const readLayer = (path: string): Record<string, unknown> => {
@@ -1241,15 +1259,9 @@ export function referenceSourcesForRemoval(options: {
     assertLayerSchema(value);
     return value;
   };
-  let project: Record<string, unknown> | undefined;
-  if (options.project !== undefined) {
-    if (!isPlainObject(options.project)) throw new ConfigError("invalid project layer");
-    project = canonicalizeConfigAliases(
-      inspectConfigDocument(options.project, { ...(options.configPath === undefined ? {} : { source: options.configPath }) }).document,
-    );
-    assertLayerSchema(project);
-  } else if (options.configPath !== undefined && existsSync(options.configPath)) {
-    project = readLayer(options.configPath);
+  const project = existsSync(options.configPath) ? readLayer(options.configPath) : undefined;
+  if (project === undefined && options.allowMissing !== true) {
+    throw new ConfigError(`configuration not found: "${options.configPath}"`);
   }
   const useGlobal = env.ASTRO_NO_GLOBAL_CONFIG !== "1";
   const globalPath = globalConfigPath(env);
