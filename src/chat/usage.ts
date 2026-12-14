@@ -5,8 +5,19 @@
 import type { BudgetStatus } from "../budget";
 import { cardFor, formatOverrideNotes, overrideNotes } from "../models/overrides";
 import { PROVIDER_CATALOG, type CatalogEntry } from "../providers/catalog";
+import type { CodexUsageLimits, CodexUsageWindow } from "../providers/codex-oauth";
 import type { QuotaStatus } from "../quota";
 import type { SessionSnapshot } from "./agent-session";
+
+/**
+ * Provider-scoped usage for `/usage` (#1001): presence means the active
+ * provider is `codex-oauth` and its line replaces the session token line.
+ */
+export interface ProviderUsage {
+  provider: "codex-oauth";
+  /** `undefined` = the fetch failed or timed out; renders `n/a`. */
+  usage: CodexUsageLimits | undefined;
+}
 
 function money(value: number | null): string {
   return value === null ? "n/a" : `US$ ${value.toFixed(6)}`;
@@ -65,16 +76,28 @@ export function quotaSegment(status: QuotaStatus): string {
   return `quota ${status.quotaDomain}: ${parts.join(" · ")}`;
 }
 
-/** `/usage` lines: session always; model override and budget when they exist. */
+/** Codex line (#1001): both windows, or `n/a` when the fetch failed (fail-soft). */
+export function codexUsageLine(usage: CodexUsageLimits | undefined): string {
+  if (usage === undefined) return "codex usage: n/a (unavailable)";
+  const window = (label: string, item: CodexUsageWindow): string =>
+    `${label}: ${Math.round(item.usedPercent)}% used (resets ${item.resetsAt})`;
+  return `codex usage: ${window("5h", usage.fiveHour)} · ${window("weekly", usage.weekly)}`;
+}
+
+/**
+ * `/usage` lines: session always — or the codex windows line when the active
+ * provider is codex-oauth (#1001); model override and budget when they exist.
+ */
 export function usageLines(
   snapshot: SessionSnapshot,
   budget: BudgetStatus | undefined,
   entries: readonly CatalogEntry[] = PROVIDER_CATALOG,
+  providerUsage?: ProviderUsage,
 ): string[] {
   const card = cardFor(snapshot.model, entries);
   const notes = card === undefined ? [] : overrideNotes(card);
   return [
-    sessionUsageLine(snapshot),
+    ...(providerUsage === undefined ? [sessionUsageLine(snapshot)] : [codexUsageLine(providerUsage.usage)]),
     ...(notes.length === 0 ? [] : [`model ${snapshot.model}: ${formatOverrideNotes(notes)}`]),
     ...(budget === undefined ? [] : [budgetLine(budget)]),
   ];

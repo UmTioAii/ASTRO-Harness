@@ -29,7 +29,7 @@ import { exportSession } from "./export";
 import { initAgents } from "./init";
 import { isFatalSessionError } from "./session-errors";
 import { redactSecrets } from "../sanitize-external";
-import { usageLines } from "./usage";
+import { usageLines, type ProviderUsage } from "./usage";
 import { DEFAULT_MEMORY_MAX_CHARS, loadMemory, memoryReport } from "../memory";
 import { termsReport } from "../terms";
 import { detectHostShells } from "../tools/host-shell";
@@ -89,6 +89,12 @@ export interface ChatSession {
   memoryMaxChars?(): number;
   /** Quota status of the active domain (#64, F6-3); absent when no limit declared. */
   quotaStatus?(): QuotaStatus | undefined;
+  /**
+   * Provider-scoped usage for `/usage` (#1001): `undefined` when the active
+   * provider is not codex-oauth; otherwise the codex windows, with
+   * `usage: undefined` when the fetch failed (rendered `n/a`).
+   */
+  usageLimits?(): Promise<ProviderUsage | undefined>;
   /** Aggregated health, on demand (TUI status bar). */
   health?(): Promise<HealthReport>;
   /** Minimal real test of a provider, on demand. */
@@ -641,7 +647,9 @@ export async function runRepl(session: ChatSession, io: ReplIO, opts: ReplOption
       }
       if (command.kind === "usage") {
         try {
-          io.write(usageLines(session.snapshot(), session.budgetStatus?.()).join("\n"));
+          // #1001: codex-oauth swaps the token line for the limit windows (fail-soft n/a)
+          const providerUsage = await session.usageLimits?.();
+          io.write(usageLines(session.snapshot(), session.budgetStatus?.(), undefined, providerUsage).join("\n"));
         } catch (error) {
           // corrupted ledger does not take down the REPL: prints the redacted error and continues
           io.write(paint(`error: ${messageOf(error)}`, RED, style));
