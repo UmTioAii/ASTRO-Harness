@@ -5,7 +5,7 @@ import type { CodexTokens } from "./codex-auth";
 import { codexAccountId, readCodexAuth, refreshCodexTokens } from "./codex-auth";
 import { activeCodexVaultAccounts, lookupCodexVault, rotateCodexVault, type CodexVaultGrant } from "./codex-vault";
 import type { Vault } from "../vault";
-import { DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_PROVIDER_TIMEOUT_MS, networkCall, unreachableCode, type NetworkCall } from "./network";
+import { DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_PROVIDER_TIMEOUT_MS, MAX_TIMEOUT_MS, networkCall, unreachableCode, type NetworkCall } from "./network";
 import { isRedirectRefusal } from "../url-safety";
 import type {
   ChatMessage,
@@ -701,11 +701,25 @@ export class CodexOAuthProvider implements Provider {
    * (I-03); only the mapped percentages and reset instants leave this method.
    */
   async usage(signal?: AbortSignal): Promise<CodexUsageLimits | undefined> {
+    // Overall bound (#1001): the usageTimeoutMs deadline covers the whole call,
+    // including a token refresh before the GET — `/usage` never waits on it.
+    // The caller's signal is linked into the deadline controller, not replaced.
+    const controller = new AbortController();
+    const onCallerAbort = () =>
+      controller.abort((signal as AbortSignal & { reason?: unknown }).reason);
+    if (signal !== undefined) {
+      if (signal.aborted) onCallerAbort();
+      else signal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+    const deadline = setTimeout(
+      () => controller.abort(new DOMException(`usage timeout after ${this.usageTimeoutMs}ms`, "TimeoutError")),
+      Math.min(this.usageTimeoutMs, MAX_TIMEOUT_MS),
+    );
     try {
-      const { tokens } = await this.validTokens(signal);
+      const { tokens } = await this.validTokens(controller.signal);
       // Non-streaming body: `headers()` is never called, so the single bounded
       // timer covers connection, request, headers and the whole body.
-      const net = networkCall(signal, { headersMs: this.usageTimeoutMs, chunkMs: this.usageTimeoutMs });
+      const net = networkCall(controller.signal, { headersMs: this.usageTimeoutMs, chunkMs: this.usageTimeoutMs });
       try {
         const headers = this.headersFor(tokens);
         headers.set("accept", "application/json");
@@ -728,6 +742,9 @@ export class CodexOAuthProvider implements Provider {
       }
     } catch {
       return undefined;
+    } finally {
+      clearTimeout(deadline);
+      signal?.removeEventListener("abort", onCallerAbort);
     }
   }
 
