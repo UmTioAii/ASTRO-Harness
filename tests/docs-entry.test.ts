@@ -59,4 +59,20 @@ describe(".github", () => {
     const template = read(".github/pull_request_template.md");
     for (const rule of ["Closes #", "RED", "Review: APPROVE", "400"]) expect(template).toContain(rule);
   });
+
+  test("every job in ci.yml declares timeout-minutes so a hang fails fast (#983)", () => {
+    const workflow = read(".github/workflows/ci.yml");
+    // `jobs:` is the last top-level key; each job starts at two-space indent.
+    const jobsSection = workflow.slice(workflow.search(/^jobs:/m));
+    const jobLines = [...jobsSection.matchAll(/^ {2}([A-Za-z][\w-]*):$/gm)].map((m) => ({ name: m[1]!, index: m.index! + m[0].length }));
+    expect(jobLines.length).toBeGreaterThan(0);
+    const offenders = jobLines
+      .map((job, i) => {
+        const end = i + 1 < jobLines.length ? jobLines[i + 1]!.index : jobsSection.length;
+        return { name: job.name, block: jobsSection.slice(job.index, end) };
+      })
+      .filter(({ block }) => !/^\s+timeout-minutes:\s*\d+\s*$/m.test(block))
+      .map(({ name }) => name);
+    expect(offenders).toEqual([]);
+  });
 });
