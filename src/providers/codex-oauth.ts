@@ -5,7 +5,7 @@ import type { CodexTokens } from "./codex-auth";
 import { codexAccountId, readCodexAuth, refreshCodexTokens } from "./codex-auth";
 import { activeCodexVaultAccounts, lookupCodexVault, rotateCodexVault, type CodexVaultGrant } from "./codex-vault";
 import type { Vault } from "../vault";
-import { DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_PROVIDER_TIMEOUT_MS, networkCall, unreachableCode, type NetworkCall } from "./network";
+import { DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_PROVIDER_TIMEOUT_MS, MAX_TIMEOUT_MS, networkCall, unreachableCode, type NetworkCall } from "./network";
 import { isRedirectRefusal } from "../url-safety";
 import type {
   ChatMessage,
@@ -46,11 +46,28 @@ interface CodexOAuthProviderOptions {
   vault?: Vault;
   /** Observador de cada tentativa (audit `provider.attempt`); sem conteúdo de prompt (I-03). */
   onAttempt?: ProviderAttemptObserver;
+  /** Bounded timeout for the `usage()` call (#1001); default 3s. */
+  usageTimeoutMs?: number;
 }
 
 const DEFAULT_BASE_URL = "https://chatgpt.com/backend-api/codex";
 const EXPIRY_SKEW_SECONDS = 60;
 const MAX_ERROR_DETAIL_LENGTH = 300;
+/** `/usage` must never hang on the Codex usage call (#1001). */
+const USAGE_TIMEOUT_MS = 3_000;
+
+/** One Codex usage window (#1001): percentage used and when it resets. */
+export interface CodexUsageWindow {
+  usedPercent: number;
+  /** ISO-8601 UTC instant of the reset (`reset_at` on the wire, unix seconds). */
+  resetsAt: string;
+}
+
+/** The Codex rate-limit windows `/usage` shows (#1001): 5h and weekly. */
+export interface CodexUsageLimits {
+  fiveHour: CodexUsageWindow;
+  weekly: CodexUsageWindow;
+}
 /** Codex-owned body keys: a call profile cannot add, remove or overwrite them. */
 const OWNED_BODY_KEYS: ReadonlySet<string> = new Set(["store", "tool_choice", "parallel_tool_calls"]);
 
@@ -124,6 +141,64 @@ function truncate(text: string, maxLength: number): string {
 
 function numberOrZero(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+/** Maps one window of the `{base}/usage` payload; missing or malformed fields reject the window. */
+function usageWindow(payload: unknown): CodexUsageWindow | undefined {
+  if (!isRecord(payload)) return undefined;
+  const usedPercent = typeof payload.used_percent === "number" && Number.isFinite(payload.used_percent)
+    ? payload.used_percent
+    : undefined;
+  const resetAt = typeof payload.reset_at === "number" && Number.isFinite(payload.reset_at)
+    ? payload.reset_at
+    : undefined;
+  if (usedPercent === undefined || resetAt === undefined) return undefined;
+  return { usedPercent, resetsAt: new Date(resetAt * 1000).toISOString() };
+}
+
+/**
+ * Maps the `{base}/usage` payload (#1001): `rate_limit.primary_window` is the
+ * 5h window and `secondary_window` the weekly one. An unusable payload is
+ * `undefined` — the caller renders `n/a`, never a half-mapped line.
+ */
+function parseUsagePayload(text: string): CodexUsageLimits | undefined {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(payload) || !isRecord(payload.rate_limit)) return undefined;
+  const fiveHour = usageWindow(payload.rate_limit.primary_window);
+  const weekly = usageWindow(payload.rate_limit.secondary_window);
+  if (fiveHour === undefined || weekly === undefined) return undefined;
+  return { fiveHour, weekly };
+}
+
+/**
+ * Resolves with `pending` unless `signal` aborts first: even a fetch that
+ * ignores the signal loses the race when the bounded timer fires (#1001).
+ */
+function raceWithSignal<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
+  const abortReason = (): unknown => {
+    const reason = (signal as AbortSignal & { reason?: unknown }).reason;
+    return reason instanceof Error ? reason : new DOMException("Aborted", "AbortError");
+  };
+  if (signal.aborted) return Promise.reject(abortReason());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(abortReason());
+    signal.addEventListener("abort", onAbort, { once: true });
+    pending.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
 }
 
 function toInput(messages: ChatMessage[]): { instructions: string; input: ResponsesInputItem[] } {
@@ -475,7 +550,10 @@ function waitWithoutCancelling<T>(pending: Promise<T>, signal: AbortSignal | und
 export class CodexOAuthProvider implements Provider {
   private readonly credentialsPath: string;
   private readonly vault: Vault | undefined;
+  private readonly baseUrl: string;
   private readonly url: string;
+  private readonly usageUrl: string;
+  private readonly usageTimeoutMs: number;
   private readonly headers: Record<string, string>;
   private readonly fetchFn: FetchLike;
   private readonly now: () => number;
@@ -492,7 +570,10 @@ export class CodexOAuthProvider implements Provider {
   constructor(opts: CodexOAuthProviderOptions) {
     this.credentialsPath = opts.credentialsPath;
     this.vault = opts.vault;
-    this.url = `${(opts.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "")}/responses`;
+    this.baseUrl = (opts.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
+    this.url = `${this.baseUrl}/responses`;
+    this.usageUrl = `${this.baseUrl}/usage`;
+    this.usageTimeoutMs = opts.usageTimeoutMs ?? USAGE_TIMEOUT_MS;
     this.headers = opts.headers ?? {};
     this.fetchFn = opts.fetchFn ?? fetch;
     this.now = opts.now ?? (() => Date.now());
@@ -608,6 +689,62 @@ export class CodexOAuthProvider implements Provider {
         });
       }
       throw error;
+    }
+  }
+
+  /**
+   * `GET {base}/usage` (#1001): the Codex 5h/weekly windows for `/usage`,
+   * reusing `validTokens()` + `headersFor()` (bearer + `chatgpt-account-id`).
+   * Fail-soft by contract: any error, timeout, abort or unusable payload
+   * returns `undefined`, so `/usage` never fails because of this call. The
+   * raw body is redacted before parsing and is never logged or returned
+   * (I-03); only the mapped percentages and reset instants leave this method.
+   */
+  async usage(signal?: AbortSignal): Promise<CodexUsageLimits | undefined> {
+    // Overall bound (#1001): the usageTimeoutMs deadline covers the whole call,
+    // including a token refresh before the GET — `/usage` never waits on it.
+    // The caller's signal is linked into the deadline controller, not replaced.
+    const controller = new AbortController();
+    const onCallerAbort = () =>
+      controller.abort((signal as AbortSignal & { reason?: unknown }).reason);
+    if (signal !== undefined) {
+      if (signal.aborted) onCallerAbort();
+      else signal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+    const deadline = setTimeout(
+      () => controller.abort(new DOMException(`usage timeout after ${this.usageTimeoutMs}ms`, "TimeoutError")),
+      Math.min(this.usageTimeoutMs, MAX_TIMEOUT_MS),
+    );
+    try {
+      const { tokens } = await this.validTokens(controller.signal);
+      // Non-streaming body: `headers()` is never called, so the single bounded
+      // timer covers connection, request, headers and the whole body.
+      const net = networkCall(controller.signal, { headersMs: this.usageTimeoutMs, chunkMs: this.usageTimeoutMs });
+      try {
+        const headers = this.headersFor(tokens);
+        headers.set("accept", "application/json");
+        const call = (async (): Promise<CodexUsageLimits | undefined> => {
+          const response = await this.fetchFn(this.usageUrl, {
+            method: "GET",
+            headers,
+            redirect: "error", // 307/308 must not carry the Bearer to another host (I-03)
+            signal: net.signal,
+          });
+          if (!response.ok) return undefined;
+          const text = await response.text();
+          return parseUsagePayload(this.redact(text, tokens));
+        })();
+        // The race below may settle first: a late rejection must stay handled.
+        void call.catch(() => {});
+        return await raceWithSignal(call, net.signal);
+      } finally {
+        net.dispose();
+      }
+    } catch {
+      return undefined;
+    } finally {
+      clearTimeout(deadline);
+      signal?.removeEventListener("abort", onCallerAbort);
     }
   }
 

@@ -250,7 +250,9 @@ async function runCommandInner(
     }
     case "usage": {
       try {
-        return { entries: [{ kind: "info", text: usageLines(session.snapshot(), session.budgetStatus?.()).join("\n") }] };
+        // #1001: codex-oauth swaps the token line for the limit windows (fail-soft n/a)
+        const providerUsage = await session.usageLimits?.();
+        return { entries: [{ kind: "info", text: usageLines(session.snapshot(), session.budgetStatus?.(), undefined, providerUsage).join("\n") }] };
       } catch (error) {
         return { entries: [{ kind: "error", text: `error: ${messageOf(error)}` }] };
       }

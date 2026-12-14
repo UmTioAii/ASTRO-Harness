@@ -20,6 +20,7 @@ import type { AstroConfig } from "../core/config";
 import { SANDBOX_DISABLED_WARNING } from "../tools/run-command";
 import { configSummaryOf, type ConfigSummary } from "./config-summary";
 import { assertCodexCredentialsPath } from "../providers/codex-auth";
+import { CodexOAuthProvider } from "../providers/codex-oauth";
 import type { CodexLoginStart } from "../providers/codex-login";
 import { expandHomePath, startCodexLogin } from "../providers/codex-login";
 import { saveCodexVault } from "../providers/codex-vault";
@@ -46,6 +47,7 @@ import { assertWithinQuota, quotaStatus, type QuotaStatus } from "../quota";
 import { DEFAULT_SYSTEM_PROMPT, MaxTurnsError, safePrompt } from "../core/session";
 import { guardContext } from "./context-guard";
 import { isFatalSessionError } from "./session-errors";
+import type { ProviderUsage } from "./usage";
 import { filterSubagentMessages } from "../subagents/persistence";
 import { createParentDriver, type ParentDriver } from "../subagents/delivery";
 import type { ParentSubagentHandle, SubagentRuntime } from "../subagents/runtime";
@@ -755,6 +757,24 @@ export class AgentSession {
     const provider = this.#registry.require(this.#modelRef).provider;
     const quotaDomain = this.#config.providers[provider]?.quotaDomain ?? "default";
     return quotaStatus(this.#ledger, quotasForPreset(this.#config) ?? {}, quotaDomain);
+  }
+
+  /**
+   * Provider-scoped usage for `/usage` (#1001): `undefined` unless the active
+   * provider is codex-oauth. Fail-soft: any credential or network failure
+   * becomes `usage: undefined` (rendered `n/a`), never an error.
+   */
+  async usageLimits(): Promise<ProviderUsage | undefined> {
+    const modelEntry = this.#registry.require(this.#modelRef);
+    const providerConfig = this.#config.providers[modelEntry.provider];
+    if (providerConfig?.kind !== "codex-oauth") return undefined;
+    try {
+      const setup = createProvider(this.#config, modelEntry, this.#env ?? process.env);
+      const usage = setup.provider instanceof CodexOAuthProvider ? await setup.provider.usage() : undefined;
+      return { provider: "codex-oauth", usage };
+    } catch {
+      return { provider: "codex-oauth", usage: undefined };
+    }
   }
 
   get providerSource(): ProviderSource {
