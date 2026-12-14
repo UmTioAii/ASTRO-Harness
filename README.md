@@ -14,7 +14,7 @@ ASTRO runs AI coding agents on your machine under governance you can prove. It i
 
 Every request becomes a session that plans, reads, writes, and runs code inside a declared scope. Model calls are metered in an append-only ledger. Tool calls pass an allowlist, a permission gate, and path confinement. Every decision lands in a sanitized audit log. It runs on your machine, against the providers you choose — OpenAI-compatible endpoints, Codex OAuth, NVIDIA NIM, OpenRouter, or a zero-config provider from environment variables — with no hosted service, no account, and no telemetry by default.
 
-> **Status: alpha.** Interfaces can still change. The current plan is in [`docs/alpha.6-roadmap.md`](docs/alpha.6-roadmap.md). Known limitations are listed [below](#current-limitations).
+> **Status: alpha.** Interfaces can still change.
 
 ## Contents
 
