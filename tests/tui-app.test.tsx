@@ -9,7 +9,7 @@ import { SessionApi } from "../src/chat/session-api";
 import type { ChatSession } from "../src/chat/repl";
 import type { ModelInfo, SendTurnOptions, SessionSnapshot, TurnResult } from "../src/chat/agent-session";
 import { ProfileManager } from "../src/providers/profile-manager";
-import { globalTuiConfigPath, projectKey, projectTuiConfigPath } from "../src/home-layout";
+import { globalTuiConfigPath, projectTuiConfigPath } from "../src/home-layout";
 import { validateConfig } from "../src/core/config";
 import type { ConfigSummary } from "../src/chat/config-summary";
 import { BudgetExceededError, type BudgetStatus } from "../src/budget";
@@ -254,17 +254,21 @@ test("comandos /help, /model e /clear aparecem no painel", async () => {
 });
 
 test("falha ao gravar o estado da TUI não derruba a TUI", async () => {
+  // home privativo: o tui.json global vira um diretório e a gravação de lastModel/lastProvider falha (#1027)
+  const savedHome = process.env.ASTRO_HOME;
+  process.env.ASTRO_HOME = mkdtempSync(join(tmpdir(), "astro-tui-bad-home-"));
+  mkdirSync(join(process.env.ASTRO_HOME, "tui.json"));
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-bad-config-"));
-  // a chave do projeto é um arquivo: o estado da TUI não pode ser criado
-  mkdirSync(join(process.env.ASTRO_HOME!, "projects"), { recursive: true });
-  writeFileSync(join(process.env.ASTRO_HOME!, "projects", projectKey(cwd)), "não é diretório", "utf8");
   const instance = render(<TuiApp session={new FakeSession()} cwd={cwd} />);
   try {
     instance.stdin.write("/model p/m2");
     instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("model: p/m2") === true);
     await waitFor(() => instance.lastFrame()?.includes("error:") === true);
-  } finally { instance.unmount(); }
+  } finally {
+    instance.unmount();
+    process.env.ASTRO_HOME = savedHome;
+  }
 });
 
 test("ctrl+c durante o turno aborta e encerra depois", async () => {
