@@ -199,7 +199,6 @@ test("loginCodex accepts a credentialsPath that does not exist yet", async () =>
 });
 
 test("loginCodex treats a symlink to a directory as not a file and a dangling link as absent", async () => {
-  if (process.platform === "win32") return; // creating symlinks needs elevation
   const dir = makeTmpDir("astro-codex-symlink-");
   const target = join(dir, "directory");
   mkdirSync(target);
