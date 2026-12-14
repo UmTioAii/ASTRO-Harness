@@ -16,8 +16,14 @@ Every request becomes a session that plans, reads, writes, and runs code inside 
 
 > **Status: alpha.** Interfaces can still change.
 
+## Status and roadmap
+
+- **Shipped — alpha.6 (2026-12-14).** Milestone [#4](https://github.com/UmTioAii/ASTRO-Harness/milestone/4) closed with 40/40 issues: TUI overhaul (committed-entry pager, full-screen views capped to the viewport, grouped `/help`, timeline spans with a turn divider, footer provider segment), Codex OAuth grants in the local vault with CLI login/logout and `/usage` usage limits, complete provider preset cards (OpenRouter, Codex, NVIDIA) with in-session model discovery, and the audit residuals closed. Released as `v0.1.0-alpha.6` (`npm install -g @umtioai/astro-harness@alpha`). Roadmap record: [`docs/alpha.6-roadmap.md`](docs/alpha.6-roadmap.md).
+- **Next — alpha.7.** [Milestone #5](https://github.com/UmTioAii/ASTRO-Harness/milestone/5), open issues #1017–#1027: profiles (`mode`), cost control and presets for the alpha.7 cost model, billing v4 scopes (ADR-0023), ledger schema 4 with `session_id`, and the `/config` surface for the billing fields.
+
 ## Contents
 
+- [Status and roadmap](#status-and-roadmap)
 - [Why ASTRO?](#why-astro)
 - [Quick start](#quick-start)
 - [Feature highlights](#feature-highlights)
@@ -510,7 +516,7 @@ Ready-made examples live in [`examples/`](examples): an Ollama provider (`provid
 | [`docs/config-parity.md`](docs/config-parity.md) | Configuration ownership, parity, and precedence. |
 | [`docs/tui-layout.md`](docs/tui-layout.md) | TUI zones, states, and bindings. |
 | [`docs/subagents-migration.md`](docs/subagents-migration.md) | Background subagents (#680): what changed, limits, and how to migrate configs. |
-| [`docs/alpha.6-roadmap.md`](docs/alpha.6-roadmap.md) | Current roadmap: provider, model and credential lifecycle. |
+| [`docs/alpha.6-roadmap.md`](docs/alpha.6-roadmap.md) | Roadmap alpha.6 — shipped 2026-12-14 (milestone #4 closed). The active plan is the [alpha.7 milestone](https://github.com/UmTioAii/ASTRO-Harness/milestone/5). |
 | [`docs/alpha.5-roadmap.md`](docs/alpha.5-roadmap.md) | History: the alpha.5 package (shipped, #903). |
 | [`docs/roadmap.md`](docs/roadmap.md) | History: completed phases F0 to F7. |
 
