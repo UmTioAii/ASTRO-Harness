@@ -233,7 +233,11 @@ export function wrapToRows(line: string, maxWidth: number): readonly string[] {
       used += step;
       end += 1;
     }
-    const cut = breakAt === -1 ? end : breakAt;
+    let cut = breakAt === -1 ? end : breakAt;
+    // A glyph wider than the budget (CJK/emoji in a 1-column budget) never advances
+    // `end`; emit it alone so the loop always makes progress (#1002). The row overflows
+    // by design at degenerate widths — callers with budget >= 2 are unaffected.
+    if (cut === start) cut = start + 1;
     rows.push(line.slice(start, cut));
     start = breakAt === -1 ? cut : breakAt + 1;
   }

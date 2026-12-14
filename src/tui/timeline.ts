@@ -3,7 +3,7 @@
  * No Ink import, no TTY, no I/O; the Ink zones only compose these strings.
  * Contract: docs/adr/0035-tui-timeline.md.
  */
-import { sanitizeBlockLine, sanitizeBlockText, stripAnsi, sanitizeOneLine } from "../sanitize-external";
+import { sanitizeBlockLine, sanitizeBlockText, sanitizePromptBlockText, stripAnsi, sanitizeOneLine } from "../sanitize-external";
 import { LOGO_ROWS, LOGO_WORD } from "./logo-grid";
 import { capLiveLines, wrapToRows } from "./viewport";
 import { fitMarkdownToRows, markdownRows } from "./markdown-model";
@@ -354,16 +354,18 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
       spanRow("divider");
       // #1002: the full user prompt, wrapped into bar rows — never clipped with `…`
       // (the prompt is the user's own words; truncating hides what was asked).
-      // Whole-block redaction before splitting, so a secret spanning lines dies here (I-03).
+      // sanitizePromptBlockText redacts whole-block AND cross-line tokens before
+      // splitting, so a secret spanning lines dies here (I-03).
       const bar = "▌ ";
       const promptBudget = layout.contentWidth - displayWidth(bar);
-      if (promptBudget < 1) {
-        // Degenerate width (≤3 columns): no room for the bar plus content, so the
-        // width-honoring clip is the only option left (#751 contract).
+      if (promptBudget < 2) {
+        // Degenerate width (≤4 columns): a 1-column budget cannot fit any width-2
+        // glyph (wrapToRows would not make progress), so the width-honoring clip
+        // is the only option left (#751 contract).
         add(`▌ ${view.turn.prompt}`);
         spanPrefix(2, "userBar");
       } else {
-        const promptLines = sanitizeBlockText(view.turn.prompt).split("\n");
+        const promptLines = sanitizePromptBlockText(view.turn.prompt).split("\n");
         while (promptLines.at(-1) === "") promptLines.pop();
         for (const line of promptLines) {
           for (const row of wrapToRows(sanitizeBlockLine(line), promptBudget)) {

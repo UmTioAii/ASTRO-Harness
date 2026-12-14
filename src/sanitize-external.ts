@@ -344,3 +344,30 @@ export function sanitizeBlockLine(text: string): string {
 export function sanitizeBlockText(text: string): string {
   return redactSecrets(maskBearer(stripAnsi(text))).split(/\r?\n/).map(sanitizeBlockLine).join("\n");
 }
+
+// A prefixed token split across a line break: each fragment alone is under the
+// per-line threshold (`sk-[A-Za-z0-9_-]{8,}` does not cross \n), so sanitizeBlockText
+// misses it. Mask fragment-by-fragment and keep the breaks (#852 semantics).
+const PREFIX_TOKEN = `(?:${SK_PREFIX}|${NV_PREFIX}|${GHP_PREFIX}|${XOX_PREFIX}[bp]-|${AIZA_PREFIX}|${AKIA_PREFIX}|${GL_PREFIX})`;
+const PREFIX_LINE_SPLIT = new RegExp(
+  `${PREFIX_TOKEN}[A-Za-z0-9_-]{0,7}(?:[ \\t]*\\r?\\n[A-Za-z0-9_-]+)+`,
+  "gi",
+);
+const PREFIX_RUN = new RegExp(`${PREFIX_TOKEN}[A-Za-z0-9_-]*`, "i");
+
+/**
+ * Block text with the cross-line token defense: unlike sanitizeBlockText, a prefixed
+ * secret split by a line break is masked whole (fragments become [REDACTED], the
+ * breaks survive). For surfaces that used to go through the control-joined one-line
+ * defense before they became multi-line (#1002 prompt).
+ */
+export function sanitizePromptBlockText(text: string): string {
+  return sanitizeBlockText(text).replace(PREFIX_LINE_SPLIT, (match) =>
+    match
+      .split(/\r?\n/)
+      .map((segment, index) =>
+        index === 0 ? segment.replace(PREFIX_RUN, REDACTED) : segment.replace(/^[A-Za-z0-9_-]+/, REDACTED),
+      )
+      .join("\n"),
+  );
+}

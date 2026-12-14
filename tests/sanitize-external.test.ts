@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 
 import { join } from "node:path";
-import { redactSecrets, sanitizeBlockText, sanitizeDetailLine, sanitizeOneLine, sanitizePromptText } from "../src/sanitize-external";
+import { redactSecrets, sanitizeBlockText, sanitizeDetailLine, sanitizeOneLine, sanitizePromptBlockText, sanitizePromptText } from "../src/sanitize-external";
 import { readFileTool } from "../src/tools/read-file";
 import { makeTmpDir } from "./tmp";
 
@@ -91,6 +91,22 @@ test("a Bearer token split over more than one line break is masked (#852)", () =
   expect(out).toContain("head");
   // The one-word `tail` line is masked too; the line itself is kept.
   expect(out.split("\n")).toHaveLength(5);
+});
+
+test("a prefixed token split by a line break is masked whole in prompt blocks (#1002, I-03)", () => {
+  // Built at runtime: GitGuardian scans literals (G6).
+  const sk = ["s", "k", "-"].join("");
+  const body = `antes\n${sk}abc\ndefghijklmnop\ndepois`;
+  const out = sanitizePromptBlockText(body);
+  expect(out).not.toContain(`${sk}abc`);
+  expect(out).not.toContain("defghijklmnop");
+  expect(out).toContain("[REDACTED]");
+  // The surrounding lines and the line breaks survive; like the Bearer split (#852),
+  // a run-only continuation line is masked too — over-redaction is the safe direction.
+  expect(out).toContain("antes");
+  expect(out.split("\n")).toHaveLength(4);
+  // The plain block pass alone misses this split (regression guard for the prompt path).
+  expect(sanitizeBlockText(body)).toContain(`${sk}abc`);
 });
 
 test("an indented continuation keeps the remainder (documented residual)", () => {

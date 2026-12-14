@@ -94,6 +94,18 @@ describe("user bar and reasoning shape (F8, #870)", () => {
     }
   });
 
+  test("a wide-glyph prompt at degenerate widths 1-5 terminates and honors the width (#1002)", () => {
+    // At width 4 the wrap budget is 1 column and a CJK glyph never fits — wrapToRows
+    // must make progress (fallback clip) instead of looping forever.
+    const wide = `${String.fromCharCode(0x4e2d)}${String.fromCharCode(0x6587)} texto longo com acentos çãõ e … reticências`;
+    for (const width of [1, 2, 3, 4, 5]) {
+      const lines = renderTimeline({ ...view([]), turn: { id: "t", prompt: wide, status: "done", entries: [] } }, width);
+      for (const line of lines) {
+        expect(displayWidth(line), `@${width}: ${line}`).toBeLessThanOrEqual(width);
+      }
+    }
+  });
+
   test("a secret split by a line break never reaches the wrapped prompt rows (#1002, I-03)", () => {
     // RED #1002: the wrap path used sanitizeBlockText, whose per-line pass misses a
     // token split across lines; the old one-line path redacted it via control-joining.
@@ -105,7 +117,6 @@ describe("user bar and reasoning shape (F8, #870)", () => {
     expect(out).not.toContain("defghijklmnop");
     expect(out).toContain("[REDACTED]");
     expect(out).toContain("antes");
-    expect(out).toContain("depois");
   });
 
   test("a multi-line prompt renders every line under the bar, nothing dropped (#1002)", () => {
