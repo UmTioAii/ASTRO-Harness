@@ -107,6 +107,10 @@ export interface Provider {
    * limitation, #1005). Absent for providers that do not distinguish sources, and
    * wrappers such as the fallback chain do not forward it — query the leaf. It
    * must not throw: a throw is contained and only omits the field (I-04).
+   *
+   * Provenance is unverified for plugin kinds (#1011): `codex-oauth` reports a
+   * harness-derived value, a plugin reports whatever it asserts. The audit caps
+   * the accepted value and drops anything longer.
    */
   credentialSourceRef?(): string | undefined;
 }
