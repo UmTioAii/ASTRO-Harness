@@ -20,10 +20,10 @@ export interface CatalogEntry {
   baseUrl?: string;
   credentialRef?: string;
   credentialsPath?: string;
-  /** Domínio de quota do seed; o wizard grava no perfil. */
+  /** Quota domain of the seed; the wizard writes it to the profile. */
   quotaDomain?: string;
   models: ProfileModel[];
-  /** Cards completos (reasoning/effort/preço/free) para a UI de provider. */
+  /** Complete cards (reasoning/effort/price/free) for the provider UI. */
   cards: readonly ModelCard[];
   /** Malformed overrides found while composing (#625); the offer contributes no card. */
   overrideErrors?: readonly ModelOverrideError[];
@@ -42,7 +42,10 @@ export function composeEntry(seed: ProviderAdapterSeed): CatalogEntry {
       cards.push(effectiveCard(offer));
     } catch (error) {
       if (!(error instanceof ModelOverrideError)) throw error;
-      overrideErrors.push(error);
+      // Freeze the instance: `message` stays writable on Error, so an unfrozen
+      // instance shared with the seed would let a caller rewrite what
+      // `astro doctor` reports (#955).
+      overrideErrors.push(Object.freeze(error));
     }
   }
   return {
@@ -55,11 +58,11 @@ export function composeEntry(seed: ProviderAdapterSeed): CatalogEntry {
     ...(seed.quotaDomain === undefined ? {} : { quotaDomain: seed.quotaDomain }),
     models: profileModelsFor(cards),
     cards,
-    ...(overrideErrors.length === 0 ? {} : { overrideErrors }),
+    ...(overrideErrors.length === 0 ? {} : { overrideErrors: Object.freeze(overrideErrors) }),
   };
 }
 
-/** Ordem declarada dos seeds: a mesma que o wizard sempre mostrou. */
+/** Declared seed order: the same the wizard always showed. */
 const SEEDS: readonly ProviderAdapterSeed[] = [
   nvidiaAdapter,
   codexAdapter,
@@ -102,6 +105,8 @@ export function catalogEntry(key: string): CatalogEntry | undefined {
     ...entry,
     models: entry.models.map((model) => ({ ...model, tags: [...model.tags] })),
     cards: entry.cards.map(copyCard),
+    // The array is copied here; the instances themselves are already frozen at
+    // compose time (#955), so sharing them is safe.
     ...(entry.overrideErrors === undefined ? {} : { overrideErrors: [...entry.overrideErrors] }),
   };
 }
