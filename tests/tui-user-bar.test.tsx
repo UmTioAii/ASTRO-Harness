@@ -137,6 +137,31 @@ describe("user bar and reasoning shape (F8, #870)", () => {
     }
   });
 
+  test("a secret split by a line break with invisible marks never reaches the wrapped prompt rows (#1002, I-03)", () => {
+    // RED #1002: NUL/VT/RLO/U+2028/lone-\r at the split used to defeat the cross-line
+    // mask, leaking the continuation row (main's sanitizeOneLine glued them first).
+    const sk = ["s", "k", "-"].join(""); // runtime-built (G6)
+    const nul = String.fromCharCode(0);
+    const rlo = String.fromCharCode(0x202e);
+    const ls = String.fromCharCode(0x2028);
+    const cr = String.fromCharCode(0x0d);
+    const tail = "ijklmnopqrst";
+    const prompts = [
+      `antes\n${sk}${nul}abcdefgh\n${tail}\ndepois`,
+      `antes\n${sk}${rlo}abcdefgh\n${tail}\ndepois`,
+      `antes${ls}${sk}abcdefgh${ls}${tail}${ls}depois`,
+      `antes${cr}${sk}abcdefgh${cr}${tail}${cr}depois`,
+    ];
+    for (const prompt of prompts) {
+      const lines = renderTimeline({ ...view([]), turn: { id: "t", prompt, status: "done", entries: [] } }, 40);
+      const out = lines.join("\n");
+      expect(out).not.toContain(tail);
+      expect(out).not.toContain("abcdefgh");
+      expect(out).toContain("[REDACTED]");
+      expect(out).toContain("antes");
+    }
+  });
+
   test("a multi-line prompt renders every line under the bar, nothing dropped (#1002)", () => {
     const multi = "primeira linha do prompt\nsegunda linha do prompt\n\nquarta linha após o branco";
     const lines = renderTimeline({ ...view([]), turn: { id: "t", prompt: multi, status: "done", entries: [] } }, 80);

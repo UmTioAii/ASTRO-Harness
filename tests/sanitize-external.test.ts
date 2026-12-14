@@ -133,6 +133,35 @@ test("a JWT split by a line break is masked whole in prompt blocks (#1002, I-03)
   expect(out).toContain("antes");
 });
 
+test("invisible marks at the split point do not defeat the cross-line mask (#1002, I-03)", () => {
+  // RED: PROMPT_INVISIBLE-class chars (NUL, VT, RLO, U+2028, lone \r) at the split
+  // are not line breaks for PREFIX_LINE_SPLIT, so the continuation used to leak.
+  const sk = ["s", "k", "-"].join(""); // runtime-built (G6)
+  const nul = String.fromCharCode(0);
+  const vt = String.fromCharCode(0x0b);
+  const rlo = String.fromCharCode(0x202e);
+  const ls = String.fromCharCode(0x2028);
+  const cr = String.fromCharCode(0x0d);
+  const tail = "ijklmnopqrst";
+  const bodies = [
+    `antes\n${sk}${nul}abcdefgh\n${tail}\ndepois`, // NUL inside the first fragment
+    `antes\n${sk}${vt}abcdefgh\n${tail}\ndepois`, // VT inside the first fragment
+    `antes\n${sk}${rlo}abcdefgh\n${tail}\ndepois`, // bidi RLO inside the first fragment
+    `antes\n${sk}abcdefgh\n${nul}${tail}\ndepois`, // NUL at the start of the continuation
+    `antes${cr}${sk}abcdefgh${cr}${tail}${cr}depois`, // lone \r separators
+    `antes${ls}${sk}abcdefgh${ls}${tail}${ls}depois`, // U+2028 separators
+  ];
+  for (const body of bodies) {
+    const out = sanitizePromptBlockText(body);
+    expect(out).not.toContain(`${sk}${nul}abcdefgh`);
+    expect(out).not.toContain(`${sk}${vt}abcdefgh`);
+    expect(out).not.toContain(`${sk}${rlo}abcdefgh`);
+    expect(out).not.toContain(tail);
+    expect(out).toContain("[REDACTED]");
+    expect(out).toContain("antes");
+  }
+});
+
 test("an indented continuation keeps the remainder (documented residual)", () => {
   const token = ["q8Zr4T2mN", "9pL1vXc7Bk", "H3sJd5Wf6Y", "g8H"].join("");
   const out = sanitizeBlockText(`Authorization: Bearer ${token.slice(0, 16)}\n   ${token.slice(16)}`);
