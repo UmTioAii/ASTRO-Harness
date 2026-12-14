@@ -98,6 +98,17 @@ export interface CompletionResponse {
 /** Contrato de um provider de chat completion. */
 export interface Provider {
   complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse>;
+  /**
+   * The credential source the next call will resolve (#1005), for kinds that can
+   * name it — `vault:<entryId>` or the declared file otherwise — and `undefined`
+   * when no single usable grant can be resolved (unreadable vault, more than one
+   * active grant, or an unusable entry). Sampled before the call: a concurrent
+   * vault change between the event and the request can make it diverge (accepted
+   * limitation, #1005). Absent for providers that do not distinguish sources, and
+   * wrappers such as the fallback chain do not forward it — query the leaf. It
+   * must not throw: a throw is contained and only omits the field (I-04).
+   */
+  credentialSourceRef?(): string | undefined;
 }
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;

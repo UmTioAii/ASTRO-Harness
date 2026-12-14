@@ -493,6 +493,20 @@ function createGuardedProvider(
   const acquiredKey = `${run}|${model.provider}|${profile ?? ""}`;
   if (acquiredLog === undefined || !acquiredLog.has(acquiredKey)) {
     acquiredLog?.add(acquiredKey);
+    // The account identity stays `credentialRef` (the lock and the ledger join on
+    // the same value, PL-3). The source that actually serves the turn is an extra
+    // field, resolved once per run because the event is deduped above (#1005). It
+    // comes from the provider contract, and the audit is not the place to fail a
+    // run (I-04): a provider that cannot name its source loses the field only.
+    let sourceRef: string | undefined;
+    try {
+      // Plugin factories are not typechecked, so the value is checked at runtime
+      // too: only a non-empty string reaches the audit (I-03/I-04).
+      const candidate = setup.provider.credentialSourceRef?.();
+      sourceRef = typeof candidate === "string" && candidate.length > 0 ? candidate : undefined;
+    } catch {
+      sourceRef = undefined;
+    }
     audit.append({
       run,
       agent: agentName?.() ?? AGENT_NAME,
@@ -500,6 +514,7 @@ function createGuardedProvider(
       payload: {
         provider: model.provider,
         ...(setup.credentialRef === undefined ? {} : { credentialRef: setup.credentialRef }),
+        ...(sourceRef === undefined ? {} : { sourceRef }),
         quotaDomain: setup.quotaDomain,
         ...(profile === undefined ? {} : { profile }),
       },

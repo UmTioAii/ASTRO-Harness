@@ -507,6 +507,22 @@ export class CodexOAuthProvider implements Provider {
     this.onAttempt = opts.onAttempt;
   }
 
+  /**
+   * The credential ref the next call will use (ADR-0043, #1005): the vault entry id
+   * when a grant is active, otherwise the read-only CLI file. It reads and decrypts
+   * the vault entry, but no token leaves this method. `undefined` means no single
+   * usable grant can be resolved (unreadable vault, more than one active grant, or
+   * an unusable entry), so a caller must not claim the file was used.
+   */
+  credentialSourceRef(): string | undefined {
+    try {
+      const grant = this.vaultGrant();
+      return grant === undefined ? this.credentialsPath : `vault:${grant.id}`;
+    } catch {
+      return undefined;
+    }
+  }
+
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
     const attemptStartedAt = Date.now();
     try {
