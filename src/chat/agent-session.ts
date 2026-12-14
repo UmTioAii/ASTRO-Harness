@@ -1307,9 +1307,11 @@ export class AgentSession {
         { role: "system", content: this.#systemPrompt },
         ...messages,
       ];
+      // #986: the resumed run's model is an explicit choice — the profile chain
+      // must not reroute it, whether or not the model is still active.
+      this.#modelExplicit = true;
       if (this.#registry.get(snapshot.model)?.status === "active") {
         this.#modelRef = snapshot.model;
-        this.#modelExplicit = true;
       }
       this.#turns = snapshot.turns;
       this.#steps = snapshot.rounds ?? 0;
@@ -1399,7 +1401,10 @@ export class AgentSession {
           ...(this.#env === undefined ? {} : { env: this.#env }),
           signal: turnSignal,
           runId: this.id,
-          model: snapshot.modelRef,
+          // #986: only an explicit model choice is forwarded. Without it,
+          // runTask derives baseProfile from config.agent.profile and routes the
+          // declared modelPool fallback chain, exactly like the CLI path.
+          ...(this.#modelExplicit ? { model: snapshot.modelRef } : {}),
           warnedNoPrice: this.#warnedNoPrice,
           todoPlans: this.#todoPlans,
           permissionMode, // Runtime /mode changes apply to the next turn (#271).
