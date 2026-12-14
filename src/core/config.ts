@@ -2984,11 +2984,23 @@ export function writeConfigFileAtomic(path: string, contents: string): void {
 }
 
 /**
- * Lê o JSON cru, aplica `mutate`, valida o resultado com `validateConfig` e
- * grava de forma atômica (tmp + fsync + rename, modo 0600). As quatro falhas de
- * leitura/parse/schema são `ConfigError` distintos, cada um com o próximo
- * passo (#470); qualquer falha deixa o arquivo original intacto (sem tmp
- * órfão) e nenhuma mensagem contém conteúdo do arquivo, segredo ou stack (I-03).
+ * Visão de validação de uma camada única (#1004): `providers`/`models` podem
+ * estar ausentes na camada — eles vivem na camada global/store (ADR-0029) e são
+ * compuestos no load. Injeta defaults numa CÓPIA só para validar; referências
+ * entre camadas são resolvidas no merge do load, então `references: false`.
+ * O arquivo gravado recebe só a mudança do `mutate`.
+ */
+function layerValidationView(raw: Record<string, unknown>): Record<string, unknown> {
+  return { providers: {}, models: [], ...structuredClone(raw) };
+}
+
+/**
+ * Lê o JSON cru, aplica `mutate`, valida o resultado e grava de forma atômica
+ * (tmp + fsync + rename, modo 0600). As quatro falhas de leitura/parse/schema
+ * são `ConfigError` distintos, cada um com o próximo passo (#470); qualquer
+ * falha deixa o arquivo original intacto (sem tmp órfão) e nenhuma mensagem
+ * contém conteúdo do arquivo, segredo ou stack (I-03). A validação de schema
+ * usa a visão de camada (#1004): a camada sozinha pode omitir `providers`/`models`.
  */
 function updateConfigFile(path: string, mutate: (raw: Record<string, unknown>) => void): void {
   let text: string;
@@ -3011,7 +3023,8 @@ function updateConfigFile(path: string, mutate: (raw: Record<string, unknown>) =
   }
   try {
     mutate(raw);
-    validateConfig(raw); // garante que a config resultante continua válida antes de gravar
+    // garante que a camada resultante continua válida antes de gravar (#1004: visão de camada)
+    validateConfig(layerValidationView(raw), { references: false });
   } catch (error) {
     // O detalhe já é a mensagem classificada (campo + valor esperado), sem conteúdo do arquivo.
     const detail = error instanceof Error ? error.message : String(error);
