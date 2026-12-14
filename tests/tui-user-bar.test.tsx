@@ -119,6 +119,24 @@ describe("user bar and reasoning shape (F8, #870)", () => {
     expect(out).toContain("antes");
   });
 
+  test("long-fragment and JWT secrets split by a line break never reach the wrapped prompt rows (#1002, I-03)", () => {
+    // RED #1002: >=8-char first fragment and split JWT leak on the wrap path; the
+    // old one-line path (sanitizeOneLine, control-joined) redacted both whole.
+    const sk = ["s", "k", "-"].join(""); // runtime-built (G6)
+    const jwt = ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "c2lnbmF0dXJlLWRlLXRlc3Rl"].join(".");
+    const [h, p, sig] = jwt.split(".");
+    for (const prompt of [`antes\n${sk}abcdefgh\nijklmnopqrst\ndepois`, `antes\n${h}\n.${p}.${sig}\ndepois`]) {
+      const lines = renderTimeline({ ...view([]), turn: { id: "t", prompt, status: "done", entries: [] } }, 40);
+      const out = lines.join("\n");
+      expect(out).not.toContain(`${sk}abcdefgh`);
+      expect(out).not.toContain("ijklmnopqrst");
+      expect(out).not.toContain(h);
+      expect(out).not.toContain(p);
+      expect(out).toContain("[REDACTED]");
+      expect(out).toContain("antes");
+    }
+  });
+
   test("a multi-line prompt renders every line under the bar, nothing dropped (#1002)", () => {
     const multi = "primeira linha do prompt\nsegunda linha do prompt\n\nquarta linha após o branco";
     const lines = renderTimeline({ ...view([]), turn: { id: "t", prompt: multi, status: "done", entries: [] } }, 80);

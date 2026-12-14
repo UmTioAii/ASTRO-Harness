@@ -109,6 +109,30 @@ test("a prefixed token split by a line break is masked whole in prompt blocks (#
   expect(sanitizeBlockText(body)).toContain(`${sk}abc`);
 });
 
+test("a long first fragment (>=8) split by a line break is masked whole in prompt blocks (#1002, I-03)", () => {
+  // RED: REDACT_VALUE masks a >=8-char first fragment alone, destroying the prefix
+  // before the split pattern can see it — the continuation line leaks on the wrap path.
+  const sk = ["s", "k", "-"].join(""); // runtime-built (G6)
+  const body = `antes\n${sk}abcdefgh\nijklmnopqrst\ndepois`;
+  const out = sanitizePromptBlockText(body);
+  expect(out).not.toContain(`${sk}abcdefgh`);
+  expect(out).not.toContain("ijklmnopqrst");
+  expect(out).toContain("[REDACTED]");
+  expect(out).toContain("antes");
+});
+
+test("a JWT split by a line break is masked whole in prompt blocks (#1002, I-03)", () => {
+  // RED: REDACT_JWT requires both dots on one line; a header/payload/signature split
+  // across lines leaks on the wrap path (main's one-line path redacted it whole).
+  const [h, p, s] = JWT.split(".");
+  const body = `antes\n${h}\n.${p}.${s}\ndepois`;
+  const out = sanitizePromptBlockText(body);
+  expect(out).not.toContain(h);
+  expect(out).not.toContain(p);
+  expect(out).toContain("[REDACTED]");
+  expect(out).toContain("antes");
+});
+
 test("an indented continuation keeps the remainder (documented residual)", () => {
   const token = ["q8Zr4T2mN", "9pL1vXc7Bk", "H3sJd5Wf6Y", "g8H"].join("");
   const out = sanitizeBlockText(`Authorization: Bearer ${token.slice(0, 16)}\n   ${token.slice(16)}`);
