@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 import { join } from "node:path";
 import { activateProvider } from "../src/tui/screens";
-import { projectKey } from "../src/home-layout";
+import { globalTuiConfigPath, projectKey } from "../src/home-layout";
 import type { SessionSnapshot } from "../src/chat/agent-session";
 import { makeTmpDir } from "./tmp";
 
@@ -27,4 +27,18 @@ test("falha ao persistir o último modelo não desfaz a ativação", () => {
   expect(calls).toEqual(["reload", "use:p"]);
   expect(warnings[0]).toContain("warning");
   expect(warnings[0]).toContain("last model");
+});
+
+test("activateProvider persists lastModel and lastProvider to the global tui.json (#1027)", () => {
+  const dir = makeTmpDir("astro-last-provider-");
+  const session = {
+    reload: () => undefined,
+    setProvider: (id: string) => `${id}/m1`,
+    snapshot: () => ({ model: "q/m7" } as SessionSnapshot),
+  };
+
+  activateProvider(session, dir, "q");
+  const file = globalTuiConfigPath();
+  expect(existsSync(file)).toBe(true);
+  expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ lastModel: "q/m7", lastProvider: "q" });
 });

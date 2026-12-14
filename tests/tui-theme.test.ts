@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 
 import { dirname, join } from "node:path";
-import { projectDataDir, projectTuiConfigPath } from "../src/home-layout";
-import { THEMES, getThemeColors, isTheme, loadTuiConfig, nextTheme, saveTuiConfig } from "../src/tui/theme";
+import { globalTuiConfigPath, projectDataDir, projectTuiConfigPath } from "../src/home-layout";
+import { THEMES, getThemeColors, isTheme, loadTuiConfig, nextTheme, providerOfModelRef, saveTuiConfig } from "../src/tui/theme";
 import { makeTmpDir } from "./tmp";
 
 /** Cada caso tem home e cwd próprios: o estado da TUI mora em `$ASTRO_HOME`. */
@@ -64,6 +64,43 @@ describe("configuração da TUI (T2, #197)", () => {
     symlinkSync(outside, projectDataDir(cwd, env), process.platform === "win32" ? "junction" : "dir");
     expect(() => saveTuiConfig(cwd, { theme: "light" }, env)).toThrow();
     expect(loadTuiConfig(cwd, env)).toEqual({ theme: "dark" });
+  });
+});
+
+describe("lastModel/lastProvider as global user state (#1027)", () => {
+  test("saveTuiConfig writes lastModel/lastProvider to the global tui.json, not the project one", () => {
+    const { cwd, env } = envs();
+    saveTuiConfig(cwd, { theme: "light", lastModel: "p/m2", lastProvider: "p" }, env);
+    const globalFile = globalTuiConfigPath(env);
+    expect(existsSync(globalFile)).toBe(true);
+    expect(JSON.parse(readFileSync(globalFile, "utf8"))).toMatchObject({ lastModel: "p/m2", lastProvider: "p" });
+    const projectFile = projectTuiConfigPath(cwd, env);
+    expect(existsSync(projectFile)).toBe(true);
+    const project = JSON.parse(readFileSync(projectFile, "utf8")) as Record<string, unknown>;
+    expect(project).toMatchObject({ theme: "light" });
+    expect(project.lastModel).toBeUndefined();
+    expect(project.lastProvider).toBeUndefined();
+    expect(loadTuiConfig(cwd, env)).toMatchObject({ theme: "light", lastModel: "p/m2", lastProvider: "p" });
+  });
+
+  test("global layer wins over a legacy project layer for lastModel/lastProvider; legacy project still applies without global", () => {
+    const { cwd, env } = envs();
+    writeProject(cwd, env, JSON.stringify({ lastModel: "old/m1", lastProvider: "old" }));
+    expect(loadTuiConfig(cwd, env)).toMatchObject({ lastModel: "old/m1", lastProvider: "old" });
+    saveTuiConfig(cwd, { lastModel: "p/m2", lastProvider: "p" }, env);
+    expect(loadTuiConfig(cwd, env)).toMatchObject({ lastModel: "p/m2", lastProvider: "p" });
+  });
+
+  test("empty or wrongly typed lastProvider/lastModel are ignored on read", () => {
+    const { cwd, env } = envs();
+    writeProject(cwd, env, JSON.stringify({ lastProvider: "", lastModel: 42 }));
+    expect(loadTuiConfig(cwd, env).lastProvider).toBeUndefined();
+    expect(loadTuiConfig(cwd, env).lastModel).toBeUndefined();
+  });
+
+  test("providerOfModelRef extracts the provider prefix of a model ref", () => {
+    expect(providerOfModelRef("p/m2")).toBe("p");
+    expect(providerOfModelRef("solo")).toBe("solo");
   });
 });
 

@@ -81,6 +81,52 @@ describe("bootstrap da TUI (T2, #197)", () => {
     saveTuiConfig(cwd, { lastModel: "p/m2" });
     expect(bootSession((saved) => saved ?? "p/m1", cwd, {})).toBe("p/m2");
   });
+
+  test("restaura o provider salvo junto com o modelo quando não há flag nem agent.model (#1027)", () => {
+    const cwd = tempCwd();
+    saveTuiConfig(cwd, { lastModel: "q/m9", lastProvider: "q" });
+    const seen: Array<[string | undefined, string | undefined]> = [];
+    expect(openSession((model, provider) => {
+      seen.push([model, provider]);
+      return model ?? "p/m1";
+    }, cwd)).toBe("q/m9");
+    expect(seen).toEqual([["q/m9", "q"]]);
+  });
+
+  test("provider salvo inválido (ConfigError) cai no default sem provider (#1027)", () => {
+    const cwd = tempCwd();
+    saveTuiConfig(cwd, { lastModel: "q/m9", lastProvider: "q" });
+    const seen: Array<[string | undefined, string | undefined]> = [];
+    const out = openSession((model, provider) => {
+      seen.push([model, provider]);
+      if (model === "q/m9") throw new ConfigError("modelo desconhecido");
+      return "p/m1";
+    }, cwd);
+    expect(out).toBe("p/m1");
+    expect(seen).toEqual([["q/m9", "q"], [undefined, undefined]]);
+  });
+
+  test("bootSession com --provider ignora provider e modelo salvos (#1027)", () => {
+    const cwd = tempCwd();
+    saveTuiConfig(cwd, { lastModel: "q/m9", lastProvider: "q" });
+    const seen: Array<[string | undefined, string | undefined]> = [];
+    expect(bootSession((model, provider) => {
+      seen.push([model, provider]);
+      return model ?? "p/m1";
+    }, cwd, { provider: "p" })).toBe("p/m1");
+    expect(seen).toEqual([[undefined, undefined]]);
+  });
+
+  test("agent.model declarado ignora provider e modelo salvos (#1027, I-08)", () => {
+    const cwd = tempCwd();
+    saveTuiConfig(cwd, { lastModel: "q/m9", lastProvider: "q" });
+    const seen: Array<[string | undefined, string | undefined]> = [];
+    expect(openSession((model, provider) => {
+      seen.push([model, provider]);
+      return model ?? "p/m1";
+    }, cwd, "p/m1")).toBe("p/m1");
+    expect(seen).toEqual([[undefined, undefined]]);
+  });
 });
 
 describe("resumo do turno com servedModels vai ao /log na ordem (PL-7, #514)", () => {
