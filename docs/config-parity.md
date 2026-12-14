@@ -13,7 +13,7 @@ Compared with an external reference harness: its core discovers a single config 
 | Reference surface | Parity | ASTRO decision |
 |---|---|---|
 | core config (global/project/explicit) | same | `$ASTRO_HOME/config.json` + project (`astro.config.json`/`--config`), ADR-0029 |
-| client preferences (theme, tabs) | same | `$ASTRO_HOME/tui.json` (global) and `$ASTRO_HOME/projects/<chave>/tui.json` (override), UI state, disposable (#468) |
+| client preferences (theme, tabs) | same | `$ASTRO_HOME/tui.json` (global) and `$ASTRO_HOME/projects/<chave>/tui.json` (override), UI state, disposable (#468). The last used `lastModel`/`lastProvider` are global user state in `$ASTRO_HOME/tui.json` (#1027): the TUI writes them there on every model/provider change and restores them on boot unless a flag or a declared `agent.model` wins (I-08) |
 | app/desktop/web as additional clients | not applicable | ASTRO is local: CLI, TUI and REPL in the same process and on the same layers |
 | CLI flags | same | ephemeral; they win the invocation, never write |
 | config server/sync | not applicable | only explicit `config push/pull` via registry |
@@ -32,7 +32,7 @@ The layers and merge rules come from ADR-0029; this section applies the cut to t
 - `--config <path>` picks the layer-3 file (default `astro.config.json`, resolved from the cwd); layer 2 still applies. `--no-global-config` applies to any command, sets `ASTRO_NO_GLOBAL_CONFIG=1` in the process and removes layer 2 (the env alone does the same); the legacy profile store is import-only since #459 and writes to it fail with `ProfileStoreMigratedError`. Neither is persisted.
 - Objects merge deeply; arrays replace, except `models` (union by `provider/id`, project wins); scalars replace.
 - The project cannot widen the keys covered by `assertNarrowed`: tools and agent profile, `permissions.mode`, budget, quotas, credential endpoint, `quotaDomain` and `tools.run_command.sandbox` (auto/Docker > Docker > off: the project hardens but cannot reopen the host when global forces Docker; #474). `paths` and `security` do not go through this guard; in the covered keys, a violation is an error, not an override.
-- Active provider: `--provider` > `ASTRO_PROVIDER` > `activeProfileId` > provider of `agent.model`. `agent.profile` beats store/env selection; a divergent `--provider` is an error.
+- Active provider: `--provider` > `ASTRO_PROVIDER` > `activeProfileId` > provider of `agent.model`. `agent.profile` beats store/env selection; a divergent `--provider` is an error. TUI boot additionally restores the saved `lastProvider`/`lastModel` from `$ASTRO_HOME/tui.json` when no flag and no declared `agent.model` applies (#1027).
 - Mode: `--permission-mode` > `ASTRO_PERMISSION_MODE` > `permissions.mode` > `ask`. The environment's ephemeral profile (`OPENAI_*`, `NVIDIA_*` or `OPENROUTER_*`) only kicks in when neither the layers (project/global) nor the store resolve provider + model, or when `ASTRO_PROVIDER` names a complete set; it is never persisted and uses `ASTRO_PROVIDER` as its only selector (#472).
 
 ## Authority per setting (Q-10)

@@ -16,8 +16,8 @@ Skills, sessions and TUI state live in `$ASTRO_HOME` (#468, S2 of #401); the pro
 | `$ASTRO_HOME/projects/<chave>/skills/<nome>/` | project skill (`project/<nome>`) | `skills` CLI, loader |
 | `$ASTRO_HOME/projects/<chave>/sessions.db` | SQLite session store of the project | `/sessions`, `/resume`, auto-save |
 | `$ASTRO_HOME/projects/<chave>/sessions/` | v1 JSON that the SQLite imports and reconciles | `src/chat/session-api.ts` |
-| `$ASTRO_HOME/tui.json` | TUI global theme and preferences | user; only the TUI reads |
-| `$ASTRO_HOME/projects/<chave>/tui.json` | project override (theme, `lastModel`, favorites, recents) | only the TUI writes |
+| `$ASTRO_HOME/tui.json` | TUI global preferences + last used `lastModel`/`lastProvider` (user state, #1027) | user edits; the TUI writes only `lastModel`/`lastProvider` |
+| `$ASTRO_HOME/projects/<chave>/tui.json` | project override (theme, favorites, recents, verbosity, tint) | only the TUI writes |
 
 - Private state: directory 0700 and file 0600 (POSIX) where the content is state; on Windows the profile's inherited ACL applies.
 - `$ASTRO_HOME` is hard-blocked outside the `artifactRoot` (ADR-0027): tools, shell and attachments stay without access to these roots.
@@ -42,7 +42,7 @@ Above `PROJECT_KEY_MAX_BYTES` (120 bytes, below the 255 limit of a directory nam
 
 ## Theme and precedence
 
-`loadTuiConfig(cwd)` merges layers: project override > `$ASTRO_HOME/tui.json` > default (`dark`). Each field wins on its own; a list present in the project — including an empty one — replaces the global one, so favorites can be cleared in a project. An absent, invalid file or one escaping `$ASTRO_HOME` via a link counts as empty (tolerant read); on write, the guard runs before any `mkdir` and a target that escapes is refused (`state path outside $ASTRO_HOME` — live message, I-11) without leaving a directory outside the home. The write records only the project layer, without copying global values.
+`loadTuiConfig(cwd)` merges layers: project override > `$ASTRO_HOME/tui.json` > default (`dark`). Each field wins on its own; a list present in the project — including an empty one — replaces the global one, so favorites can be cleared in a project. Exception (#1027): `lastModel`/`lastProvider` are global user state, so the **global** layer wins for them and a project-layer value is only a legacy fallback. An absent, invalid file or one escaping `$ASTRO_HOME` via a link counts as empty (tolerant read); on write, the guard runs before any `mkdir` and a target that escapes is refused (`state path outside $ASTRO_HOME` — live message, I-11) without leaving a directory outside the home. The write splits by field: `lastModel`/`lastProvider` are merged into the global file (other global fields are preserved, project values are never copied), every other field records only the project layer.
 
 ## Scope and permissions
 
