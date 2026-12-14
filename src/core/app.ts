@@ -500,7 +500,10 @@ function createGuardedProvider(
     // run (I-04): a provider that cannot name its source loses the field only.
     let sourceRef: string | undefined;
     try {
-      sourceRef = setup.provider.credentialSourceRef?.();
+      // Plugin factories are not typechecked, so the value is checked at runtime
+      // too: only a non-empty string reaches the audit (I-03/I-04).
+      const candidate = setup.provider.credentialSourceRef?.();
+      sourceRef = typeof candidate === "string" && candidate.length > 0 ? candidate : undefined;
     } catch {
       sourceRef = undefined;
     }
