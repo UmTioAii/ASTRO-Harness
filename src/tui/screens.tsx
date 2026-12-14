@@ -286,6 +286,9 @@ export function renderScreen(state: ScreenState, runtime: ScreenRuntime): ReactE
     }
     return (
       <ConfigScreen
+        // #1003: key by the open view so a queued `/mode` after `/config` remounts the
+        // screen into the picker — `useState(initialView)` alone would ignore the prop change.
+        key={state.configOpen}
         colors={colors}
         summary={summary}
         initialView={state.configOpen === "pick" ? "pick" : "main"}
