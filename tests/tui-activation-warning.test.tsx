@@ -1,12 +1,11 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SessionSnapshot, TurnResult } from "../src/chat/agent-session";
 import type { ChatSession } from "../src/chat/repl";
 import { validateConfig } from "../src/core/config";
-import { projectKey } from "../src/home-layout";
 import { ProfileManager } from "../src/providers/profile-manager";
 import { TuiApp } from "../src/tui/app";
 
@@ -67,10 +66,12 @@ function manager(): ProfileManager {
 }
 
 test("falha ao persistir na ativação vira aviso e não desfaz a troca", async () => {
+  // home privativo com o tui.json global como diretório: gravar lastModel/lastProvider falha (#1027)
+  const savedHome = process.env.ASTRO_HOME;
+  const home = mkdtempSync(join(tmpdir(), "astro-tui-activation-home-"));
+  process.env.ASTRO_HOME = home;
+  mkdirSync(join(home, "tui.json"));
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-activation-"));
-  // a chave do projeto é um arquivo: o estado da TUI não pode ser criado
-  mkdirSync(join(process.env.ASTRO_HOME!, "projects"), { recursive: true });
-  writeFileSync(join(process.env.ASTRO_HOME!, "projects", projectKey(cwd)), "não é diretório", "utf8");
   const session = new Session();
   const instance = render(<TuiApp session={session} cwd={cwd} manager={manager()} />);
   try {
@@ -89,5 +90,6 @@ test("falha ao persistir na ativação vira aviso e não desfaz a troca", async 
     expect(instance.lastFrame()).toContain("provider: p/m1");
   } finally {
     instance.unmount();
+    process.env.ASTRO_HOME = savedHome;
   }
 });
