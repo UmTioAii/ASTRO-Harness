@@ -14,7 +14,7 @@ import type { ProfileManager } from "../providers/profile-manager";
 import { recordRecent, type ModelOption } from "./models";
 import { PrintScreen } from "./print-screen";
 import type { PagerContent } from "./use-pager";
-import { saveTuiConfig, type ThemeColors } from "./theme";
+import { providerOfModelRef, saveTuiConfig, type ThemeColors } from "./theme";
 import { ConfigScreen } from "./config-screen";
 import { ConsentScreen } from "./consent-screen";
 import { termsReport } from "../terms";
@@ -88,18 +88,18 @@ export interface ScreenRuntime {
   closePager(): void;
 }
 
-/** Persists the last model without taking the activation down if the file fails. */
-export function persistLastModel(cwd: string, model: string, onWarning?: (message: string) => void): void {
+/** Persists the last model+provider (global user state, #1027) without taking the activation down if the file fails. */
+export function persistLastSelection(cwd: string, model: string, onWarning?: (message: string) => void): void {
   try {
-    saveTuiConfig(cwd, { lastModel: model });
+    saveTuiConfig(cwd, { lastModel: model, lastProvider: providerOfModelRef(model) });
   } catch {
-    const message = "warning: could not save the TUI's last model";
+    const message = "warning: could not save the TUI's last model/provider";
     if (onWarning === undefined) console.error(message);
     else onWarning(message);
   }
 }
 
-/** Activates the provider on the session and persists the last model without failing the activation. */
+/** Activates the provider on the session and persists the last model+provider without failing the activation. */
 export function activateProvider(
   session: Pick<ChatSession, "reload" | "setProvider" | "snapshot">,
   cwd: string,
@@ -108,7 +108,7 @@ export function activateProvider(
 ): void {
   session.reload?.();
   session.setProvider(id);
-  persistLastModel(cwd, session.snapshot().model, onWarning);
+  persistLastSelection(cwd, session.snapshot().model, onWarning);
 }
 
 function pickerModels(session: ChatSession): ModelOption[] {
@@ -128,7 +128,7 @@ function selectModel(runtime: ScreenRuntime, ref: string): void {
     const model = runtime.session.setModel(ref);
     const nextRecents = recordRecent(model, runtime.recents);
     try {
-      saveTuiConfig(runtime.cwd, { lastModel: model, recentModels: nextRecents });
+      saveTuiConfig(runtime.cwd, { lastModel: model, lastProvider: providerOfModelRef(model), recentModels: nextRecents });
     } catch (error) {
       runtime.push([{ kind: "error", text: errorLine(error, messageOf(error)) }]);
     }
@@ -151,8 +151,9 @@ function resume(runtime: ScreenRuntime, chosen: SessionSummary): void {
     const added = [...outcome.entries];
     const failed = added.some((entry) => entry.kind === "error");
     if (!failed) {
+      const resumedModel = runtime.session.snapshot().model;
       try {
-        saveTuiConfig(runtime.cwd, { lastModel: runtime.session.snapshot().model });
+        saveTuiConfig(runtime.cwd, { lastModel: resumedModel, lastProvider: providerOfModelRef(resumedModel) });
       } catch (error) {
         added.push({ kind: "error", text: errorLine(error, messageOf(error)) });
       }

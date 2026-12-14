@@ -1,17 +1,17 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 
 import { join } from "node:path";
 import { activateProvider } from "../src/tui/screens";
-import { globalTuiConfigPath, projectKey } from "../src/home-layout";
+import { globalTuiConfigPath } from "../src/home-layout";
 import type { SessionSnapshot } from "../src/chat/agent-session";
 import { makeTmpDir } from "./tmp";
 
 test("falha ao persistir o último modelo não desfaz a ativação", () => {
   const dir = makeTmpDir("astro-last-model-");
-  // a chave do projeto é um arquivo: o estado da TUI não pode ser criado
-  mkdirSync(join(process.env.ASTRO_HOME!, "projects"), { recursive: true });
-  writeFileSync(join(process.env.ASTRO_HOME!, "projects", projectKey(dir)), "x");
+  // o tui.json global vira um diretório: gravar o estado falha sem derrubar a ativação (#1027)
+  const globalFile = globalTuiConfigPath();
+  mkdirSync(globalFile);
   const calls: string[] = [];
   const warnings: string[] = [];
   const session = {
@@ -23,10 +23,14 @@ test("falha ao persistir o último modelo não desfaz a ativação", () => {
     snapshot: () => ({ model: "p/m1" } as SessionSnapshot),
   };
 
-  expect(() => activateProvider(session, dir, "p", (text) => warnings.push(text))).not.toThrow();
-  expect(calls).toEqual(["reload", "use:p"]);
-  expect(warnings[0]).toContain("warning");
-  expect(warnings[0]).toContain("last model");
+  try {
+    expect(() => activateProvider(session, dir, "p", (text) => warnings.push(text))).not.toThrow();
+    expect(calls).toEqual(["reload", "use:p"]);
+    expect(warnings[0]).toContain("warning");
+    expect(warnings[0]).toContain("last model");
+  } finally {
+    rmSync(globalFile, { recursive: true });
+  }
 });
 
 test("activateProvider persists lastModel and lastProvider to the global tui.json (#1027)", () => {
