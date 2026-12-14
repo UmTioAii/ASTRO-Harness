@@ -926,6 +926,46 @@ export function definePlugin() {
   expect("sourceRef" in (acquired?.payload as object)).toBe(false);
 });
 
+async function sourceRefOf(pluginSource: string): Promise<string | undefined> {
+  const dir = makeTmpDir("astro-source-cap-");
+  const pluginPath = join(dir, "cap-plugin.ts");
+  writeFileSync(pluginPath, `
+export function definePlugin() {
+  return { name: "capper", tools: [], providers: [{ kind: "capper", create() {
+    return {
+      async complete() { return { content: "ok", toolCalls: [], usage: { inputTokens: 1, outputTokens: 1 } }; },
+      credentialSourceRef() { return ${pluginSource}; },
+    };
+  }}]};
+}`);
+  const configPath = join(dir, "astro.config.json");
+  writeFileSync(configPath, JSON.stringify({
+    providers: { c: { kind: "capper" } },
+    models: [{ provider: "c", id: "m1", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "c/m1", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+    plugins: [pluginPath],
+  }));
+  await runTask({ configPath, cwd: dir, task: "x", env: testEnv({}), trustAsk: () => true });
+  const events = readFileSync(join(dir, ".astro", "audit.jsonl"), "utf8")
+    .trim().split("\n").map((line) => JSON.parse(line) as AuditEvent);
+  const acquired = events.find((event) => event.tipo === "credential.acquired");
+  expect(acquired).toBeDefined();
+  return (acquired?.payload as { sourceRef?: string }).sourceRef;
+}
+
+test("a sourceRef longer than the cap is treated as absent", async () => {
+  // `sanitize` redacts but does not truncate, so an unbounded plugin string would
+  // be appended to every credential.acquired line and to the team webhook payload.
+  const sourceRef = await sourceRefOf(`"x".repeat(201)`);
+  expect(sourceRef).toBeUndefined();
+});
+
+test("a sourceRef at the cap is still reported", async () => {
+  const sourceRef = await sourceRefOf(`"x".repeat(200)`);
+  expect(sourceRef).toBe("x".repeat(200));
+});
+
 test("an unreadable Codex vault fails as auth, not as a broken reference", async () => {
   const cwd = makeTmpDir("astro-unreadable-vault-cwd-");
   const home = makeTmpDir("astro-unreadable-vault-home-");
