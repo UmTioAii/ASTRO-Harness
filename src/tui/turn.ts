@@ -23,7 +23,7 @@ import { laneLine } from "./log";
 import type { ApprovalBridge } from "./approvals";
 import type { QuestionBridge } from "./question-bridge";
 import type { ProfileManager } from "../providers/profile-manager";
-import { saveTuiConfig, type Theme, type TimelineVerbosity } from "./theme";
+import { providerOfModelRef, saveTuiConfig, type Theme, type TimelineVerbosity } from "./theme";
 import type { ShellRunner } from "./shell";
 import { createEntry, runCommand, type CommandState, type Entry } from "./commands";
 import { createThrottledSink } from "./stream";
@@ -369,8 +369,10 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
         || (command.kind === "provider" && command.action === "use" && command.target !== undefined)
         || (command.kind === "resume" && command.ref !== undefined && !outcome.entries.some((entry) => entry.kind === "error"));
       if (modelChanged) {
+        const changedModel = session.snapshot().model;
         try {
-          saveTuiConfig(cwd, { lastModel: session.snapshot().model });
+          // #1027: lastModel/lastProvider are saved as global user state
+          saveTuiConfig(cwd, { lastModel: changedModel, lastProvider: providerOfModelRef(changedModel) });
         } catch (error) {
           added.push(createEntry({ kind: "error", text: errorLine(error, messageOf(error)) }));
         }

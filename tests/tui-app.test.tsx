@@ -9,7 +9,7 @@ import { SessionApi } from "../src/chat/session-api";
 import type { ChatSession } from "../src/chat/repl";
 import type { ModelInfo, SendTurnOptions, SessionSnapshot, TurnResult } from "../src/chat/agent-session";
 import { ProfileManager } from "../src/providers/profile-manager";
-import { projectKey, projectTuiConfigPath } from "../src/home-layout";
+import { globalTuiConfigPath, projectTuiConfigPath } from "../src/home-layout";
 import { validateConfig } from "../src/core/config";
 import type { ConfigSummary } from "../src/chat/config-summary";
 import { BudgetExceededError, type BudgetStatus } from "../src/budget";
@@ -254,17 +254,21 @@ test("comandos /help, /model e /clear aparecem no painel", async () => {
 });
 
 test("falha ao gravar o estado da TUI não derruba a TUI", async () => {
+  // home privativo: o tui.json global vira um diretório e a gravação de lastModel/lastProvider falha (#1027)
+  const savedHome = process.env.ASTRO_HOME;
+  process.env.ASTRO_HOME = mkdtempSync(join(tmpdir(), "astro-tui-bad-home-"));
+  mkdirSync(join(process.env.ASTRO_HOME, "tui.json"));
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-bad-config-"));
-  // a chave do projeto é um arquivo: o estado da TUI não pode ser criado
-  mkdirSync(join(process.env.ASTRO_HOME!, "projects"), { recursive: true });
-  writeFileSync(join(process.env.ASTRO_HOME!, "projects", projectKey(cwd)), "não é diretório", "utf8");
   const instance = render(<TuiApp session={new FakeSession()} cwd={cwd} />);
   try {
     instance.stdin.write("/model p/m2");
     instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("model: p/m2") === true);
     await waitFor(() => instance.lastFrame()?.includes("error:") === true);
-  } finally { instance.unmount(); }
+  } finally {
+    instance.unmount();
+    process.env.ASTRO_HOME = savedHome;
+  }
 });
 
 test("ctrl+c durante o turno aborta e encerra depois", async () => {
@@ -643,8 +647,9 @@ test("/sessions abre o painel e /resume por id retoma a sessão vista (#64)", as
     instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("session resumed: xyz") === true);
     expect(session.resumed).toEqual(["xyz"]);
-    const config = JSON.parse(readFileSync(projectTuiConfigPath(cwd), "utf8")) as { lastModel?: string };
+    const config = JSON.parse(readFileSync(globalTuiConfigPath(), "utf8")) as { lastModel?: string; lastProvider?: string };
     expect(config.lastModel).toBe("p/m1");
+    expect(config.lastProvider).toBe("p");
 
     instance.stdin.write("/session");
     instance.stdin.write("\r");
@@ -737,15 +742,16 @@ test("ctrl+x c limpa o contexto e ctrl+x t alterna o tema persistido", async () 
   }
 });
 
-test("/model persiste o último modelo no estado do projeto em $ASTRO_HOME", async () => {
+test("/model persiste o último modelo e provider no tui.json global (#1027)", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "astro-tui-model-"));
   const instance = render(<TuiApp session={new FakeSession()} cwd={cwd} />);
   try {
     instance.stdin.write("/model p/m2");
     instance.stdin.write("\r");
     await waitFor(() => instance.lastFrame()?.includes("model: p/m2") === true);
-    const config = JSON.parse(readFileSync(projectTuiConfigPath(cwd), "utf8")) as { lastModel?: string };
+    const config = JSON.parse(readFileSync(globalTuiConfigPath(), "utf8")) as { lastModel?: string; lastProvider?: string };
     expect(config.lastModel).toBe("p/m2");
+    expect(config.lastProvider).toBe("p");
   } finally {
     instance.unmount();
   }
@@ -1476,7 +1482,9 @@ test("picker: enter retoma a sessão selecionada pelo id (#64)", async () => {
     await waitFor(() => session.resumed.length === 1);
     expect(session.resumed[0]).toBe("7");
     await waitFor(() => frameHas(instance, "session resumed: 7"), "footer frame", 15_000, () => lastFrameOf(instance));
-    expect(JSON.parse(readFileSync(projectTuiConfigPath(cwd), "utf8")).lastModel).toBe("p/m1");
+    const resumed = JSON.parse(readFileSync(globalTuiConfigPath(), "utf8")) as { lastModel?: string; lastProvider?: string };
+    expect(resumed.lastModel).toBe("p/m1");
+    expect(resumed.lastProvider).toBe("p");
     expect(frameHas(instance, "Sessions")).toBe(false);
   } finally { instance.unmount(); sessionApi.close(); }
 }, 20_000);
@@ -1736,8 +1744,9 @@ test("/provider abre a tela, seta direita lista modelos e enter troca o modelo d
     await waitFor(() => frameHas(instance, "enter activate")); // voltou à lista de providers
     instance.stdin.write("\u001b"); // esc fecha a tela
     await waitFor(() => frameHas(instance, "model: p/m2"), "footer frame", 15_000, () => lastFrameOf(instance));
-    const config = JSON.parse(readFileSync(projectTuiConfigPath(cwd), "utf8")) as { lastModel?: string };
+    const config = JSON.parse(readFileSync(globalTuiConfigPath(), "utf8")) as { lastModel?: string; lastProvider?: string };
     expect(config.lastModel).toBe("p/m2");
+    expect(config.lastProvider).toBe("p");
   } finally {
     instance.unmount();
   }

@@ -18,7 +18,10 @@ export function isTheme(value: string): value is Theme {
 
 export interface TuiConfig {
   theme: Theme;
+  /** Last used model ref (`provider/model`) — global user state, written to `$ASTRO_HOME/tui.json` (#1027). */
   lastModel?: string;
+  /** Last used provider id — global user state, same layer as `lastModel` (#1027). */
+  lastProvider?: string;
   favoriteModels?: string[];
   recentModels?: string[];
   /** Verbosity level for timeline rendering (#679). */
@@ -83,6 +86,7 @@ function parseLayer(parsed: unknown): Partial<TuiConfig> {
   const record = parsed as Record<string, unknown>;
   const theme = typeof record.theme === "string" && isTheme(record.theme) ? record.theme : undefined;
   const lastModel = typeof record.lastModel === "string" && record.lastModel !== "" ? record.lastModel : undefined;
+  const lastProvider = typeof record.lastProvider === "string" && record.lastProvider !== "" ? record.lastProvider : undefined;
   // lista presente (inclusive vazia) é decisão explícita: vence a camada de baixo
   const favoriteModels = Array.isArray(record.favoriteModels) ? normalizeList(record.favoriteModels) : undefined;
   const recentModels = Array.isArray(record.recentModels) ? normalizeList(record.recentModels, 10) : undefined;
@@ -98,6 +102,7 @@ function parseLayer(parsed: unknown): Partial<TuiConfig> {
   return {
     ...(theme === undefined ? {} : { theme }),
     ...(lastModel === undefined ? {} : { lastModel }),
+    ...(lastProvider === undefined ? {} : { lastProvider }),
     ...(favoriteModels === undefined ? {} : { favoriteModels }),
     ...(recentModels === undefined ? {} : { recentModels }),
     ...(verbosity === undefined ? {} : { verbosity }),
@@ -117,12 +122,21 @@ function readLayer(path: string, home: string): Partial<TuiConfig> {
   }
 }
 
+/** Provider prefix of a `provider/model` ref (#1027). */
+export function providerOfModelRef(ref: string): string {
+  const slash = ref.indexOf("/");
+  return slash < 0 ? ref : ref.slice(0, slash);
+}
+
 /** Precedência: override do projeto > global (`$ASTRO_HOME/tui.json`) > default. */
 export function loadTuiConfig(cwd: string, env: NodeJS.ProcessEnv = process.env): TuiConfig {
   const home = astroHomePath(env);
   const global = readLayer(globalTuiConfigPath(env), home);
   const project = readLayer(projectTuiConfigPath(cwd, env), home);
-  const lastModel = project.lastModel ?? global.lastModel;
+  // #1027: lastModel/lastProvider are global user state — the global layer wins;
+  // a project-layer value is a legacy fallback from before they moved.
+  const lastModel = global.lastModel ?? project.lastModel;
+  const lastProvider = global.lastProvider ?? project.lastProvider;
   const favoriteModels = project.favoriteModels || global.favoriteModels;
   const recentModels = project.recentModels ?? global.recentModels;
   const verbosity = project.verbosity ?? global.verbosity;
@@ -131,6 +145,7 @@ export function loadTuiConfig(cwd: string, env: NodeJS.ProcessEnv = process.env)
   return {
     theme: project.theme ?? global.theme ?? "dark",
     ...(lastModel === undefined ? {} : { lastModel }),
+    ...(lastProvider === undefined ? {} : { lastProvider }),
     ...(favoriteModels === undefined ? {} : { favoriteModels }),
     ...(recentModels === undefined ? {} : { recentModels }),
     ...(verbosity === undefined ? {} : { verbosity }),
@@ -139,37 +154,15 @@ export function loadTuiConfig(cwd: string, env: NodeJS.ProcessEnv = process.env)
   };
 }
 
-/**
- * Grava o override do projeto mesclando com o que ele já tem (o tema global
- * nunca é copiado para cá). Estado é privado: diretório 0700, arquivo 0600.
- */
-export function saveTuiConfig(cwd: string, config: Partial<TuiConfig>, env: NodeJS.ProcessEnv = process.env): void {
-  const home = ensureAstroHome(env);
-  const file = projectTuiConfigPath(cwd, env);
+/** Fields that live in the global layer: the last-used model/provider are user state, not project state (#1027). */
+const GLOBAL_TUI_FIELDS: readonly string[] = ["lastModel", "lastProvider"];
+
+/** Guarded atomic write of one tui.json layer: 0700 dir, 0600 file, temp+rename. */
+function writeLayer(file: string, home: string, merged: Partial<TuiConfig>): void {
   // a guarda vem antes de qualquer criação profunda: recusa não deixa diretório fora do home
   assertInsideHome(home, dirname(file));
   ensureDirInside(home, dirname(file));
   if (existsSync(file)) assertInsideHome(home, file);
-  const current = readLayer(file, home);
-  const lastModel = config.lastModel ?? current.lastModel;
-  const favoriteModels = config.favoriteModels === undefined
-    ? current.favoriteModels
-    : normalizeList(config.favoriteModels);
-  const recentModels = config.recentModels === undefined
-    ? current.recentModels
-    : normalizeList(config.recentModels, 10);
-  const verbosity = config.verbosity ?? current.verbosity;
-  const streamThrottleMs = config.streamThrottleMs ?? current.streamThrottleMs;
-  const providerTint = parseTintOverrides({ ...(current.providerTint ?? {}), ...(config.providerTint ?? {}) });
-  const merged: Partial<TuiConfig> = {
-    theme: config.theme ?? current.theme,
-    ...(lastModel === undefined ? {} : { lastModel }),
-    ...(favoriteModels === undefined ? {} : { favoriteModels }),
-    ...(recentModels === undefined ? {} : { recentModels }),
-    ...(verbosity === undefined ? {} : { verbosity }),
-    ...(streamThrottleMs === undefined ? {} : { streamThrottleMs }),
-    ...(providerTint === undefined ? {} : { providerTint }),
-  };
   const temp = `${file}.${randomUUID()}.tmp`;
   try {
     writeFileSync(temp, `${JSON.stringify(merged, null, 2)}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" });
@@ -177,6 +170,62 @@ export function saveTuiConfig(cwd: string, config: Partial<TuiConfig>, env: Node
   } catch (error) {
     rmSync(temp, { force: true });
     throw error;
+  }
+}
+
+/**
+ * Grava o estado da TUI em camadas (#1027): `lastModel`/`lastProvider` vão para
+ * o tui.json global (estado do usuário), o resto segue como override do projeto
+ * mesclado com o que ele já tem (o global nunca é copiado para cá). Estado é
+ * privado: diretório 0700, arquivo 0600.
+ */
+export function saveTuiConfig(cwd: string, config: Partial<TuiConfig>, env: NodeJS.ProcessEnv = process.env): void {
+  const home = ensureAstroHome(env);
+  const session: Partial<TuiConfig> = {};
+  const project: Partial<TuiConfig> = {};
+  for (const [key, value] of Object.entries(config)) {
+    if (GLOBAL_TUI_FIELDS.includes(key)) (session as Record<string, unknown>)[key] = value;
+    else (project as Record<string, unknown>)[key] = value;
+  }
+  if (Object.keys(project).length > 0) {
+    const file = projectTuiConfigPath(cwd, env);
+    const current = readLayer(file, home);
+    // legacy values stay in the project file untouched; new ones are only written globally
+    const lastModel = current.lastModel;
+    const lastProvider = current.lastProvider;
+    const favoriteModels = project.favoriteModels === undefined
+      ? current.favoriteModels
+      : normalizeList(project.favoriteModels);
+    const recentModels = project.recentModels === undefined
+      ? current.recentModels
+      : normalizeList(project.recentModels, 10);
+    const verbosity = project.verbosity ?? current.verbosity;
+    const streamThrottleMs = project.streamThrottleMs ?? current.streamThrottleMs;
+    const providerTint = parseTintOverrides({ ...(current.providerTint ?? {}), ...(project.providerTint ?? {}) });
+    const merged: Partial<TuiConfig> = {
+      theme: project.theme ?? current.theme,
+      ...(lastModel === undefined ? {} : { lastModel }),
+      ...(lastProvider === undefined ? {} : { lastProvider }),
+      ...(favoriteModels === undefined ? {} : { favoriteModels }),
+      ...(recentModels === undefined ? {} : { recentModels }),
+      ...(verbosity === undefined ? {} : { verbosity }),
+      ...(streamThrottleMs === undefined ? {} : { streamThrottleMs }),
+      ...(providerTint === undefined ? {} : { providerTint }),
+    };
+    writeLayer(file, home, merged);
+  }
+  if (Object.keys(session).length > 0) {
+    const file = globalTuiConfigPath(env);
+    const current = readLayer(file, home);
+    const lastModel = session.lastModel ?? current.lastModel;
+    const lastProvider = session.lastProvider ?? current.lastProvider;
+    // keep the other global fields (e.g. a hand-set theme) — only session state is overridden
+    const merged: Partial<TuiConfig> = {
+      ...current,
+      ...(lastModel === undefined ? {} : { lastModel }),
+      ...(lastProvider === undefined ? {} : { lastProvider }),
+    };
+    writeLayer(file, home, merged);
   }
 }
 
