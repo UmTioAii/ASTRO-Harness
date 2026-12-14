@@ -507,6 +507,22 @@ export class CodexOAuthProvider implements Provider {
     this.onAttempt = opts.onAttempt;
   }
 
+  /**
+   * The credential ref the next call will use (ADR-0043, #1005): the vault grant
+   * when one is active, otherwise the read-only CLI file. It follows the same rule
+   * as `validTokens` without touching a token, so a caller can report the source
+   * before the call. An unreadable vault falls back to the path here; the run
+   * preflight refuses that case before any provider is built.
+   */
+  credentialSourceRef(): string {
+    try {
+      const grant = this.vaultGrant();
+      return grant === undefined ? this.credentialsPath : `vault:${grant.id}`;
+    } catch {
+      return this.credentialsPath;
+    }
+  }
+
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
     const attemptStartedAt = Date.now();
     try {
