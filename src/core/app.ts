@@ -453,6 +453,9 @@ function identityResolver(config: AstroConfig, registry: Registry): IdentityReso
   };
 }
 
+/** Cap on the audited `sourceRef`; anything longer is treated as absent (#1011). */
+const MAX_SOURCE_REF_LENGTH = 200;
+
 /**
  * Cria o provider com audit verídico e quota no domínio de destino (F-31d).
  * `credential.acquired` só sai quando a credencial é resolvida de fato; a quota
@@ -502,9 +505,12 @@ function createGuardedProvider(
     let sourceRef: string | undefined;
     try {
       // Plugin factories are not typechecked, so the value is checked at runtime
-      // too: only a non-empty string reaches the audit (I-03/I-04).
+      // too: only a bounded non-empty string reaches the audit — sanitize redacts
+      // but does not truncate, so an over-long value is treated as absent (#1011).
       const candidate = setup.provider.credentialSourceRef?.();
-      sourceRef = typeof candidate === "string" && candidate.length > 0 ? candidate : undefined;
+      sourceRef = typeof candidate === "string" && candidate.length > 0 && candidate.length <= MAX_SOURCE_REF_LENGTH
+        ? candidate
+        : undefined;
     } catch {
       sourceRef = undefined;
     }
