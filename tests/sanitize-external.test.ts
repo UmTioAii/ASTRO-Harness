@@ -162,6 +162,18 @@ test("invisible marks at the split point do not defeat the cross-line mask (#100
   }
 });
 
+test("a dense prefixed-token single line stays linear in the split-mask (#1002)", () => {
+  // RED: the whole-text split regex backtracked once per prefix occurrence (quadratic —
+  // ~200KB of glued tokens took >2s, 1.7MB minutes, and the prompt is uncapped input
+  // re-sanitized on every timeline render). The line-based pass must stay under 1s.
+  const ghp = ["g", "h", "p", "_"].join(""); // runtime-built (G6)
+  const blob = (ghp + "x".repeat(30)).repeat(6000); // ~222KB, one line, no whitespace
+  const start = performance.now();
+  const out = sanitizePromptBlockText(blob);
+  expect(performance.now() - start).toBeLessThan(1000);
+  expect(out).toContain("[REDACTED]");
+}, 15_000);
+
 test("an indented continuation keeps the remainder (documented residual)", () => {
   const token = ["q8Zr4T2mN", "9pL1vXc7Bk", "H3sJd5Wf6Y", "g8H"].join("");
   const out = sanitizeBlockText(`Authorization: Bearer ${token.slice(0, 16)}\n   ${token.slice(16)}`);
