@@ -272,8 +272,6 @@ function expandHome(path: string): string {
 interface ProviderSetup {
   provider: Provider;
   credentialRef?: string;
-  /** Source actually used, when it differs from the ref that identifies the account (#1005). */
-  sourceRef?: string;
   quotaDomain: string;
 }
 
@@ -396,27 +394,23 @@ export function createProvider(
     if (credentialsPath === undefined) {
       throw new ConfigError(`provider "${model.provider}" without credentialsPath`);
     }
-    const codex = new CodexOAuthProvider({
-      credentialsPath,
-      vault,
-      ...(providerConfig.baseUrl === undefined ? {} : { baseUrl: providerConfig.baseUrl }),
-      ...(providerConfig.headers === undefined ? {} : { headers: providerConfig.headers }),
-      ...(providerConfig.timeoutMs === undefined ? {} : { timeoutMs: providerConfig.timeoutMs }),
-      ...(providerConfig.chunkTimeoutMs === undefined ? {} : { chunkTimeoutMs: providerConfig.chunkTimeoutMs }),
-      ...(providerConfig.streamTimeoutMs === undefined ? {} : { streamTimeoutMs: providerConfig.streamTimeoutMs }),
-      providerName: model.provider,
-      ...(model.call === undefined ? {} : { call: model.call }),
-      reasoning: cardDeclaresReasoning(model),
-      reasoningOffAllowed: cardAllowsReasoningOff(model),
-      ...(onAttempt === undefined ? {} : { onAttempt }),
-      ...(credentialGuard === undefined ? {} : { credentialGuard }),
-    });
     return {
-      provider: codex,
-      // The account identity stays the path (stable across logins, PL-3); the audit
-      // names the source the next call will use (#1005).
+      provider: new CodexOAuthProvider({
+        credentialsPath,
+        vault,
+        ...(providerConfig.baseUrl === undefined ? {} : { baseUrl: providerConfig.baseUrl }),
+        ...(providerConfig.headers === undefined ? {} : { headers: providerConfig.headers }),
+        ...(providerConfig.timeoutMs === undefined ? {} : { timeoutMs: providerConfig.timeoutMs }),
+        ...(providerConfig.chunkTimeoutMs === undefined ? {} : { chunkTimeoutMs: providerConfig.chunkTimeoutMs }),
+        ...(providerConfig.streamTimeoutMs === undefined ? {} : { streamTimeoutMs: providerConfig.streamTimeoutMs }),
+        providerName: model.provider,
+        ...(model.call === undefined ? {} : { call: model.call }),
+        reasoning: cardDeclaresReasoning(model),
+        reasoningOffAllowed: cardAllowsReasoningOff(model),
+        ...(onAttempt === undefined ? {} : { onAttempt }),
+        ...(credentialGuard === undefined ? {} : { credentialGuard }),
+      }),
       credentialRef,
-      sourceRef: codex.credentialSourceRef(),
       quotaDomain,
     };
   }
@@ -499,16 +493,20 @@ function createGuardedProvider(
   const acquiredKey = `${run}|${model.provider}|${profile ?? ""}`;
   if (acquiredLog === undefined || !acquiredLog.has(acquiredKey)) {
     acquiredLog?.add(acquiredKey);
-    // The audit names where the credential came from: the vault grant when one
-    // serves the turn, not the read-only fallback (I-03, ADR-0043, #1005).
-    const reportedRef = setup.sourceRef ?? setup.credentialRef;
+    // The account identity stays `credentialRef` (the lock and the ledger join on
+    // the same value, PL-3). The source that actually serves the turn is an extra
+    // field, resolved once per run because the event is deduped above (#1005).
+    const sourceRef = setup.provider instanceof CodexOAuthProvider
+      ? setup.provider.credentialSourceRef()
+      : undefined;
     audit.append({
       run,
       agent: agentName?.() ?? AGENT_NAME,
       tipo: "credential.acquired",
       payload: {
         provider: model.provider,
-        ...(reportedRef === undefined ? {} : { credentialRef: reportedRef }),
+        ...(setup.credentialRef === undefined ? {} : { credentialRef: setup.credentialRef }),
+        ...(sourceRef === undefined ? {} : { sourceRef }),
         quotaDomain: setup.quotaDomain,
         ...(profile === undefined ? {} : { profile }),
       },

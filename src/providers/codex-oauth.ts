@@ -509,17 +509,17 @@ export class CodexOAuthProvider implements Provider {
 
   /**
    * The credential ref the next call will use (ADR-0043, #1005): the vault grant
-   * when one is active, otherwise the read-only CLI file. It follows the same rule
-   * as `validTokens` without touching a token, so a caller can report the source
-   * before the call. An unreadable vault falls back to the path here; the run
-   * preflight refuses that case before any provider is built.
+   * when one is active, otherwise the read-only CLI file. It reads and decrypts the
+   * vault entry, but no token leaves this method. `undefined` means the vault could
+   * not be read, so the source is unknown and a caller must not claim the file was
+   * used.
    */
-  credentialSourceRef(): string {
+  credentialSourceRef(): string | undefined {
     try {
       const grant = this.vaultGrant();
       return grant === undefined ? this.credentialsPath : `vault:${grant.id}`;
     } catch {
-      return this.credentialsPath;
+      return undefined;
     }
   }
 

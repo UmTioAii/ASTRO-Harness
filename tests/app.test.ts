@@ -805,12 +805,14 @@ test("credential.acquired names the vault grant, not the fallback file", async (
     const events = readFileSync(join(cwd, ".astro", "audit.jsonl"), "utf8")
       .trim().split("\n").map((line) => JSON.parse(line) as AuditEvent);
     const acquired = events.find((event) => event.tipo === "credential.acquired");
-    const ref = (acquired?.payload as { credentialRef?: string } | undefined)?.credentialRef;
-    // ADR-0043: the vault grant is the credential, so the event must name it — the
-    // same `vault:<entryId>` the provider puts in its errors. The file path would
-    // point a reader at a file the login never writes.
-    expect(ref?.startsWith("vault:cred-")).toBe(true);
-    expect(ref).not.toBe(join(home, "missing-auth.json"));
+    const payload = acquired?.payload as { credentialRef?: string; sourceRef?: string } | undefined;
+    // The account identity stays the path: the lock, the ledger and the audit join
+    // on `credentialRef` (PL-3).
+    expect(payload?.credentialRef).toBe(join(home, "missing-auth.json"));
+    // The source that actually serves the turn is reported next to it, and ADR-0043
+    // makes that the vault grant — the same `vault:<entryId>` the provider puts in
+    // its errors, never a path the login did not write.
+    expect(payload?.sourceRef?.startsWith("vault:cred-")).toBe(true);
   } finally {
     server.stop(true);
   }
