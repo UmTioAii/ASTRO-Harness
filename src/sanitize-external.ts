@@ -374,6 +374,11 @@ function maskSplitFragments(match: string): string {
  * one-line defense before they became multi-line (#1002 prompt).
  */
 export function sanitizePromptBlockText(text: string): string {
-  const preMasked = stripAnsi(text).replace(PREFIX_LINE_SPLIT, maskSplitFragments);
+  // Fold every invisible mark except the real line break before the split-mask, so a
+  // control char at the split point (NUL, VT, bidi RLO, U+2028, lone \r) cannot forge
+  // a break the pattern does not see — same parity sanitizeOneLine gets by gluing all
+  // controls with stripInvisible (#1002, I-03). \r\n collapses to \n, which the regex tolerates.
+  const normalized = stripAnsi(text).replace(PROMPT_INVISIBLE, (mark) => (mark === "\n" ? mark : ""));
+  const preMasked = normalized.replace(PREFIX_LINE_SPLIT, maskSplitFragments);
   return sanitizeBlockText(preMasked);
 }
