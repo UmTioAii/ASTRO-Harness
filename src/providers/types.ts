@@ -105,7 +105,8 @@ export interface Provider {
    * active grant, or an unusable entry). Sampled before the call: a concurrent
    * vault change between the event and the request can make it diverge (accepted
    * limitation, #1005). Absent for providers that do not distinguish sources, and
-   * wrappers such as the fallback chain do not forward it — query the leaf.
+   * wrappers such as the fallback chain do not forward it — query the leaf. It
+   * must not throw: a throw is contained and only omits the field (I-04).
    */
   credentialSourceRef?(): string | undefined;
 }

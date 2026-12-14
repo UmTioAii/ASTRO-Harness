@@ -828,7 +828,10 @@ export function definePlugin() {
   return { name: "thrower", tools: [], providers: [{ kind: "thrower", create() {
     return {
       async complete() { return { content: "ok", toolCalls: [], usage: { inputTokens: 1, outputTokens: 1 } }; },
-      credentialSourceRef() { throw new Error("boom"); },
+      credentialSourceRef() {
+        globalThis.__astroSourceLookups = (globalThis.__astroSourceLookups ?? 0) + 1;
+        throw new Error("boom");
+      },
     };
   }}]};
 }`);
@@ -843,8 +846,12 @@ export function definePlugin() {
 
   // The audit is not the place to fail a run (I-04): a plugin that cannot name
   // its source loses the field, not the turn.
+  (globalThis as { __astroSourceLookups?: number }).__astroSourceLookups = 0;
   const report = await runTask({ configPath, cwd: dir, task: "x", env: testEnv({}), trustAsk: () => true });
   expect(report.final).toBe("ok");
+  // The contract is consulted for any provider: the field is omitted because the
+  // lookup threw, not because the kind was skipped.
+  expect((globalThis as { __astroSourceLookups?: number }).__astroSourceLookups).toBe(1);
 
   const events = readFileSync(join(dir, ".astro", "audit.jsonl"), "utf8")
     .trim().split("\n").map((line) => JSON.parse(line) as AuditEvent);
