@@ -61,7 +61,8 @@ export interface TuiTurnOptions {
   /** F9 (#875): `/terms` opens the same consent screen. */
   openTerms(): void;
   openProviders(screen: { mode: "list" | "add" | "edit" | "remove"; target?: string }): void;
-  openConfig(): void;
+  /** #1003: `"pick"` abre a tela de configuração direto no seletor de `permissions.mode` (vindo do `/mode` nu). */
+  openConfig(view?: "main" | "pick"): void;
   openSessions(): void;
   openModelPicker(): void;
   onExit?: () => void;
@@ -343,6 +344,15 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
           return;
         }
         options.openConfig();
+        return;
+      }
+      if (outcome.openModePicker === true) {
+        // #1003: /mode nu abre a tela de configuração no seletor de modo
+        if (session.configSummary === undefined) {
+          options.push([createEntry({ kind: "error", text: "configuration screen unavailable in this session" })]);
+          return;
+        }
+        options.openConfig("pick");
         return;
       }
       if (outcome.openSessions === true) {

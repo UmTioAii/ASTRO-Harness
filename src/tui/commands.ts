@@ -1,5 +1,5 @@
 /** Comandos de barra compartilhados pelo REPL e pela TUI: puro, sem React. */
-import { HELP_TEXT, modeListText, resolveModeCommand, resolveShellCommand, unknownCommandMessage, type ReplCommand } from "../chat/commands";
+import { HELP_TEXT, resolveModeCommand, resolveShellCommand, unknownCommandMessage, type ReplCommand } from "../chat/commands";
 import { detailsLines, providerLine, type ChatSession } from "../chat/repl";
 import { DEFAULT_PERMISSION_MODE, PERMISSION_MODES } from "../permissions";
 import { toSessionRecord } from "../chat/store";
@@ -68,6 +68,8 @@ export interface CommandOutcome {
   openProviders?: { mode: "list" | "add" | "edit" | "remove"; target?: string };
   /** Abre a tela de configuração (`/config`, #273). */
   openConfig?: boolean;
+  /** #1003: `/mode` sem arg abre a tela de configuração direto no seletor de modo. */
+  openModePicker?: boolean;
   /** Abre o modal de sessões (`/sessions`, #64). */
   openSessions?: boolean;
   /** Abre a tela de log (`/log`, #514): `null` = buffer inteiro, número = últimas n linhas. */
@@ -129,7 +131,8 @@ async function runCommandInner(
       const current = session.permissionMode?.() ?? DEFAULT_PERMISSION_MODE;
       const action = resolveModeCommand(command, current, session.setPermissionMode !== undefined);
       if (action.kind === "list") {
-        return { entries: [{ kind: "info", text: modeListText(action.current) }] };
+        // #1003: na TUI o /mode nu abre o picker na tela de configuração (como /config)
+        return { entries: [], openModePicker: true };
       }
       if (action.kind === "invalid") {
         return { entries: [{ kind: "error", text: `invalid mode: ${action.mode} (use ${PERMISSION_MODES.join(", ")})` }] };

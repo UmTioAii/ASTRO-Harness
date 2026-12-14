@@ -43,7 +43,8 @@ export interface ScreenState {
   modelsOpen: boolean;
   /** A model discovery refresh is in flight (#921 slice 2d). */
   modelsRefreshing?: boolean;
-  configOpen: boolean;
+  /** #1003: `"main"` = tela inteira (`/config`); `"pick"` = direto no seletor de modo (`/mode` nu); `undefined` = fechada. */
+  configOpen: undefined | "main" | "pick";
   termsOpen?: boolean;
   providers?: { mode: ProviderMode; target?: string };
 }
@@ -271,7 +272,7 @@ export function renderScreen(state: ScreenState, runtime: ScreenRuntime): ReactE
     );
   }
 
-  if (state.configOpen) {
+  if (state.configOpen !== undefined) {
     const summary = session.configSummary?.();
     if (summary === undefined) {
       return <Text color={colors.error}>configuration screen unavailable in this session</Text>;
@@ -287,6 +288,7 @@ export function renderScreen(state: ScreenState, runtime: ScreenRuntime): ReactE
       <ConfigScreen
         colors={colors}
         summary={summary}
+        initialView={state.configOpen === "pick" ? "pick" : "main"}
         trustedFolders={trusted}
         onClose={runtime.closeConfig}
         onSaveMode={(mode: PermissionMode) => {

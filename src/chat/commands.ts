@@ -91,7 +91,7 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
   {
     header: "Config and appearance",
     entries: [
-      { label: "/mode [mode]", names: ["/mode"], description: "lists the modes and the active one; /mode <mode> switches (bypass requires \"confirm\")" },
+      { label: "/mode [mode]", names: ["/mode"], description: "opens the picker (TUI) or lists (REPL); /mode <mode> switches (bypass requires \"confirm\")" },
       { label: "/shell [shell]", names: ["/shell"], description: "lists the host shells present; /shell <shell> confirm writes shell.default" },
       { label: "/config [key value]", names: ["/config"], description: "config summary; with key and value, edits and persists (e.g. /config run.maxTurns 1000, #558)" },
       { label: "/theme [theme]", names: ["/theme", "/themes"], description: "lists or switches the TUI theme (dark, light, contrast; alias /themes)" },
@@ -178,10 +178,10 @@ export function resolveModeCommand(
   return { kind: "switch", mode: command.mode };
 }
 
-/** Mode listing text with the active one marked (`→`). */
+/** Mode listing text with the active one marked (`→`) and the usage hint (#1003). */
 export function modeListText(current: PermissionMode): string {
   const lines = PERMISSION_MODES.map((mode) => `${mode === current ? "→" : " "} ${mode}`);
-  return `${lines.join("\n")}\nactive: ${current}`;
+  return `${lines.join("\n")}\nactive: ${current}\nusage: /mode <mode> [confirm]`;
 }
 
 /** What the `/shell` command asks for (#474): list, write (after confirm), or refuse. */
