@@ -580,6 +580,17 @@ test("usage() refreshes an expired token before the call and never rewrites auth
   expect(readFileSync(path, "utf8")).toBe(before);
 });
 
+test("usage() bounds the whole call by usageTimeoutMs, including an expired-token refresh (#1001)", async () => {
+  const fetchFn = async (url: string) => {
+    if (url.includes("/oauth/token")) return new Promise<Response>(() => {}); // refresh hangs
+    return Response.json(USAGE_PAYLOAD);
+  };
+  const p = new CodexOAuthProvider({ credentialsPath: authPath(1), fetchFn, usageTimeoutMs: 50 });
+  const started = Date.now();
+  expect(await p.usage()).toBeUndefined();
+  expect(Date.now() - started).toBeLessThan(2000);
+});
+
 test("usage() never leaks the access token: error bodies stay contained and only mapped fields are returned (#1001)", async () => {
   const path = authPath(4102444800);
   const token = (JSON.parse(readFileSync(path, "utf8")) as { tokens: { access_token: string } }).tokens.access_token;
