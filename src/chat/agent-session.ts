@@ -19,6 +19,7 @@ import { assertModeWithinGlobal } from "../config-overlay";
 import type { AstroConfig } from "../core/config";
 import { SANDBOX_DISABLED_WARNING } from "../tools/run-command";
 import { configSummaryOf, type ConfigSummary } from "./config-summary";
+import { assertCodexCredentialsPath } from "../providers/codex-auth";
 import type { CodexLoginStart } from "../providers/codex-login";
 import { expandHomePath, startCodexLogin } from "../providers/codex-login";
 import { saveCodexVault } from "../providers/codex-vault";
@@ -1083,6 +1084,10 @@ export class AgentSession {
       const insideRepo = relRoot === "" || (relRoot !== ".." && !relRoot.startsWith(`..${sep}`) && !isAbsolute(relRoot));
       if (insideRepo) throw new Error("credentialsPath cannot be inside the repository");
     }
+    // The path may not exist: a vault-only install has no Codex CLI file, and the
+    // login writes the vault. A path that exists must be a usable file, checked by
+    // the same rule the run preflight applies (#1006).
+    assertCodexCredentialsPath(path, credentialsPath);
     const start = await startCodexLogin({
       ...(signal === undefined ? {} : { signal }),
       ...(this.#fetchLike === undefined ? {} : { fetchLike: this.#fetchLike }),

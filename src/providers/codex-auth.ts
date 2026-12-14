@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { accessSync, constants, readFileSync, statSync, type Stats } from "node:fs";
 import { isAbortError, throwIfAborted } from "../abort";
 import { isRedirectRefusal } from "../url-safety";
 import type { ErrorClass, FetchLike } from "./types";
@@ -52,6 +52,28 @@ export function codexAccountId(token: string | undefined): string | undefined {
     ? stringClaim(auth as Record<string, unknown>, "chatgpt_account_id")
     : undefined;
   return nested ?? stringClaim(claims, "chatgpt_account_id");
+}
+
+/**
+ * A `credentialsPath` may be absent — a vault-only install has no `~/.codex/auth.json` —
+ * but a path that exists must be a regular readable file: a directory or an unreadable
+ * file is rejected where it is entered instead of on the first request (#1006).
+ */
+export function assertCodexCredentialsPath(path: string, declared: string = path): void {
+  let stats: Stats;
+  try {
+    stats = statSync(path);
+  } catch (error) {
+    // Missing is allowed (vault-only); any other failure means the file is unusable.
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw new ProviderError("auth", `credentialsPath "${declared}" is not readable`);
+  }
+  if (!stats.isFile()) throw new ProviderError("auth", `credentialsPath "${declared}" is not a regular file`);
+  try {
+    accessSync(path, constants.R_OK);
+  } catch {
+    throw new ProviderError("auth", `credentialsPath "${declared}" is not readable`);
+  }
 }
 
 /**
