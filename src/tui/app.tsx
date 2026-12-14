@@ -120,7 +120,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const [logScreen, setLogScreen] = useState<{ n?: number } | undefined>(undefined); // `/log` screen (#514)
   const [consentFolder, setConsentFolder] = useState<string | undefined>(consentBridge?.current());
   useEffect(() => consentBridge?.subscribe(setConsentFolder), [consentBridge]);
-  const [configOpen, setConfigOpen] = useState(false); // `/config` screen (#273)
+  const [configOpen, setConfigOpen] = useState<undefined | "main" | "pick">(undefined); // `/config` screen (#273); #1003: "pick" = seletor de modo via `/mode` nu
   const [termsOpen, setTermsOpen] = useState(false); // `/terms` screen (#875)
   const [modelPicker, setModelPicker] = useState(false);
   const [sessionPicker, setSessionPicker] = useState(false); // `/sessions` modal (#64)
@@ -223,7 +223,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
     openLog: (n) => setLogScreen(n === undefined ? {} : { n }),
   openTerms: () => setTermsOpen(true),
     openProviders: (next) => setScreen(next),
-    openConfig: () => setConfigOpen(true),
+    openConfig: (view = "main") => setConfigOpen(view),
     openSessions: () => {
       setSessionList(sessionApi?.list() ?? []);
       setSessionPicker(true);
@@ -243,7 +243,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const mode = session.permissionMode?.() ?? DEFAULT_PERMISSION_MODE;
 
   useTuiKeys({
-    suspended: screen !== undefined || modelPicker || configOpen || sessionPicker || diffOpen || logScreen !== undefined || pager.state.pager !== undefined || pendingQuestion !== undefined || consentFolder !== undefined || termsOpen,
+    suspended: screen !== undefined || modelPicker || configOpen !== undefined || sessionPicker || diffOpen || logScreen !== undefined || pager.state.pager !== undefined || pendingQuestion !== undefined || consentFolder !== undefined || termsOpen,
     ...(approvals === undefined ? {} : { approvals }),
     ...(question === undefined ? {} : { question }),
     ...(pendingQuestion === undefined ? {} : { pendingQuestion }),
@@ -324,7 +324,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
       },
       closeSessions: () => setSessionPicker(false),
       closeModels: () => setModelPicker(false),
-      closeConfig: () => setConfigOpen(false),
+      closeConfig: () => setConfigOpen(undefined),
       closeProviders: () => setScreen(undefined),
       closePager: pager.close,
     },

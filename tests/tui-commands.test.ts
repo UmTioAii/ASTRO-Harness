@@ -341,11 +341,12 @@ class ModeSession extends FakeSession {
 }
 
 describe("/mode na TUI (#271)", () => {
-  test("sem arg lista os modos e marca o ativo", async () => {
+  test("sem arg pede para abrir o picker de modo na tela em vez de listar (#1003)", async () => {
     const session = new ModeSession();
     const out = await runCommand({ kind: "mode" }, session, {});
-    expect(out.entries[0]).toMatchObject({ kind: "info" });
-    expect(out.entries[0]!.text).toBe("  bypass\n  allow-edits\n→ ask\nactive: ask");
+    // RED #1003: hoje imprime a lista; depois pede openModePicker (a tela abre no seletor)
+    expect(out.entries).toEqual([]);
+    expect(out.openModePicker).toBe(true);
   });
 
   test("modo válido troca e reflete na sessão", async () => {

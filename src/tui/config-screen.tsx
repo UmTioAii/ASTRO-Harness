@@ -17,6 +17,8 @@ export const CONFIG_SECTIONS = ["Summary", "Permissions", "Trust", "Knobs"] as c
 export interface ConfigScreenProps {
   colors: ThemeColors;
   summary: ConfigSummary;
+  /** #1003: `"pick"` abre direto no seletor de `permissions.mode` (vindo do `/mode` nu na TUI). */
+  initialView?: "main" | "pick";
   trustedFolders: readonly string[];
   onClose: () => void;
   /** Persiste e aplica o modo; pode jogar (ex.: falha de escrita) — a tela mostra o erro. */
@@ -29,8 +31,8 @@ export interface ConfigScreenProps {
 
 type View = "main" | "pick" | "confirm" | "revoke" | "revoke-confirm" | "edit" | "edit-value";
 
-export function ConfigScreen({ colors, summary, trustedFolders, onClose, onSaveMode, onRevokeTrust, onSaveKnob }: ConfigScreenProps): ReactElement {
-  const [view, setView] = useState<View>("main");
+export function ConfigScreen({ colors, summary, initialView, trustedFolders, onClose, onSaveMode, onRevokeTrust, onSaveKnob }: ConfigScreenProps): ReactElement {
+  const [view, setView] = useState<View>(initialView ?? "main");
   const [mode, setMode] = useState<PermissionMode>(summary.permissionMode);
   const [cursor, setCursor] = useState(() => Math.max(0, PERMISSION_MODES.indexOf(summary.permissionMode)));
   const [folders, setFolders] = useState<readonly string[]>(trustedFolders);
