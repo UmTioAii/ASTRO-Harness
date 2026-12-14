@@ -94,6 +94,20 @@ describe("user bar and reasoning shape (F8, #870)", () => {
     }
   });
 
+  test("a secret split by a line break never reaches the wrapped prompt rows (#1002, I-03)", () => {
+    // RED #1002: the wrap path used sanitizeBlockText, whose per-line pass misses a
+    // token split across lines; the old one-line path redacted it via control-joining.
+    const sk = ["s", "k", "-"].join(""); // built at runtime: GitGuardian scans literals
+    const prompt = `antes\n${sk}abc\ndefghijklmnop\ndepois`;
+    const lines = renderTimeline({ ...view([]), turn: { id: "t", prompt, status: "done", entries: [] } }, 40);
+    const out = lines.join("\n");
+    expect(out).not.toContain(`${sk}abc`);
+    expect(out).not.toContain("defghijklmnop");
+    expect(out).toContain("[REDACTED]");
+    expect(out).toContain("antes");
+    expect(out).toContain("depois");
+  });
+
   test("a multi-line prompt renders every line under the bar, nothing dropped (#1002)", () => {
     const multi = "primeira linha do prompt\nsegunda linha do prompt\n\nquarta linha após o branco";
     const lines = renderTimeline({ ...view([]), turn: { id: "t", prompt: multi, status: "done", entries: [] } }, 80);
