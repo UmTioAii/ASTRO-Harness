@@ -880,6 +880,55 @@ test("/config abre a tela de configuração e trocar o modo atualiza o footer (#
   }
 }, 20_000);
 
+test("/mode sem arg abre o picker de modo direto na tela de configuração (#1003)", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-mode-"));
+  class ModePickerSession extends FakeSession {
+    mode: PermissionMode = "ask";
+    readonly saved: PermissionMode[] = [];
+    permissionMode(): PermissionMode {
+      return this.mode;
+    }
+    configSummary(): ConfigSummary {
+      return {
+        configPath: join(cwd, "astro.config.json"),
+        maxSteps: 12,
+        permissionMode: this.mode,
+        approvalTimeoutMs: "300000 (default)",
+        costs: [],
+        budget: "sem budget",
+        knobs: [{ key: "permissions.mode", value: this.mode }],
+      };
+    }
+    savePermissionMode(mode: PermissionMode): PermissionMode {
+      this.saved.push(mode);
+      this.mode = mode;
+      return this.mode;
+    }
+  }
+  const session = new ModePickerSession();
+  const instance = render(<TuiApp session={session} cwd={cwd} />);
+  try {
+    await waitFor(() => frameHas(instance, "ask"), "footer frame", 15_000, () => lastFrameOf(instance));
+    instance.stdin.write("/mode");
+    instance.stdin.write("\r");
+    // RED #1003: /mode nu abre o seletor (view "pick") em vez de só listar os modos
+    await waitFor(() => instance.lastFrame()?.includes("↑/↓: choose · enter: apply") === true);
+    expect(instance.lastFrame()).toContain("permissions.mode:");
+    // o useEffect que assina o input roda depois do frame — assenta antes da 1ª tecla
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    instance.stdin.write("\u001b[A"); // ask -> allow-edits
+    await waitFor(() => instance.lastFrame()?.includes("→ allow-edits") === true);
+    instance.stdin.write("\r"); // aplica
+    await waitFor(() => session.saved.length === 1);
+    expect(session.saved).toEqual(["allow-edits"]);
+    instance.stdin.write("\u001b"); // esc fecha a tela
+    await waitFor(() => (instance.lastFrame() ?? "").includes("Configuration") === false);
+    await waitFor(() => frameHas(instance, "allow-edits")); // footer reflete o modo novo
+  } finally {
+    instance.unmount();
+  }
+}, 20_000);
+
 class TrustScreenSession extends FakeSession {
   constructor(readonly store: TrustedFolders) {
     super();

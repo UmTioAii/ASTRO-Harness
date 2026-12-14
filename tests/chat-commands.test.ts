@@ -39,7 +39,8 @@ describe("comandos do chat (T1, #62)", () => {
     expect(resolveModeCommand({ mode: "yolo" }, "ask", true)).toEqual({ kind: "invalid", mode: "yolo" });
     expect(resolveModeCommand({}, "bypass", true)).toEqual({ kind: "list", current: "bypass" });
     expect(resolveModeCommand({ mode: "ask" }, "ask", false)).toEqual({ kind: "unsupported" });
-    expect(modeListText("bypass")).toBe("→ bypass\n  allow-edits\n  ask\nactive: bypass");
+    // #1003: a listagem traz a dica de uso (o /mode nu não abre picker no REPL)
+    expect(modeListText("bypass")).toBe("→ bypass\n  allow-edits\n  ask\nactive: bypass\nusage: /mode <mode> [confirm]");
   });
   test("/shell: parser e resolveShellCommand só grava depois do confirm (#474)", () => {
     expect(parseCommand("/shell")).toEqual({ kind: "shell" });
