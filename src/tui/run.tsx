@@ -51,17 +51,21 @@ import { isInteractive } from "../cli-default";
 export const interactiveTty = isInteractive;
 
 /**
- * Abre a sessão já com o último modelo salvo — mas só quando a config não
- * declara `agent.model` (#497, I-08): o modelo do projeto nunca é trocado em
- * silêncio. Modelo salvo removido/inválido cai no default.
+ * Abre a sessão já com o último modelo+provider salvos — mas só quando a
+ * config não declara `agent.model` (#497, #1027, I-08): o modelo do projeto
+ * nunca é trocado em silêncio. Seleção salva removida/inválida cai no default.
  */
-export function openSession<T>(create: (model?: string) => T, cwd: string, declaredModel?: string): T {
+export function openSession<T>(
+  create: (model?: string, provider?: string) => T,
+  cwd: string,
+  declaredModel?: string,
+): T {
   // Modelo declarado em qualquer camada vence o estado de UI (I-08); checa antes de ler o disco.
   if (declaredModel !== undefined) return create();
-  const saved = loadTuiConfig(cwd).lastModel;
-  if (saved === undefined) return create();
+  const saved = loadTuiConfig(cwd);
+  if (saved.lastModel === undefined && saved.lastProvider === undefined) return create();
   try {
-    return create(saved);
+    return create(saved.lastModel, saved.lastProvider);
   } catch (error) {
     if (error instanceof ConfigError) return create();
     throw error;
@@ -84,9 +88,9 @@ export function declaredModelFor(
   }
 }
 
-/** Decisão de boot da TUI (#497): `--provider` e `agent.model` declarado desligam o modelo salvo. */
+/** Decisão de boot da TUI (#497, #1027): `--provider` e `agent.model` declarado desligam modelo e provider salvos. */
 export function bootSession<T>(
-  create: (model?: string) => T,
+  create: (model?: string, provider?: string) => T,
   cwd: string,
   opts: { declaredModel?: string; provider?: string },
 ): T {
@@ -322,7 +326,7 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       ...(opts.provider === undefined ? {} : { provider: opts.provider }),
       allowMissingConfig: opts.allowMissingConfig === true,
     });
-    const createSession = (model?: string) => runtime.createSession({
+    const createSession = (model?: string, provider?: string) => runtime.createSession({
       allowMissingConfig: opts.allowMissingConfig === true,
       approveSwap: approvals.approveSwap,
       onBudgetExceeded: approvals.onBudgetExceeded,
@@ -338,6 +342,8 @@ export async function runTui(opts: RunTuiOptions): Promise<number> {
       ...(opts.allowSensitive === undefined ? {} : { allowSensitive: opts.allowSensitive }),
       ...(opts.artifactRoot === undefined ? {} : { artifactRoot: opts.artifactRoot }),
       ...(model === undefined ? {} : { model }),
+      // #1027: the saved provider restores through the session opts when no flag declared one
+      ...(provider === undefined ? {} : { provider }),
       subagents: subagentRuntime,
     });
     // #557: o `!cmd` segue o aprovador e o modo corrente da sessão (/mode em runtime).
