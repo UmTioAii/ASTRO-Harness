@@ -120,8 +120,7 @@ export function TuiApp({ session, cwd, branch, sessionApi, approvals, questionBr
   const [logScreen, setLogScreen] = useState<{ n?: number } | undefined>(undefined); // `/log` screen (#514)
   const [consentFolder, setConsentFolder] = useState<string | undefined>(consentBridge?.current());
   useEffect(() => consentBridge?.subscribe(setConsentFolder), [consentBridge]);
-  // `/config` screen (#273); #1003: `"pick"` abre direto no seletor de permissions.mode (vindo do `/mode` nu)
-  const [configOpen, setConfigOpen] = useState<undefined | "main" | "pick">(undefined);
+  const [configOpen, setConfigOpen] = useState<undefined | "main" | "pick">(undefined); // `/config` screen (#273); #1003: "pick" = seletor de modo via `/mode` nu
   const [termsOpen, setTermsOpen] = useState(false); // `/terms` screen (#875)
   const [modelPicker, setModelPicker] = useState(false);
   const [sessionPicker, setSessionPicker] = useState(false); // `/sessions` modal (#64)

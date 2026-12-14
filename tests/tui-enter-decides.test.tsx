@@ -4,6 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TurnResult } from "../src/chat/agent-session";
+import type { ConfigSummary } from "../src/chat/config-summary";
 import type { ChatSession } from "../src/chat/repl";
 import { TuiApp } from "../src/tui/app";
 import { TurnGate, waitFor } from "./helpers/wait";
@@ -35,6 +36,9 @@ class RecordingSession implements ChatSession {
   setModel(ref: string): string { this.model = ref; return ref; }
   listModels(): string[] { return ["p/m1"]; }
   permissionMode(): "ask" { return "ask"; }
+  configSummary(): ConfigSummary {
+    return { configPath: "/tmp/astro.config.json", maxSteps: 12, permissionMode: "ask", approvalTimeoutMs: "300000 (default)", costs: [], budget: "no budget", knobs: [] };
+  }
   providerName(): string { return "p"; }
   listProviders(): { name: string; kind: string; credentialRef?: string; quotaDomain: string; models: string[] }[] {
     return [{ name: "p", kind: "openai-compat", credentialRef: "KEY", quotaDomain: "p", models: ["m1"] }];
@@ -151,9 +155,10 @@ test("typing the exact command name runs it instead of the first autocomplete ma
     // /mode is a prefix of /model: the panel lists both, /model highlighted first.
     await waitFor(() => (instance.lastFrame() ?? "").includes("/model"), "panel lists the prefix matches");
     instance.stdin.write("\r");
-    // One press ran /mode: its listing shows the active mode. Had the first match
-    // been applied instead, the model picker ("search:") would be on screen.
-    await waitFor(() => (instance.lastFrame() ?? "").includes("active: ask"), "the /mode listing ran");
+    // One press ran /mode: with #1003 bare /mode opens the mode picker on the config
+    // screen. Had the first match been applied instead, the model picker ("search:")
+    // would be on screen.
+    await waitFor(() => (instance.lastFrame() ?? "").includes("permissions.mode:"), "the /mode picker ran");
     expect(instance.lastFrame()).not.toContain("search:");
     expect(session.sent).toEqual([]); // a command does not become a prompt
   } finally {
