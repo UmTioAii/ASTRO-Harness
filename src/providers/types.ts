@@ -98,6 +98,13 @@ export interface CompletionResponse {
 /** Contrato de um provider de chat completion. */
 export interface Provider {
   complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse>;
+  /**
+   * The credential source the next call will resolve (#1005), for kinds that can
+   * name it — `vault:<entryId>` or the fallback path for `codex-oauth`, `undefined`
+   * when the vault cannot be read. Absent for providers that do not distinguish
+   * sources; callers must not assume the field is present.
+   */
+  credentialSourceRef?(): string | undefined;
 }
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;

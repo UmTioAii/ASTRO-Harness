@@ -495,10 +495,9 @@ function createGuardedProvider(
     acquiredLog?.add(acquiredKey);
     // The account identity stays `credentialRef` (the lock and the ledger join on
     // the same value, PL-3). The source that actually serves the turn is an extra
-    // field, resolved once per run because the event is deduped above (#1005).
-    const sourceRef = setup.provider instanceof CodexOAuthProvider
-      ? setup.provider.credentialSourceRef()
-      : undefined;
+    // field, resolved once per run because the event is deduped above (#1005). It
+    // comes from the provider contract, so a decorating wrapper can forward it.
+    const sourceRef = setup.provider.credentialSourceRef?.();
     audit.append({
       run,
       agent: agentName?.() ?? AGENT_NAME,
