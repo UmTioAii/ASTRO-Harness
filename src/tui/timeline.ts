@@ -352,8 +352,19 @@ function renderTimelineWithFlags(view: TimelineView, width: number): RenderedTim
       // render through this function (app-frame for the live zone, EntryLine for `<Static>`).
       push(turnDivider(), -1);
       spanRow("divider");
-      add(`▌ ${view.turn.prompt}`);
-      spanPrefix(2, "userBar");
+      // #1002: the full user prompt, wrapped into bar rows — never clipped with `…`
+      // (the prompt is the user's own words; truncating hides what was asked).
+      // Whole-block redaction before splitting, so a secret spanning lines dies here (I-03).
+      const bar = "▌ ";
+      const promptBudget = Math.max(1, layout.contentWidth - displayWidth(bar));
+      const promptLines = sanitizeBlockText(view.turn.prompt).split("\n");
+      while (promptLines.at(-1) === "") promptLines.pop();
+      for (const line of promptLines) {
+        for (const row of wrapToRows(sanitizeBlockLine(line), promptBudget)) {
+          push(`${layout.indent}${bar}${row}`);
+          spanPrefix(bar.length, "userBar");
+        }
+      }
       for (const item of view.turn.entries) entry(item);
     }
     if (view.state.kind === "thinking") add(`${glyph} thinking${time(view.state.elapsedMs)}`);
