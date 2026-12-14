@@ -118,6 +118,7 @@ Owner files: `src/tui/timeline.ts` (pure renderer and zones), `src/tui/app.tsx` 
 | Repeated budget, quota and context warnings | the `▸ responding` activity line (no counter) |
 
 - `/log` opens the in-memory buffer; `/log <n>` shows the last `n` lines. Each line carries its lane (`[session]`, `[turn]`, `[health]`, `[warning]`) and is sanitized by `appendLog` (I-03). The buffer is memory-only; audit/ledger stay durable.
+- `/log` is **TUI-only by decision** (#507 closed as duplicate of #514; shipped in #521): the buffer lives in the Ink app and opens a full screen, so the REPL has no screen for it — there the command exists but prints `session log: TUI only (astro · /log)` and never reaches `send` (`src/chat/repl.ts`).
 
 ## Removed states
 
