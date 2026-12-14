@@ -1,4 +1,4 @@
-import { accessSync, constants, readFileSync, statSync } from "node:fs";
+import { accessSync, constants, readFileSync, statSync, type Stats } from "node:fs";
 import { isAbortError, throwIfAborted } from "../abort";
 import { isRedirectRefusal } from "../url-safety";
 import type { ErrorClass, FetchLike } from "./types";
@@ -60,7 +60,7 @@ export function codexAccountId(token: string | undefined): string | undefined {
  * file is rejected where it is entered instead of on the first request (#1006).
  */
 export function assertCodexCredentialsPath(path: string, declared: string = path): void {
-  let stats;
+  let stats: Stats;
   try {
     stats = statSync(path);
   } catch (error) {

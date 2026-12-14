@@ -923,7 +923,9 @@ function assertCredentialAvailable(
       }
       // It exists, so the login rules apply: a directory or an unreadable file is
       // the credential that is unusable, not a reference that is missing (#1006).
-      assertCodexCredentialsPath(credentialsPath);
+      // The declared string is reported, the expanded one is inspected, so the
+      // message matches what the user wrote in the config.
+      assertCodexCredentialsPath(credentialsPath, provider.credentialsPath ?? credentialsPath);
     }
   }
 }
