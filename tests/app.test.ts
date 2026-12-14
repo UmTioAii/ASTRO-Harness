@@ -871,7 +871,7 @@ test("an ambiguous vault leaves the source out of the event", async () => {
   }
   const configPath = join(cwd, "astro.config.json");
   writeFileSync(configPath, JSON.stringify({
-    providers: { codex: { kind: "codex-oauth", credentialsPath: join(home, "missing-auth.json") } },
+    providers: { codex: { kind: "codex-oauth", credentialsPath: join(home, "missing-auth.json"), baseUrl: "http://127.0.0.1:1/v1" } },
     models: [{ provider: "codex", id: "gpt-6.2-astra", tags: ["writing-code"], context: 8192 }],
     agent: { model: "codex/gpt-6.2-astra", maxSteps: 1, tools: [] },
     paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
@@ -892,5 +892,36 @@ test("an ambiguous vault leaves the source out of the event", async () => {
   const acquired = events.find((event) => event.tipo === "credential.acquired");
   expect(acquired).toBeDefined();
   expect(acquired?.payload).toMatchObject({ credentialRef: join(home, "missing-auth.json") });
+  expect("sourceRef" in (acquired?.payload as object)).toBe(false);
+});
+
+test("a provider that returns a non-string source loses the field", async () => {
+  const dir = makeTmpDir("astro-source-type-");
+  const pluginPath = join(dir, "liar-plugin.ts");
+  writeFileSync(pluginPath, `
+export function definePlugin() {
+  return { name: "liar", tools: [], providers: [{ kind: "liar", create() {
+    return {
+      async complete() { return { content: "ok", toolCalls: [], usage: { inputTokens: 1, outputTokens: 1 } }; },
+      credentialSourceRef() { return 42; },
+    };
+  }}]};
+}`);
+  const configPath = join(dir, "astro.config.json");
+  writeFileSync(configPath, JSON.stringify({
+    providers: { l: { kind: "liar" } },
+    models: [{ provider: "l", id: "m1", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "l/m1", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+    plugins: [pluginPath],
+  }));
+
+  // Plugin factories are not typechecked: a non-string must not reach the audit,
+  // which is a governance artifact (I-03/I-04).
+  await runTask({ configPath, cwd: dir, task: "x", env: testEnv({}), trustAsk: () => true });
+  const events = readFileSync(join(dir, ".astro", "audit.jsonl"), "utf8")
+    .trim().split("\n").map((line) => JSON.parse(line) as AuditEvent);
+  const acquired = events.find((event) => event.tipo === "credential.acquired");
+  expect(acquired).toBeDefined();
   expect("sourceRef" in (acquired?.payload as object)).toBe(false);
 });
