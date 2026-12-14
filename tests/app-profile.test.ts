@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 import { join } from "node:path";
 import { activeLocks } from "../src/agent-lock";
+import { AgentSession } from "../src/chat/agent-session";
 import { runTask } from "../src/core/app";
 import { Ledger } from "../src/ledger";
 import { testEnv } from "./setup";
@@ -228,5 +229,136 @@ test("troca de identidade continua pedindo aprovação nos três modos, inclusiv
       down.stop(true);
       up.stop(true);
     }
+  }
+});
+
+/**
+ * #986: the chat sessions (TUI/REPL) must route the declared `modelPool`
+ * fallback chain exactly like the CLI path. The session used to always pass its
+ * model to `runTask`, so `baseProfile` was never derived and the chain was
+ * never traversed — the RED below fails because the turn dies on the primary.
+ */
+test("a chat session routes the declared modelPool fallback (#986)", async () => {
+  const seen: string[] = [];
+  const down = mockServer(503, "fora");
+  const up = mockServer(200, "do-b", seen);
+  try {
+    const dir = makeTmpDir("astro-f3-session-");
+    const cfgPath = writeConfig(dir, {
+      providers: {
+        a: provider(`http://127.0.0.1:${down.port}/v1`, "KEY_A", { maxRetries: 0, retryBackoffMs: 1 }),
+        b: provider(`http://127.0.0.1:${up.port}/v1`, "KEY_B"),
+      },
+      models: [model("a", "m1"), model("b", "m2")],
+      modelPool: { p1: { model: "a/m1", fallback: ["p2"] }, p2: { model: "b/m2" } },
+      agent: { profile: "p1", maxSteps: 2, tools: [] },
+    });
+    const session = new AgentSession({
+      configPath: cfgPath,
+      cwd: dir,
+      env: testEnv({ KEY_A: "test-key", KEY_B: "test-key" }),
+      approveSwap: () => true,
+      systemPrompt: "sys",
+    });
+    try {
+      const result = await session.send("x");
+      expect(result.final).toBe("do-b"); // the declared fallback served the turn
+      expect(seen).toEqual(["m2"]);
+      const events = auditEvents(dir);
+      expect(events.some((e) => e.tipo === "profile.fallback")).toBe(true);
+      const attempts = events.filter((e) => e.tipo === "provider.attempt");
+      // the primary's failure is attributed to the declared profile
+      expect(attempts.some((e) => e.payload.provider === "a" && e.payload.outcome !== "ok" && e.payload.profile === "p1")).toBe(true);
+      expect(events.find((e) => e.tipo === "provider.complete")?.payload).toMatchObject({ provider: "b", model: "m2" });
+      // the ledger attributes the usage to the originating profile, like the CLI path
+      const usage = readFileSync(join(dir, ".astro", "ledger.jsonl"), "utf8").trim().split("\n")
+        .map((line) => JSON.parse(line) as { kind?: string; provider?: string; profile?: string })
+        .find((e) => e.kind === undefined || e.kind === "usage");
+      expect(usage?.provider).toBe("b");
+      expect(usage?.profile).toBe("p1");
+      expect(readFileSync(join(dir, ".astro", "audit.jsonl"), "utf8")).not.toContain("test-key"); // I-03
+    } finally {
+      await session.close();
+    }
+  } finally {
+    down.stop(true);
+    up.stop(true);
+  }
+});
+
+/** #986 pin: an explicit model choice is never rerouted through the profile chain. */
+test("an explicit model in a chat session is not routed through the profile chain (#986)", async () => {
+  const seen: string[] = [];
+  const down = mockServer(503, "fora");
+  const up = mockServer(200, "do-b", seen);
+  try {
+    const dir = makeTmpDir("astro-f3-explicit-");
+    const cfgPath = writeConfig(dir, {
+      providers: {
+        a: provider(`http://127.0.0.1:${down.port}/v1`, "KEY_A", { maxRetries: 0, retryBackoffMs: 1 }),
+        b: provider(`http://127.0.0.1:${up.port}/v1`, "KEY_B"),
+      },
+      models: [model("a", "m1"), model("b", "m2")],
+      modelPool: { p1: { model: "a/m1", fallback: ["p2"] }, p2: { model: "b/m2" } },
+      agent: { profile: "p1", maxSteps: 2, tools: [] },
+    });
+    const session = new AgentSession({
+      configPath: cfgPath,
+      cwd: dir,
+      env: testEnv({ KEY_A: "test-key", KEY_B: "test-key" }),
+      approveSwap: () => true,
+      systemPrompt: "sys",
+      model: "a/m1", // explicit choice: the chain must not apply
+    });
+    try {
+      await expect(session.send("x")).rejects.toThrow(); // the turn fails on the primary
+      expect(seen).toEqual([]); // the fallback destination was never called
+      expect(auditEvents(dir).some((e) => e.tipo === "profile.fallback")).toBe(false);
+    } finally {
+      await session.close();
+    }
+  } finally {
+    down.stop(true);
+    up.stop(true);
+  }
+});
+
+/** #986 pin: without `agent.profile` the session keeps the same model and request fields. */
+test("a chat session without agent.profile keeps the model and the request fields (#986)", async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const server = Bun.serve({
+    port: 0,
+    fetch: async (req) => {
+      bodies.push((await req.json()) as Record<string, unknown>);
+      return Response.json({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
+    },
+  });
+  try {
+    const dir = makeTmpDir("astro-f3-noprofile-");
+    const cfgPath = writeConfig(dir, {
+      providers: { a: provider(`http://127.0.0.1:${server.port}/v1`, "KEY_A") },
+      models: [model("a", "m1")],
+      agent: { model: "a/m1", maxSteps: 2, tools: [] },
+    });
+    const session = new AgentSession({
+      configPath: cfgPath,
+      cwd: dir,
+      env: testEnv({ KEY_A: "test-key" }),
+      systemPrompt: "sys",
+    });
+    try {
+      const result = await session.send("x");
+      expect(result.final).toBe("ok");
+      expect(result.model).toBe("a/m1");
+      expect(bodies.length).toBe(1);
+      expect(bodies[0].model).toBe("m1");
+      const attempt = auditEvents(dir).find((e) => e.tipo === "provider.attempt");
+      expect(attempt?.payload).toMatchObject({ provider: "a", model: "m1" });
+      expect(attempt?.payload).not.toHaveProperty("profile");
+    } finally {
+      await session.close();
+    }
+  } finally {
+    server.stop(true);
   }
 });
