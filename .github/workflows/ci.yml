@@ -19,6 +19,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    # #983: windows normally lands ~15m; cap at 30 so an intermittent hang
+    # (e.g. the fake-TTY subagent e2e) fails the job fast instead of burning
+    # runner time until the suite ends.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -34,6 +38,9 @@ jobs:
 
   coverage:
     runs-on: ubuntu-latest
+    # #983: normally ~2-3m; one hung test used to turn this into ~15m and block
+    # main for the whole queue. Fail fast instead.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -46,6 +53,7 @@ jobs:
   audit:
     # Cheap single-runner registry check (#605): any advisory fails the run.
     runs-on: ubuntu-latest
+    timeout-minutes: 10 # #983: fail fast on a hung runner
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -57,6 +65,7 @@ jobs:
 
   eval:
     runs-on: ubuntu-latest
+    timeout-minutes: 10 # #983: fail fast on a hung runner
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -83,6 +92,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         provider-filter: ["nvidia", "openrouter"]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 10 # #983: fail fast on a hung runner
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -97,6 +107,7 @@ jobs:
 
   secrets:
     runs-on: ubuntu-latest
+    timeout-minutes: 10 # #983: fail fast on a hung runner
     steps:
       - uses: actions/checkout@v4
         with:

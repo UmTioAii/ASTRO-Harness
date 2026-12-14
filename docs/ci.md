@@ -19,6 +19,8 @@ Summary: jobs that run on every PR, runner prerequisites and local equivalent; g
 
 The `test` matrix runs on both OSes on purpose: there are win32-specific (paths, Bun stdout quirk) and Linux-specific (POSIX, Docker) regressions.
 
+Every job in `ci.yml` declares `timeout-minutes` (`test` 30 — windows normally lands ~15m; `coverage` 10 — normally ~2–3m; the cheap jobs 10), so an intermittent hang such as the fake-TTY subagent e2e (#983) fails the job fast instead of burning runner time until the suite ends. The contract is enforced by `tests/docs-entry.test.ts` ("every job in ci.yml declares timeout-minutes"); `bench.yml` and `packed-smoke.yml` already carry their own.
+
 ## Triggers and runner cost
 
 | Workflow | Fires on | Cost |

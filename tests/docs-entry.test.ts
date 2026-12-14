@@ -71,7 +71,7 @@ describe(".github", () => {
         const end = i + 1 < jobLines.length ? jobLines[i + 1]!.index : jobsSection.length;
         return { name: job.name, block: jobsSection.slice(job.index, end) };
       })
-      .filter(({ block }) => !/^\s+timeout-minutes:\s*\d+\s*$/m.test(block))
+      .filter(({ block }) => !/^\s+timeout-minutes:\s*\d+\s*(#.*)?$/m.test(block))
       .map(({ name }) => name);
     expect(offenders).toEqual([]);
   });
