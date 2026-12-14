@@ -1,6 +1,6 @@
 /** Chat session (T1): multi-turn over the same run; the UI only talks to this class. */
 import { randomUUID } from "node:crypto";
-import { existsSync, realpathSync } from "node:fs";
+import { constants, existsSync, realpathSync, statSync, accessSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runTask, createProvider, shortTaskHash, type RunReport, type RunRuntime } from "../core/app";
 import { TurnCredentialGuard } from "../providers/attempt";
@@ -1082,6 +1082,20 @@ export class AgentSession {
       const relRoot = relative(canonical(root), canonical(path));
       const insideRepo = relRoot === "" || (relRoot !== ".." && !relRoot.startsWith(`..${sep}`) && !isAbsolute(relRoot));
       if (insideRepo) throw new Error("credentialsPath cannot be inside the repository");
+    }
+    // The path may not exist: a vault-only install has no Codex CLI file, and the
+    // login writes the vault. But a path that exists must be a usable file, or the
+    // run preflight accepts it (existence only) and the first request fails far
+    // from the cause (#1006).
+    if (existsSync(path)) {
+      if (!statSync(path).isFile()) {
+        throw new Error(`credentialsPath "${credentialsPath}" is not a regular file`);
+      }
+      try {
+        accessSync(path, constants.R_OK);
+      } catch {
+        throw new Error(`credentialsPath "${credentialsPath}" is not readable`);
+      }
     }
     const start = await startCodexLogin({
       ...(signal === undefined ? {} : { signal }),

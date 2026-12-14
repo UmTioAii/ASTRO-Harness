@@ -902,10 +902,13 @@ function assertCredentialAvailable(
     // when the vault holds no entry. A present-but-unusable grant or two active
     // grants are provider errors (auth) with the vault path, not broken references.
     let hasGrant = false;
+    const vault = new Vault(vaultPath(env));
     try {
-      hasGrant = activeCodexVaultAccounts(new Vault(vaultPath(env))).length > 0;
+      hasGrant = activeCodexVaultAccounts(vault).length > 0;
     } catch {
-      hasGrant = false;
+      // An unreadable vault is a credential condition, not a broken reference:
+      // telling the user to install the Codex CLI points at the wrong fix (#1006).
+      throw new ProviderError("auth", `the Codex vault at ${vault.path} is unreadable; repair or remove it`);
     }
     const credentialsPath = providerCredentialRefFor(provider);
     if (!hasGrant && (credentialsPath === undefined || !existsSync(credentialsPath))) {
