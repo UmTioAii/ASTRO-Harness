@@ -71,4 +71,29 @@ describe("user bar and reasoning shape (F8, #870)", () => {
       }
     }
   });
+
+  test("a long prompt wraps in full — never clipped with … (#1002)", () => {
+    const long = "uma linha de prompt deliberadamente longa para estourar quarenta colunas de largura";
+    const lines = renderTimeline({ ...view([]), turn: { id: "t", prompt: long, status: "done", entries: [] } }, 40);
+    const barRows = lines.filter((line) => line.trimStart().startsWith("▌"));
+    // RED #1002: today the prompt is one clipped line with `…`; it must wrap instead.
+    expect(barRows.length).toBeGreaterThan(1);
+    for (const row of barRows) expect(displayWidth(row), `@40: ${row}`).toBeLessThanOrEqual(40);
+    const rebuilt = barRows.map((row) => row.trimStart().replace(/^▌ /, "")).join(" ");
+    expect(rebuilt).not.toContain("…");
+    expect(rebuilt).toBe(long);
+  });
+
+  test("a multi-line prompt renders every line under the bar, nothing dropped (#1002)", () => {
+    const multi = "primeira linha do prompt\nsegunda linha do prompt\n\nquarta linha após o branco";
+    const lines = renderTimeline({ ...view([]), turn: { id: "t", prompt: multi, status: "done", entries: [] } }, 80);
+    const barRows = lines.filter((line) => line.trimStart().startsWith("▌"));
+    expect(barRows.map((row) => row.trimEnd().replace(/^▌ ?/, ""))).toEqual([
+      "primeira linha do prompt",
+      "segunda linha do prompt",
+      "",
+      "quarta linha após o branco",
+    ]);
+    expect(lines.join("\n")).not.toContain("…");
+  });
 });
