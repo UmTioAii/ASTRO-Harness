@@ -1043,6 +1043,55 @@ test("an unreadable vault stops the run even when the agent is delegated", async
   );
 });
 
+test("an unreadable vault stops a chat turn even when the agent is delegated", async () => {
+  const cwd = makeTmpDir("astro-chat-delegated-vault-cwd-");
+  const home = makeTmpDir("astro-chat-delegated-vault-home-");
+  const env = testEnv({ ASTRO_HOME: home, TEST_KEY: "test-key" });
+  writeFileSync(vaultPath(env), "{not json");
+  let calls = 0;
+  await withMockProvider(
+    (call) => {
+      calls = call;
+      return call === 1
+        ? { choices: [{ message: { content: "", tool_calls: [{ id: "c1", type: "function", function: { name: "task", arguments: JSON.stringify({ agent: "child", prompt: "hi" }) } }] } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }
+        : { choices: [{ message: { content: "parent-final" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } };
+    },
+    async (baseUrl) => {
+      const configPath = join(cwd, "astro.config.json");
+      writeFileSync(configPath, JSON.stringify({
+        providers: {
+          p: { kind: "openai-compat", baseUrl, credentialRef: "TEST_KEY" },
+          codex: { kind: "codex-oauth", credentialsPath: join(home, "missing-auth.json"), baseUrl: "http://127.0.0.1:1/v1" },
+        },
+        models: [
+          { provider: "p", id: "m1", tags: ["writing-code", "tools"], context: 8192 },
+          { provider: "codex", id: "gpt-6.2-astra", tags: ["writing-code"], context: 8192 },
+        ],
+        agents: {
+          planner: { model: "p/m1", maxSteps: 3, tools: ["task"] },
+          child: { model: "codex/gpt-6.2-astra", maxSteps: 2, tools: [] },
+        },
+        agent: { model: "p/m1", maxSteps: 3, tools: ["task"], entryAgent: "planner" },
+        paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+      }));
+
+      let error: { errClass?: string; message?: string } | undefined;
+      try {
+        // history set = chat turn, so multiAgentRun is false and the run takes the
+        // single-agent runSession path, where the delegation guard was missing (#1011).
+        await runTask({ configPath, cwd, task: "delegate", env, permissionMode: "bypass", approveTool: () => true, history: [] });
+      } catch (caught) {
+        error = caught as { errClass?: string; message?: string };
+      }
+      // Same fail-silent as #1006: without the guard the task tool result lets the
+      // parent finish as if the delegation had worked.
+      expect(error?.errClass).toBe("auth");
+      expect(error?.message).toContain(vaultPath(env));
+      expect(calls).toBe(1);
+    },
+  );
+});
+
 test("a directory as credentialsPath fails the preflight, not the first request", async () => {
   const cwd = makeTmpDir("astro-dir-credentials-cwd-");
   const home = makeTmpDir("astro-dir-credentials-home-");
