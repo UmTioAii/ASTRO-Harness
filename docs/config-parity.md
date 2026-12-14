@@ -74,7 +74,7 @@ The layers and merge rules come from ADR-0029; this section applies the cut to t
 
 ## D-CFG2: one store, not two
 
-The TUI and the REPL **do not** create their own configuration store. The contract is to write the same files as the CLI, through a validated atomic writer: `updateConfigFile` for the project layer, `saveProfileStoreToConfig`/`updateGlobalProviderCredentialRef` for the global one (#492/#491) and `writeConfigFileAtomic` in `config pull` (#495). Divergence is a bug, not a contract.
+The TUI and the REPL **do not** create their own configuration store. The contract is to write the same files as the CLI, through a validated atomic writer: `updateConfigFile` for the project layer, `saveProfileStoreToConfig`/`updateGlobalProviderCredentialRef` for the global one (#492/#491) and `writeConfigFileAtomic` in `config pull` (#495). Divergence is a bug, not a contract. A single layer is validated as a layer: `providers`/`models` may be absent in the project file (they live in the global layer/store, ADR-0029) — the writer validates a copy with defaults injected and cross-layer references deferred to the load merge (#1004).
 
 | File | Holds | Read by | Written by |
 |---|---|---|---|
