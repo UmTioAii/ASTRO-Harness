@@ -776,12 +776,14 @@ test("credential.acquired names the vault grant, not the fallback file", async (
   const home = makeTmpDir("astro-acquired-ref-home-");
   const jwt = ["e30", Buffer.from(JSON.stringify({ exp: 4102444800 })).toString("base64url"), "sig"].join(".");
   const env = testEnv({ ASTRO_HOME: home });
-  saveCodexVault(new Vault(vaultPath(env)), {
+  const vault = new Vault(vaultPath(env));
+  saveCodexVault(vault, {
     accessToken: jwt,
     refreshToken: "refresh",
     accountId: "acct_audit",
     expiresAt: 4102444800,
   });
+  const grantId = vault.list()[0]!.id;
   const server = Bun.serve({ port: 0, fetch: () => new Response("nope", { status: 401 }) });
   try {
     const configPath = join(cwd, "astro.config.json");
@@ -810,9 +812,9 @@ test("credential.acquired names the vault grant, not the fallback file", async (
     // on `credentialRef` (PL-3).
     expect(payload?.credentialRef).toBe(join(home, "missing-auth.json"));
     // The source that actually serves the turn is reported next to it, and ADR-0043
-    // makes that the vault grant — the same `vault:<entryId>` the provider puts in
-    // its errors, never a path the login did not write.
-    expect(payload?.sourceRef?.startsWith("vault:cred-")).toBe(true);
+    // makes that the vault grant — pinned to the exact entry, never a path the login
+    // did not write.
+    expect(payload?.sourceRef).toBe(`vault:${grantId}`);
   } finally {
     server.stop(true);
   }

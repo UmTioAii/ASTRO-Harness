@@ -416,3 +416,37 @@ test("two grants with a broken first blob still report the ambiguity", async () 
   expect(error.message).toMatch(/more than one active/i);
   expect(error.message).toContain(real.path);
 });
+
+test("credentialSourceRef follows the vault state and never guesses", () => {
+  const path = join(makeTmpDir("astro-codex-ref-"), "auth.json");
+  const build = (v?: Vault): CodexOAuthProvider => new CodexOAuthProvider({
+    credentialsPath: path,
+    fetchFn: async () => done(),
+    ...(v === undefined ? {} : { vault: v }),
+  });
+
+  // No vault configured: the read-only file is the only source.
+  expect(build().credentialSourceRef()).toBe(path);
+
+  // Empty vault: no grant, so the fallback file.
+  const empty = vault();
+  expect(build(empty).credentialSourceRef()).toBe(path);
+
+  // One active grant: the entry that will serve, by its exact id.
+  const single = vault();
+  saveCodexVault(single, grant("acct_ref"));
+  const id = single.list()[0]!.id;
+  expect(build(single).credentialSourceRef()).toBe(`vault:${id}`);
+
+  // Two active grants: the provider refuses to choose, so no source is claimed
+  // (the same state `validTokens` rejects as auth).
+  const ambiguous = vault();
+  saveCodexVault(ambiguous, grant("acct_a"));
+  saveCodexVault(ambiguous, grant("acct_b"));
+  expect(build(ambiguous).credentialSourceRef()).toBeUndefined();
+
+  // A codex entry whose secret does not parse is unusable, not a file fallback.
+  const broken = vault();
+  broken.create({ providerId: codexVaultProviderId("acct_broken"), label: "broken", secret: "not json" }, new Date());
+  expect(build(broken).credentialSourceRef()).toBeUndefined();
+});
