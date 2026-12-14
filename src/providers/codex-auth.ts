@@ -1,6 +1,7 @@
 import { accessSync, constants, readFileSync, statSync, type Stats } from "node:fs";
 import { isAbortError, throwIfAborted } from "../abort";
 import { isRedirectRefusal } from "../url-safety";
+import { safeReferenceDisplay } from "./references";
 import type { ErrorClass, FetchLike } from "./types";
 import { ProviderError } from "./types";
 
@@ -60,19 +61,24 @@ export function codexAccountId(token: string | undefined): string | undefined {
  * file is rejected where it is entered instead of on the first request (#1006).
  */
 export function assertCodexCredentialsPath(path: string, declared: string = path): void {
+  // The declared string is what the user wrote, but only a displayable value is
+  // echoed: credential paths are not displayable, same guard as `displayRef`
+  // (#1011).
+  const display = safeReferenceDisplay(declared);
+  const shown = display === undefined ? "value suppressed" : `"${display}"`;
   let stats: Stats;
   try {
     stats = statSync(path);
   } catch (error) {
     // Missing is allowed (vault-only); any other failure means the file is unusable.
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-    throw new ProviderError("auth", `credentialsPath "${declared}" is not readable`);
+    throw new ProviderError("auth", `credentialsPath ${shown} is not readable`);
   }
-  if (!stats.isFile()) throw new ProviderError("auth", `credentialsPath "${declared}" is not a regular file`);
+  if (!stats.isFile()) throw new ProviderError("auth", `credentialsPath ${shown} is not a regular file`);
   try {
     accessSync(path, constants.R_OK);
   } catch {
-    throw new ProviderError("auth", `credentialsPath "${declared}" is not readable`);
+    throw new ProviderError("auth", `credentialsPath ${shown} is not readable`);
   }
 }
 

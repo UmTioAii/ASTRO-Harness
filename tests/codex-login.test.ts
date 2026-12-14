@@ -199,12 +199,13 @@ test("loginCodex accepts a credentialsPath that does not exist yet", async () =>
 });
 
 test("loginCodex treats a symlink to a directory as not a file and a dangling link as absent", async () => {
-  if (process.platform === "win32") return; // creating symlinks needs elevation
   const dir = makeTmpDir("astro-codex-symlink-");
   const target = join(dir, "directory");
   mkdirSync(target);
   const linked = join(dir, "linked-auth.json");
-  symlinkSync(target, linked);
+  // "junction" needs no elevation on Windows and is ignored on POSIX, so both
+  // states run on the primary platform (#1011).
+  symlinkSync(target, linked, "junction");
   const configPath = join(dir, "astro.config.json");
   const write = (credentialsPath: string): void => {
     writeFileSync(configPath, JSON.stringify({
@@ -226,7 +227,7 @@ test("loginCodex treats a symlink to a directory as not a file and a dangling li
   // A dangling link resolves to nothing, which is the same state as a path the
   // vault-only install never created: accepted.
   const dangling = join(dir, "dangling-auth.json");
-  symlinkSync(join(dir, "missing-target"), dangling);
+  symlinkSync(join(dir, "missing-target"), dangling, "junction");
   write(dangling);
   const accepting = new AgentSession({
     configPath,

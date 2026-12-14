@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 
 import { join } from "node:path";
-import { readCodexAuth, refreshCodexTokens } from "../src/providers/codex-auth";
+import { assertCodexCredentialsPath, readCodexAuth, refreshCodexTokens } from "../src/providers/codex-auth";
 import { makeTmpDir } from "./tmp";
 
 const dir = () => makeTmpDir("astro-codex-");
@@ -50,4 +50,37 @@ test("refresh envia client_id e content-type de formulário", async () => {
   const body = String(seen?.body);
   expect(body).toContain("client_id=app_EMoamEEZ73f0CkXaXp7hrann");
   expect(body).toContain("refresh_token=r1");
+});
+
+test("assertCodexCredentialsPath does not echo a non-displayable declared path", () => {
+  const target = join(dir(), "adir");
+  mkdirSync(target);
+  // Backslashes are outside the displayable reference charset, so the declared
+  // string must be suppressed exactly like credential paths are in `displayRef`.
+  const declared = "C:\\Users\\daniel\\.codex\\auth.json";
+  const error = (() => {
+    try {
+      assertCodexCredentialsPath(target, declared);
+    } catch (caught) {
+      return caught as Error;
+    }
+    return undefined;
+  })();
+  expect(error).toBeDefined();
+  expect(error?.message).toMatch(/not a regular file/);
+  expect(error?.message).not.toContain(declared);
+});
+
+test("assertCodexCredentialsPath keeps naming a displayable declared path", () => {
+  const target = join(dir(), "adir");
+  mkdirSync(target);
+  const error = (() => {
+    try {
+      assertCodexCredentialsPath(target, "auth.json");
+    } catch (caught) {
+      return caught as Error;
+    }
+    return undefined;
+  })();
+  expect(error?.message).toContain('"auth.json"');
 });
