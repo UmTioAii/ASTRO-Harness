@@ -153,7 +153,7 @@ test("loginCodex recusa credentialsPath relativo antes de tocar a rede", async (
   }
 });
 
-test("loginCodex recusa credentialsPath que não é um arquivo regular", async () => {
+test("loginCodex rejects a credentialsPath that is not a regular file", async () => {
   const dir = makeTmpDir("astro-codex-dir-path-");
   const notAFile = join(dir, "auth.json");
   mkdirSync(notAFile);
@@ -164,11 +164,35 @@ test("loginCodex recusa credentialsPath que não é um arquivo regular", async (
     agent: { model: "c/gpt-5.5", maxSteps: 1, tools: [] },
     paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
   }));
-  const session = new AgentSession({ configPath, cwd: dir, env: {} });
+  let calls = 0;
+  const fetchLike = (async () => { calls++; return new Response("unexpected", { status: 500 }); }) as unknown as typeof fetch;
+  const session = new AgentSession({ configPath, cwd: dir, env: {}, fetchLike });
   try {
     // The preflight checks existence only, so a directory would pass and fail on
     // the first request, far from the cause (#1006).
     await expect(session.loginCodex("c")).rejects.toThrow(/regular file/);
+    expect(calls).toBe(0); // refused before the network
+  } finally {
+    session.close();
+  }
+});
+
+test("loginCodex accepts a credentialsPath that does not exist yet", async () => {
+  const dir = makeTmpDir("astro-codex-missing-path-");
+  const configPath = join(dir, "astro.config.json");
+  writeFileSync(configPath, JSON.stringify({
+    providers: { c: { kind: "codex-oauth", credentialsPath: join(dir, "missing-auth.json") } },
+    models: [{ provider: "c", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "c/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+  const { fetchLike } = loginFetch();
+  const session = new AgentSession({ configPath, cwd: dir, env: { ASTRO_HOME: makeTmpDir("astro-codex-missing-home-") }, fetchLike });
+  try {
+    // A vault-only install has no Codex CLI file: requiring it would revert #998.
+    const start = await session.loginCodex("c");
+    expect(start.device.userCode).toBe("ABCD-1234");
+    await start.done;
   } finally {
     session.close();
   }
