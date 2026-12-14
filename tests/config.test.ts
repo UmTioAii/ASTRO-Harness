@@ -283,6 +283,43 @@ describe("updateConfigPermissionsMode (#273)", () => {
     expect(readFileSync(path, "utf8")).toBe("{ não é json");
     expect(readdirSync(dir).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
+
+  test("#1004: projeto parcial (sem providers/models, que vivem na camada global/store) salva o modo", () => {
+    const dir = makeTmpDir("astro-config-mode-1004-");
+    const path = join(dir, "astro.config.json");
+    // camada de projeto válida e mínima: providers/models ficam no store global (ADR-0029)
+    const partial = {
+      preset: "default",
+      agent: { model: "codex/gpt-6.2-astra" },
+      shell: { approvals: [{ match: "gh *", effect: "allow" }] },
+    };
+    writeFileSync(path, JSON.stringify(partial));
+    // RED #1004: hoje lança `invalid config: "providers" must be an object` e não grava
+    updateConfigPermissionsMode(path, "bypass");
+    const raw = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+    expect(raw.permissions).toEqual({ mode: "bypass" });
+    expect(raw.providers).toBeUndefined(); // o arquivo continua mínimo: defaults só na validação
+    expect(raw.models).toBeUndefined();
+    expect(readdirSync(dir).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
+
+  test("#1004: providers/models presentes mas com tipo errado continuam rejeitados antes de gravar", () => {
+    const dir = makeTmpDir("astro-config-mode-1004-bad-");
+    const path = join(dir, "astro.config.json");
+    const bad = { providers: "codex", models: [] };
+    const original = JSON.stringify(bad);
+    writeFileSync(path, original);
+    const err = (() => {
+      try { updateConfigPermissionsMode(path, "ask"); } catch (error) {
+        expect(error).toBeInstanceOf(ConfigError);
+        return error as ConfigError;
+      }
+      throw new Error("esperava ConfigError");
+    })();
+    expect(err.message).toContain('"providers" must be an object');
+    expect(readFileSync(path, "utf8")).toBe(original); // nada gravado
+    expect(readdirSync(dir).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
 });
 
 describe("erros distintos ao salvar a config via /config (#470)", () => {
