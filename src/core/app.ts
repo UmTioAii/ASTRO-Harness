@@ -1993,7 +1993,10 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
           credentialRef,
           quotaDomain,
           cwd,
-          provider: effectiveProvider,
+          // #1011: the chat/run --model path gets the same terminal guard as
+          // providerFor, so a failed delegation preflight cannot turn into a
+          // tool result that lets the turn continue.
+          provider: guardDelegatedReference(effectiveProvider),
           model,
           executor: baseExecutor,
           ledger,
@@ -2047,7 +2050,7 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
         // Dedicated summary model (CMP-13): resolve it through the registry and
         // build the provider of the chosen model, not the active model's.
         resolveModel: (ref) => registry.get(ref),
-        providerFor: (m) => providerForModel(m),
+        providerFor: (m) => guardDelegatedReference(providerForModel(m)),
         },
         task,
       );
