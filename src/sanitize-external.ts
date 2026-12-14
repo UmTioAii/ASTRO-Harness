@@ -344,3 +344,66 @@ export function sanitizeBlockLine(text: string): string {
 export function sanitizeBlockText(text: string): string {
   return redactSecrets(maskBearer(stripAnsi(text))).split(/\r?\n/).map(sanitizeBlockLine).join("\n");
 }
+
+// A prefixed token (or JWT header) split across a line break: the whole-text redact
+// passes do not cross \n, and a first fragment of 8+ chars is masked alone, destroying
+// the prefix before any split pattern could see it. So the split-mask runs BEFORE
+// redaction, on the ANSI-stripped text, with an unbounded first run. Mask
+// fragment-by-fragment and keep the breaks (#852 semantics; continuation lines may
+// start with '.' for JWT segments).
+const PREFIX_TOKEN = `(?:${SK_PREFIX}|${NV_PREFIX}|${GHP_PREFIX}|${XOX_PREFIX}[bp]-|${AIZA_PREFIX}|${AKIA_PREFIX}|${GL_PREFIX}|eyJ)`;
+const PREFIX_SCAN = new RegExp(PREFIX_TOKEN, "gi");
+const TRAILING_SPACE = /[ \t]/;
+const TOKEN_CHAR = /[A-Za-z0-9_-]/;
+const CONTINUATION_START = /^[.A-Za-z0-9_-]/;
+const LEADING_RUN = /^[.A-Za-z0-9_-]+/;
+const ONLY_SPACES = /^[ \t]*$/;
+
+// Line-based split-mask, strictly O(n): a whole-text regex here was quadratic on dense
+// prefixed tokens in one long line (unbounded prompt input, re-sanitized every render).
+// Per line: scan back from EOL to the start of the final token run, find the leftmost
+// prefix inside it, and — only if the next line starts with a run — mask the token and
+// the leading runs of the following run-only lines.
+function maskSplitLines(text: string): string {
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    let end = line.length;
+    while (end > 0 && TRAILING_SPACE.test(line[end - 1]!)) end--;
+    let start = end;
+    while (start > 0 && TOKEN_CHAR.test(line[start - 1]!)) start--;
+    if (start === end) continue; // no token run on this line
+    PREFIX_SCAN.lastIndex = start;
+    const hit = PREFIX_SCAN.exec(line);
+    if (!hit) continue;
+    if (i + 1 >= lines.length || !CONTINUATION_START.test(lines[i + 1]!)) continue;
+    lines[i] = line.slice(0, hit.index) + REDACTED + line.slice(end);
+    let j = i + 1;
+    while (j < lines.length && CONTINUATION_START.test(lines[j]!)) {
+      const run = LEADING_RUN.exec(lines[j]!)![0];
+      const rest = lines[j]!.slice(run.length);
+      lines[j] = REDACTED + rest;
+      if (ONLY_SPACES.test(rest) && j + 1 < lines.length && CONTINUATION_START.test(lines[j + 1]!)) {
+        j++;
+        continue;
+      }
+      break;
+    }
+  }
+  return lines.join("\n");
+}
+
+/**
+ * Block text with the cross-line token defense: unlike sanitizeBlockText, a prefixed
+ * secret or JWT split by a line break is masked whole (fragments become [REDACTED],
+ * the breaks survive). For surfaces that used to go through the control-joined
+ * one-line defense before they became multi-line (#1002 prompt).
+ */
+export function sanitizePromptBlockText(text: string): string {
+  // Fold every invisible mark except the real line break before the split-mask, so a
+  // control char at the split point (NUL, VT, bidi RLO, U+2028, lone \r) cannot forge
+  // a break the pattern does not see — same parity sanitizeOneLine gets by gluing all
+  // controls with stripInvisible (#1002, I-03). \r\n collapses to \n.
+  const normalized = stripAnsi(text).replace(PROMPT_INVISIBLE, (mark) => (mark === "\n" ? mark : ""));
+  return sanitizeBlockText(maskSplitLines(normalized));
+}

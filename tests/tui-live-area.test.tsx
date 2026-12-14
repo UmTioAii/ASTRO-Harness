@@ -168,6 +168,12 @@ test("wrapToRows prices rows in display columns and keeps the characters (#726)"
   }
 });
 
+test("wrapToRows always makes progress, even when a glyph is wider than the budget (#1002)", () => {
+  // A width-2 glyph in a 1-column budget must not loop forever: it is emitted alone.
+  const wide = String.fromCharCode(0x4e2d); // CJK: two display columns
+  expect(wrapToRows(`${wide}ab`, 1)).toEqual([wide, "a", "b"]);
+});
+
 test("a cap guard that cannot clip keeps the body whole (#726)", () => {
   const lines = ["a", "b", "c"];
   expect(capLiveLines(lines, Number.NaN)).toEqual(lines);

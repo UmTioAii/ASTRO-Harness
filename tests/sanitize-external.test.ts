@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 
 import { join } from "node:path";
-import { redactSecrets, sanitizeBlockText, sanitizeDetailLine, sanitizeOneLine, sanitizePromptText } from "../src/sanitize-external";
+import { redactSecrets, sanitizeBlockText, sanitizeDetailLine, sanitizeOneLine, sanitizePromptBlockText, sanitizePromptText } from "../src/sanitize-external";
 import { readFileTool } from "../src/tools/read-file";
 import { makeTmpDir } from "./tmp";
 
@@ -92,6 +92,87 @@ test("a Bearer token split over more than one line break is masked (#852)", () =
   // The one-word `tail` line is masked too; the line itself is kept.
   expect(out.split("\n")).toHaveLength(5);
 });
+
+test("a prefixed token split by a line break is masked whole in prompt blocks (#1002, I-03)", () => {
+  // Built at runtime: GitGuardian scans literals (G6).
+  const sk = ["s", "k", "-"].join("");
+  const body = `antes\n${sk}abc\ndefghijklmnop\ndepois`;
+  const out = sanitizePromptBlockText(body);
+  expect(out).not.toContain(`${sk}abc`);
+  expect(out).not.toContain("defghijklmnop");
+  expect(out).toContain("[REDACTED]");
+  // The surrounding lines and the line breaks survive; like the Bearer split (#852),
+  // a run-only continuation line is masked too — over-redaction is the safe direction.
+  expect(out).toContain("antes");
+  expect(out.split("\n")).toHaveLength(4);
+  // The plain block pass alone misses this split (regression guard for the prompt path).
+  expect(sanitizeBlockText(body)).toContain(`${sk}abc`);
+});
+
+test("a long first fragment (>=8) split by a line break is masked whole in prompt blocks (#1002, I-03)", () => {
+  // RED: REDACT_VALUE masks a >=8-char first fragment alone, destroying the prefix
+  // before the split pattern can see it — the continuation line leaks on the wrap path.
+  const sk = ["s", "k", "-"].join(""); // runtime-built (G6)
+  const body = `antes\n${sk}abcdefgh\nijklmnopqrst\ndepois`;
+  const out = sanitizePromptBlockText(body);
+  expect(out).not.toContain(`${sk}abcdefgh`);
+  expect(out).not.toContain("ijklmnopqrst");
+  expect(out).toContain("[REDACTED]");
+  expect(out).toContain("antes");
+});
+
+test("a JWT split by a line break is masked whole in prompt blocks (#1002, I-03)", () => {
+  // RED: REDACT_JWT requires both dots on one line; a header/payload/signature split
+  // across lines leaks on the wrap path (main's one-line path redacted it whole).
+  const [h, p, s] = JWT.split(".");
+  const body = `antes\n${h}\n.${p}.${s}\ndepois`;
+  const out = sanitizePromptBlockText(body);
+  expect(out).not.toContain(h);
+  expect(out).not.toContain(p);
+  expect(out).toContain("[REDACTED]");
+  expect(out).toContain("antes");
+});
+
+test("invisible marks at the split point do not defeat the cross-line mask (#1002, I-03)", () => {
+  // RED: PROMPT_INVISIBLE-class chars (NUL, VT, RLO, U+2028, lone \r) at the split
+  // are not line breaks for PREFIX_LINE_SPLIT, so the continuation used to leak.
+  const sk = ["s", "k", "-"].join(""); // runtime-built (G6)
+  const nul = String.fromCharCode(0);
+  const vt = String.fromCharCode(0x0b);
+  const rlo = String.fromCharCode(0x202e);
+  const ls = String.fromCharCode(0x2028);
+  const cr = String.fromCharCode(0x0d);
+  const tail = "ijklmnopqrst";
+  const bodies = [
+    `antes\n${sk}${nul}abcdefgh\n${tail}\ndepois`, // NUL inside the first fragment
+    `antes\n${sk}${vt}abcdefgh\n${tail}\ndepois`, // VT inside the first fragment
+    `antes\n${sk}${rlo}abcdefgh\n${tail}\ndepois`, // bidi RLO inside the first fragment
+    `antes\n${sk}abcdefgh\n${nul}${tail}\ndepois`, // NUL at the start of the continuation
+    `antes${cr}${sk}abcdefgh${cr}${tail}${cr}depois`, // lone \r separators
+    `antes${ls}${sk}abcdefgh${ls}${tail}${ls}depois`, // U+2028 separators
+  ];
+  for (const body of bodies) {
+    const out = sanitizePromptBlockText(body);
+    expect(out).not.toContain(`${sk}${nul}abcdefgh`);
+    expect(out).not.toContain(`${sk}${vt}abcdefgh`);
+    expect(out).not.toContain(`${sk}${rlo}abcdefgh`);
+    expect(out).not.toContain(tail);
+    expect(out).toContain("[REDACTED]");
+    expect(out).toContain("antes");
+  }
+});
+
+test("a dense prefixed-token single line stays linear in the split-mask (#1002)", () => {
+  // RED: the whole-text split regex backtracked once per prefix occurrence (quadratic —
+  // ~200KB of glued tokens took >2s, 1.7MB minutes, and the prompt is uncapped input
+  // re-sanitized on every timeline render). The line-based pass must stay under 1s.
+  const ghp = ["g", "h", "p", "_"].join(""); // runtime-built (G6)
+  const blob = (ghp + "x".repeat(30)).repeat(6000); // ~222KB, one line, no whitespace
+  const start = performance.now();
+  const out = sanitizePromptBlockText(blob);
+  expect(performance.now() - start).toBeLessThan(1000);
+  expect(out).toContain("[REDACTED]");
+}, 15_000);
 
 test("an indented continuation keeps the remainder (documented residual)", () => {
   const token = ["q8Zr4T2mN", "9pL1vXc7Bk", "H3sJd5Wf6Y", "g8H"].join("");

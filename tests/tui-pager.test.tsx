@@ -48,6 +48,8 @@ test("the pager drops the transcript user bar from a timeline entry (#928)", () 
   expect(withoutPromptBar({ kind: "timeline" }, "────────\n▌ my secret prompt\nanswer body")).toBe("answer body");
   expect(withoutPromptBar({ kind: "assistant" }, "▌ quoted line\nbody")).toBe("▌ quoted line\nbody");
   expect(withoutPromptBar({ kind: "timeline" }, "answer body")).toBe("answer body");
+  // #1002: a wrapped prompt is several bar rows — the pager must drop all of them (I-03).
+  expect(withoutPromptBar({ kind: "timeline" }, "────────\n▌ primeira parte do prompt\n▌ segunda parte do prompt\nanswer body")).toBe("answer body");
 });
 
 test("the pager text path never carries the prompt at any width (#928)", () => {

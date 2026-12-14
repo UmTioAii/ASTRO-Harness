@@ -240,15 +240,19 @@ test("a typed input row stays inside the terminal width (#751)", async () => {
   }
 }, 120_000);
 
-test("a long user line is clipped to the terminal width (#751)", async () => {
+test("a long user prompt wraps in full at the terminal width, never clipped with … (#751, #1002)", async () => {
   // `<Static>` prints once, so the entry has to be created after the resize lands: this is
   // the production path, where `useWindowSize` already reports the real width at mount.
   const prompt = "uma linha de prompt deliberadamente longa para estourar quarenta colunas";
   const drawn = printableRows(await rows(40, { prompt }));
   const echoed = drawn.filter((line) => line.trimStart().startsWith("▌ "));
-  expect(echoed.length, "prompt line at 40").toBeGreaterThan(0);
+  // RED #1002: the prompt used to be one clipped line; it must wrap into several full rows.
+  expect(echoed.length, "wrapped prompt rows at 40").toBeGreaterThan(1);
   for (const line of echoed) {
     // The bar is an ambiguous glyph; the conservative width model counts two columns.
     expect(displayWidth(line), `@40: ${line}`).toBeLessThanOrEqual(40);
   }
+  const rebuilt = echoed.map((line) => line.trimStart().replace(/^▌ /, "")).join(" ");
+  expect(rebuilt).not.toContain("…");
+  expect(rebuilt).toBe(prompt);
 }, 60_000);

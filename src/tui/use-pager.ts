@@ -30,11 +30,11 @@ export function withoutPromptBar(entry: Pick<Entry, "kind">, text: string): stri
   if (entry.kind !== "timeline") return text;
   const lines = text.split("\n");
   // #915: a turn opens with the dim divider row, then the user bar.
-  const bar = lines[0] !== undefined && /^\s*─+\s*$/.test(lines[0]) ? 1 : 0;
-  if (lines[bar] !== undefined && lines[bar].trimStart().startsWith("▌")) {
-    return lines.slice(bar + 1).join("\n").replace(/^\n+/, "");
-  }
-  return text;
+  let bar = lines[0] !== undefined && /^\s*─+\s*$/.test(lines[0]) ? 1 : 0;
+  // #1002: a wrapped prompt is several bar rows — drop all of them, never reprint the prompt.
+  const hadBar = lines[bar] !== undefined && lines[bar].trimStart().startsWith("▌");
+  while (lines[bar] !== undefined && lines[bar].trimStart().startsWith("▌")) bar++;
+  return hadBar ? lines.slice(bar).join("\n").replace(/^\n+/, "") : text;
 }
 
 /** Opens the full text of the last committed non-prompt entry; nothing to show gets a hint. */
