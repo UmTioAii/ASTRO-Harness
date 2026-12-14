@@ -925,3 +925,32 @@ export function definePlugin() {
   expect(acquired).toBeDefined();
   expect("sourceRef" in (acquired?.payload as object)).toBe(false);
 });
+
+test("an unreadable Codex vault fails as auth, not as a broken reference", async () => {
+  const cwd = makeTmpDir("astro-unreadable-vault-cwd-");
+  const home = makeTmpDir("astro-unreadable-vault-home-");
+  const env = testEnv({ ASTRO_HOME: home });
+  // A corrupt vault is a credential condition: the user must be sent to the vault,
+  // not told to install the Codex CLI (#1006).
+  writeFileSync(vaultPath(env), "{not json");
+  const configPath = join(cwd, "astro.config.json");
+  writeFileSync(configPath, JSON.stringify({
+    providers: {
+      codex: { kind: "codex-oauth", credentialsPath: join(home, "missing-auth.json") },
+    },
+    models: [{ provider: "codex", id: "gpt-6.2-astra", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "codex/gpt-6.2-astra", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+
+  let error: unknown;
+  try {
+    await runTask({ configPath, cwd, task: "oi", env, permissionMode: "bypass", approveTool: () => true });
+  } catch (caught) {
+    error = caught;
+  }
+
+  expect((error as { code?: string }).code).not.toBe("broken_reference");
+  expect((error as { errClass?: string }).errClass).toBe("auth");
+  expect(String((error as Error).message)).toContain(vaultPath(env));
+});

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 import { join } from "node:path";
 import { AgentSession } from "../src/chat/agent-session";
@@ -148,6 +148,27 @@ test("loginCodex recusa credentialsPath relativo antes de tocar a rede", async (
   const session = new AgentSession({ configPath, cwd: dir, env: {} });
   try {
     await expect(session.loginCodex("c")).rejects.toThrow(/absolute/);
+  } finally {
+    session.close();
+  }
+});
+
+test("loginCodex recusa credentialsPath que não é um arquivo regular", async () => {
+  const dir = makeTmpDir("astro-codex-dir-path-");
+  const notAFile = join(dir, "auth.json");
+  mkdirSync(notAFile);
+  const configPath = join(dir, "astro.config.json");
+  writeFileSync(configPath, JSON.stringify({
+    providers: { c: { kind: "codex-oauth", credentialsPath: notAFile } },
+    models: [{ provider: "c", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "c/gpt-5.5", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+  const session = new AgentSession({ configPath, cwd: dir, env: {} });
+  try {
+    // The preflight checks existence only, so a directory would pass and fail on
+    // the first request, far from the cause (#1006).
+    await expect(session.loginCodex("c")).rejects.toThrow(/regular file/);
   } finally {
     session.close();
   }
