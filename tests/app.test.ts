@@ -819,3 +819,67 @@ test("credential.acquired names the vault grant, not the fallback file", async (
     server.stop(true);
   }
 });
+
+test("a provider whose source lookup throws still acquires the credential", async () => {
+  const dir = makeTmpDir("astro-source-throws-");
+  const pluginPath = join(dir, "throw-plugin.ts");
+  writeFileSync(pluginPath, `
+export function definePlugin() {
+  return { name: "thrower", tools: [], providers: [{ kind: "thrower", create() {
+    return {
+      async complete() { return { content: "ok", toolCalls: [], usage: { inputTokens: 1, outputTokens: 1 } }; },
+      credentialSourceRef() { throw new Error("boom"); },
+    };
+  }}]};
+}`);
+  const configPath = join(dir, "astro.config.json");
+  writeFileSync(configPath, JSON.stringify({
+    providers: { t: { kind: "thrower" } },
+    models: [{ provider: "t", id: "m1", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "t/m1", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+    plugins: [pluginPath],
+  }));
+
+  // The audit is not the place to fail a run (I-04): a plugin that cannot name
+  // its source loses the field, not the turn.
+  const report = await runTask({ configPath, cwd: dir, task: "x", env: testEnv({}), trustAsk: () => true });
+  expect(report.final).toBe("ok");
+
+  const events = readFileSync(join(dir, ".astro", "audit.jsonl"), "utf8")
+    .trim().split("\n").map((line) => JSON.parse(line) as AuditEvent);
+  const acquired = events.find((event) => event.tipo === "credential.acquired");
+  expect(acquired).toBeDefined();
+  expect("sourceRef" in (acquired?.payload as object)).toBe(false);
+});
+
+test("an ambiguous vault leaves the source out of the event", async () => {
+  const cwd = makeTmpDir("astro-ambiguous-ref-cwd-");
+  const home = makeTmpDir("astro-ambiguous-ref-home-");
+  const env = testEnv({ ASTRO_HOME: home });
+  const jwt = ["e30", Buffer.from(JSON.stringify({ exp: 4102444800 })).toString("base64url"), "sig"].join(".");
+  const vault = new Vault(vaultPath(env));
+  for (const accountId of ["acct_a", "acct_b"]) {
+    saveCodexVault(vault, { accessToken: jwt, refreshToken: "refresh", accountId, expiresAt: 4102444800 });
+  }
+  const configPath = join(cwd, "astro.config.json");
+  writeFileSync(configPath, JSON.stringify({
+    providers: { codex: { kind: "codex-oauth", credentialsPath: join(home, "missing-auth.json") } },
+    models: [{ provider: "codex", id: "gpt-6.2-astra", tags: ["writing-code"], context: 8192 }],
+    agent: { model: "codex/gpt-6.2-astra", maxSteps: 1, tools: [] },
+    paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
+  }));
+
+  const error = await runTask({ configPath, cwd, task: "oi", env, permissionMode: "bypass", approveTool: () => true })
+    .catch((caught) => caught as { errClass?: string });
+  // The provider refuses to pick between two grants, so nobody serves the turn
+  // and the event must not name either one.
+  expect(error.errClass).toBe("auth");
+
+  const events = readFileSync(join(cwd, ".astro", "audit.jsonl"), "utf8")
+    .trim().split("\n").map((line) => JSON.parse(line) as AuditEvent);
+  const acquired = events.find((event) => event.tipo === "credential.acquired");
+  expect(acquired).toBeDefined();
+  expect(acquired?.payload).toMatchObject({ credentialRef: join(home, "missing-auth.json") });
+  expect("sourceRef" in (acquired?.payload as object)).toBe(false);
+});
