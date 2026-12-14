@@ -27,6 +27,7 @@ import { resolveTaskSkill } from "../skills/executor";
 import { CredentialMissingError, resolveCredentialSource, resolveCredentialValue } from "../credential-ref";
 import { TurnCredentialGuard, attachCredentialIdentity, credentialIdentityOf } from "../providers/attempt";
 import { Vault, vaultPath } from "../vault";
+import { assertCodexCredentialsPath } from "../providers/codex-auth";
 import { activeCodexVaultAccounts } from "../providers/codex-vault";
 import { cardFor } from "../models/overrides";
 import { PROVIDER_CATALOG } from "../providers/catalog";
@@ -911,13 +912,18 @@ function assertCredentialAvailable(
       throw new ProviderError("auth", `the Codex vault at ${vault.path} is unreadable; repair or remove it`);
     }
     const credentialsPath = providerCredentialRefFor(provider);
-    if (!hasGrant && (credentialsPath === undefined || !existsSync(credentialsPath))) {
-      throw referenceFailure(references, {
-        kind: "credential",
-        pointer: `/providers/${pointerName}/credentialsPath`,
-        displayRef: credentialsPath,
-        reason: "missing",
-      });
+    if (!hasGrant) {
+      if (credentialsPath === undefined || !existsSync(credentialsPath)) {
+        throw referenceFailure(references, {
+          kind: "credential",
+          pointer: `/providers/${pointerName}/credentialsPath`,
+          displayRef: credentialsPath,
+          reason: "missing",
+        });
+      }
+      // It exists, so the login rules apply: a directory or an unreadable file is
+      // the credential that is unusable, not a reference that is missing (#1006).
+      assertCodexCredentialsPath(credentialsPath);
     }
   }
 }
@@ -1278,10 +1284,13 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
     effectiveProvider = withCache(effectiveProvider, scopeForRequest);
   }
 
-  let delegatedReferenceError: BrokenReferenceError | undefined;
+  // A broken reference or an unavailable credential is terminal: the task tool
+  // turns any other throw into a tool result, and the model would finish the run
+  // as if the delegation had worked (#1006).
+  let delegatedTerminalError: Error | undefined;
   const guardDelegatedReference = (provider: Provider): Provider => ({
     complete: async (req, signal) => {
-      if (delegatedReferenceError !== undefined) throw delegatedReferenceError;
+      if (delegatedTerminalError !== undefined) throw delegatedTerminalError;
       return provider.complete(req, signal);
     },
   });
@@ -1501,7 +1510,9 @@ async function runTaskWithRuntime(opts: RunOptions): Promise<RunReport> {
       assertCredentialAvailable(effective, config, targetModel, env, target.profile, inventory);
       return { target, targetModel };
     } catch (error) {
-      if (error instanceof BrokenReferenceError) delegatedReferenceError = error;
+      if (error instanceof BrokenReferenceError || (error instanceof ProviderError && error.errClass === "auth")) {
+        delegatedTerminalError = error;
+      }
       throw error;
     }
   };
