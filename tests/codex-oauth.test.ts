@@ -493,3 +493,110 @@ test("SSE error frame does not leak the access token (#686)", async () => {
   expect(err.errClass).toBe("auth");
   expect(err.message).not.toContain(token);
 });
+
+const USAGE_PAYLOAD = {
+  plan_type: "plus",
+  rate_limit: {
+    primary_window: { used_percent: 42, limit_window_seconds: 18000, reset_after_seconds: 120, reset_at: 1_765_742_400 },
+    secondary_window: { used_percent: 5, limit_window_seconds: 604800, reset_after_seconds: 43200, reset_at: 1_766_347_200 },
+  },
+};
+
+test("usage() GETs {base}/usage with bearer + account id and maps the 5h/weekly windows (#1001)", async () => {
+  let url = "";
+  let init: RequestInit | undefined;
+  const fetchFn = async (target: string, reqInit?: RequestInit) => {
+    url = target;
+    init = reqInit;
+    return Response.json(USAGE_PAYLOAD);
+  };
+  const p = new CodexOAuthProvider({ credentialsPath: authPath(4102444800), fetchFn });
+  const usage = await p.usage();
+  expect(url).toBe("https://chatgpt.com/backend-api/codex/usage");
+  expect(init?.method).toBe("GET");
+  const headers = new Headers(init?.headers);
+  expect(headers.get("authorization")?.startsWith("Bearer ")).toBe(true);
+  expect(headers.get("chatgpt-account-id")).toBe("acct_1");
+  expect(headers.get("accept")).toBe("application/json");
+  expect(usage).toEqual({
+    fiveHour: { usedPercent: 42, resetsAt: new Date(1_765_742_400_000).toISOString() },
+    weekly: { usedPercent: 5, resetsAt: new Date(1_766_347_200_000).toISOString() },
+  });
+});
+
+test("usage() honors a custom baseUrl and trims trailing slashes (#1001)", async () => {
+  let url = "";
+  const fetchFn = async (target: string) => {
+    url = target;
+    return Response.json(USAGE_PAYLOAD);
+  };
+  const p = new CodexOAuthProvider({ credentialsPath: authPath(4102444800), baseUrl: "http://127.0.0.1:9/v1/", fetchFn });
+  await p.usage();
+  expect(url).toBe("http://127.0.0.1:9/v1/usage");
+});
+
+test("usage() is fail-soft: HTTP error, network failure, unusable payload and own timeout all return undefined (#1001)", async () => {
+  const cases: Array<() => Promise<Response>> = [
+    async () => new Response("boom", { status: 500 }),
+    async () => new Response("not json", { status: 200 }),
+    async () => {
+      throw new Error("connection refused");
+    },
+    async () => new Response(JSON.stringify({ rate_limit: {} }), { status: 200 }),
+    // hangs forever: only the bounded own timeout may end the call
+    () => new Promise<Response>(() => {}),
+  ];
+  for (const fetchFn of cases) {
+    const p = new CodexOAuthProvider({ credentialsPath: authPath(4102444800), fetchFn, usageTimeoutMs: 50 });
+    expect(await p.usage()).toBeUndefined();
+  }
+});
+
+test("usage() with an aborted caller signal returns undefined instead of throwing (#1001)", async () => {
+  const p = new CodexOAuthProvider({
+    credentialsPath: authPath(4102444800),
+    fetchFn: async () => Response.json(USAGE_PAYLOAD),
+  });
+  const controller = new AbortController();
+  controller.abort();
+  expect(await p.usage(controller.signal)).toBeUndefined();
+});
+
+test("usage() refreshes an expired token before the call and never rewrites auth.json (#1001)", async () => {
+  const path = authPath(1);
+  const before = readFileSync(path, "utf8");
+  const urls: string[] = [];
+  const fetchFn = async (url: string) => {
+    urls.push(url);
+    if (url.includes("/oauth/token")) {
+      return Response.json({ access_token: jwt({ exp: 4102444800 }), refresh_token: "r2" });
+    }
+    return Response.json(USAGE_PAYLOAD);
+  };
+  const p = new CodexOAuthProvider({ credentialsPath: path, fetchFn });
+  const usage = await p.usage();
+  expect(urls.some((u) => u.endsWith("/usage"))).toBe(true);
+  expect(usage).toBeDefined();
+  expect(readFileSync(path, "utf8")).toBe(before);
+});
+
+test("usage() never leaks the access token: error bodies stay contained and only mapped fields are returned (#1001)", async () => {
+  const path = authPath(4102444800);
+  const token = (JSON.parse(readFileSync(path, "utf8")) as { tokens: { access_token: string } }).tokens.access_token;
+  const errFetch = async () => new Response(`token ${token} rejected`, { status: 500 });
+  expect(await new CodexOAuthProvider({ credentialsPath: path, fetchFn: errFetch }).usage()).toBeUndefined();
+  const okFetch = async () =>
+    Response.json({
+      note: `token ${token} leaked`,
+      rate_limit: {
+        primary_window: { used_percent: 7, reset_at: 2_000_000_000 },
+        secondary_window: { used_percent: 8, reset_at: 2_000_100_000 },
+      },
+    });
+  const usage = await new CodexOAuthProvider({ credentialsPath: path, fetchFn: okFetch }).usage();
+  expect(usage).toEqual({
+    fiveHour: { usedPercent: 7, resetsAt: new Date(2_000_000_000_000).toISOString() },
+    weekly: { usedPercent: 8, resetsAt: new Date(2_000_100_000_000).toISOString() },
+  });
+  expect(JSON.stringify(usage)).not.toContain(token);
+});

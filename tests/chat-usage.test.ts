@@ -3,6 +3,7 @@ import type { BudgetStatus } from "../src/budget";
 import { budgetLine, budgetSegment, quotaSegment, usageLines } from "../src/chat/usage";
 import type { SessionSnapshot } from "../src/chat/agent-session";
 import { composeEntry } from "../src/providers/catalog";
+import type { CodexUsageLimits } from "../src/providers/codex-oauth";
 import type { QuotaStatus } from "../src/quota";
 
 const snapshot: SessionSnapshot = {
@@ -118,5 +119,31 @@ describe("model override in /usage (#625)", () => {
       .toEqual(["session usage: in 100 / out 50 tokens · cost US$ 0.001000"]);
     expect(usageLines({ ...snapshot, model: "unknown/model" }, undefined, [demo]))
       .toEqual(["session usage: in 100 / out 50 tokens · cost US$ 0.001000"]);
+  });
+});
+
+describe("codex usage line in /usage (#1001)", () => {
+  const limits: CodexUsageLimits = {
+    fiveHour: { usedPercent: 42, resetsAt: "2026-12-14T18:00:00.000Z" },
+    weekly: { usedPercent: 5, resetsAt: "2026-12-21T00:00:00.000Z" },
+  };
+
+  test("codex-oauth replaces the token line with the limit windows; the budget line is unchanged", () => {
+    expect(usageLines(snapshot, status(), undefined, { provider: "codex-oauth", usage: limits })).toEqual([
+      "codex usage: 5h: 42% used (resets 2026-12-14T18:00:00.000Z) · weekly: 5% used (resets 2026-12-21T00:00:00.000Z)",
+      "budget day: spend US$ 1.000000 / limit US$ 5.000000 (20%) · remaining US$ 4.000000 · warning at 80%",
+    ]);
+  });
+
+  test("a failed usage fetch renders n/a and the command still succeeds", () => {
+    expect(usageLines(snapshot, undefined, undefined, { provider: "codex-oauth", usage: undefined }))
+      .toEqual(["codex usage: n/a (unavailable)"]);
+  });
+
+  test("non-codex providers render exactly as today", () => {
+    expect(usageLines(snapshot, status())).toEqual([
+      "session usage: in 100 / out 50 tokens · cost US$ 0.001000",
+      "budget day: spend US$ 1.000000 / limit US$ 5.000000 (20%) · remaining US$ 4.000000 · warning at 80%",
+    ]);
   });
 });
