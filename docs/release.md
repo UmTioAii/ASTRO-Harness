@@ -52,7 +52,7 @@ git fetch origin main --force && git switch --detach "$MERGE" && [ "$(git rev-pa
 TAG="v$(npm pkg get version | tr -d '"')" && [ "${#TAG}" -gt 1 ] || exit 1
 REMOTE_TAG=$(git ls-remote --tags origin "refs/tags/$TAG") || exit 1
 [ -z "$REMOTE_TAG" ] || { echo "tag $TAG already exists"; exit 1; }
-gh release create "$TAG" --target "$MERGE" --prerelease --notes-file "<notas.md>" || exit 1
+gh release create "$TAG" --title "$TAG" --target "$MERGE" --prerelease --notes-file "<notas.md>" || exit 1
 bun install --frozen-lockfile
 PACKDIR=$(mktemp -d) && npm pack --pack-destination "$PACKDIR"
 TARBALL=$(ls "$PACKDIR"/*.tgz 2>/dev/null) && [ -n "$TARBALL" ] && [ "$(printf '%s\n' "$TARBALL" | wc -l)" -eq 1 ] || { echo "pack: expected 1 .tgz"; exit 1; }
@@ -133,7 +133,7 @@ npm install "$PKG@alpha" "--@umtioai:registry=https://registry.npmjs.org/"
 |---|---|
 | `version`, `dist-tags.alpha`, `latest` and the `dist.tarball` host | published version; `latest` unchanged or moved by issue decision; host `registry.npmjs.org` |
 | New install via `@alpha`; `--help` and TUI + mock | exit 0, commands listed; §5 |
-| GitHub Release `v<version>` | tag and release created in §4; notes match |
+| GitHub Release `v<version>` | tag and release created in §4; **title is exactly the tag** (without `--title` GitHub renders `tag: <commit subject>`); notes match |
 
 ## 8. Rollback
 
