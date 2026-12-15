@@ -177,8 +177,10 @@ export class TimelineTurnStore {
     }
     return preview;
   }
-  /** Releases the live bodies once the turn is committed (#1036); keys are
-   *  deleted in place so references already handed out see the drop. */
+  /** Releases the live bodies once the turn is committed (#1036): keys are deleted
+   *  in place. `setResult` is copy-on-write, so this empties the newest record —
+   *  the record handed to history is a private copy (historyResults), and no
+   *  stale `view()` reference survives in production (app.tsx builds it per render). */
   dispose(): void { for (const callId of Object.keys(this.#results)) delete this.#results[callId]; }
   setResultsFromMessages(messages: readonly ChatMessage[]): void {
     for (const message of messages) {
