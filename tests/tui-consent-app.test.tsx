@@ -1,13 +1,11 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { ChatSession } from "../src/chat/repl";
 import type { ModelInfo, SessionSnapshot, TurnResult } from "../src/chat/agent-session";
 import { TuiApp } from "../src/tui/app";
 import { createConsentBridge } from "../src/tui/consent-bridge";
 import { waitFor } from "./helpers/wait";
+import { makeTmpDir } from "./tmp";
 
 class FakeSession implements ChatSession {
   model = "p/m1";
@@ -41,7 +39,7 @@ function composerLine(frame: string): string | undefined {
 test("the trust overlay owns the keyboard and the composer stays empty (F9, #875)", async () => {
   const session = new FakeSession();
   const bridge = createConsentBridge();
-  const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-consent-app-"))} consentBridge={bridge} />);
+  const instance = render(<TuiApp session={session} cwd={makeTmpDir("astro-consent-app-")} consentBridge={bridge} />);
   try {
     const pending = bridge.ask("/tmp/astro-trust");
     await waitFor(() => (instance.lastFrame() ?? "").includes("is not trusted yet"), "trust overlay");
@@ -59,7 +57,7 @@ test("the trust overlay owns the keyboard and the composer stays empty (F9, #875
 
 test("/terms owns the keyboard and the composer stays empty (F9, #875)", async () => {
   const session = new FakeSession();
-  const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-terms-app-"))} />);
+  const instance = render(<TuiApp session={session} cwd={makeTmpDir("astro-terms-app-")} />);
   try {
     await waitFor(() => (instance.lastFrame() ?? "").includes("astro · /help"), "composer ready");
     await new Promise((resolve) => setTimeout(resolve, 100));

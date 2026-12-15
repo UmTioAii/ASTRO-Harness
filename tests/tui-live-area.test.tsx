@@ -1,7 +1,5 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProviderInfo, SendTurnOptions, TurnResult } from "../src/chat/agent-session";
 import type { ChatSession } from "../src/chat/repl";
@@ -11,6 +9,7 @@ import { renderTimeline, renderTimelineZones, type TimelineView } from "../src/t
 import { composerChromeRows, composerHint } from "../src/tui/composer";
 import { capLiveLines, displayWidth, estimateRows, frameOverflowsViewport, frameRows, liveAreaBudget, wrapToRows, approvalRows, COMPOSER_ROWS, THINKING_BOX_COLLAPSED_ROWS, THINKING_BOX_ROWS } from "../src/tui/viewport";
 import { TurnGate, waitFor } from "./helpers/wait";
+import { makeTmpDir } from "./tmp";
 
 const ROWS = 40;
 const WIDTH = 120;
@@ -299,7 +298,7 @@ test("the busy frame fits the terminal with both thinking bodies and committed h
     const session = new LiveSession(300, 300);
     const park = new TurnGate();
     session.park = park;
-    const cwd = mkdtempSync(join(tmpdir(), "astro-tui-live-area-"));
+    const cwd = makeTmpDir("astro-tui-live-area-");
     const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
     Object.defineProperty(instance.stdout, "columns", { get: () => columns, configurable: true });
     Object.defineProperty(instance.stdout, "rows", { get: () => rows, configurable: true });
@@ -333,7 +332,7 @@ test("the busy frame the app really draws fits the terminal, reasoning stream in
   const session = new LiveSession(200);
   const park = new TurnGate();
   session.park = park;
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-live-area-"));
+  const cwd = makeTmpDir("astro-tui-live-area-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   Object.defineProperty(instance.stdout, "columns", { get: () => WIDTH, configurable: true });
   Object.defineProperty(instance.stdout, "rows", { get: () => ROWS, configurable: true });
@@ -429,7 +428,7 @@ class TwoTurnSession implements ChatSession {
 }
 
 function render784(session: TwoTurnSession, columns: number, rows: number) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-784-"));
+  const cwd = makeTmpDir("astro-tui-784-");
   const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
   Object.defineProperty(instance.stdout, "columns", { get: () => columns, configurable: true });
   Object.defineProperty(instance.stdout, "rows", { get: () => rows, configurable: true });
@@ -538,7 +537,7 @@ test("the hidden-history marker is priced as live chrome, so the dynamic frame s
   const session = new TwoTurnSession("ask", 4);
   const park = new TurnGate();
   session.park = park;
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-908-"));
+  const cwd = makeTmpDir("astro-tui-908-");
   const instance = render(<TuiApp session={session} cwd={cwd} historyLimit={4} />);
   Object.defineProperty(instance.stdout, "columns", { get: () => 80, configurable: true });
   Object.defineProperty(instance.stdout, "rows", { get: () => 24, configurable: true });
@@ -571,7 +570,6 @@ test("the hidden-history marker is priced as live chrome, so the dynamic frame s
     park.release();
   } finally {
     instance.unmount();
-    rmSync(cwd, { recursive: true, force: true });
   }
 }, 30_000);
 

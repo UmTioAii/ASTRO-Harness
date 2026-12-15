@@ -1,13 +1,11 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { TurnResult } from "../src/chat/agent-session";
 import type { ConfigSummary } from "../src/chat/config-summary";
 import type { ChatSession } from "../src/chat/repl";
 import { TuiApp } from "../src/tui/app";
 import { TurnGate, waitFor } from "./helpers/wait";
+import { makeTmpDir } from "./tmp";
 
 /**
  * Records what the composer actually dispatched. Slash commands never reach `send`, so the
@@ -54,7 +52,7 @@ class RecordingSession implements ChatSession {
 const RESUME_RAN = "no persist";
 
 async function open(session: RecordingSession): Promise<ReturnType<typeof render>> {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-enter-"));
+  const cwd = makeTmpDir("astro-tui-enter-");
   const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
   await waitFor(() => (instance.lastFrame() ?? "").includes("enter sends"), "composer ready");
   return instance;
@@ -127,7 +125,7 @@ test("Enter during a turn queues the applied completion and drains after it (#74
   const session = new RecordingSession();
   const park = new TurnGate();
   session.park = park;
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-enter-queue-"));
+  const cwd = makeTmpDir("astro-tui-enter-queue-");
   const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
   await waitFor(() => (instance.lastFrame() ?? "").includes("enter sends"), "composer ready");
   try {

@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SendTurnOptions, SessionSnapshot, TurnResult } from "../src/chat/agent-session";
 import type { ChatSession } from "../src/chat/repl";
@@ -9,6 +8,7 @@ import type { AttachmentMeta } from "../src/attachments/model";
 import { prepareTurnAttachments } from "../src/attachments/turn";
 import { TuiApp } from "../src/tui/app";
 import { createApprovalBridge } from "../src/tui/approvals";
+import { makeTmpDir } from "./tmp";
 
 /** PNG 1x1 real (70 bytes), o mesmo fixture do teste de turno. */
 const pngData = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -74,7 +74,7 @@ function frame(instance: ReturnType<typeof render>): string {
 }
 
 test("/attach na TUI materializa o texto e envia metadados (#392)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-att-tui-"));
+  const cwd = makeTmpDir("astro-att-tui-");
   writeFileSync(join(cwd, "a.txt"), "um\ndois\n");
   const session = new FakeSession();
   const instance = render(<TuiApp session={session} cwd={cwd} />);
@@ -93,7 +93,7 @@ test("/attach na TUI materializa o texto e envia metadados (#392)", async () => 
 });
 
 test("imagem na TUI pede aprovação, recusa falha o turno e mantém o anexo (#392)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-att-tui-deny-"));
+  const cwd = makeTmpDir("astro-att-tui-deny-");
   writeFileSync(join(cwd, "a.png"), Buffer.from(pngData, "base64"));
   writeFileSync(join(cwd, "b.txt"), "ok");
   const session = new FakeSession();
@@ -125,7 +125,7 @@ test("imagem na TUI pede aprovação, recusa falha o turno e mantém o anexo (#3
 });
 
 test("/attach repetido na TUI é recusado e materializa um bloco só (#392)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-att-tui-dup-"));
+  const cwd = makeTmpDir("astro-att-tui-dup-");
   writeFileSync(join(cwd, "a.txt"), "um\ndois\n");
   const session = new FakeSession();
   const instance = render(<TuiApp session={session} cwd={cwd} />);
@@ -148,7 +148,7 @@ test("/attach repetido na TUI é recusado e materializa um bloco só (#392)", as
 });
 
 test("showHidden da sessão controla a listagem de diretório na TUI (#392)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-att-tui-hidden-"));
+  const cwd = makeTmpDir("astro-att-tui-hidden-");
   mkdirSync(join(cwd, "d"));
   writeFileSync(join(cwd, "d", "visivel.txt"), "x");
   writeFileSync(join(cwd, "d", ".oculto"), "x");

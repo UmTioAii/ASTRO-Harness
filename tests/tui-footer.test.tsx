@@ -1,8 +1,5 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { budgetColor, footerBase, modeBanner, modeColor, packageVersion } from "../src/tui/footer";
 import { TuiApp } from "../src/tui/app";
 import { composerHint } from "../src/tui/composer";
@@ -10,6 +7,7 @@ import { FooterView } from "../src/tui/footer-view";
 import { getThemeColors } from "../src/tui/theme";
 import { displayWidth } from "../src/tui/viewport";
 import { waitFor } from "./helpers/wait";
+import { makeTmpDir } from "./tmp";
 
 const colors = getThemeColors("dark");
 
@@ -68,7 +66,7 @@ test("o modelo no footer passa pela redação (I-03, #663)", async () => {
     resume: () => Promise.resolve(),
     setModel: (ref: string) => ref,
   };
-  const instance = render(<TuiApp session={session as never} cwd={mkdtempSync(join(tmpdir(), "astro-tui-footer-secret-"))} />);
+  const instance = render(<TuiApp session={session as never} cwd={makeTmpDir("astro-tui-footer-secret-")} />);
   try {
     await new Promise((resolve) => setTimeout(resolve, 50));
     const frame = instance.lastFrame() ?? "";

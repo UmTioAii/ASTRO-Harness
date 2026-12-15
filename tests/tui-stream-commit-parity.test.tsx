@@ -1,12 +1,10 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { SendTurnOptions, TurnResult } from "../src/chat/agent-session";
 import type { ChatSession } from "../src/chat/repl";
 import { TuiApp } from "../src/tui/app";
 import { TurnGate, waitFor } from "./helpers/wait";
+import { makeTmpDir } from "./tmp";
 
 /**
  * F4 (#807): the live answer must be rendered by the same renderer as the committed
@@ -66,7 +64,7 @@ test("the streamed answer and the committed answer share one renderer (#807)", a
   const session = new MarkdownStreamSession();
   const gate = new TurnGate();
   session.park = gate;
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-parity-"));
+  const cwd = makeTmpDir("astro-tui-parity-");
   const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
   try {
     await waitFor(() => (instance.lastFrame() ?? "").includes("enter sends"), "composer ready");

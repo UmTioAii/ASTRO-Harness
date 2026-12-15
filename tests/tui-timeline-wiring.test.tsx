@@ -1,7 +1,5 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ChatSession } from "../src/chat/repl";
 import type { TurnEvent } from "../src/chat/turn-events";
@@ -14,6 +12,7 @@ import { TimelineTurnStore } from "../src/tui/timeline-store";
 import { TimelineZone } from "../src/tui/timeline-zones";
 import { displayWidth } from "../src/tui/viewport";
 import { TurnGate, waitFor } from "./helpers/wait";
+import { makeTmpDir } from "./tmp";
 
 const status = { model: "anthropic/claude-sonnet-4", mode: "ask", costUsd: 0.0021 };
 const at = "2026-11-24T12:00:00.000Z";
@@ -183,7 +182,7 @@ test("live reasoning from the turn stream is revealed by ctrl+t and keeps its re
       return resultOf("done:inspect");
     },
   });
-  const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-reasoning-"))} />);
+  const instance = render(<TuiApp session={session} cwd={makeTmpDir("astro-tui-reasoning-")} />);
   // A tall terminal keeps the live timeline inside the live-area cap (#726).
   Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
   Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
@@ -234,7 +233,7 @@ test("live tool transitions come from tool.start/tool.end and redact arguments (
       };
     },
   });
-  const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-timeline-wiring-"))} />);
+  const instance = render(<TuiApp session={session} cwd={makeTmpDir("astro-timeline-wiring-")} />);
   // A tall terminal keeps the live timeline inside the live-area cap (#726).
   Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
   Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
@@ -300,7 +299,7 @@ test("a failed turn keeps the body of a tool that already succeeded (#635)", asy
     },
     snapshot: () => ({ id: "s1", startedAt: at, model: "p/m1", messages, turns: 0, tokensIn: 0, tokensOut: 0, costUsd: 0.001 }),
   });
-  const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-timeline-failed-"))} onTimelineEntry={(entry) => { committed = entry; }} />);
+  const instance = render(<TuiApp session={session} cwd={makeTmpDir("astro-timeline-failed-")} onTimelineEntry={(entry) => { committed = entry; }} />);
   try {
     instance.stdin.write("inspect");
     instance.stdin.write("\r");
@@ -354,7 +353,7 @@ test("ctrl+o expands the live tool body by callId and ctrl+t never invents reaso
       return resultOf("done:inspect");
     },
   });
-  const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-expand-"))} />);
+  const instance = render(<TuiApp session={session} cwd={makeTmpDir("astro-tui-expand-")} />);
   // A tall terminal keeps the expanded body inside the live-area cap (#726).
   Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
   Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });
@@ -410,7 +409,7 @@ test("approval takes over the composer zone while the running timeline stays vis
     },
   });
   const instance = render(
-    <TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-approval-zone-"))} approvals={bridge} />,
+    <TuiApp session={session} cwd={makeTmpDir("astro-tui-approval-zone-")} approvals={bridge} />,
   );
   // A tall terminal keeps the approval panel and the live timeline on screen together (#726).
   Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
@@ -456,7 +455,7 @@ test("a long approval question wraps at 80 columns and keeps its dangerous tail 
     },
   });
   const instance = render(
-    <TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-approval-wrap-"))} approvals={bridge} />,
+    <TuiApp session={session} cwd={makeTmpDir("astro-tui-approval-wrap-")} approvals={bridge} />,
   );
   try {
     Object.defineProperty(instance.stdout, "columns", { get: () => 80, configurable: true });
@@ -539,7 +538,7 @@ test("the streamed partial is sanitized while it renders (#635, I-03)", async ()
     },
   });
   const instance = render(
-    <TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-partial-"))} streamThrottleMs={0} />,
+    <TuiApp session={session} cwd={makeTmpDir("astro-tui-partial-")} streamThrottleMs={0} />,
   );
   try {
     instance.stdin.write("oi");
@@ -559,7 +558,7 @@ test("the assistant final answer is sanitized before Markdown renders it (#653, 
   const session = fakeSession({
     send: async () => resultOf(`chave: ${secret}\n    indented line`),
   });
-  const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-answer-"))} />);
+  const instance = render(<TuiApp session={session} cwd={makeTmpDir("astro-tui-answer-")} />);
   try {
     instance.stdin.write("mostre a chave");
     instance.stdin.write("\r");
@@ -596,7 +595,7 @@ test("ctrl+o is append-only in <Static>: expanded history stays, the next live t
       return resultOf(turnIndex === 1 ? "eco:um" : "eco:dois");
     },
   });
-  const instance = render(<TuiApp session={session} cwd={mkdtempSync(join(tmpdir(), "astro-tui-static-"))} />);
+  const instance = render(<TuiApp session={session} cwd={makeTmpDir("astro-tui-static-")} />);
   // A tall terminal keeps the live timeline inside the live-area cap (#726).
   Object.defineProperty(instance.stdout, "columns", { get: () => 120, configurable: true });
   Object.defineProperty(instance.stdout, "rows", { get: () => 60, configurable: true });

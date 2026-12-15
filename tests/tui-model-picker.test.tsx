@@ -1,9 +1,6 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
 import { Text } from "ink";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { useEffect } from "react";
 import type { ChatSession } from "../src/chat/repl";
 import type { ModelInfo, ProviderInfo, SessionSnapshot, TurnResult } from "../src/chat/agent-session";
@@ -11,6 +8,7 @@ import { TuiApp } from "../src/tui/app";
 import { filterModels, modelDetail, orderModels, recordRecent, toggleFavorite, type ModelOption } from "../src/tui/models";
 import { loadTuiConfig } from "../src/tui/theme";
 import { useModelRefresh } from "../src/tui/use-model-refresh";
+import { makeTmpDir } from "./tmp";
 
 class FakeSession implements ChatSession {
   model = "p/m1";
@@ -99,7 +97,7 @@ test("helpers do seletor: filtro, ordem, recente, favorito e detalhe", () => {
 
 test("/model abre o seletor, filtra e troca o modelo persistindo o recente", async () => {
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-picker-"));
+  const cwd = makeTmpDir("astro-tui-picker-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await openPicker(instance);
@@ -124,7 +122,7 @@ test("/model abre o seletor, filtra e troca o modelo persistindo o recente", asy
 
 test("esc fecha o seletor sem trocar o modelo e ctrl+f persiste o favorito", async () => {
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-picker-esc-"));
+  const cwd = makeTmpDir("astro-tui-picker-esc-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await openPicker(instance);
@@ -141,7 +139,7 @@ test("esc fecha o seletor sem trocar o modelo e ctrl+f persiste o favorito", asy
 
 test("busca aceita f no termo", async () => {
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-picker-search-"));
+  const cwd = makeTmpDir("astro-tui-picker-search-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await openPicker(instance);
@@ -156,7 +154,7 @@ test("busca aceita f no termo", async () => {
 
 test("tab move e favoritar não troca a seleção", async () => {
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-picker-keys-"));
+  const cwd = makeTmpDir("astro-tui-picker-keys-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await openPicker(instance);
@@ -175,7 +173,7 @@ test("tab move e favoritar não troca a seleção", async () => {
 test("model without metadata shows context n/d instead of zero", async () => {
   const session = new FakeSession();
   Object.defineProperty(session, "listModelInfo", { value: undefined });
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-picker-bare-"));
+  const cwd = makeTmpDir("astro-tui-picker-bare-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await openPicker(instance);
@@ -192,7 +190,7 @@ test("seletor agrupa por provider com cabeçalho `provider · n`", async () => {
     { ref: "nvidia/m1", provider: "nvidia", id: "m1", tags: ["writing-code"], context: 131072, status: "active" },
     { ref: "codex/gpt", provider: "codex", id: "gpt", tags: ["reasoning"], context: 400000, status: "active" },
   ];
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-picker-group-"));
+  const cwd = makeTmpDir("astro-tui-picker-group-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await openPicker(instance);
@@ -223,7 +221,7 @@ test("/model refreshes provider discovery and lists a discovered id with its sou
         resolve({ added: 1, errors: [] });
       };
     });
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-picker-refresh-"));
+  const cwd = makeTmpDir("astro-tui-picker-refresh-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await waitFor(() => instance.lastFrame()?.includes("enter sends") === true);
@@ -245,7 +243,7 @@ test("renders a hostile discovered id inert (#934)", async () => {
   session.listModelInfo = () => [
     { ref: `p/${hostile}`, provider: "p", id: hostile, tags: [], context: 1024, status: "active", source: "discovered" as const },
   ];
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-picker-escape-"));
+  const cwd = makeTmpDir("astro-tui-picker-escape-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await openPicker(instance);
