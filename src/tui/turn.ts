@@ -420,13 +420,17 @@ export function useTurn(options: TuiTurnOptions): TuiTurn {
       schedule: (cb, ms) => { setTimeout(cb, ms); },
       emit: () => refreshTimeline(),
     });
-    /** Commits the live turn to history with every tool body available at that point. */
+    /** Commits the live turn to history with a bounded preview of every tool body. */
     const commitTimeline = (status: TimelineTurnStatus): Entry => {
       timeline.setResultsFromMessages(session.snapshot().messages.slice(messagesBefore));
       timeline.complete(status);
       liveTimeline.current = undefined;
       refreshTimeline();
-      const entry: Entry = createEntry({ kind: "timeline", text: "", timeline: timeline.turn, results: timeline.results });
+      // #1036: whole bodies only serve the live window. The committed entry keeps
+      // the event tree plus bounded previews, and dispose() releases the payloads
+      // with the store, so history retention stays flat instead of growing per turn.
+      const entry: Entry = createEntry({ kind: "timeline", text: "", timeline: timeline.turn, results: timeline.historyResults() });
+      timeline.dispose();
       onTimelineEntry?.(entry);
       return entry;
     };

@@ -5,6 +5,17 @@ import type { TimelineEntry, TimelineState, TimelineTurn, TimelineTurnStatus, Ti
 
 type ToolEntry = Extract<TimelineEntry, { kind: "tool" }>;
 
+/** #1036: preview cap per tool body kept in committed history entries. */
+export const BODY_PREVIEW_CHARS = 200;
+
+/**
+ * Owned copy of the preview: a bare slice shares the parent string in this
+ * runtime, so the whole payload would stay alive through the preview (#1036).
+ */
+function ownedPreview(body: string, limit: number): string {
+  return Buffer.from(body.slice(0, limit), "utf8").toString("utf8");
+}
+
 export class TimelineTurnStore {
   readonly id: string;
   readonly prompt: string;
@@ -149,6 +160,22 @@ export class TimelineTurnStore {
 
   /** Bodies are keyed by `callId` only; `tool.end.resultKey` is never a store key. */
   setResult(callId: string, body: string): void { this.#results = { ...this.#results, [callId]: body }; }
+  /**
+   * Bounded previews for the committed entry (#1036): history keeps at most
+   * `BODY_PREVIEW_CHARS` per body so an expanded tool still renders output,
+   * while whole payloads never stay reachable for the whole session (measured
+   * before the fix: ~4 MB retained per 25 turns).
+   */
+  historyResults(): Record<string, string> {
+    const preview: Record<string, string> = {};
+    for (const [callId, body] of Object.entries(this.#results)) {
+      preview[callId] = body.length > BODY_PREVIEW_CHARS ? ownedPreview(body, BODY_PREVIEW_CHARS) : body;
+    }
+    return preview;
+  }
+  /** Releases the live bodies once the turn is committed (#1036); keys are
+   *  deleted in place so references already handed out see the drop. */
+  dispose(): void { for (const callId of Object.keys(this.#results)) delete this.#results[callId]; }
   setResultsFromMessages(messages: readonly ChatMessage[]): void {
     for (const message of messages) {
       if (message.role === "tool" && message.toolCallId !== undefined) this.setResult(message.toolCallId, message.content);
