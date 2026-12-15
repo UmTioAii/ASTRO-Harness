@@ -133,7 +133,7 @@ npm install "$PKG@alpha" "--@umtioai:registry=https://registry.npmjs.org/"
 |---|---|
 | `version`, `dist-tags.alpha`, `latest` and the `dist.tarball` host | published version; `latest` unchanged or moved by issue decision; host `registry.npmjs.org` |
 | New install via `@alpha`; `--help` and TUI + mock | exit 0, commands listed; §5 |
-| GitHub Release `v<version>` | tag and release created in §4; **title is exactly the tag** (without `--title` GitHub renders `tag: <commit subject>`); notes match |
+| GitHub Release `v<version>` | tag and release created in §4; **title is exactly the tag** — `gh release view "$TAG" --json name -q .name` must print `$TAG`, because without `--title` the release is created with no name and GitHub renders the fallback seen in #1034; notes match |
 
 ## 8. Rollback
 
