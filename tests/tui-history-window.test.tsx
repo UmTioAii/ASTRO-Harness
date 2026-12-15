@@ -16,7 +16,6 @@
  */
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { rmSync } from "node:fs";
 import { TuiApp, WELCOME } from "../src/tui/app";
 import { HISTORY_LIMIT } from "../src/tui/history";
 import { waitFor } from "./helpers/wait";
@@ -129,7 +128,6 @@ test("250-entry history: full monotonic <Static> keyed by entry id, marker 50 th
     expect(copies(last, `… ${hiddenAfter} earlier messages`)).toBe(1);
   } finally {
     instance.unmount();
-    rmSync(cwd, { recursive: true, force: true });
   }
   // The 250-entry TUI simulation is much slower on the windows-latest runner; CI budgets 90s
   // there (ci.yml), and this explicit per-test timeout must not be lower than that budget.

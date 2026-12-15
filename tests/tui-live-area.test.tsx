@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { rmSync } from "node:fs";
 import { join } from "node:path";
 import type { ProviderInfo, SendTurnOptions, TurnResult } from "../src/chat/agent-session";
 import type { ChatSession } from "../src/chat/repl";
@@ -571,7 +570,6 @@ test("the hidden-history marker is priced as live chrome, so the dynamic frame s
     park.release();
   } finally {
     instance.unmount();
-    rmSync(cwd, { recursive: true, force: true });
   }
 }, 30_000);
 
