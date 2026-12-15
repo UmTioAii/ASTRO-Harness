@@ -1,6 +1,4 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { render } from "ink-testing-library";
 import { ConfigScreen } from "../src/tui/config-screen";
@@ -8,6 +6,7 @@ import type { ConfigSummary } from "../src/chat/config-summary";
 import { updateConfigPermissionsMode } from "../src/core/config";
 import type { PermissionMode } from "../src/permissions";
 import { getThemeColors } from "../src/tui/theme";
+import { makeTmpDir } from "./tmp";
 
 const colors = getThemeColors("dark");
 
@@ -172,7 +171,7 @@ test("esc no main fecha; esc no seletor volta; ctrl+c fecha; falha de save mostr
 test("falha de save mostra a mensagem específica uma única vez, sem linha genérica (#470)", async () => {
   // A mensagem vem do core (arquivo ausente), não de um stub: o teste só passa se
   // updateConfigPermissionsMode produzir o erro específico e a tela mostrar uma vez.
-  const missing = join(mkdtempSync(join(tmpdir(), "astro-tui-470-")), "astro.config.json");
+  const missing = join(makeTmpDir("astro-tui-470-"), "astro.config.json");
   let shown = "";
   const instance = render(
     <ConfigScreen

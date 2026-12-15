@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ReactElement } from "react";
 import {
@@ -21,6 +19,7 @@ import { displayWidth } from "../src/tui/timeline";
 import { getThemeColors } from "../src/tui/theme";
 import { frameOverflowsViewport } from "../src/tui/viewport";
 import { TurnGate, waitFor } from "./helpers/wait";
+import { makeTmpDir } from "./tmp";
 
 // Built at runtime so the gate never sees a secret literal in the diff.
 const SECRET = ["s", "k", "-"].join("") + "live-question-panel-secret-987654";
@@ -342,7 +341,7 @@ describe("pending question bounds (#910)", () => {
   }
 
   test("a pending question plus ctrl+c aborts the turn through useTurn.abort, without exiting", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-tui-question-ctrlc-"));
+    const cwd = makeTmpDir("astro-tui-question-ctrlc-");
     const session = new AbortableSession();
     const bridge = createQuestionBridge();
     let exits = 0;
@@ -433,7 +432,7 @@ describe("question panel clipped to the viewport (#912)", () => {
   });
 
   test("20 options at 80x24: the dynamic frame stays within the viewport and the cursor survives 18 down presses", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-tui-question-912-"));
+    const cwd = makeTmpDir("astro-tui-question-912-");
     const session = new ParkedSession();
     const park = new TurnGate();
     session.park = park;
@@ -482,7 +481,7 @@ describe("question panel clipped to the viewport (#912)", () => {
   }, 90_000);
 
   test("at 80x24 the panel reports hidden rows with a marker and the frame still fits", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "astro-tui-question-912b-"));
+    const cwd = makeTmpDir("astro-tui-question-912b-");
     const session = new ParkedSession();
     const park = new TurnGate();
     session.park = park;

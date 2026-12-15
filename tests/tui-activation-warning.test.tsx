@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdirSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { SessionSnapshot, TurnResult } from "../src/chat/agent-session";
 import type { ChatSession } from "../src/chat/repl";
 import { validateConfig } from "../src/core/config";
 import { ProfileManager } from "../src/providers/profile-manager";
 import { TuiApp } from "../src/tui/app";
+import { makeTmpDir } from "./tmp";
 
 class Session implements ChatSession {
   model = "p/m1";
@@ -61,17 +61,17 @@ function manager(): ProfileManager {
     agent: { model: "p/m1", maxSteps: 1, tools: [] },
     paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
   });
-  const home = mkdtempSync(join(tmpdir(), "astro-tui-activation-home-"));
+  const home = makeTmpDir("astro-tui-activation-home-");
   return new ProfileManager({ project, env: { ASTRO_HOME: home } });
 }
 
 test("falha ao persistir na ativação vira aviso e não desfaz a troca", async () => {
   // home privativo com o tui.json global como diretório: gravar lastModel/lastProvider falha (#1027)
   const savedHome = process.env.ASTRO_HOME;
-  const home = mkdtempSync(join(tmpdir(), "astro-tui-activation-home-"));
+  const home = makeTmpDir("astro-tui-activation-home-");
   process.env.ASTRO_HOME = home;
   mkdirSync(join(home, "tui.json"));
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-activation-"));
+  const cwd = makeTmpDir("astro-tui-activation-");
   const session = new Session();
   const instance = render(<TuiApp session={session} cwd={cwd} manager={manager()} />);
   try {

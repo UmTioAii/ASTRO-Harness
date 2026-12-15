@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, basename } from "node:path";
 import { TuiApp } from "../src/tui/app";
 import { SessionStore, type SessionRecord } from "../src/chat/store";
@@ -22,6 +21,7 @@ import { ProviderError } from "../src/providers/types";
 import type { TurnEvent } from "../src/chat/turn-events";
 import { saveTuiConfig } from "../src/tui/theme";
 import { TurnGate, waitFor } from "./helpers/wait";
+import { makeTmpDir } from "./tmp";
 
 class FakeSession implements ChatSession {
   model = "p/m1";
@@ -115,7 +115,7 @@ function lastFrameOf(instance: ReturnType<typeof render>): string {
 
 test("o banner saiu: a identidade vem da zona vazia da timeline (#595)", async () => {
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-identity-"));
+  const cwd = makeTmpDir("astro-tui-identity-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await waitFor(() => frameHas(instance, "astro · /help"));
@@ -145,7 +145,7 @@ class BypassSession extends FakeSession {
 // instead of killing the test before the frame arrives (#721).
 test("footer mostra o modo de permissão ativo; bypass aparece só no footer (#270, #480)", async () => {
   const session = new BypassSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-mode-"));
+  const cwd = makeTmpDir("astro-tui-mode-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await waitFor(() => frameHas(instance, "bypass"), "bypass", 15_000, () => lastFrameOf(instance));
@@ -161,7 +161,7 @@ test("footer mostra o modo de permissão ativo; bypass aparece só no footer (#2
 
 test("sessão sem permissionMode cai no default ask no footer (#270)", async () => {
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-mode-"));
+  const cwd = makeTmpDir("astro-tui-mode-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await waitFor(() => frameHas(instance, "ask"), "footer frame", 15_000, () => lastFrameOf(instance));
@@ -192,7 +192,7 @@ test("mostra boas-vindas, status e responde um turno", async () => {
 
 test("a saúde do provider vai para o /log após troca de provider (#514)", async () => {
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-health-"));
+  const cwd = makeTmpDir("astro-tui-health-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await waitFor(() => frameHas(instance, "enter sends"));
@@ -211,7 +211,7 @@ test("a saúde do provider vai para o /log após troca de provider (#514)", asyn
 
 test("saúde de um provider não é reaproveitada por outro após /model", async () => {
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-health-stale-"));
+  const cwd = makeTmpDir("astro-tui-health-stale-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     instance.stdin.write("/provider use p");
@@ -233,7 +233,7 @@ test("saúde de um provider não é reaproveitada por outro após /model", async
 
 test("comandos /help, /model e /clear aparecem no painel", async () => {
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-help-"));
+  const cwd = makeTmpDir("astro-tui-help-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     instance.stdin.write("/help");
@@ -256,9 +256,9 @@ test("comandos /help, /model e /clear aparecem no painel", async () => {
 test("falha ao gravar o estado da TUI não derruba a TUI", async () => {
   // home privativo: o tui.json global vira um diretório e a gravação de lastModel/lastProvider falha (#1027)
   const savedHome = process.env.ASTRO_HOME;
-  process.env.ASTRO_HOME = mkdtempSync(join(tmpdir(), "astro-tui-bad-home-"));
+  process.env.ASTRO_HOME = makeTmpDir("astro-tui-bad-home-");
   mkdirSync(join(process.env.ASTRO_HOME, "tui.json"));
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-bad-config-"));
+  const cwd = makeTmpDir("astro-tui-bad-config-");
   const instance = render(<TuiApp session={new FakeSession()} cwd={cwd} />);
   try {
     instance.stdin.write("/model p/m2");
@@ -326,7 +326,7 @@ test("enfileira Enter durante o turno (#560) e atualiza o status após /model", 
   const session = new FakeSession();
   const gate = new TurnGate();
   session.gate = gate; // the turn parks: "pensando…" and "queue: 1" cannot be missed (#628)
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-busy-"));
+  const cwd = makeTmpDir("astro-tui-busy-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     instance.stdin.write("demora");
@@ -457,8 +457,9 @@ test("falha de gravação limpa o caminho mostrado por /session", async () => {
       return super.save(value);
     }
   }
-  const dir = mkdtempSync(join(tmpdir(), "astro-tui-store-"));
-  const instance = render(<TuiApp session={new FakeSession()} cwd="/tmp/astro" sessionApi={new Flaky(join(dir, ".astro"))} />);
+  const dir = makeTmpDir("astro-tui-store-");
+  const sessionApi = new Flaky(join(dir, ".astro"));
+  const instance = render(<TuiApp session={new FakeSession()} cwd="/tmp/astro" sessionApi={sessionApi} />);
   try {
     instance.stdin.write("/save");
     instance.stdin.write("\r");
@@ -473,6 +474,7 @@ test("falha de gravação limpa o caminho mostrado por /session", async () => {
     await waitFor(() => instance.lastFrame()?.includes("not saved yet") === true);
   } finally {
     instance.unmount();
+    sessionApi.close();
   }
 }, 20_000);
 
@@ -586,7 +588,7 @@ test("pergunta nova sem diff entra na fila FIFO e fecha o overlay ao virar a cab
 });
 
 test("/exit grava a sessão sanitizada antes de fechar", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "astro-tui-exit-"));
+  const dir = makeTmpDir("astro-tui-exit-");
   const sessionApi = new SessionApi(join(dir, ".astro"));
   let exits = 0;
   const instance = render(
@@ -600,6 +602,7 @@ test("/exit grava a sessão sanitizada antes de fechar", async () => {
     expect(existsSync(join(dir, ".astro", "sessions"))).toBe(false); // sem dual-write JSON (#366)
   } finally {
     instance.unmount();
+    sessionApi.close();
   }
 }, 20_000);
 
@@ -625,7 +628,7 @@ test("segundo ctrl+c força a saída mesmo com o provider travado", async () => 
   }
 });
 test("/sessions abre o painel e /resume por id retoma a sessão vista (#64)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-resume-"));
+  const cwd = makeTmpDir("astro-tui-resume-");
   const store = new SessionStore(join(cwd, ".astro", "sessions"));
   store.write({
     id: "xyz", startedAt: "2026-10-02T10:00:00.000Z", model: "p/m1",
@@ -660,7 +663,7 @@ test("/sessions abre o painel e /resume por id retoma a sessão vista (#64)", as
   }
 }, 20_000);
 test("Tab completa comando e @arquivo no painel", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-complete-"));
+  const cwd = makeTmpDir("astro-tui-complete-");
   writeFileSync(join(cwd, "notas.md"), "# notas", "utf8");
   const session = new FakeSession();
   const instance = render(<TuiApp session={session} cwd={cwd} />);
@@ -683,7 +686,7 @@ test("Tab completa comando e @arquivo no painel", async () => {
 });
 
 test("reindexa ao digitar @ e vê arquivo criado depois do mount", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-reindex-"));
+  const cwd = makeTmpDir("astro-tui-reindex-");
   const instance = render(<TuiApp session={new FakeSession()} cwd={cwd} />);
   try {
     writeFileSync(join(cwd, "novo.md"), "x", "utf8");
@@ -723,7 +726,7 @@ test("!cmd roda pelo shell runner e não vira turno", async () => {
 });
 
 test("ctrl+x c limpa o contexto e ctrl+x t alterna o tema persistido", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-keys-"));
+  const cwd = makeTmpDir("astro-tui-keys-");
   const session = new FakeSession();
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
@@ -743,7 +746,7 @@ test("ctrl+x c limpa o contexto e ctrl+x t alterna o tema persistido", async () 
 });
 
 test("/model persiste o último modelo e provider no tui.json global (#1027)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-model-"));
+  const cwd = makeTmpDir("astro-tui-model-");
   const instance = render(<TuiApp session={new FakeSession()} cwd={cwd} />);
   try {
     instance.stdin.write("/model p/m2");
@@ -834,7 +837,7 @@ test("long history is virtualized with an earlier-messages marker (#64)", async 
 });
 
 test("/config abre a tela de configuração e trocar o modo atualiza o footer (#273)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-config-"));
+  const cwd = makeTmpDir("astro-tui-config-");
   class ConfigSession extends FakeSession {
     mode: PermissionMode = "ask";
     readonly saved: PermissionMode[] = [];
@@ -887,7 +890,7 @@ test("/config abre a tela de configuração e trocar o modo atualiza o footer (#
 }, 20_000);
 
 test("/mode sem arg abre o picker de modo direto na tela de configuração (#1003)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-mode-"));
+  const cwd = makeTmpDir("astro-tui-mode-");
   class ModePickerSession extends FakeSession {
     mode: PermissionMode = "ask";
     readonly saved: PermissionMode[] = [];
@@ -962,10 +965,10 @@ class TrustScreenSession extends FakeSession {
 }
 
 test("/config revoga trust com store real, preserva o resto do state e esc não grava (#267)", async () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-tui-trust-"));
+  const home = makeTmpDir("astro-tui-trust-");
   const path = join(home, "state.json");
-  const first = canonicalFolder(mkdtempSync(join(tmpdir(), "astro-trust-first-")));
-  const second = canonicalFolder(mkdtempSync(join(tmpdir(), "astro-trust-second-")));
+  const first = canonicalFolder(makeTmpDir("astro-trust-first-"));
+  const second = canonicalFolder(makeTmpDir("astro-trust-second-"));
   writeFileSync(path, JSON.stringify({
     version: 1,
     trust: { folders: [first, second] },
@@ -1014,7 +1017,7 @@ test("/config revoga trust com store real, preserva o resto do state e esc não 
 
 test("/config sem configSummary na sessão mostra erro e não abre tela (#273)", async () => {
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-config-"));
+  const cwd = makeTmpDir("astro-tui-config-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     instance.stdin.write("/config");
@@ -1037,7 +1040,7 @@ class BudgetSession extends FakeSession {
 
 test("footer mostra segmento de budget quando a sessão expõe budgetStatus (#63)", async () => {
   const session = new BudgetSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-budget-"));
+  const cwd = makeTmpDir("astro-tui-budget-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await waitFor(() => frameHas(instance, "budget: 20% · US$ 1.000000/US$ 5.000000"), "budget segment", 15_000, () => lastFrameOf(instance));
@@ -1048,7 +1051,7 @@ test("footer mostra segmento de budget quando a sessão expõe budgetStatus (#63
 
 test("footer sem budgetStatus não mostra segmento de budget (#63)", async () => {
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-nobudget-"));
+  const cwd = makeTmpDir("astro-tui-nobudget-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await waitFor(() => frameHas(instance, "enter sends"), "footer frame", 15_000, () => lastFrameOf(instance));
@@ -1060,7 +1063,7 @@ test("footer sem budgetStatus não mostra segmento de budget (#63)", async () =>
 
 test("/usage in the TUI prints session usage and budget in the panel (#63)", async () => {
   const session = new BudgetSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-usage-"));
+  const cwd = makeTmpDir("astro-tui-usage-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await waitFor(() => frameHas(instance, "enter sends"), "footer frame", 15_000, () => lastFrameOf(instance));
@@ -1139,7 +1142,7 @@ test("texto multi-linha que começa com / vai como prompt, não como comando (#6
 test("erro aparece uma vez no histórico, com próximo passo e sem toast (#480)", async () => {
   const session = new FakeSession();
   session.failNext = true;
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-toast-"));
+  const cwd = makeTmpDir("astro-tui-toast-");
   const instance = render(<TuiApp session={session} cwd={cwd} toastTtlMs={50} />);
   try {
     await waitFor(() => frameHas(instance, "enter sends"));
@@ -1161,7 +1164,7 @@ test("erro aparece uma vez no histórico, com próximo passo e sem toast (#480)"
 
 test("completed turn does not toast and the footer does not repeat counters (#480, #594)", async () => {
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-toast-ok-"));
+  const cwd = makeTmpDir("astro-tui-toast-ok-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await waitFor(() => frameHas(instance, "enter sends"), "footer frame", 15_000, () => lastFrameOf(instance));
@@ -1196,7 +1199,7 @@ class WarningBudgetSession extends FakeSession {
 
 test("toast de custo alto aparece quando o budget entra em aviso (#64)", async () => {
   const session = new WarningBudgetSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-toast-cost-"));
+  const cwd = makeTmpDir("astro-tui-toast-cost-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await waitFor(() => frameHas(instance, "enter sends"), "footer frame", 15_000, () => lastFrameOf(instance));
@@ -1226,7 +1229,7 @@ class WarningQuotaSession extends FakeSession {
 
 test("quota toast appears when the domain enters the warning band (#64)", async () => {
   const session = new WarningQuotaSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-toast-quota-"));
+  const cwd = makeTmpDir("astro-tui-toast-quota-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await waitFor(() => frameHas(instance, "enter sends"));
@@ -1241,7 +1244,7 @@ test("quota toast appears when the domain enters the warning band (#64)", async 
 
 test("/theme contrast troca o tema ao vivo e persiste no estado do projeto (#64)", async () => {
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-theme-cmd-"));
+  const cwd = makeTmpDir("astro-tui-theme-cmd-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await waitFor(() => frameHas(instance, "enter sends"));
@@ -1260,7 +1263,7 @@ test("/theme contrast troca o tema ao vivo e persiste no estado do projeto (#64)
 });
 
 test("/sessions abre o picker: r renomeia e enter retoma a sessão (#64)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-picker-"));
+  const cwd = makeTmpDir("astro-tui-picker-");
   const store = new SessionStore(join(cwd, ".astro", "sessions"));
   store.write({
     id: "abc", startedAt: "2026-10-01T10:00:00.000Z", model: "p/m1",
@@ -1303,7 +1306,7 @@ test("/sessions abre o picker: r renomeia e enter retoma a sessão (#64)", async
 }, 20_000);
 
 test("/sessions renomeia a sessão atual e o auto-save preserva o nome (#428)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-current-rename-"));
+  const cwd = makeTmpDir("astro-tui-current-rename-");
   const sessionApi = new SessionApi(join(cwd, ".astro"));
   const session = new FakeSession();
   const instance = render(<TuiApp session={session} cwd={cwd} sessionApi={sessionApi} />);
@@ -1340,7 +1343,7 @@ test("/sessions renomeia a sessão atual e o auto-save preserva o nome (#428)", 
 }, 20_000);
 
 test("/sessions: d exclui a sessão selecionada e recusa a atual (#366)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-delete-"));
+  const cwd = makeTmpDir("astro-tui-delete-");
   const store = new SessionStore(join(cwd, ".astro", "sessions"));
   store.write({
     id: "abc", startedAt: "2026-10-01T10:00:00.000Z", model: "p/m1",
@@ -1390,7 +1393,7 @@ test("/sessions: d exclui a sessão selecionada e recusa a atual (#366)", async 
 }, 20_000);
 
 test("/sessions: recusa excluir a sessão retomada que segue viva (#366)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-delete-resumed-"));
+  const cwd = makeTmpDir("astro-tui-delete-resumed-");
   const store = new SessionStore(join(cwd, ".astro", "sessions"));
   store.write({
     id: "abc", startedAt: "2026-10-01T10:00:00.000Z", model: "p/m1",
@@ -1427,7 +1430,7 @@ test("/sessions: recusa excluir a sessão retomada que segue viva (#366)", async
 }, 20_000);
 
 test("80x24 e resize encolhem o picker sem quebrar o input (#64)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-viewport-"));
+  const cwd = makeTmpDir("astro-tui-viewport-");
   const store = new SessionStore(join(cwd, ".astro", "sessions"));
   for (let i = 0; i < 30; i++) {
     store.write({
@@ -1462,7 +1465,7 @@ test("80x24 e resize encolhem o picker sem quebrar o input (#64)", async () => {
 });
 
 test("picker: enter retoma a sessão selecionada pelo id (#64)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-picker-enter-"));
+  const cwd = makeTmpDir("astro-tui-picker-enter-");
   const store = new SessionStore(join(cwd, ".astro", "sessions"));
   const saved = { model: "p/m1", messages: [{ role: "user" as const, content: "x" }], turns: 1, tokensIn: 1, tokensOut: 1, costUsd: null };
   // id numérico: um resume por id o trataria como índice da lista
@@ -1620,7 +1623,7 @@ test("health: only transitions go to /log; repeating /provider use does not dupl
 
 test("budget: 1ª faixa de aviso sai só no toast e não entra no /log (#514, revisão B)", async () => {
   const session = new WarningBudgetSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-log-budget-"));
+  const cwd = makeTmpDir("astro-tui-log-budget-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await waitFor(() => frameHas(instance, "enter sends"), "footer frame", 15_000, () => lastFrameOf(instance));
@@ -1638,7 +1641,7 @@ test("budget: 1ª faixa de aviso sai só no toast e não entra no /log (#514, re
 
 test("quota: 1ª faixa de aviso sai só no toast e não entra no /log (#514, revisão B)", async () => {
   const session = new WarningQuotaSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-log-quota-"));
+  const cwd = makeTmpDir("astro-tui-log-quota-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     await waitFor(() => frameHas(instance, "enter sends"));
@@ -1716,8 +1719,8 @@ test("turn completed and the per-turn line go to the buffer; /log <n> shows only
 
 test("/provider abre a tela, seta direita lista modelos e enter troca o modelo da sessao (#555)", async () => {
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-555-"));
-  const home = mkdtempSync(join(tmpdir(), "astro-tui-555-home-"));
+  const cwd = makeTmpDir("astro-tui-555-");
+  const home = makeTmpDir("astro-tui-555-home-");
   const mgr = new ProfileManager({
     project: validateConfig({
       providers: { p: { kind: "openai-compat", baseUrl: "https://p.example/v1", credentialRef: "KEY" } },
@@ -1756,7 +1759,7 @@ test("digitar durante o turno enfileira e envia ao fim do turno (#560)", async (
   const session = new FakeSession();
   const gate = new TurnGate();
   session.gate = gate; // the turn parks: the queue frames cannot be missed (#628)
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-queue-"));
+  const cwd = makeTmpDir("astro-tui-queue-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     instance.stdin.write("demora");
@@ -1782,7 +1785,7 @@ test("blocos visuais distintos: user, shell (comando/cwd/exit) e resposta (#560)
     run: async (command: string) => ({ output: `saida:${command}`, isError: false }),
   };
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-shellblock-"));
+  const cwd = makeTmpDir("astro-tui-shellblock-");
   const instance = render(<TuiApp session={session} cwd={cwd} shell={shell} />);
   try {
     instance.stdin.write("!echo oi");
@@ -1817,7 +1820,7 @@ test("bloco thinking (stream) é visível durante o turno e recolhe com ctrl+t (
   const session = new Stream();
   const gate = new TurnGate();
   session.gate = gate;
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-thinking-"));
+  const cwd = makeTmpDir("astro-tui-thinking-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     instance.stdin.write("oi");
@@ -1836,7 +1839,7 @@ test("bloco thinking (stream) é visível durante o turno e recolhe com ctrl+t (
 
 test("Enter decides once: applies the highlighted completion and runs it (#741, #560)", async () => {
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-enter-"));
+  const cwd = makeTmpDir("astro-tui-enter-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     instance.stdin.write("/re");
@@ -1856,7 +1859,7 @@ test("Enter decides once: applies the highlighted completion and runs it (#741, 
 
 test("/log mostra as lanes separadas por prefixo [lane] (#560)", async () => {
   const session = new FakeSession();
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-lanes-"));
+  const cwd = makeTmpDir("astro-tui-lanes-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     instance.stdin.write("oi");
@@ -1876,7 +1879,7 @@ test("turno com erro não fatal não engole a fila: drena ao fim do turno (#561)
   const gate = new TurnGate();
   session.gate = gate; // the turn parks: the queue frames cannot be missed (#628)
   session.failNext = true; // 1º turno quebra com erro não fatal
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-queue-err-"));
+  const cwd = makeTmpDir("astro-tui-queue-err-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     instance.stdin.write("falha");
@@ -1902,7 +1905,7 @@ test("fila com comando de barra + prompt drena em ordem FIFO após o turno (#561
   const session = new FakeSession();
   const gate = new TurnGate();
   session.gate = gate; // the turn parks: the queue frames cannot be missed (#628)
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-queue-fifo-"));
+  const cwd = makeTmpDir("astro-tui-queue-fifo-");
   const instance = render(<TuiApp session={session} cwd={cwd} />);
   try {
     instance.stdin.write("um");
@@ -1937,7 +1940,7 @@ test("erro fatal com item na fila encerra a sessão sem enviar o enfileirado (#5
   const session = new FatalSlow();
   const gate = new TurnGate();
   session.gate = gate;
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-queue-fatal-"));
+  const cwd = makeTmpDir("astro-tui-queue-fatal-");
   const instance = render(<TuiApp session={session} cwd={cwd} onExit={() => { exits++; }} />);
   try {
     instance.stdin.write("vai falhar");
@@ -1988,7 +1991,7 @@ class ReasoningSession extends FakeSession {
 }
 
 test("live reasoning deltas grow the timeline entry while busy and the final block commits once (#679)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-reasoning-live-"));
+  const cwd = makeTmpDir("astro-tui-reasoning-live-");
   const session = new ReasoningSession();
   const park = new TurnGate();
   session.park = park;
@@ -2013,7 +2016,7 @@ test("live reasoning deltas grow the timeline entry while busy and the final blo
 }, 20_000);
 
 test("verbosity minimal renders only the thinking word while busy and no reasoning/tool lines (#679)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-verbosity-minimal-"));
+  const cwd = makeTmpDir("astro-tui-verbosity-minimal-");
   saveTuiConfig(cwd, { verbosity: "minimal" });
   const session = new ReasoningSession();
   const park = new TurnGate();
@@ -2039,7 +2042,7 @@ test("verbosity minimal renders only the thinking word while busy and no reasoni
 });
 
 test("verbosity full expands reasoning and tool lines live and in the committed turn (#679)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-verbosity-full-"));
+  const cwd = makeTmpDir("astro-tui-verbosity-full-");
   saveTuiConfig(cwd, { verbosity: "full" });
   const session = new ReasoningSession();
   const park = new TurnGate();
@@ -2066,7 +2069,7 @@ test("verbosity full expands reasoning and tool lines live and in the committed 
 });
 
 test("/timeline full switches runtime verbosity live and persists tui.json (#679)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-timeline-cmd-"));
+  const cwd = makeTmpDir("astro-tui-timeline-cmd-");
   const session = new ReasoningSession();
   const park = new TurnGate();
   session.park = park;
@@ -2096,7 +2099,7 @@ test("/timeline full switches runtime verbosity live and persists tui.json (#679
 });
 
 test("a pending question opens the panel above the timeline and Enter answers the tool (Q4, #838)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-question-panel-"));
+  const cwd = makeTmpDir("astro-tui-question-panel-");
   const session = new FakeSession();
   const bridge = createQuestionBridge();
   const instance = render(<TuiApp session={session} cwd={cwd} questionBridge={bridge} />);
@@ -2125,7 +2128,7 @@ test("a pending question opens the panel above the timeline and Enter answers th
 });
 
 test("/question opens the manual panel and esc dismisses it as a graceful stop (Q4, #838)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-question-cmd-"));
+  const cwd = makeTmpDir("astro-tui-question-cmd-");
   const session = new FakeSession();
   const bridge = createQuestionBridge();
   const instance = render(<TuiApp session={session} cwd={cwd} questionBridge={bridge} />);

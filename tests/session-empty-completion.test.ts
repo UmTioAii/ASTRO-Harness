@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Auditor } from "../src/audit";
 import { Ledger } from "../src/ledger";
@@ -8,6 +6,7 @@ import type { CompletionRequest, CompletionResponse, Provider } from "../src/pro
 import type { ModelEntry } from "../src/core/registry";
 import { runSession, type SessionOptions } from "../src/core/session";
 import { ToolExecutor } from "../src/tools/executor";
+import { makeTmpDir } from "./tmp";
 
 const model: ModelEntry = {
   provider: "openai", id: "m", tags: [], context: 128000, status: "active",
@@ -22,7 +21,7 @@ function setup(
   script: CompletionResponse[],
   judge?: (req: CompletionRequest) => Promise<CompletionResponse>,
 ) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-empty-completion-"));
+  const cwd = makeTmpDir("astro-empty-completion-");
   const requests: CompletionRequest[] = [];
   const judgeRequests: CompletionRequest[] = [];
   let i = 0;

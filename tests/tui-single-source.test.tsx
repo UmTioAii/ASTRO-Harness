@@ -1,13 +1,11 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { SendTurnOptions, TurnResult } from "../src/chat/agent-session";
 import type { ChatSession } from "../src/chat/repl";
 import type { TurnEvent } from "../src/chat/turn-events";
 import { TuiApp } from "../src/tui/app";
 import { TurnGate, waitFor } from "./helpers/wait";
+import { makeTmpDir } from "./tmp";
 
 /**
  * Streams both channels and then parks, so the in-flight frame stays observable (#729):
@@ -92,7 +90,7 @@ async function parkQuiet(): Promise<{ frame: () => string; release: () => void; 
   const session = new QuietSession();
   const parkGate = new TurnGate();
   session.park = parkGate;
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-quiet-"));
+  const cwd = makeTmpDir("astro-tui-quiet-");
   const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
   await waitFor(() => (instance.lastFrame() ?? "").includes("enter sends"), "composer ready");
   instance.stdin.write("oi");
@@ -112,7 +110,7 @@ async function park(
   const session = new StreamSession();
   const parkGate = new TurnGate();
   session.park = parkGate;
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-single-source-"));
+  const cwd = makeTmpDir("astro-tui-single-source-");
   const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
   await waitFor(() => (instance.lastFrame() ?? "").includes("enter sends"), "composer ready");
   instance.stdin.write("oi");
@@ -177,7 +175,7 @@ test("the elapsed price resets on the next turn, on the same session (#729)", as
   const session = new QuietSession();
   const gate = new TurnGate();
   session.park = gate;
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-two-turns-"));
+  const cwd = makeTmpDir("astro-tui-two-turns-");
   const instance = render(<TuiApp session={session} cwd={cwd} branch="main" />);
   await waitFor(() => (instance.lastFrame() ?? "").includes("enter sends"), "composer ready");
   const frame = (): string => instance.lastFrame() ?? "";

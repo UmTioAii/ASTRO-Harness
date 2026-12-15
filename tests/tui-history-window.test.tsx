@@ -16,12 +16,11 @@
  */
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
 import { TuiApp, WELCOME } from "../src/tui/app";
 import { HISTORY_LIMIT } from "../src/tui/history";
 import { waitFor } from "./helpers/wait";
+import { makeTmpDir } from "./tmp";
 
 const at = "2026-12-10T12:00:00.000Z";
 
@@ -77,7 +76,7 @@ const TOTAL = 1 + TURNS * 2 + 1; // 250 entries after the first command
 const APPENDED = COMMANDS.slice(1); // 3 entries appended past the window
 
 test("250-entry history: full monotonic <Static> keyed by entry id, marker 50 then 53 at the top of the live area (#908)", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-tui-history-window-"));
+  const cwd = makeTmpDir("astro-tui-history-window-");
   const instance = render(<TuiApp session={fakeSession() as never} cwd={cwd} streamThrottleMs={0} />);
   try {
     await waitFor(() => frameHas(instance, WELCOME), "welcome committed");

@@ -7,11 +7,10 @@
  * denies both create calls, no child provider request ever overlaps and the
  * in-flight assertion below fails (two returned IDs alone do not pass).
  *
- * All temp state lives under the approved %TEMP%\\astro directory.
+ * All temp state is created through the test temp registry (#1037).
  */
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Auditor } from "../src/audit";
@@ -24,13 +23,12 @@ import { canonicalFolder } from "../src/trust";
 import { stepEnv } from "../scripts/release-check";
 import { testEnv } from "./setup";
 import { redactSecrets, stripInvisible } from "../src/sanitize-external";
+import { makeTmpDir } from "./tmp";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** Fake-TTY preload shared with the packed smoke (#542): pipes pass as a terminal. */
 const preload = join(root, "scripts", "packed-smoke-tty.ts");
-const tempBase = join(tmpdir(), "astro");
-mkdirSync(tempBase, { recursive: true });
-const dir = (): string => mkdtempSync(join(tempBase, "astro-subagent-e2e-"));
+const dir = (): string => makeTmpDir("astro-subagent-e2e-");
 
 /** CI runners are slow; on Windows the fake-TTY child has exceeded 90s (~91s observed, #951). */
 const waitBudget = process.platform === "win32" ? 180_000 : 90_000;

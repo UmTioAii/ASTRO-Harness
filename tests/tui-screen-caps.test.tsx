@@ -1,8 +1,5 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { ConfigSummary } from "../src/chat/config-summary";
 import { validateConfig } from "../src/core/config";
 import { ProfileManager } from "../src/providers/profile-manager";
@@ -13,6 +10,7 @@ import { modelLines, modelLinesWindow, type ModelOption } from "../src/tui/model
 import { ProviderScreen } from "../src/tui/provider-screen";
 import { getThemeColors } from "../src/tui/theme";
 import { clipLine, clipTextRows, displayWidth } from "../src/tui/viewport";
+import { makeTmpDir } from "./tmp";
 
 const colors = getThemeColors("dark");
 const frameOf = (instance: ReturnType<typeof render>): string => instance.lastFrame() ?? "";
@@ -111,7 +109,7 @@ test("the provider screen caps a long provider list (#928)", () => {
     agent: { model: "p0/m1", maxSteps: 1, tools: [] },
     paths: { ledger: ".astro/ledger.jsonl", audit: ".astro/audit.jsonl" },
   });
-  const manager = new ProfileManager({ project, env: { ASTRO_HOME: mkdtempSync(join(tmpdir(), "astro-caps-provider-")) } });
+  const manager = new ProfileManager({ project, env: { ASTRO_HOME: makeTmpDir("astro-caps-provider-") } });
   const instance = render(
     <ProviderScreen manager={manager} colors={colors} currentModel="p0/m1" onClose={() => undefined} onActivate={() => undefined} />,
   );

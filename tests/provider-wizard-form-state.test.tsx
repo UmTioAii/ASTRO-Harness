@@ -1,13 +1,12 @@
 import { afterAll, expect, mock, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as React from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { validateConfig } from "../src/core/config";
 import { ProfileManager } from "../src/providers/profile-manager";
 import { getThemeColors } from "../src/tui/theme";
+import { makeTmpDir } from "./tmp";
 
 const realReact = { ...React };
 const realUseState = realReact.useState;
@@ -40,7 +39,7 @@ async function waitFor(check: () => boolean): Promise<void> {
 }
 
 test("secret input stays out of React state and its ref is cleared on submit", async () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-wizard-state-"));
+  const home = makeTmpDir("astro-wizard-state-");
   const project = validateConfig({
     providers: { p: { kind: "openai-compat", baseUrl: "https://p.example/v1", credentialRef: "KEY" } },
     models: [{ provider: "p", id: "m1", tags: ["writing-code"], context: 8192 }],

@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { render } from "ink-testing-library";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { validateConfig, type AstroConfig } from "../src/core/config";
 import { ProviderScreen, listActions } from "../src/tui/provider-screen";
@@ -11,6 +10,7 @@ import { getThemeColors } from "../src/tui/theme";
 import { runCommand } from "../src/tui/commands";
 import type { ModelOption } from "../src/tui/models";
 import type { ChatSession } from "../src/chat/repl";
+import { makeTmpDir } from "./tmp";
 
 const colors = getThemeColors("dark");
 
@@ -24,15 +24,15 @@ function project() {
 }
 
 function manager() {
-  const home = mkdtempSync(join(tmpdir(), "astro-tui-provider-"));
+  const home = makeTmpDir("astro-tui-provider-");
   // The removal's audit/ledger resolve against the manager's cwd: a temp dir keeps the checkout clean.
-  const projectDir = mkdtempSync(join(tmpdir(), "astro-tui-project-"));
+  const projectDir = makeTmpDir("astro-tui-project-");
   return new ProfileManager({ project: project(), configPath: join(projectDir, "astro.config.json"), cwd: projectDir, env: { ASTRO_HOME: home } });
 }
 
 function codexManager() {
-  const home = mkdtempSync(join(tmpdir(), "astro-tui-codex-"));
-  const projectDir = mkdtempSync(join(tmpdir(), "astro-tui-codex-project-"));
+  const home = makeTmpDir("astro-tui-codex-");
+  const projectDir = makeTmpDir("astro-tui-codex-project-");
   const project = validateConfig({
     providers: { c: { kind: "codex-oauth", credentialsPath: join(home, "auth.json") } },
     models: [{ provider: "c", id: "gpt-5.5", tags: ["writing-code"], context: 8192 }],
@@ -513,7 +513,7 @@ test("add pelo catálogo na TUI persiste quotaDomain", async () => {
 test("add pelo catálogo com id reservado pelo ambiente mostra a variável que reserva o id (#996)", async () => {
   // sentinel construído em runtime para não disparar o gate de segredos (GitGuardian/gitleaks)
   const secret = ["sk", "-sentinel-996-"].join("") + "nao-vazar";
-  const home = mkdtempSync(join(tmpdir(), "astro-tui-provider-996-"));
+  const home = makeTmpDir("astro-tui-provider-996-");
   const m = new ProfileManager({ project: project(), env: { ASTRO_HOME: home, NVIDIA_API_KEY: secret } });
   const instance = render(
     <ProviderScreen manager={m} colors={colors} initial={{ mode: "add" }} onClose={() => undefined} onActivate={() => undefined} />,
@@ -921,7 +921,7 @@ test("falha de manager.edit após criar a credencial dispara o descarte (#352)",
       throw new Error("edit falhou");
     }
   }
-  const home = mkdtempSync(join(tmpdir(), "astro-tui-provider-352-"));
+  const home = makeTmpDir("astro-tui-provider-352-");
   const m = new EditFails({ project: project(), env: { ASTRO_HOME: home } });
   let discarded = "";
   const instance = render(
@@ -1112,7 +1112,7 @@ test("recuperação abre no passo de credencial do provider ativo (#616)", async
 });
 
 test("remover com bloqueio de projeto mostra bloqueios e não pede confirmação (#668)", async () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-tui-rm-block-"));
+  const home = makeTmpDir("astro-tui-rm-block-");
   writeFileSync(join(home, "config.json"), JSON.stringify({
     providers: { g: { kind: "openai-compat", baseUrl: "https://g.example/v1", credentialRef: "GLOBAL_KEY" } },
     models: [{ provider: "g", id: "m9", tags: ["writing-code"], context: 8192 }],
@@ -1123,7 +1123,7 @@ test("remover com bloqueio de projeto mostra bloqueios e não pede confirmação
     models: [...base.models, { provider: "g", id: "m9", tags: ["writing-code"], context: 8192 }],
   } as unknown as AstroConfig; // o projeto referencia o provider global do store
   // A remoção lê a camada crua do projeto (#974): o bloqueio vem do arquivo.
-  const projectDir = mkdtempSync(join(tmpdir(), "astro-tui-rm-project-"));
+  const projectDir = makeTmpDir("astro-tui-rm-project-");
   const configPath = join(projectDir, "astro.config.json");
   writeFileSync(configPath, JSON.stringify({
     providers: { p: { kind: "openai-compat", baseUrl: "https://p.example/v1", credentialRef: "KEY" } },
@@ -1184,7 +1184,7 @@ test("cancelar a confirmação de remoção não apaga o provider (#668)", async
 });
 
 test("fluxo de remoção não exibe canário, revisão ou valores crus na UI (#668)", async () => {
-  const home = mkdtempSync(join(tmpdir(), "astro-tui-rm-canary-"));
+  const home = makeTmpDir("astro-tui-rm-canary-");
   const backend: VaultBackend = {
     scheme: "dpapi",
     protect: (s) => Buffer.from(s, "utf8").toString("base64"),
@@ -1195,7 +1195,7 @@ test("fluxo de remoção não exibe canário, revisão ou valores crus na UI (#6
   const canary = ["s", "k", "-"].join("") + "live-tui-removal-abcdef12345";
   const cred = vault.create({ providerId: "casa", label: "casa key", secret: canary });
   const revision = vault.read(cred.id)!.revision!;
-  const cancelDir = mkdtempSync(join(tmpdir(), "astro-tui-cancel-project-"));
+  const cancelDir = makeTmpDir("astro-tui-cancel-project-");
   const m = new ProfileManager({ project: project(), configPath: join(cancelDir, "astro.config.json"), cwd: cancelDir, env: { ASTRO_HOME: home } });
   const added = m.add({
     name: "Casa",

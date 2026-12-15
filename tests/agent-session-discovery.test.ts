@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AgentSession } from "../src/chat/agent-session";
 import { testEnv } from "./setup";
+import { makeTmpDir } from "./tmp";
 
 const CONFIG = {
   providers: {
@@ -26,7 +26,7 @@ function completion(): Response {
 }
 
 function setup(config: Record<string, unknown> = CONFIG) {
-  const cwd = mkdtempSync(join(tmpdir(), "astro-session-discovery-"));
+  const cwd = makeTmpDir("astro-session-discovery-");
   const configPath = join(cwd, "astro.config.json");
   writeFileSync(configPath, JSON.stringify(config));
   return {
