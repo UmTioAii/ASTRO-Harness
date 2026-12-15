@@ -13,7 +13,11 @@ export const BODY_PREVIEW_CHARS = 200;
  * runtime, so the whole payload would stay alive through the preview (#1036).
  */
 function ownedPreview(body: string, limit: number): string {
-  return Buffer.from(body.slice(0, limit), "utf8").toString("utf8");
+  // Never cut a surrogate pair in half: the Buffer roundtrip would replace the
+  // lone half with U+FFFD, so a boundary inside a pair steps back one unit.
+  const last = limit - 1;
+  const cut = body.charCodeAt(last) >= 0xD800 && body.charCodeAt(last) <= 0xDBFF ? last : limit;
+  return Buffer.from(body.slice(0, cut), "utf8").toString("utf8");
 }
 
 export class TimelineTurnStore {
