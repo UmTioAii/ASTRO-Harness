@@ -47,7 +47,8 @@ export function usePager({ entries, verbosity, width, push }: UsePagerOptions): 
       push([{ kind: "info", text: "nothing to print yet" }]);
       return;
     }
-    // A committed entry may be collapsed; the pager is the place to read it in full.
+    // A committed entry may be collapsed; the pager is the place to read it expanded.
+    // A committed tool body is the bounded preview (#1036): whole bodies exist only during the live turn.
     const text = withoutPromptBar(entry, entryTextOf(entry, { tools: true, reasoning: true }, verbosity, width));
     setPager({ title: `print: ${entry.kind}`, lines: clipLines(text.split("\n"), Math.max(10, width - 4)) });
   };
