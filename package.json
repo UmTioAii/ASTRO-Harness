@@ -49,7 +49,7 @@
     "typescript": "latest"
   },
   "dependencies": {
-    "bun": "1.4.2",
+    "bun": "1.5.0",
     "ink": "8.0.0",
     "react": "19.3.1"
   }
